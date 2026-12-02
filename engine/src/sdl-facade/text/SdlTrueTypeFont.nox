@@ -1,0 +1,267 @@
+Sdl :: import Sdl;
+
+lantern:::sdlttf :: foreign "SDL3_ttf" {
+    /** An open font file at one size. */
+    TTF_Font :: opaque;
+
+    /** Starts SDL_ttf. It counts calls, so each needs a `TTF_Quit`. */
+    TTF_Init :: () -> bool;
+    /** Stops SDL_ttf once every `TTF_Init` has a `TTF_Quit`. */
+    TTF_Quit :: () -> void;
+    /** Opens a TrueType or OpenType file at a size in points; at 72 dots per inch, which SDL_ttf assumes, a point is a pixel. */
+    TTF_OpenFont :: (filePath: string, pointSize: f32) -> raw TTF_Font~*;
+    /** Closes a font. */
+    TTF_CloseFont :: (font: raw TTF_Font~*) -> void;
+    /** From the top of a line to the baseline, in pixels. */
+    TTF_GetFontAscent :: (font: raw TTF_Font~*) -> i32;
+    /** From the baseline to the bottom of a line, in pixels: negative, since it is below the baseline. */
+    TTF_GetFontDescent :: (font: raw TTF_Font~*) -> i32;
+    /** The distance the font recommends between baselines, in pixels. */
+    TTF_GetFontLineSkip :: (font: raw TTF_Font~*) -> i32;
+    /** Whether the font has a glyph for a code point. */
+    TTF_FontHasGlyph :: (font: raw TTF_Font~*, codePoint: u32) -> bool;
+    /** A glyph's box around the baseline origin and how far it advances, in pixels; `maximumY` is the height above the baseline. */
+    TTF_GetGlyphMetrics :: (font: raw TTF_Font~*, codePoint: u32, minimumX: raw i32~*, maximumX: raw i32~*, minimumY: raw i32~*, maximumY: raw i32~*, advance: raw i32~*) -> bool;
+    /** Draws one glyph, antialiased, onto a new surface as tall as a line, the line's top at its first row. */
+    TTF_RenderGlyph_Blended :: (font: raw TTF_Font~*, codePoint: u32, foreground: Sdl:::SDL_Color) -> raw Sdl:::SDL_Surface~*;
+}
+
+lantern:::sdl :: namespace {
+    /**
+     * How many raster pixels each font pixel gets. Text is usually drawn 2 to 4 screen pixels per font pixel, so drawing
+     * the font 4 times bigger means the atlas is shown at its own size or shrunk (which its mipmaps keep smooth), never
+     * stretched into a blur.
+     */
+    TRUE_TYPE_RASTER_SCALE: f32 : 4.0f;
+    /**
+     * How tall a capital letter is, in font pixels. The 8x8 font's capitals are 7 rows tall, so a TrueType font sized to
+     * match takes the same room and the HUD and menus laid out for the 8x8 font still fit.
+     */
+    TRUE_TYPE_CAPITAL_HEIGHT: f32 : 7.0f;
+    /** The size a font is first opened at, only to measure its capital `H` and work out the real size. */
+    TRUE_TYPE_PROBE_SIZE: f32 : 100.0f;
+    /** The letter whose height sets the font's size. */
+    CAPITAL_H: u32 : 72;
+
+    /**
+     * The code points a TrueType font is rasterised for, as first and last of each range, in increasing order: printable
+     * ASCII; Latin-1 (`ä ö ü ß é ñ ¿ €`-style letters and signs, as used across western Europe); Latin Extended-A
+     * (`ł ő š` and the rest of central Europe); and the punctuation that comes up in written text: dashes, curly and
+     * German low quotes, the bullet, the ellipsis and the euro sign.
+     */
+    TrueTypeCodePointRanges :: () -> Array<u32>! {
+        return [32, 126, 160, 383, 8211, 8212, 8216, 8218, 8220, 8222, 8226, 8226, 8230, 8230, 8364, 8364];
+    }
+
+    /**
+     * Loads a TrueType (`.ttf`) or OpenType (`.otf`) font for overlay text: draws every glyph in
+     * `TrueTypeCodePointRanges` with SDL_ttf and hands the pictures to `FontBuilder`, which packs them into an atlas.
+     * The renderer then draws text from the atlas exactly as it does the 8x8 font. The font file is only read here, at
+     * load time; nothing reads it while the game runs.
+     *
+     * The error says what went wrong: no such file, not a font, or no `?` glyph to stand in for missing characters.
+     */
+    LoadTrueTypeFont :: (path: string) -> Result<lantern:::renderer:::Font*!, string!> {
+        started~ bool = false;
+        unsafe {
+            started = lantern:::sdlttf:::TTF_Init();
+        }
+        if !started {
+            return Result<lantern:::renderer:::Font*!, string!>:::Err(LastSdlError("TTF_Init"));
+        }
+        defer {
+            unsafe {
+                lantern:::sdlttf:::TTF_Quit();
+            }
+        }
+        guard pointSize := MatchingPointSize(path) return Result<lantern:::renderer:::Font*!, string!>:::Err(LastSdlError(path));
+        font~ raw lantern:::sdlttf:::TTF_Font~* = null;
+        unsafe {
+            font = lantern:::sdlttf:::TTF_OpenFont(path, pointSize);
+        }
+        if font == null {
+            return Result<lantern:::renderer:::Font*!, string!>:::Err(LastSdlError(path));
+        }
+        fontName: string! = FileName(path);
+        defer delete fontName;
+        builder := new lantern:::renderer:::FontBuilder(fontName);
+        defer delete builder;
+        RasteriseGlyphs(font, builder);
+        unsafe {
+            lantern:::sdlttf:::TTF_CloseFont(font);
+        }
+        hasReplacement~ bool = false;
+        for index~ usize = 0; index < builder->pictures.length(); index += 1 {
+            if builder->pictures[index]->codePoint == u32(lantern:::renderer:::REPLACEMENT_GLYPH) {
+                hasReplacement = true;
+            }
+        }
+        if !hasReplacement {
+            return Result<lantern:::renderer:::Font*!, string!>:::Err(`${path}: the font has no '?' glyph to stand in for missing characters`);
+        }
+        return Result<lantern:::renderer:::Font*!, string!>:::Ok(builder->Build());
+    }
+
+    /**
+     * The point size at which the font's capital `H` is `TRUE_TYPE_CAPITAL_HEIGHT` font pixels tall at the raster scale.
+     * Fonts differ in how much of their size their capitals take, so it is measured rather than assumed. Null when the
+     * file won't open as a font.
+     */
+    MatchingPointSize :: (path: string) -> f32? {
+        probe~ raw lantern:::sdlttf:::TTF_Font~* = null;
+        unsafe {
+            probe = lantern:::sdlttf:::TTF_OpenFont(path, TRUE_TYPE_PROBE_SIZE);
+        }
+        if probe == null {
+            return null;
+        }
+        minimumX~ i32 = 0;
+        maximumX~ i32 = 0;
+        minimumY~ i32 = 0;
+        maximumY~ i32 = 0;
+        advance~ i32 = 0;
+        measured~ bool = false;
+        unsafe {
+            measured = lantern:::sdlttf:::TTF_GetGlyphMetrics(probe, CAPITAL_H, minimumX, maximumX, minimumY, maximumY, advance);
+            lantern:::sdlttf:::TTF_CloseFont(probe);
+        }
+        if !measured || maximumY <= 0 {
+            return TRUE_TYPE_CAPITAL_HEIGHT * TRUE_TYPE_RASTER_SCALE / 0.7f;
+        }
+        return TRUE_TYPE_PROBE_SIZE * TRUE_TYPE_CAPITAL_HEIGHT * TRUE_TYPE_RASTER_SCALE / f32(maximumY);
+    }
+
+    /**
+     * Draws each glyph the font has and adds it to the builder. Line metrics are set so a line's top is the top of its
+     * capitals, as the 8x8 font's is: text placed at a point starts there, and accents above capitals reach a little
+     * higher.
+     */
+    RasteriseGlyphs :: (font: raw lantern:::sdlttf:::TTF_Font~*, builder: lantern:::renderer:::FontBuilder~*) -> void {
+        ascent~ i32 = 0;
+        descent~ i32 = 0;
+        lineSkip~ i32 = 0;
+        unsafe {
+            ascent = lantern:::sdlttf:::TTF_GetFontAscent(font);
+            descent = lantern:::sdlttf:::TTF_GetFontDescent(font);
+            lineSkip = lantern:::sdlttf:::TTF_GetFontLineSkip(font);
+        }
+        capitalHeight: f32 = TRUE_TYPE_CAPITAL_HEIGHT * TRUE_TYPE_RASTER_SCALE;
+        builder->rasterPixelsPerFontPixel = TRUE_TYPE_RASTER_SCALE;
+        builder->lineHeight = f32(lineSkip);
+        builder->lineBoxHeight = capitalHeight - f32(descent);
+        capitalTop: f32 = f32(ascent) - capitalHeight;
+        ranges: Array<u32>! = TrueTypeCodePointRanges();
+        defer delete ranges;
+        for rangeIndex~ usize = 0; rangeIndex + 1 < ranges.length(); rangeIndex += 2 {
+            for codePoint~ u32 = ranges[rangeIndex]; codePoint <= ranges[rangeIndex + 1]; codePoint += 1 {
+                picture: lantern:::renderer:::GlyphPicture*!? = RasteriseGlyph(font, codePoint, capitalTop);
+                guard picture continue;
+                builder->Add(picture!);
+            }
+        }
+    }
+
+    /**
+     * One glyph's picture, trimmed to the pixels it covers, or null when the font has no such glyph. SDL_ttf draws it
+     * white on a transparent surface as tall as a line; the surface is converted to RGBA bytes and its alpha is the
+     * coverage. The surface's left edge is where the pen starts, moved left by any overhang of the glyph past the
+     * pen (a `j`'s tail), so `minimumX` from the metrics puts it back.
+     */
+    RasteriseGlyph :: (font: raw lantern:::sdlttf:::TTF_Font~*, codePoint: u32, capitalTop: f32) -> lantern:::renderer:::GlyphPicture*!? {
+        minimumX~ i32 = 0;
+        maximumX~ i32 = 0;
+        minimumY~ i32 = 0;
+        maximumY~ i32 = 0;
+        advance~ i32 = 0;
+        present~ bool = false;
+        unsafe {
+            present = lantern:::sdlttf:::TTF_FontHasGlyph(font, codePoint) && lantern:::sdlttf:::TTF_GetGlyphMetrics(font, codePoint, minimumX, maximumX, minimumY, maximumY, advance);
+        }
+        if !present {
+            return null;
+        }
+        coverage~ Array<u8>! = [];
+        defer delete coverage;
+        surfaceWidth~ u32 = 0;
+        surfaceHeight~ u32 = 0;
+        unsafe {
+            rendered: raw Sdl:::SDL_Surface~* = lantern:::sdlttf:::TTF_RenderGlyph_Blended(font, codePoint, Sdl:::SDL_Color { r: 255, g: 255, b: 255, a: 255 });
+            if rendered != null {
+                converted: raw Sdl:::SDL_Surface~* = Sdl:::SDL_ConvertSurface(rendered, Sdl:::SDL_PIXELFORMAT_RGBA32);
+                Sdl:::SDL_DestroySurface(rendered);
+                if converted != null {
+                    surfaceWidth = u32(Math:::max(converted->w, 0));
+                    surfaceHeight = u32(Math:::max(converted->h, 0));
+                    pitch: usize = usize(u32(Math:::max(converted->pitch, 0)));
+                    rowBytes~ Array<u8>! = [];
+                    for byteIndex~ usize = 0; byteIndex < pitch * usize(surfaceHeight); byteIndex += 1 {
+                        rowBytes.push(0);
+                    }
+                    lantern:::bytecopy:::memcpy(rowBytes.borrow().mutable(), converted->pixels, pitch * usize(surfaceHeight));
+                    for y~ u32 = 0; y < surfaceHeight; y += 1 {
+                        for x~ u32 = 0; x < surfaceWidth; x += 1 {
+                            coverage.push(rowBytes[usize(y) * pitch + usize(x) * 4 + 3]);
+                        }
+                    }
+                    delete rowBytes;
+                    Sdl:::SDL_DestroySurface(converted);
+                }
+            }
+        }
+        return TrimmedPicture(codePoint, coverage, surfaceWidth, surfaceHeight, f32(Math:::min(minimumX, 0)), -capitalTop, f32(advance));
+    }
+
+    /**
+     * Cuts the empty rows and columns off a glyph's coverage, so the atlas holds only pixels that show, and moves its
+     * offset to match. `surfaceLeft` and `surfaceTop` are where the surface's corner is relative to the pen at the top of
+     * the line. A glyph that covers nothing (a space) keeps only its advance.
+     */
+    TrimmedPicture :: (codePoint: u32, coverage: Array<u8>, width: u32, height: u32, surfaceLeft: f32, surfaceTop: f32, advance: f32) -> lantern:::renderer:::GlyphPicture*! {
+        left~ u32 = width;
+        right~ u32 = 0;
+        top~ u32 = height;
+        bottom~ u32 = 0;
+        for y~ u32 = 0; y < height; y += 1 {
+            for x~ u32 = 0; x < width; x += 1 {
+                if coverage[usize(y * width + x)] > 0 {
+                    if x < left {
+                        left = x;
+                    }
+                    if x + 1 > right {
+                        right = x + 1;
+                    }
+                    if y < top {
+                        top = y;
+                    }
+                    if y + 1 > bottom {
+                        bottom = y + 1;
+                    }
+                }
+            }
+        }
+        if left >= right || top >= bottom {
+            empty := new lantern:::renderer:::GlyphPicture(codePoint, 0, 0);
+            empty->advance = advance;
+            return empty!;
+        }
+        picture := new lantern:::renderer:::GlyphPicture(codePoint, right - left, bottom - top);
+        for y~ u32 = top; y < bottom; y += 1 {
+            for x~ u32 = left; x < right; x += 1 {
+                picture->coverage.push(coverage[usize(y * width + x)]);
+            }
+        }
+        picture->offset = Vec2 { x: surfaceLeft + f32(left), y: surfaceTop + f32(top) };
+        picture->advance = advance;
+        return picture!;
+    }
+
+    /** The last part of a path, the file's own name, for logs. */
+    FileName :: (path: string) -> string! {
+        parts: Array<string>! = path.split("/");
+        defer delete parts;
+        if parts.length() == 0 {
+            return `${path}`;
+        }
+        return `${parts[parts.length() - 1]}`;
+    }
+}

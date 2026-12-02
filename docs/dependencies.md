@@ -9,7 +9,7 @@ deliberate commit that re-runs `mist run test`.
 | Package | Version or branch | Used by | Why |
 | --- | --- | --- | --- |
 | SDL3 (`sdl3`) | 3.4 | `engine/src/sdl-facade/`, the editor host | The window, events, gamepad, audio device and the SDL GPU API that draws everything. Behind the facade folder, so the rest of the engine never names it (`engine-structure.md`). |
-| SDL3_image, SDL3_ttf | 3.4, 3.2 | the world editor | Images and TrueType fonts for the editor's UI. The game doesn't use them. |
+| SDL3_image, SDL3_ttf | 3.4, 3.2 | the world editor; SDL3_ttf also the game | Images and TrueType fonts for the editor's UI. The game uses SDL3_ttf only to rasterise its overlay font at start-up (`engine/src/sdl-facade/text/`). |
 | cgltf (`cgltf`) | 1.15 | `renderer/GltfLoader.nox` | Reads `.glb` and `.gltf` meshes. |
 | stb_image (`stb_image`) | 2 | `renderer/Texture.nox` | Reads PNG textures. |
 | Nyx (`nyx-scripting-language`, `proto`) | through `lantern-native` | `engine/src/nyx/` | The scripting language the game is written in, hosted through its C API. |
@@ -18,8 +18,8 @@ deliberate commit that re-runs `mist run test`.
 | `lantern-native` | path (`engine/native`) | everything that calls Nyx or Chaos | One library holding Nyx's C API, the Chaos UI bridge and penumbra-bridge's C API, so there's exactly one copy of Nyx in a process. Built by CMake from `engine/native/mist.json`. |
 
 Not used, on purpose: no ECS (the world is a handful of typed stores), no physics engine (the character controller needs
-capsule casts against triangles, which `engine/src/physics/` implements in a few readable files), no font library (the
-HUD uses an embedded public-domain 8x8 bitmap font), no audio decoding library (`audio/Wav.nox` reads 16-bit PCM WAV) and
+capsule casts against triangles, which `engine/src/physics/` implements in a few readable files), no font layout library
+(SDL3_ttf only draws glyphs, and `renderer/Text.nox` lays text out), no audio decoding library (`audio/Wav.nox` reads 16-bit PCM WAV) and
 no threads besides SDL's own audio thread.
 
 Shaders are GLSL in `engine/shaders/`, compiled by `glslangValidator` to SPIR-V and by `spirv-cross` to Metal Shading

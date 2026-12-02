@@ -154,9 +154,10 @@ renderer one frame at a time, and `../docs/application-and-game-loop.md` the sta
   as the lit shader reads it, and `MeshData`), `Primitives.nox` (cube, box, plane, ramp, capsule, sphere, gem),
   `RenderWorld.nox` (`DrawItem`, `DirectionalLight`, the debug lines and the 2D `Overlay`), `Texture.nox`
   (`TextureData`, solid and checker textures, sRGB encoding, PNG loading through stb_image and `ToPngBytes`, written by
-  `Png.nox`), `GltfLoader.nox` (a `.glb` or `.gltf` flattened into one `MeshData` through cgltf) and the bitmap font: `FontData.nox` holds the glyphs of
-  Daniel Hepper's public-domain `font8x8_basic`, and `Text.nox` bakes them into the 128x48 atlas and lays text out into
-  the overlay.
+  `Png.nox`), `GltfLoader.nox` (a `.glb` or `.gltf` flattened into one `MeshData` through cgltf) and fonts: `FontData.nox` holds the glyphs of
+  Daniel Hepper's public-domain `font8x8_basic`, `Text.nox` bakes them into the 128x48 atlas, defines `Font` and lays
+  text out into the overlay, and `FontBuilder.nox` packs a TrueType font's glyphs, which
+  `src/sdl-facade/text/SdlTrueTypeFont.nox` rasterises with SDL3_ttf, into an atlas of their own.
 - `src/chaosui/` is the Rust `chaos-ui` crate, `lantern:::chaosui`: `ChaosUi` (starting Chaos on a `Runtime`, mounting
   components, keyboard, gamepad and mouse navigation that sends focus, press and release to the nodes, and Chaos's
   messages), `Node.nox` and `Style.nox` (the bridge's snapshot as `UiNode`s with their resolved Cosmos `Style`s),

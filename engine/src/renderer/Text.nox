@@ -89,52 +89,210 @@ lantern:::renderer :: namespace {
         };
     }
 
-    /** The atlas cell for an ASCII byte, or the `?` cell for anything else. */
-    GlyphCell :: (character: u8) -> u32 {
-        glyph~ u8 = REPLACEMENT_GLYPH;
-        if character >= FIRST_GLYPH && usize(character - FIRST_GLYPH) < GLYPH_COUNT {
+    /** The atlas cell for an ASCII character, or the `?` cell for anything else. */
+    GlyphCell :: (character: u32) -> u32 {
+        glyph~ u32 = u32(REPLACEMENT_GLYPH);
+        if character >= u32(FIRST_GLYPH) && usize(character - u32(FIRST_GLYPH)) < GLYPH_COUNT {
             glyph = character;
         }
-        return u32(glyph - FIRST_GLYPH);
+        return glyph - u32(FIRST_GLYPH);
     }
 
-    /** Whether a byte continues a multi-byte UTF-8 character. Those are skipped, so each character takes one cell. */
+    /** Whether a byte continues a multi-byte UTF-8 character rather than starting one. */
     IsUtf8Continuation :: (byte: u8) -> bool {
         return (byte & 192) == 128;
     }
 
-    /** The size in pixels `PushText` would cover with this text at this scale, for centring and backgrounds. */
-    MeasureText :: (text: string, scale: f32) -> Vec2 {
-        glyph: f32 = f32(GLYPH_SIZE) * scale;
-        widest~ usize = 0;
-        lineCount~ usize = 1;
-        lineLength~ usize = 0;
-        for byteIndex~ usize = 0; byteIndex < text.length(); byteIndex += 1 {
-            byte: u8 = text.byteAt(byteIndex);
-            if byte == NEWLINE {
-                if lineLength > widest {
-                    widest = lineLength;
-                }
-                lineLength = 0;
-                lineCount += 1;
-            } else if !IsUtf8Continuation(byte) {
-                lineLength += 1;
+    /**
+     * The Unicode code point of the UTF-8 character that starts at `byteIndex`. UTF-8 spends one byte on ASCII and two to
+     * four on everything else: the lead byte's high bits say how many, and each continuation byte adds six more bits. A
+     * broken sequence gives U+FFFD, which no font here has, so it shows as the replacement glyph.
+     */
+    DecodeCodePoint :: (text: string, byteIndex: usize) -> u32 {
+        lead: u8 = text.byteAt(byteIndex);
+        if lead < 128 {
+            return u32(lead);
+        }
+        continuationCount~ usize = 0;
+        codePoint~ u32 = 0;
+        if (lead & 224) == 192 {
+            continuationCount = 1;
+            codePoint = u32(lead & 31);
+        } else if (lead & 240) == 224 {
+            continuationCount = 2;
+            codePoint = u32(lead & 15);
+        } else if (lead & 248) == 240 {
+            continuationCount = 3;
+            codePoint = u32(lead & 7);
+        } else {
+            return UNICODE_REPLACEMENT_CHARACTER;
+        }
+        for offset~ usize = 1; offset <= continuationCount; offset += 1 {
+            if byteIndex + offset >= text.length() {
+                return UNICODE_REPLACEMENT_CHARACTER;
             }
+            next: u8 = text.byteAt(byteIndex + offset);
+            if !IsUtf8Continuation(next) {
+                return UNICODE_REPLACEMENT_CHARACTER;
+            }
+            codePoint = (codePoint << 6) | u32(next & 63);
         }
-        if lineLength > widest {
-            widest = lineLength;
-        }
-        height: f32 = glyph + f32(lineCount - 1) * LINE_HEIGHT_IN_GLYPH_PIXELS * scale;
-        return Vec2 { x: f32(widest) * glyph, y: height };
+        return codePoint;
+    }
+
+    /** U+FFFD, what a broken UTF-8 sequence decodes to. */
+    UNICODE_REPLACEMENT_CHARACTER: u32 : 65533;
+
+    /**
+     * One character of a font: where its picture is in the atlas and how it sits on the line. Sizes are in font pixels,
+     * the unit `scale` multiplies: the 8x8 font's glyphs are 8 font pixels square, and a TrueType font is sized so its
+     * capital letters are about as tall as the 8x8 font's.
+     */
+    Glyph :: struct {
+        /** The Unicode code point this glyph draws, such as 65 for `A` or 228 for `ä`. */
+        codePoint~ u32 = 0;
+        /** The top-left corner of its picture in the atlas, from 0 to 1. */
+        uvMinimum~ Vec2 = Vec2 { };
+        /** The bottom-right corner of its picture in the atlas. */
+        uvMaximum~ Vec2 = Vec2 { };
+        /** From the pen (the top of the line, where the glyph starts) to the picture's top-left corner. */
+        offset~ Vec2 = Vec2 { };
+        /** The picture's size. Zero for a space, which draws nothing. */
+        size~ Vec2 = Vec2 { };
+        /** How far the pen moves on after this glyph. Every glyph of the 8x8 font advances 8; a TrueType `i` less than an `m`. */
+        advance~ f32 = 0.0f;
     }
 
     /**
-     * Lays text out as one quad per glyph, left to right from `topLeft`, in screen pixels. `scale` is screen pixels per
-     * font pixel. Glyph corners are rounded to whole pixels so the font stays sharp. Non-ASCII characters show as `?`.
+     * A font ready to draw: its glyphs, the atlas texture they are pictures in, and the white texel solid shapes sample.
+     * Overlay text and overlay rectangles share the atlas, so the whole overlay stays one texture and one draw call.
+     *
+     * `BitmapFont` makes the built-in 8x8 font, which is always there. A TrueType font is rasterised into the same shape
+     * by the SDL facade (`lantern:::sdl:::LoadTrueTypeFont`) and packed by `FontBuilder`; the renderer never reads a
+     * font file itself.
+     */
+    Font :: class {
+    public:
+        /** Every glyph, sorted by code point so `GlyphFor` can binary search. */
+        glyphs~ Array<Glyph>! = [];
+        /** The pixels to upload; owned. Overlay quads sample it through `RenderWorld.overlayTexture`. */
+        atlas~ TextureData*!;
+        /** Where solid shapes sample: the middle of an all-white patch of the atlas. */
+        whiteUv~ Vec2 = Vec2 { };
+        /** The distance from one line's top to the next's, in font pixels. */
+        lineHeight~ f32 = LINE_HEIGHT_IN_GLYPH_PIXELS;
+        /** How tall one line of text is when measured, in font pixels: from the top of a capital to the bottom of a `g`. */
+        lineBoxHeight~ f32 = 8.0f;
+        /** Which glyph stands in for a character the font doesn't have, `?`. */
+        replacementIndex~ usize = 0;
+        /** A name for logs, such as `FiraSans-Regular.ttf` or `built-in 8x8`. */
+        name~ string!;
+
+        /** A font around an atlas; add the glyphs in code point order, then call `Finish`. */
+        Font~: (atlasPixels: TextureData*!, fontName: string) {
+            atlas = atlasPixels!;
+            name = `${fontName}`;
+        }
+
+        /** Frees the glyph list, the atlas pixels and the name. */
+        !Font~: () {
+            delete glyphs;
+            delete atlas;
+            delete name;
+        }
+
+        /** Remembers which glyph is the replacement once every glyph is in. */
+        Finish~: () -> void {
+            if found := IndexOf(u32(REPLACEMENT_GLYPH)) {
+                replacementIndex = found;
+            }
+        }
+
+        /** Where a code point's glyph is in `glyphs`, or null when the font doesn't have it. A binary search: halve the range until it is found. */
+        IndexOf :: (codePoint: u32) -> usize? {
+            low~ usize = 0;
+            high~ usize = glyphs.length();
+            while low < high {
+                middle: usize = low + (high - low) / 2;
+                found: u32 = glyphs[middle].codePoint;
+                if found == codePoint {
+                    return middle;
+                }
+                if found < codePoint {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+            return null;
+        }
+
+        /** The glyph for a code point, or the replacement `?` when the font doesn't have it. */
+        GlyphFor :: (codePoint: u32) -> Glyph {
+            if found := IndexOf(codePoint) {
+                return glyphs[found];
+            }
+            return glyphs[replacementIndex];
+        }
+    }
+
+    /**
+     * The built-in 8x8 font as a `Font`: printable ASCII, every glyph 8 font pixels square and 8 apart, lines 10 apart.
+     * Anything outside ASCII, `ä` included, shows as `?`. Used until a game names a TrueType font, and whenever one
+     * fails to load.
+     */
+    BitmapFont :: () -> Font*! {
+        font := new Font(FontAtlas(), BITMAP_FONT_NAME);
+        glyphUvSize: Vec2 = Vec2 { x: f32(GLYPH_SIZE) / f32(ATLAS_WIDTH), y: f32(GLYPH_SIZE) / f32(ATLAS_HEIGHT) };
+        cellSize: f32 = f32(GLYPH_SIZE);
+        for cell~ u32 = 0; usize(cell) < GLYPH_COUNT; cell += 1 {
+            codePoint: u32 = cell + u32(FIRST_GLYPH);
+            uvMinimum: Vec2 = Vec2 { x: f32(CellOriginX(cell)) / f32(ATLAS_WIDTH), y: f32(CellOriginY(cell)) / f32(ATLAS_HEIGHT) };
+            pictureSize~ Vec2 = Vec2 { x: cellSize, y: cellSize };
+            if codePoint == u32(SPACE) {
+                pictureSize = Vec2 { };
+            }
+            font->glyphs.push(Glyph { codePoint: codePoint, uvMinimum: uvMinimum, uvMaximum: uvMinimum + glyphUvSize, offset: Vec2 { }, size: pictureSize, advance: cellSize });
+        }
+        font->whiteUv = WhiteTexelUv();
+        font->lineHeight = LINE_HEIGHT_IN_GLYPH_PIXELS;
+        font->lineBoxHeight = cellSize;
+        font->Finish();
+        return font!;
+    }
+
+    /** The name the built-in font goes by in logs. */
+    BITMAP_FONT_NAME: string : "built-in 8x8";
+
+    /** The size in pixels `PushText` would cover with this text at this scale, for centring and backgrounds. */
+    MeasureText :: (font: Font*, text: string, scale: f32) -> Vec2 {
+        widest~ f32 = 0.0f;
+        lineCount~ usize = 1;
+        lineWidth~ f32 = 0.0f;
+        for byteIndex~ usize = 0; byteIndex < text.length(); byteIndex += 1 {
+            byte: u8 = text.byteAt(byteIndex);
+            if IsUtf8Continuation(byte) {
+                continue;
+            }
+            if byte == NEWLINE {
+                widest = Math:::max(widest, lineWidth);
+                lineWidth = 0.0f;
+                lineCount += 1;
+            } else {
+                lineWidth += font->GlyphFor(DecodeCodePoint(text, byteIndex)).advance;
+            }
+        }
+        widest = Math:::max(widest, lineWidth);
+        height: f32 = font->lineBoxHeight + f32(lineCount - 1) * font->lineHeight;
+        return Vec2 { x: widest * scale, y: height * scale };
+    }
+
+    /**
+     * Lays text out as one quad per glyph, left to right from `topLeft`, in screen pixels, in the overlay's font.
+     * `scale` is screen pixels per font pixel. Each quad's corner is rounded to a whole pixel so glyphs stay sharp, while
+     * the pen keeps its fractions so spacing stays even. A character the font lacks shows as `?`.
      */
     PushText :: (overlay: Overlay~*, text: string, topLeft: Vec2, scale: f32, color: lantern:::core:::Color) -> void {
-        glyph: f32 = f32(GLYPH_SIZE) * scale;
-        glyphUvSize: Vec2 = Vec2 { x: f32(GLYPH_SIZE) / f32(ATLAS_WIDTH), y: f32(GLYPH_SIZE) / f32(ATLAS_HEIGHT) };
         pen~ Vec2 = topLeft;
         for byteIndex~ usize = 0; byteIndex < text.length(); byteIndex += 1 {
             byte: u8 = text.byteAt(byteIndex);
@@ -142,16 +300,15 @@ lantern:::renderer :: namespace {
                 continue;
             }
             if byte == NEWLINE {
-                pen = Vec2 { x: topLeft.x, y: pen.y + LINE_HEIGHT_IN_GLYPH_PIXELS * scale };
+                pen = Vec2 { x: topLeft.x, y: pen.y + overlay->font->lineHeight * scale };
                 continue;
             }
-            if byte != SPACE {
-                cell: u32 = GlyphCell(byte);
-                uvMin: Vec2 = Vec2 { x: f32(CellOriginX(cell)) / f32(ATLAS_WIDTH), y: f32(CellOriginY(cell)) / f32(ATLAS_HEIGHT) };
-                corner: Vec2 = Vec2 { x: Math:::round(pen.x), y: Math:::round(pen.y) };
-                overlay->Quad(corner, corner + Vec2 { x: glyph, y: glyph }, uvMin, uvMin + glyphUvSize, color);
+            glyph: Glyph = overlay->font->GlyphFor(DecodeCodePoint(text, byteIndex));
+            if glyph.size.x > 0.0f && glyph.size.y > 0.0f {
+                corner: Vec2 = Vec2 { x: Math:::round(pen.x + glyph.offset.x * scale), y: Math:::round(pen.y + glyph.offset.y * scale) };
+                overlay->Quad(corner, corner + glyph.size * scale, glyph.uvMinimum, glyph.uvMaximum, color);
             }
-            pen = Vec2 { x: pen.x + glyph, y: pen.y };
+            pen = Vec2 { x: pen.x + glyph.advance * scale, y: pen.y };
         }
     }
 
