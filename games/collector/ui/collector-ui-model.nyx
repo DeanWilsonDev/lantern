@@ -1,151 +1,151 @@
+BattleSideView :: import BattleSideView;
+ChoiceRow :: import ChoiceRow;
+ChoiceView :: import ChoiceView;
+KeyHint :: import KeyHint;
 Screen :: import Screen;
+TeamCardView :: import TeamCardView;
+TeamDetailView :: import TeamDetailView;
 TextWrap :: import TextWrap;
 
 // Everything the UI shows, and the choice it sends back: the bridge between the modes (modes/) and the Chaos components
 // (ui/*.chaos).
 //
 // The UI is retained, not redrawn by the game each frame. The engine mounts the components once, and a field marked
-// `@signal` is watched: a component that read it re-renders when it is written, and nothing else does. So every setter
-// here writes only when the value really changed, and a mode can call them every frame for nothing.
+// `@signal` is watched: a component that read it re-renders when it is written with a different value, and nothing else
+// does. Writing the same value again (an equal string, array or `data` value) wakes nobody, so a mode can call the
+// setters here every frame for nothing.
 //
-// Each screen has its own fields: the HUD's (always shown), the dialog box's, the battle screen's and the collection
-// screen's.
+// Each screen has its own fields: the HUD's (always shown), the dialog box's, the battle screen's and the team screen's.
 CollectorUiModel :: class {
 public:
     @signal screen~ Screen = Screen:::Exploring;
 
-    @signal status~ string = "";
+    @signal hudArea~ string = "";
+    @signal hudChips~ Array<string> = [];
+    @signal hintKey~ string = "";
     @signal hintRows~ Array<string> = [];
     @signal toastRows~ Array<string> = [];
-    @signal controls~ string = "";
+    @signal controlHints~ Array<KeyHint> = [];
 
     @signal dialogSpeaker~ string = "";
     @signal dialogRows~ Array<string> = [];
-    @signal dialogFooter~ string = "";
+    @signal dialogPage~ string = "";
+    dialogHints: Array<KeyHint> = [{ key: "Enter", action: "continue" }];
 
     @signal battleTitle~ string = "";
-    @signal battlePlayerLine~ string = "";
-    @signal battleOpponentLine~ string = "";
-    @signal battlePlayerBar~ Array<string> = [];
-    @signal battleOpponentBar~ Array<string> = [];
-    @signal battlePrompt~ string = "";
-    @signal battleDetail~ string = "";
+    @signal battlePlayer~ BattleSideView = {};
+    @signal battleOpponent~ BattleSideView = {};
+    @signal battleLayout~ string = "text";
+    @signal battlePromptRows~ Array<string> = [];
+    @signal battleDetailRows~ Array<string> = [];
     @signal battleRows~ Array<string> = [];
-    @signal battleFooter~ string = "";
+    @signal choiceRows~ Array<ChoiceRow> = [];
+    @signal backChoice~ ChoiceView = {};
+    @signal battlePage~ string = "";
+    @signal battleHints~ Array<KeyHint> = [];
     @signal choices~ Array<string> = [];
+    @signal choiceKinds~ Array<string> = [];
 
     @signal collectionTitle~ string = "";
     @signal collectionSubtitle~ string = "";
-    @signal collectionRows~ Array<string> = [];
-    @signal collectionFooter~ string = "";
+    @signal collectionPage~ string = "";
+    @signal teamCards~ Array<TeamCardView> = [];
+    @signal teamDetail~ TeamDetailView = {};
+    @signal collectionHints~ Array<KeyHint> = [];
 
     // The choice button clicked this frame (from 0), or -1. Not a signal: nothing draws it. The battle mode takes it.
     pickedChoice~ i32 = -1;
 
-    static HUD_ROW_CHARACTERS :: 52;
-    static WIDE_ROW_CHARACTERS :: 64;
-    static BAR_SEGMENTS :: 20;
+    // How many characters fit on one row of each kind of text. A character of the UI font is about half as wide as the
+    // text is tall (9 points at 16 point text, 13 at 24, 18 at 32), so these keep a row inside its box on a 1280 by 720
+    // window.
+    static HUD_ROW_CHARACTERS :: 40;
+    static TOAST_ROW_CHARACTERS :: 44;
+    static DIALOG_ROW_CHARACTERS :: 62;
+    static BATTLE_ROW_CHARACTERS :: 62;
+    static MENU_PROMPT_CHARACTERS :: 30;
+    static PROMPT_CHARACTERS :: 52;
+    static DETAIL_CHARACTERS :: 96;
+    static MENU_LABEL_CHARACTERS :: 8;
+    static BIG_LABEL_CHARACTERS :: 16;
+    static GRID_LABEL_CHARACTERS :: 30;
 
     Show~: (next: Screen) -> void {
-        if screen != next {
-            screen = next;
-        }
+        screen = next;
     }
 
-    SetStatus~: (text: string) -> void {
-        if status != text {
-            status = text;
-        }
+    // The area's name, drawn on its own plate at the top left, and short facts beside it ("Team 6", "Coins 100").
+    SetLocation~: (area: string, chips: Array<string>) -> void {
+        hudArea = area;
+        hudChips = chips;
     }
 
-    SetControls~: (text: string) -> void {
-        if controls != text {
-            controls = text;
-        }
+    SetControls~: (hints: Array<KeyHint>) -> void {
+        controlHints = hints;
     }
 
-    SetHint~: (text: string) -> void {
-        rows := Wrapped(text, HUD_ROW_CHARACTERS);
-        if !TextWrap:::Same(rows, hintRows) {
-            hintRows = rows;
-        }
+    // What E does here, as a key and a few words: ("E", "talk to Rowan"). An empty text hides it.
+    SetHint~: (key: string, text: string) -> void {
+        hintKey = key;
+        hintRows = Wrapped(text, HUD_ROW_CHARACTERS);
     }
 
     SetToast~: (text: string) -> void {
-        rows := Wrapped(text, HUD_ROW_CHARACTERS);
-        if !TextWrap:::Same(rows, toastRows) {
-            toastRows = rows;
-        }
+        toastRows = Wrapped(text, TOAST_ROW_CHARACTERS);
     }
 
-    SetDialog~: (speaker: string, page: string, footer: string) -> void {
-        if dialogSpeaker != speaker {
-            dialogSpeaker = speaker;
-        }
-        rows := Wrapped(page, WIDE_ROW_CHARACTERS);
-        if !TextWrap:::Same(rows, dialogRows) {
-            dialogRows = rows;
-        }
-        if dialogFooter != footer {
-            dialogFooter = footer;
-        }
+    SetDialog~: (speaker: string, page: string, pageNumber: i32, pageCount: i32) -> void {
+        dialogSpeaker = speaker;
+        dialogRows = Wrapped(page, DIALOG_ROW_CHARACTERS);
+        dialogPage = pageCount > 1 ? `${pageNumber:d} / ${pageCount:d}` : "";
     }
 
-    // The two sides' lines and health bars. A health below 0 hides that side's bar.
-    SetBattleSides~: (title: string, playerLine: string, opponentLine: string, playerHealth: f32, opponentHealth: f32) -> void {
-        playerBar := Bar(playerHealth);
-        if !TextWrap:::Same(playerBar, battlePlayerBar) {
-            battlePlayerBar = playerBar;
-        }
-        opponentBar := Bar(opponentHealth);
-        if !TextWrap:::Same(opponentBar, battleOpponentBar) {
-            battleOpponentBar = opponentBar;
-        }
-        if battleTitle != title {
-            battleTitle = title;
-        }
-        if battlePlayerLine != playerLine {
-            battlePlayerLine = playerLine;
-        }
-        if battleOpponentLine != opponentLine {
-            battleOpponentLine = opponentLine;
-        }
+    SetBattleSides~: (title: string, player: BattleSideView, opponent: BattleSideView) -> void {
+        battleTitle = title;
+        battlePlayer = player;
+        battleOpponent = opponent;
     }
 
-    // The middle of the battle screen: a prompt with a line under it (a question), or rows of text (a lesson page or what
-    // just happened), the choice buttons and the footer.
-    SetBattleBody~: (prompt: string, detail: string, text: string, options: Array<string>, footer: string) -> void {
-        if battlePrompt != prompt {
-            battlePrompt = prompt;
+    // The middle of the battle screen. With no options it is a page of text (an intro page, or what just happened) and
+    // `page` says which ("1 / 3"). With options it is the turn's prompt and its buttons, laid out one of three ways:
+    // - "menu": a few short words (Fight, Bag, Team, Run) in a two by two grid beside the prompt;
+    // - "grid": buttons two to a row under the prompt;
+    // - "list": one to a row, when a label is too long for half the width.
+    // A "back" option is taken out of the grid and drawn small in the bottom corner, where Esc also presses it.
+    SetBattleBody~: (prompt: string, detail: string, text: string, options: Array<ChoiceView>, page: string, hints: Array<KeyHint>) -> void {
+        layout := Layout(options);
+        battleLayout = layout;
+        battlePromptRows = Wrapped(prompt, layout == "menu" ? MENU_PROMPT_CHARACTERS : PROMPT_CHARACTERS);
+        battleDetailRows = Wrapped(detail, DETAIL_CHARACTERS);
+        battleRows = Wrapped(text, BATTLE_ROW_CHARACTERS);
+        back~ ChoiceView = {};
+        shown~ Array<ChoiceView> = [];
+        labels~ Array<string> = [];
+        kinds~ Array<string> = [];
+        for option in options {
+            labels.add(option.label);
+            kinds.add(option.kind);
+            if option.kind == "back" {
+                back = { ...option, size: "small" };
+            } else {
+                shown.add({ ...option, size: option.label.codePointCount() > BIG_LABEL_CHARACTERS ? "small" : "" });
+            }
         }
-        if battleDetail != detail {
-            battleDetail = detail;
-        }
-        rows := Wrapped(text, WIDE_ROW_CHARACTERS);
-        if !TextWrap:::Same(rows, battleRows) {
-            battleRows = rows;
-        }
-        if !TextWrap:::Same(options, choices) {
-            choices = options;
-        }
-        if battleFooter != footer {
-            battleFooter = footer;
-        }
+        choiceRows = Rows(shown, layout == "list" ? 1 : 2);
+        backChoice = back;
+        choices = labels;
+        choiceKinds = kinds;
+        battlePage = page;
+        battleHints = hints;
     }
 
-    SetCollection~: (title: string, subtitle: string, rows: Array<string>, footer: string) -> void {
-        if collectionTitle != title {
-            collectionTitle = title;
-        }
-        if collectionSubtitle != subtitle {
-            collectionSubtitle = subtitle;
-        }
-        if !TextWrap:::Same(rows, collectionRows) {
-            collectionRows = rows;
-        }
-        if collectionFooter != footer {
-            collectionFooter = footer;
-        }
+    SetCollection~: (title: string, subtitle: string, page: string, cards: Array<TeamCardView>, detail: TeamDetailView, hints: Array<KeyHint>) -> void {
+        collectionTitle = title;
+        collectionSubtitle = subtitle;
+        collectionPage = page;
+        teamCards = cards;
+        teamDetail = detail;
+        collectionHints = hints;
     }
 
     // Called by a choice button's handler. The engine runs UI handlers just before the frame's OnUpdate hooks, so the
@@ -160,21 +160,52 @@ public:
         return picked;
     }
 
-    ChoiceLabel :: (index: i32) -> string {
-        guard index < choices.length() return "";
-        return choices[index];
+    // The index of the "back" option, or -1 when there is none. Esc presses it.
+    BackIndex :: () -> i32 {
+        return backChoice.index;
+    }
+
+    GridChoice :: (position: i32) -> ChoiceView {
+        guard position >= 0 return backChoice.index < 0 ? ChoiceView { kind: "none" } : backChoice;
+        row := position / 2;
+        guard row < choiceRows.length() return ChoiceView { kind: "none" };
+        return position % 2 == 0 ? choiceRows[row].left : choiceRows[row].right;
+    }
+
+    RowShown :: (row: i32) -> bool {
+        return row < choiceRows.length();
     }
 
 private:
-    // A health bar as segments, each "full", "low" (the whole bar turns to this under a quarter) or "empty".
-    static Bar :: (health: f32) -> Array<string> {
-        segments~ Array<string> = [];
-        guard health >= 0.0f return segments;
-        filled := i32(health * f32(BAR_SEGMENTS) + 0.999f);
-        for index~ i32 = 0; index < BAR_SEGMENTS; index++ {
-            segments.add(index < filled ? (health < 0.25f ? "low" : "full") : "empty");
+    static Layout :: (options: Array<ChoiceView>) -> string {
+        guard options.length() > 0 return "text";
+        menu~ bool = options.length() <= 4;
+        list~ bool = false;
+        for option in options {
+            length := option.label.codePointCount();
+            if length > MENU_LABEL_CHARACTERS || option.tag != "" || option.note != "" {
+                menu = false;
+            }
+            if length > GRID_LABEL_CHARACTERS {
+                list = true;
+            }
         }
-        return segments;
+        if menu {
+            return "menu";
+        }
+        return list ? "list" : "grid";
+    }
+
+    static Rows :: (shown: Array<ChoiceView>, perRow: i32) -> Array<ChoiceRow> {
+        rows~ Array<ChoiceRow> = [];
+        for index~ i32 = 0; index < shown.length(); index += perRow {
+            right: ChoiceView = when (perRow > 1) {
+                true -> index + 1 < shown.length() ? shown[index + 1] : {},
+                false -> ChoiceView { kind: "none" }
+            };
+            rows.add({ left: shown[index], right: right, single: perRow == 1 });
+        }
+        return rows;
     }
 
     static Wrapped :: (text: string, rowCharacters: i32) -> Array<string> {

@@ -110,6 +110,14 @@ public:
         if (Diff.OnHover) OnHover = *Diff.OnHover;
         if (Diff.OnHoverEnd) OnHoverEnd = *Diff.OnHoverEnd;
         for (const auto& [Name, Value] : Diff.Numbers) Numbers[Name] = Value;
+        for (const auto& Name : Diff.Removed) {
+            if (Name == "onPress") OnPress = nullptr;
+            else if (Name == "onRelease") OnRelease = nullptr;
+            else if (Name == "onFocus") OnFocus = nullptr;
+            else if (Name == "onHover") OnHover = nullptr;
+            else if (Name == "onHoverEnd") OnHoverEnd = nullptr;
+            else Numbers.erase(Name);
+        }
     }
 
     std::size_t     GetChildCount() const override { return Children_.size(); }

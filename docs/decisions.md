@@ -2507,3 +2507,30 @@ has one topic). Both are built from the topics of the monsters in that area's ta
 matches what can be caught there. Their ids end in `-gebiet-wortquiz`, `-gebiet-themen` and `-gebiet-artikel`, so they
 can't collide with hand-placed games. Placement skips the tiles on any character's walking route. Provisional
 (2026-12-02): not reviewed by Dean.
+
+## D-315: The collector's screens are redrawn from structured views, so every screen fits
+
+Every collector screen was a column of pre-formatted text lines, and some ran off the screen (the team list held every
+monster at the inn). The modes now hand the UI model small `data` views (`games/collector/ui/ui-views.nyx`) and the
+components draw them:
+
+- Battle: a cream health card per side with the name, a level badge, a topic chip and a bar that turns from green to
+  yellow to red; the main menu's four choices in a coloured two by two grid beside the prompt; moves and answers in a
+  grid under it, each with its number key, a topic chip and a note (word level, "Bonus"); Back drawn small in the corner
+  and pressed by Esc. Minigames show what is left and the misses still allowed on the cards (`BattleSession.ShowTally`).
+- Team: at most six cards a page (the party, then the inn six at a time, A and D to turn), and the selected monster in
+  full beside them: description, health, experience to the next level, when it evolves and the four words it knows.
+- Dialog, HUD and shop: a speaker plate, key caps for every hint, the area on its own plate with team, coins and caught
+  beside it, and six items a shop (Leave is Esc).
+
+`BattleChoice` gains optional `tag`, `note` and `kind`, and `BattleSession` the health cards' parts; a rule set that
+sets none of them still draws as before, with its line as the card's name. Topic colours come from the topic's letters
+(`UiLook:::TagTone`), so a pack needs no colour data. Provisional (2026-12-03): not reviewed by Dean.
+
+## D-316: Cosmos colours are sRGB, as in CSS
+
+The overlay draws in linear colour and the window encodes it to sRGB, but Chaos UI colours went in as written, so every
+Cosmos colour was encoded twice and came out pale (a dark `#1C2638` panel showed as a light grey). `ColorFromRaw` in
+`engine/src/chaosui/Style.nox` now decodes each channel from sRGB first, so a colour in a `.cosmos` file is the colour on
+screen. Alpha is unchanged. This darkens and saturates every Chaos UI, the platformer's included, to what its
+stylesheets say. Provisional (2026-12-03): not reviewed by Dean.

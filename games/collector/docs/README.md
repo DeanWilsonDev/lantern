@@ -18,9 +18,15 @@ LANTERN_SHADER_DIRECTORY=$PWD/shaders/compiled nox run --release -- ../games/col
 COLLECTOR_PACK=german LANTERN_SHADER_DIRECTORY=$PWD/shaders/compiled nox run --release -- ../games/collector
 ```
 
-Arrows or the left stick walk, E talks or reads, Tab opens the team, Esc saves and quits; in battle, 1 to 6 pick.
+Arrows or the left stick walk, E talks or reads, Tab opens the team, Esc saves and quits; in battle, 1 to 6 pick and
+Esc goes back out of a submenu. On the team screen, Up and Down choose and A and D turn the inn's pages.
 `COLLECTOR_NEW_GAME=1` ignores the save. For screenshots, `COLLECTOR_SHOWCASE` opens a screen at the start:
-`area:lindenstadt:19:20`, `battle:feldweg-lisa`, `wild:brotling`, `collection` or `dialog:<id>`. The tests are `engine/tests/collector/` and run with `mist run test`.
+`area:lindenstadt:19:20`, `battle:feldweg-lisa`, `wild:brotling`, `collection`, `dialog:<id>` or `shop:<id>` (a dialog
+with a shop).
+
+The screens are Chaos components in `ui/`, styled in `ui/*.cosmos` (the palette is at the top of `global.cosmos`). The
+modes fill `ui/collector-ui-model.nyx` with the `data` views in `ui/ui-views.nyx`: a health card per side, a button per
+choice, key hints, and the team screen's cards. The tests are `engine/tests/collector/` and run with `mist run test`.
 
 ## The write-ups
 
