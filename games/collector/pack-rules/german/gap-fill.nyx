@@ -8,28 +8,23 @@ JsonRead :: import JsonRead;
 Progress :: import Progress;
 RuleSet :: import RuleSet;
 
-// The German pack's battle rules: sentences with a gap, and you pick what fills it. This is the test of whether the
-// framework is content-neutral: nothing outside this folder and the German content knows about sentences, gaps or
-// words. Everything it needs beyond the contract is listed in docs/german-pack-extensions.md.
+// The German pack's lesson rules: a teacher's pages, then sentences with a gap, and you pick what fills it. The school's
+// lessons and the gym's quiz round use it; battles between monsters use the monster battle and the German word check.
+// Nothing outside this folder and the German content knows about sentences or gaps. Everything it needs beyond the
+// contract is listed in docs/german-pack-extensions.md.
 //
 // The challenge's parameters:
 // - `questions`: each has a `sentence` with "___" for the gap, its `english`, the accepted `answers`, the `choices` to
-//   show, the `wordId` it practises (a definition id, or ""), its `grammarTag` ("vocabulary" when the gap is the word
-//   itself, else the grammar point, such as "articles") and a `why` shown after a wrong answer.
-// - `questionChallengeIds`: other challenges whose questions are asked too (the gym asks every sentence of the area).
-// - `lessonPages`: shown before the first question (a trainer teaching a grammar point).
-// - `misses`: how many wrong answers lose the battle.
-// - `rewardDefinitionId`: collected on a win.
-//
-// A right answer about a word you own adds 1 to that word's "mastery", a per-instance number the gate reads. A question
-// about a word you haven't found offers "(I haven't found this word yet)" in place of the word, which is always a miss:
-// to beat the gym you need the words.
+//   show, its `grammarTag` (the grammar point, such as "articles") and a `why` shown after a wrong answer.
+// - `questionChallengeIds`: other challenges whose questions are asked too.
+// - `lessonPages`: shown before the first question.
+// - `misses`: how many wrong answers lose the lesson.
+// - `rewardCoins`: coins for passing.
 GapQuestion :: data {
     sentence: string = "";
     english: string = "";
     answers: Array<string> = [];
     choices: Array<string> = [];
-    wordId: string = "";
     grammarTag: string = "";
     why: string = "";
 }
@@ -41,8 +36,7 @@ public:
     questionIndex~ i32 = 0;
     misses~ i32 = 0;
     missesAllowed~ i32 = 3;
-    rewardDefinitionId~ string = "";
-    ownedWords~ Array<string> = [];
+    rewardCoins~ i32 = 0;
 }
 
 GapFill :: class {
@@ -51,9 +45,6 @@ implements:
 
 public:
     static GAP :: "___";
-    static NOT_FOUND_YET :: "(I haven't found this word yet)";
-    static MASTERY :: "mastery";
-    static VOCABULARY :: "vocabulary";
 
     Id :: () -> string {
         return "gap-fill";
@@ -64,11 +55,10 @@ public:
         session.challengeId = challenge.id;
         session.title = challenge.displayName;
         session.opponentName = challenge.opponentName;
-        session.ownedWords = progress.DistinctOwned();
         if parameters := challenge.parameters {
             session.introPages = JsonRead:::TextList(parameters, "lessonPages");
             session.missesAllowed = JsonRead:::Whole(parameters, "misses", 3);
-            session.rewardDefinitionId = JsonRead:::Text(parameters, "rewardDefinitionId", "");
+            session.rewardCoins = JsonRead:::Whole(parameters, "rewardCoins", 0);
             session.questions = ReadQuestions(parameters);
             for otherId in JsonRead:::TextList(parameters, "questionChallengeIds") {
                 guard other := library.FindChallenge(otherId) continue;
@@ -105,9 +95,6 @@ public:
         picked := choice.label;
         if question.answers.contains(picked) {
             outcome.messages.add(`Richtig! ${question.sentence.replace(GAP, picked)}`);
-            if question.wordId != "" && gaps.ownedWords.contains(question.wordId) {
-                outcome.instanceChanges.add({ definitionId: question.wordId, number: MASTERY, delta: 1.0f });
-            }
         } else {
             gaps.misses += 1;
             right := question.answers.length() > 0 ? question.answers[0] : "?";
@@ -122,10 +109,10 @@ public:
         }
         gaps.questionIndex += 1;
         if gaps.questionIndex >= gaps.questions.length() {
-            outcome.messages.add("You filled every gap. You win!");
-            if gaps.rewardDefinitionId != "" {
-                outcome.collectDefinitionIds.add(gaps.rewardDefinitionId);
-                outcome.messages.add(`${gaps.opponentName} gives you a word: ${library.NameOf(gaps.rewardDefinitionId)}.`);
+            outcome.messages.add("You filled every gap. Well done!");
+            if gaps.rewardCoins > 0 {
+                outcome.coinsDelta += gaps.rewardCoins;
+                outcome.messages.add(`${gaps.opponentName} gives you ${gaps.rewardCoins:d} coins.`);
             }
             return Finish(gaps, outcome, true);
         }
@@ -142,7 +129,6 @@ private:
                 english: JsonRead:::Text(item, "english", ""),
                 answers: JsonRead:::TextList(item, "answers"),
                 choices: JsonRead:::TextList(item, "choices"),
-                wordId: JsonRead:::Text(item, "wordId", ""),
                 grammarTag: JsonRead:::Text(item, "grammarTag", ""),
                 why: JsonRead:::Text(item, "why", "")
             });
@@ -150,17 +136,10 @@ private:
         return questions;
     }
 
-    // Shows the current question: its sentence, its English and its choices, with a word you haven't found replaced.
+    // Shows the current question: its sentence, its English and its choices.
     static Ask :: (gaps~ GapFillSession) -> void {
         question := gaps.questions[gaps.questionIndex];
-        shown~ Array<string> = [];
-        for option in question.choices {
-            if question.wordId != "" && !gaps.ownedWords.contains(question.wordId) && question.answers.contains(option) && question.grammarTag == VOCABULARY {
-                shown.add(NOT_FOUND_YET);
-            } else {
-                shown.add(option);
-            }
-        }
+        shown := question.choices;
         gaps.shownChoices = shown;
         gaps.expectedChoice = -1;
         for index~ i32 = 0; index < shown.length(); index++ {

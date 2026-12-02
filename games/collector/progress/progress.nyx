@@ -1,9 +1,17 @@
 ContentLibrary :: import ContentLibrary;
+Definition :: import Definition;
+Growth :: import Growth;
+ItemStack :: import ItemStack;
 OwnedInstance :: import OwnedInstance;
 
 // Everything about one playthrough that a save keeps: what the player owns, the flags content has set, where they are,
-// which areas are open, and their settings. The engine knows none of this; progress/save-file.nyx turns it into the
-// JSON the engine's `lantern:::save` writes.
+// which areas are open, coins and items, and their settings. The engine knows none of this; progress/save-file.nyx
+// turns it into the JSON the engine's `lantern:::save` writes.
+//
+// - `instances` is everything caught. `party` holds the ids of the up to six that travel with the player, in order:
+//   the first healthy one fights first. The rest wait at the inn.
+// - `seen` lists every definition met, caught or not, for the collection screen.
+// - `healAreaId`, `healX`, `healZ` is where the player wakes after their whole party faints: the last place they healed.
 //
 // Flags are plain strings. Content sets its own ("met-rowan"), and the game sets two kinds itself: "won:<challengeId>"
 // when a challenge is won and "opened:<gateId>" when a gate opens.
@@ -11,41 +19,160 @@ Progress :: class {
 public:
     packId~ string = "";
     instances~ Array<OwnedInstance> = [];
+    party~ Array<i32> = [];
+    nextInstanceId~ i32 = 1;
+    seen~ Array<string> = [];
     flags~ Array<string> = [];
     currentAreaId~ string = "";
     tileX~ i32 = 0;
     tileZ~ i32 = 0;
     unlockedAreaIds~ Array<string> = [];
+    coins~ i32 = 0;
+    items~ Dictionary<string, i32> = {};
+    healAreaId~ string = "";
+    healX~ i32 = -1;
+    healZ~ i32 = -1;
     settings~ Dictionary<string, string> = {};
 
     Owns :: (definitionId: string) -> bool {
-        return IndexOf(definitionId) >= 0;
+        for instance in instances {
+            if instance.definitionId == definitionId {
+                return true;
+            }
+        }
+        return false;
     }
 
-    // Adds an instance. Returns false, adding nothing, when duplicates aren't allowed and one is already owned.
-    Add~: (definitionId: string, acquiredBy: string, duplicatesAllowed: bool) -> bool {
-        guard duplicatesAllowed || !Owns(definitionId) return false;
-        instances.add({ definitionId: definitionId, acquiredBy: acquiredBy });
-        return true;
+    // Adds an instance of `definition` at `level`, knowing what its learnset teaches by then, at full health. It joins
+    // the party when there is room. Returns its id, or 0 when duplicates aren't allowed and one is already owned.
+    Add~: (definition: Definition, level: i32, acquiredBy: string, duplicatesAllowed: bool) -> i32 {
+        guard duplicatesAllowed || !Owns(definition.id) return 0;
+        instance: OwnedInstance = {
+            id: nextInstanceId,
+            definitionId: definition.id,
+            level: level,
+            experience: Growth:::ExperienceForLevel(level),
+            health: Growth:::MaximumHealth(definition, level),
+            knownActionIds: definition.ActionsAt(level),
+            acquiredBy: acquiredBy
+        };
+        nextInstanceId++;
+        instances.add(instance);
+        if party.length() < Growth:::PARTY_SIZE {
+            party.add(instance.id);
+        }
+        See(definition.id);
+        return instance.id;
+    }
+
+    See~: (definitionId: string) -> void {
+        if !seen.contains(definitionId) {
+            seen.add(definitionId);
+        }
+    }
+
+    IndexOfInstance :: (instanceId: i32) -> i32 {
+        for index~ i32 = 0; index < instances.length(); index++ {
+            if instances[index].id == instanceId {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    Instance :: (instanceId: i32) -> OwnedInstance? {
+        index := IndexOfInstance(instanceId);
+        guard index >= 0 return null;
+        return instances[index];
+    }
+
+    // Replaces the instance with the same id.
+    Store~: (instance: OwnedInstance) -> void {
+        index := IndexOfInstance(instance.id);
+        guard index >= 0;
+        instances[index] = instance;
+    }
+
+    // The party's instances, in order.
+    PartyInstances :: () -> Array<OwnedInstance> {
+        members~ Array<OwnedInstance> = [];
+        for instanceId in party {
+            if member := Instance(instanceId) {
+                members.add(member);
+            }
+        }
+        return members;
+    }
+
+    HasHealthyMember :: () -> bool {
+        for member in PartyInstances() {
+            if !member.IsFainted() {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Fills every owned instance's health.
+    HealAll~: (library: ContentLibrary) -> void {
+        for index~ i32 = 0; index < instances.length(); index++ {
+            instance~ OwnedInstance = instances[index];
+            guard definition := library.FindDefinition(instance.definitionId) continue;
+            instance.health = Growth:::MaximumHealth(definition, instance.level);
+            instances[index] = instance;
+        }
+    }
+
+    // Swaps a party member with one waiting at the inn, or moves one in when the party has room.
+    SwapIntoParty~: (partyIndex: i32, instanceId: i32) -> void {
+        guard !party.contains(instanceId);
+        if partyIndex >= 0 && partyIndex < party.length() {
+            party[partyIndex] = instanceId;
+        } else if party.length() < Growth:::PARTY_SIZE {
+            party.add(instanceId);
+        }
+    }
+
+    // Moves a party member to the front, so it fights first.
+    Lead~: (instanceId: i32) -> void {
+        guard party.contains(instanceId);
+        reordered~ Array<i32> = [instanceId];
+        for member in party {
+            if member != instanceId {
+                reordered.add(member);
+            }
+        }
+        party = reordered;
     }
 
     // A per-instance number of the first instance of a definition, 0 when none is owned.
     InstanceNumber :: (definitionId: string, name: string) -> f32 {
-        index := IndexOf(definitionId);
-        guard index >= 0 return 0.0f;
-        return instances[index].Number(name);
+        for instance in instances {
+            if instance.definitionId == definitionId {
+                return instance.Number(name);
+            }
+        }
+        return 0.0f;
     }
 
-    // Adds `delta` to a per-instance number of the first instance of a definition, never below 0. Does nothing when
-    // none is owned: you can't get better at a word you haven't found.
-    ChangeInstanceNumber~: (definitionId: string, name: string, delta: f32) -> void {
-        index := IndexOf(definitionId);
+    // Adds `delta` to one instance's named number, never below 0.
+    ChangeInstanceNumber~: (instanceId: i32, name: string, delta: f32) -> void {
+        index := IndexOfInstance(instanceId);
         guard index >= 0;
         instance~ OwnedInstance = instances[index];
-        current := instance.Number(name);
-        changed := current + delta;
+        changed := instance.Number(name) + delta;
         instance.numbers[name] = changed < 0.0f ? 0.0f : changed;
         instances[index] = instance;
+    }
+
+    ItemCount :: (itemId: string) -> i32 {
+        guard items.containsKey(itemId) return 0;
+        return items[itemId];
+    }
+
+    ChangeItem~: (itemId: string, delta: i32) -> void {
+        count := ItemCount(itemId) + delta;
+        items[itemId] = count < 0 ? 0 : count;
     }
 
     HasFlag :: (flag: string) -> bool {
@@ -93,6 +220,32 @@ public:
         return counted.length();
     }
 
+    // How many distinct actions everything caught has learned (ready or not), counting only actions of `actionType`
+    // when it isn't "", and only those whose number `whereNumber` (with the action's id after a colon, "mastery:essen")
+    // is at least `whereAtLeast` on an instance that learned it.
+    CountKnown :: (library: ContentLibrary, actionType: string, whereNumber: string, whereAtLeast: f32) -> i32 {
+        counted~ Array<string> = [];
+        for instance in instances {
+            guard definition := library.FindDefinition(instance.definitionId) continue;
+            for actionId in definition.LearnedUpTo(instance.level) {
+                if counted.contains(actionId) {
+                    continue;
+                }
+                if actionType != "" {
+                    guard action := library.FindAction(actionId) continue;
+                    if action.type != actionType {
+                        continue;
+                    }
+                }
+                if whereNumber != "" && instance.Number(`${whereNumber}:${actionId}`) < whereAtLeast {
+                    continue;
+                }
+                counted.add(actionId);
+            }
+        }
+        return counted.length();
+    }
+
     DistinctOwned :: () -> Array<string> {
         distinct~ Array<string> = [];
         for instance in instances {
@@ -103,13 +256,9 @@ public:
         return distinct;
     }
 
-private:
-    IndexOf :: (definitionId: string) -> i32 {
-        for index~ i32 = 0; index < instances.length(); index++ {
-            if instances[index].definitionId == definitionId {
-                return index;
-            }
+    AddStartingItems~: (stacks: Array<ItemStack>) -> void {
+        for stack in stacks {
+            ChangeItem(stack.itemId, stack.count);
         }
-        return -1;
     }
 }

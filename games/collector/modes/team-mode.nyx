@@ -1,0 +1,99 @@
+CollectorGame :: import CollectorGame;
+Growth :: import Growth;
+InputSettings :: import InputSettings;
+Math :: import standard:::Math;
+OwnedInstance :: import OwnedInstance;
+Screen :: import Screen;
+
+// The team screen (Tab): everyone in the party with their level, health and the moves they have ready, then, at the inn,
+// everyone waiting there too. Up and down move the cursor. Enter on a party member makes them lead (they fight first);
+// at the inn, Enter on someone waiting swaps them with the last party member, or brings them along when there is room.
+//
+// The subtitle counts what the player has seen and caught, out of everything in the pack.
+TeamMode :: class : lantern:::modes:::Mode {
+public:
+    game~ CollectorGame;
+    atInn~ bool = false;
+    cursor~ i32 = 0;
+
+    TeamMode~: (owner~ CollectorGame, inn: bool) {
+        game = owner;
+        atInn = inn;
+    }
+
+    OnEnter~: () -> void {
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::COLLECTION) || lantern:::input:::IsPressed(InputSettings:::BACK) {
+            lantern:::modes:::Pop();
+            return;
+        }
+        listed := Listed();
+        guard listed.length() > 0;
+        if lantern:::input:::IsPressed(InputSettings:::MENU_PREVIOUS) {
+            cursor = (cursor + listed.length() - 1) % listed.length();
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_NEXT) {
+            cursor = (cursor + 1) % listed.length();
+        }
+        if lantern:::input:::IsPressed(InputSettings:::CONTINUE) {
+            Pick(listed[Math:::clamp(cursor, 0, listed.length() - 1)]);
+        }
+        Show();
+    }
+
+private:
+    // The party first, then (at the inn) everyone else.
+    Listed :: () -> Array<OwnedInstance> {
+        listed~ Array<OwnedInstance> = game.progress.PartyInstances();
+        guard atInn return listed;
+        for instance in game.progress.instances {
+            if !game.progress.party.contains(instance.id) {
+                listed.add(instance);
+            }
+        }
+        return listed;
+    }
+
+    Pick~: (instance: OwnedInstance) -> void {
+        if game.progress.party.contains(instance.id) {
+            game.progress.Lead(instance.id);
+            cursor = 0;
+            return;
+        }
+        last := game.progress.party.length() >= Growth:::PARTY_SIZE ? game.progress.party.length() - 1 : -1;
+        game.progress.SwapIntoParty(last, instance.id);
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Collection);
+        game.ui.SetControls("");
+        rows~ Array<string> = [];
+        listed := Listed();
+        partySize := game.progress.party.length();
+        for index~ i32 = 0; index < listed.length(); index++ {
+            if index == partySize {
+                rows.add("Waiting at the inn:");
+            }
+            rows.add(`${index == cursor ? ">" : " "} ${Describe(listed[index])}`);
+        }
+        total := game.library.IdsOf("Definition").length();
+        subtitle := `Seen ${game.progress.seen.length():d}   Caught ${game.OwnedCount():d} of ${total:d}   Moves learned ${game.KnownCount():d}`;
+        footer := atInn ? "Up/Down choose   Enter: lead or swap in   Tab or Esc: close" : "Up/Down choose   Enter: lead   Tab or Esc: close";
+        game.ui.SetCollection("Your team", subtitle, rows, footer);
+    }
+
+    Describe :: (instance: OwnedInstance) -> string {
+        guard definition := game.library.FindDefinition(instance.definitionId) return instance.definitionId;
+        maximum := Growth:::MaximumHealth(definition, instance.level);
+        moves~ string = "";
+        for actionId in instance.knownActionIds {
+            name := game.library.FindAction(actionId)?.displayName ?? actionId;
+            moves = moves == "" ? name : `${moves}, ${name}`;
+        }
+        kind := definition.type == "" ? "" : ` (${definition.type})`;
+        return `${definition.displayName}${kind}  Lv ${instance.level:d}  HP ${i32(Math:::ceil(instance.health)):d}/${i32(maximum):d}  ${moves}`;
+    }
+}
