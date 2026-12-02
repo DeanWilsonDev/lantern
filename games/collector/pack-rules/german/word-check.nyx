@@ -1,4 +1,5 @@
 Action :: import Action;
+Definition :: import Definition;
 ContentLibrary :: import ContentLibrary;
 Json :: import standard:::Json;
 JsonRead :: import JsonRead;
@@ -18,6 +19,13 @@ RandomNumbers :: import RandomNumbers;
 // When the opponent uses a word, the player sees its `example` sentence in German and picks what it means; another
 // word's example gives the wrong choices. Understood, the blow is softened.
 //
+// A word also carries `questions`: a pool of gap sentences, each with the tier (`stage`) it opens at. Tier 1 holds the
+// word in its example sentence and its translation; later tiers hold a noun's plural, its accusative and dative, a verb's
+// Perfekt participle and auxiliary, an adjective's comparative and endings. The battle says which tiers are open (the
+// monster's evolution stage, or the word's own level from using it right, whichever is higher), and any open question
+// may be asked, so the same word is used in more and harder contexts as the monster and the word grow. `examples` does
+// the same for the opponent's sentences.
+//
 // Every question is built from the word's data, so a new word needs a file and no code. docs/german-pack-extensions.md
 // lists these fields.
 WordCheck :: class {
@@ -31,21 +39,38 @@ public:
         return "german-words";
     }
 
-    Attack :: (action: Action, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
+    Attack :: (action: Action, opened: i32, hardest: bool, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
         guard word := action.source return null;
-        return when JsonRead:::Text(word, "kind", "") {
-            "noun" -> NounQuestion(word),
-            "verb" -> VerbQuestion(word, random),
-            "adjective" -> AdjectiveQuestion(word, random),
-            default -> null
-        };
+        pool~ Array<MoveQuestion> = OpenedQuestions(word, opened);
+        if first := FirstQuestion(word, random) {
+            pool.add(first);
+        }
+        guard pool.length() > 0 return null;
+        if hardest {
+            pool = Hardest(pool);
+        }
+        picked := pool[random.Below(pool.length())];
+        return Shuffled(picked, picked.choices, picked.choices[picked.answerIndex], random);
     }
 
-    Defence :: (action: Action, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
+    Defence :: (action: Action, stage: i32, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
         guard word := action.source return null;
-        guard example := Json:::get(word, "example") return null;
-        german := JsonRead:::Text(example, "de", "");
-        meaning := JsonRead:::Text(example, "en", "");
+        germans~ Array<string> = [];
+        meanings~ Array<string> = [];
+        if example := Json:::get(word, "example") {
+            germans.add(JsonRead:::Text(example, "de", ""));
+            meanings.add(JsonRead:::Text(example, "en", ""));
+        }
+        for example in JsonRead:::Objects(word, "examples") {
+            if JsonRead:::Whole(example, "stage", 1) <= stage {
+                germans.add(JsonRead:::Text(example, "de", ""));
+                meanings.add(JsonRead:::Text(example, "en", ""));
+            }
+        }
+        guard germans.length() > 0 return null;
+        chosen := random.Below(germans.length());
+        german := germans[chosen];
+        meaning := meanings[chosen];
         guard german != "" && meaning != "" return null;
         options~ Array<string> = [meaning];
         for attempt~ i32 = 0; attempt < 12 && options.length() < 3; attempt++ {
@@ -55,6 +80,11 @@ public:
             }
         }
         return Shuffled({ prompt: german, detail: "What does it mean?", why: `"${german}" means "${meaning}"` }, options, meaning, random);
+    }
+
+    Evolved :: (definition: Definition, library: ContentLibrary) -> string {
+        guard value := definition.source return "";
+        return JsonRead:::Text(value, "evolutionPage", "");
     }
 
     Lesson :: (action: Action, library: ContentLibrary) -> string {
@@ -82,7 +112,54 @@ public:
     }
 
 private:
-    // "___ Apfel": der, die or das, always in that order so the eye learns where each is.
+    static FirstQuestion :: (word: Json:::Value, random~ RandomNumbers) -> MoveQuestion? {
+        return when JsonRead:::Text(word, "kind", "") {
+            "noun" -> NounQuestion(word),
+            "verb" -> VerbQuestion(word, random),
+            "adjective" -> AdjectiveQuestion(word, random),
+            default -> null
+        };
+    }
+
+    // The word's `questions` whose tier is open.
+    static OpenedQuestions :: (word: Json:::Value, opened: i32) -> Array<MoveQuestion> {
+        questions~ Array<MoveQuestion> = [];
+        for item in JsonRead:::Objects(word, "questions") {
+            tier := JsonRead:::Whole(item, "stage", 1);
+            guard tier <= opened continue;
+            choices := JsonRead:::TextList(item, "choices");
+            answer := JsonRead:::Text(item, "answer", "");
+            guard choices.length() > 1 && choices.contains(answer) continue;
+            answerIndex~ i32 = 0;
+            for index~ i32 = 0; index < choices.length(); index++ {
+                if choices[index] == answer {
+                    answerIndex = index;
+                }
+            }
+            questions.add({
+                prompt: JsonRead:::Text(item, "prompt", ""),
+                detail: JsonRead:::Text(item, "detail", ""),
+                choices: choices,
+                answerIndex: answerIndex,
+                why: JsonRead:::Text(item, "why", ""),
+                tier: tier
+            });
+        }
+        return questions;
+    }
+
+    // The questions of the highest tier in `pool`.
+    static Hardest :: (pool: Array<MoveQuestion>) -> Array<MoveQuestion> {
+        top := pool.reduce((highest: i32, question: MoveQuestion) -> question.tier > highest ? question.tier : highest, 1);
+        hardest~ Array<MoveQuestion> = [];
+        for question in pool {
+            guard question.tier == top continue;
+            hardest.add(question);
+        }
+        return hardest;
+    }
+
+    // "___ Apfel": der, die or das.
     static NounQuestion :: (word: Json:::Value) -> MoveQuestion? {
         article := JsonRead:::Text(word, "article", "");
         noun := JsonRead:::Text(word, "noun", "");

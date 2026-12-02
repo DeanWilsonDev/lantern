@@ -100,6 +100,9 @@ Defaults are in brackets. A field left out takes its default.
 | `learnset` | list of `level`, `actionId` | The actions it learns as it levels up. An instance knows the last four it has learned. |
 | `catchRate` | number [0.5] | How easily a weakened one is caught. |
 | `experience` | whole number [40] | Experience it gives when beaten at level 5; more at higher levels and from a trainer. |
+| `stage` | whole number [1] | Its place in its evolution line, from 1. A move check may ask more of a later stage. |
+| `evolvesTo` | Definition id [""] | What it becomes on reaching `evolveLevel`; none when empty. |
+| `evolveLevel` | whole number [0] | The level it evolves at. It keeps its level, experience and numbers, and knows the last four moves the new definition's learnset has taught by then. |
 
 ### Action
 
@@ -177,6 +180,14 @@ A character is `id`, `displayName`, `x`, `z`, `color`, `accent`, `hair`, `facing
 `monster-battle` reads `opponents` (a list of `definitionId`, `level`), `reward` (coins for a win), `wild` and
 `lessonPages` (shown before the first turn).
 
+`sequence` builds an ordered answer piece by piece. It reads `rounds` (each `pieces`, in order, plus `meaning` and
+`why`), `joiner` [" "], `misses` [3], `rewardCoins` and `lessonPages`. Each turn shows the pieces still to place, at most
+six, in a random order; a wrong pick costs a miss and places the right piece.
+
+`sort` puts items into bins. It reads `bins` (at most six names), `items` (each `text`, `bin`, `meaning` and `why`),
+`count` (how many of the items one play uses, picked at random), `misses` [3], `coinsPerItem`, `rewardCoins` and
+`lessonPages`.
+
 ### Gate
 
 | Field | Type | Meaning |
@@ -240,9 +251,14 @@ applies these to the progress, sets `won:<challenge>` on a win against a trainer
 was.
 
 A move check (`rules/move-check.nyx`, listed in `rules/move-checks.nyx`) gives `monster-battle` a `MoveQuestion` before
-an action lands (`Attack`) and before the opponent's lands (`Defence`), and a page explaining an action (`Lesson`). A
-right answer to `Attack` lands the action and adds 1 to the instance's `mastery:<actionId>`; a wrong one misses. A right
-answer to `Defence` halves the damage.
+an action lands (`Attack`) and before the opponent's lands (`Defence`), a page explaining an action (`Lesson`) and a page
+for an evolution (`Evolved`). A right answer to `Attack` lands the action and adds 1 to the instance's
+`mastery:<actionId>`; a wrong one misses. A right answer to `Defence` halves the damage.
+
+Each `MoveQuestion` has a `tier` from 1. `Attack` is told the highest tier it may ask (`opened`: the higher of the
+monster's `stage` and the action's own level on that instance, 2 at a mastery of 3 and 3 at 8) and whether to ask the
+hardest it has (`hardest`, for the turn's featured action). A landed action does 30% more damage per tier above 1, half
+as much again when it was featured, and ×0.6 when it is the same action as the instance's last.
 
 ## Progress and saves
 
