@@ -1,12 +1,13 @@
 # Collector
 
-A small, content-neutral creature collector, built to find the engine's shape and the gaps in Nox, Nyx, Calamus, Chaos
-and Cosmos. Walk a tile area with a top-down camera; tall grass rolls weighted encounters that collect something, start
-a battle or open a dialog; battles are turn-based with their rules in Nyx; a gate with a data-driven requirement and a
-challenge opens the next area; progress saves to one file with a format version. Everything is placeholder cubes.
+A content-neutral monster collector, built to find the engine's shape and the gaps in Nox, Nyx, Calamus, Chaos and
+Cosmos. Walk towns and routes with a top-down camera; people walk their rounds, trainers battle you when they see you,
+and tall grass hides wild monsters to weaken and catch. Battles are turn-based with their rules in Nyx; monsters level
+up and learn new moves; inns heal, shops sell nets and tea, and gates with data-driven requirements open the way.
+Progress saves to one file with a format version. Everything is built from simple shapes.
 
-Two packs play on the same code: `example` (creatures, the default) and `german` (A1 words, sentences with a gap, and a
-gym that needs eight words used right).
+Two packs play on the same code: `example` (seven creatures, a meadow and a gate) and `german` ("Der Weg nach
+Steinburg": six areas to the first gym, where every move is a German word you have to use right).
 
 ## Running it
 
@@ -17,8 +18,9 @@ LANTERN_SHADER_DIRECTORY=$PWD/shaders/compiled nox run --release -- ../games/col
 COLLECTOR_PACK=german LANTERN_SHADER_DIRECTORY=$PWD/shaders/compiled nox run --release -- ../games/collector
 ```
 
-Arrows or the left stick walk, E talks or confirms, Tab opens the collection, Esc saves and quits. `COLLECTOR_NEW_GAME=1`
-ignores the save. The tests are `engine/tests/collector/` and run with `mist run test`.
+Arrows or the left stick walk, E talks or reads, Tab opens the team, Esc saves and quits; in battle, 1 to 6 pick.
+`COLLECTOR_NEW_GAME=1` ignores the save. For screenshots, `COLLECTOR_SHOWCASE` opens a screen at the start:
+`area:lindenstadt:19:20`, `battle:feldweg-lisa`, `wild:brotling`, `collection` or `dialog:<id>`. The tests are `engine/tests/collector/` and run with `mist run test`.
 
 ## The write-ups
 
@@ -29,6 +31,7 @@ ignores the save. The tests are `engine/tests/collector/` and run with `mist run
 | [gap-list.md](gap-list.md) | What was missing or wrong in the stack, each with its card. |
 | [friction-list.md](friction-list.md) | What worked but cost more than it should. |
 | [seam-notes.md](seam-notes.md) | How the Nox engine hosts Nyx and Chaos: the seed of a guide. |
+| [german-adventure-design.md](german-adventure-design.md) | The German pack's design: words as moves, topics as types, the road to the first gym. |
 | [german-pack-extensions.md](german-pack-extensions.md) | Every extension the German pack needed. |
 
-The engine pieces it added are recorded in `docs/decisions.md` as D-297 to D-300.
+The engine pieces it added are recorded in `docs/decisions.md` as D-297 to D-300, and D-301 to D-305 for monsters, words as moves and the larger world.

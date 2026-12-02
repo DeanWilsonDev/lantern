@@ -12,16 +12,20 @@ reads them. It never needs a change to the code outside its rule set.
 | Term | Meaning |
 | --- | --- |
 | Pack | One folder of content the game plays, start to finish. The game plays one pack at a time. |
-| Definition | Something a player can own. The pack's catalogue. |
-| Instance | One owned copy of a definition, with numbers of its own. |
-| Area | A place to walk: a tile map, the zones in it and, optionally, a gate. |
-| Tile map | Rows of symbols and a legend saying what each symbol is. |
+| Definition | Something a player can own: a monster, in the packs so far. The pack's catalogue. |
+| Instance | One owned copy of a definition, with its own level, experience, health, known actions and numbers. |
+| Action | A move a definition can learn. |
+| Item | Something in the player's bag: a way to catch, or a way to heal. |
+| Type chart | How much one type's actions hurt another type. |
+| Area | A place to walk: a tile map and the zones in it. |
+| Tile map | Rows of symbols, a legend saying what each symbol is, and the people, signs and buildings on it. |
 | Zone | A set of tiles with an encounter table that is rolled on every step onto one of them. |
-| Encounter | What one roll gives: collect a definition, start a challenge, or show a dialog. |
+| Encounter | What one roll gives: a wild battle, a collected definition, a challenge, or a dialog. |
 | Challenge | A contest with an opponent, played by a named rule set with parameters only that rule set reads. |
 | Rule set | Code that runs a challenge: it begins a session, lists the choices, and applies one. |
+| Move check | Optional pack code that asks a question before an action lands (the German pack's words). |
 | Gate | A tile that blocks the way until its requirement holds and its challenge is won. |
-| Requirement | A tree of conditions on what the player owns and which flags are set. |
+| Requirement | A tree of conditions on what the player owns, has learned, and which flags are set. |
 | Dialog | Pages of text from a speaker, then effects. |
 | Flag | A plain string in the player's progress. Content sets its own; the game sets `won:<challenge>` and `opened:<gate>`. |
 | Progress | Everything a save keeps. |
@@ -35,13 +39,15 @@ content/
     <pack>/<file>.calamus     a pack's own bases
   packs/<pack>/
     pack.calamus              exactly one, @type Pack
+    type-chart.calamus        at most one, @type TypeChart
     definitions/<id>.calamus  @type Definition
+    actions/<id>.calamus      @type Action
+    items/<id>.calamus        @type Item
     areas/<id>.calamus        @type Area
     maps/<id>.calamus         @type TileMap
     challenges/<id>.calamus   @type Challenge
     gates/<id>.calamus        @type Gate
     dialogs/<id>.calamus      @type Dialog
-    <anything>/<id>.calamus   any other type a rule set reads (the example pack's actions)
 ```
 
 - Every file is Calamus. The build bakes the whole `content/` folder into `assets/content.json`, with each file's `@base`
@@ -51,8 +57,11 @@ content/
 - Names may not hold quotes, backslashes or control characters.
 - Every file has `@version 1`. A file's version is the version of its own shape; bump it when a pack changes what a type
   means, so a rule set can tell old content from new.
-- References between files are by id (`targetId : "spark"`), except an area's `mapPath`, which is the map's content
+- References between files are by id (`targetId : "brotling"`), except an area's `mapPath`, which is the map's content
   path without the extension (`packs/<pack>/maps/<id>`).
+- A big pack can be written by a script. The German pack's 315 files come from
+  `generate_german_pack.py` and `german_maps.py`, and the example's from `generate_example_pack.py` (kept in the project
+  files, not the repository); the files they write are ordinary content.
 
 A broken reference doesn't stop the game. It is listed by the content check at start-up (the debug window's
 `Collector/ContentProblems`), and the thing that refers to it does nothing.
@@ -69,19 +78,51 @@ Defaults are in brackets. A field left out takes its default.
 | `description` | text | One sentence about it. |
 | `startAreaId` | Area id | Where a new game starts. |
 | `startingCollection` | list of Definition ids | What a new game owns. |
+| `startingLevel` | whole number [5] | The level of a definition collected without one. |
+| `startingCoins` | whole number [0] | A new game's coins. |
+| `startingItems` | list of `itemId`, `count` | A new game's bag. |
 | `duplicatesAllowed` | bool [true] | False: collecting a definition already owned adds nothing. |
+| `battleRuleSetId` | text ["monster-battle"] | The rule set wild battles use. |
+| `moveCheckId` | text [""] | The move check that asks a question before each action lands; none when empty. |
 
 ### Definition
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `displayName` | text | Its name. |
-| `description` | text [""] | One line shown in the collection. |
-| `meshPath` | asset path [""] | A model to draw it with; a coloured cube when empty. |
-| `color` | hex RGB ["B0B0B0"] | The cube's colour. |
+| `description` | text [""] | One line shown on the team screen. |
+| `type` | text [""] | Its type, for the type chart. |
+| `look` | text ["round"] | How it is built from shapes: `round`, `tall`, `long`, `winged` or `spiky`. |
+| `color`, `accent` | hex RGB | Its body colour and the colour of its details. |
+| `meshPath` | asset path [""] | A model to draw it with instead of shapes. |
 | `tags` | list of text | Words a requirement or a rule set can select it by. The game gives no tag a meaning. |
-| `attributes` | map of text to number | Numbers a rule set reads. The game gives no attribute a meaning. |
-| `actionIds` | list of ids | Things a rule set lets it do. The game gives them no meaning. |
+| `attributes` | map of text to number | `health`, `attack` and `speed` at level 1, which grow with the level. |
+| `learnset` | list of `level`, `actionId` | The actions it learns as it levels up. An instance knows the last four it has learned. |
+| `catchRate` | number [0.5] | How easily a weakened one is caught. |
+| `experience` | whole number [40] | Experience it gives when beaten at level 5; more at higher levels and from a trainer. |
+
+### Action
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName` | text | The name on the move button. |
+| `type` | text [""] | Its type, for the type chart. |
+| `power` | number [4] | How hard it hits. |
+
+Anything else on an action (the German pack's word fields) is for the pack's move check.
+
+### Item
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName`, `description` | text | Shown in the bag and the shop. |
+| `kind` | `catch` or `heal` | What it does in battle. |
+| `strength` | number | A catch item's multiplier on the catch chance; a heal item's health given back. |
+| `price` | whole number | Its price in a shop. |
+
+### TypeChart
+
+`matchups`, a list of `attacker`, `defender` and `multiplier`. A pair not listed is 1.
 
 ### Area
 
@@ -90,24 +131,39 @@ Defaults are in brackets. A field left out takes its default.
 | `displayName` | text | Shown when the area is entered. |
 | `mapPath` | content path | Its tile map. |
 | `zones` | list of Zone | Its encounter zones. |
-| `gateId` | Gate id [""] | The gate in it, if any. |
 
 A zone is `id`, `encounterRatePerStep` (0 to 1, the chance a step onto one of its tiles rolls the table) and `table`, a
-list of encounter entries. An entry is `kind` (`collect`, `battle` or `dialog`), `targetId` (a Definition, Challenge or
-Dialog id to match) and `weight` (a whole number, relative to the table's total).
+list of encounter entries. An entry is `kind`, `targetId`, `weight` (relative to the table's total) and, for `wild` and
+`collect`, `minLevel` and `maxLevel`. Kinds: `wild` (a battle with one wild definition at a level in the range, which
+can be caught), `collect` (the definition joins at once), `battle` (a Challenge id) and `dialog` (a Dialog id).
 
 ### TileMap
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `rows` | list of text | One symbol per tile, row 0 at the north edge; a tile's column is its x and its row its z. |
-| `legend` | list | What each symbol is: `symbol`, `kind`, and the fields its kind needs. |
+| `legend` | list | What each symbol is: `symbol`, `kind`, the fields its kind needs, and how it looks (`piece`, `color`). |
 | `spawn` | `x`, `z` | Where a new game stands in its start area. |
-| `characters` | list | People standing on tiles: `id`, `displayName`, `x`, `z`, `color`, `dialogId`. |
+| `characters` | list | People (or monsters) standing on tiles; below. |
+| `signs` | list of `x`, `z`, `text` | What reading the sign on that tile shows. |
+| `buildings` | list | Houses raised over a rectangle of wall tiles: `x`, `z`, `width`, `depth`, `wallColor`, `roofColor`. A door is drawn wherever an exit tile is the doorstep just south of it. |
+| `groundColor` | hex RGB ["7FAF5F"] | The ground under tiles that don't colour their own. |
+| `indoors` | bool [false] | An interior. |
 
 Legend kinds: `floor` (walkable), `wall`, `zone` (walkable, with `zoneId`), `gate` (blocks until `gateId` is opened) and
 `exit` (walkable; moves to `toAreaId` at `toX`, `toZ`). A symbol not in the legend, and anything off the map, is a wall.
-A character blocks its tile. Talking to one faces it and shows its dialog.
+A `piece` is one of `tree`, `pine`, `forest`, `bush`, `hedge`, `fence`, `water`, `wall`, `flowers`, `rock`, `lamp`,
+`bench`, `stall`, `sign`, `barrel`, `well`, `counter`, `shelf`, `table`, `bed`, `plant`, `rug` and `statue`; `hedge`,
+`forest`, `wall`, `water` and `fence` are drawn as merged runs, so a long one costs a few shapes.
+
+A character is `id`, `displayName`, `x`, `z`, `color`, `accent`, `hair`, `facing` (`north`, `east`, `south`, `west`) and
+`dialogId`, plus any of:
+
+- `challengeId`, `sightRange` and `afterDialogId`: a trainer. They battle once, when talked to or when the player walks
+  into their line of sight, and say `afterDialogId` once beaten.
+- `route`: a loop of tiles they walk, waiting when someone is in the way.
+- `definitionId`: drawn as that definition instead of a person.
+- `hideFlag`: gone once the progress has this flag.
 
 ### Challenge
 
@@ -118,6 +174,9 @@ A character blocks its tile. Talking to one faces it and shows its dialog.
 | `ruleSetId` | text | The rule set that plays it. |
 | `parameters` | anything | Read only by that rule set. |
 
+`monster-battle` reads `opponents` (a list of `definitionId`, `level`), `reward` (coins for a win), `wild` and
+`lessonPages` (shown before the first turn).
+
 ### Gate
 
 | Field | Type | Meaning |
@@ -125,7 +184,7 @@ A character blocks its tile. Talking to one faces it and shows its dialog.
 | `displayName` | text | Its name. |
 | `requirement` | Requirement | What must hold before its challenge can start. |
 | `challengeId` | Challenge id | Winning it opens the gate. |
-| `unlocksAreaId` | Area id | The area it opens the way to. |
+| `unlocksAreaId` | Area id [""] | The area it opens the way to. |
 | `lockedDialogId` | Dialog id | Shown, followed by what is missing, while the requirement doesn't hold. |
 
 ### Requirement
@@ -137,10 +196,11 @@ A tree. Every node has a `kind` and an optional `description`, the line the gate
 | `all` | `children` | Every child holds. |
 | `any` | `children` | At least one child holds. |
 | `owns` | `definitionId` or `tag`, `atLeast` [1], optional `where` | At least `atLeast` distinct matching definitions are owned. |
+| `knows` | `tag` (an action type, or "" for any), `atLeast`, optional `where` | The team has learned at least `atLeast` distinct actions. |
 | `flag` | `flag` | The progress has the flag. |
 
-`where` is `number` and `atLeast`: only instances whose per-instance number of that name is at least that much count.
-This is how a gate asks for skill and not just ownership.
+`where` is `number` and `atLeast`: only instances whose per-instance number of that name is at least that much count. For
+`knows` the number is per action, `<number>:<actionId>`; the German gym counts `mastery:<word>`, a word used right.
 
 ### Dialog
 
@@ -149,8 +209,12 @@ This is how a gate asks for skill and not just ownership.
 | `speaker` | text | Shown above the text. |
 | `lines` | list of text | One page each. |
 | `effects` | list | Run in order once the last page closes. |
+| `onceFlag` | text [""] | Set after the effects run; once set, the dialog shows `repeatLines` and runs no effects. |
+| `repeatLines` | list of text | What it says after `onceFlag` is set. |
 
-Effects: `setFlag` (`flag`), `collect` (`definitionId`), `startChallenge` (`challengeId`).
+Effects: `setFlag` (`flag`), `collect` (`definitionId`, `level`), `startChallenge` (`challengeId`), `heal` (the whole
+team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveCoins` (`count`),
+`shop` (`itemIds` for sale) and `team` (swap who travels with the player).
 
 ## The rules contract
 
@@ -164,32 +228,42 @@ id content names. It never draws anything and never touches the progress directl
 | `AvailableActions(session)` | The session | This turn's choices, each an `id` and a `label`. Empty once finished. |
 | `Apply(session, choice, library)` | The session and one choice | An outcome. |
 
-A session (`BattleSession`, extended by the rule set with its own state) fills these for the battle screen:
-`title`, `opponentName`, `introPages` (shown before the first choice), `playerLine` and `opponentLine` (one line about
-each side), `prompt` and `promptDetail` (this turn's question), `expectedChoice` (the index of the best choice, or -1;
-only tests and the debug window read it), `finished` and `won`.
+A session (`BattleSession`, extended by the rule set with its own state) fills these for the battle screen: `title`,
+`opponentName`, `introPages`, `playerLine` and `opponentLine`, `playerHealth` and `opponentHealth` (0 to 1, for the
+bars), `playerDefinitionId` and `opponentDefinitionId` (who stands in the arena), `prompt` and `promptDetail`,
+`expectedChoice` (the index of the best choice, or -1; only tests and the debug window read it), `finished` and `won`.
 
-An outcome lists `messages` (shown in order), `instanceChanges` (add `delta` to an instance's named number),
-`collectDefinitionIds`, `setFlags`, `finished` and `won`. The game applies these to the progress itself, sets
-`won:<challenge>` on a win, and opens any gate whose challenge it was.
+An outcome lists `messages`, `updatedInstances` (the team's instances as the battle left them), `caught` (definitions to
+add at a level and health), `coinsDelta`, `itemChanges` (`itemId`, `delta`), `collectDefinitionIds`, `setFlags`,
+`finished`, `won` and `defeated` (the whole team fainted: the player wakes at the last place they healed). The game
+applies these to the progress, sets `won:<challenge>` on a win against a trainer, and opens any gate whose challenge it
+was.
+
+A move check (`rules/move-check.nyx`, listed in `rules/move-checks.nyx`) gives `monster-battle` a `MoveQuestion` before
+an action lands (`Attack`) and before the opponent's lands (`Defence`), and a page explaining an action (`Lesson`). A
+right answer to `Attack` lands the action and adds 1 to the instance's `mastery:<actionId>`; a wrong one misses. A right
+answer to `Defence` halves the damage.
 
 ## Progress and saves
 
-The game saves one JSON file per slot (`collector-<pack>.json`) holding a type name, a save format version and the value.
-The game reads the file's version first and starts a new game when the save is newer than it knows. The value is:
+The game saves one JSON file per slot (`collector-<pack>.json`) holding a type name, a save format version (2) and the
+value. A save from another version starts a new game. The value is:
 
 | Field | Meaning |
 | --- | --- |
 | `saveFormatVersion` | The same number as the file's `formatVersion`, kept in the value too. |
 | `packId` | The pack it belongs to. A save is never loaded into another pack. |
-| `instances` | Each owned instance: `definitionId`, `acquiredBy` and `numbers` (named numbers such as a mastery count). |
+| `instances` | Each owned instance: `id`, `definitionId`, `level`, `experience`, `health`, `knownActionIds`, `acquiredBy` and `numbers`. |
+| `party` | The instance ids that travel with the player, at most six. |
+| `coins`, `items` | Money and the bag. |
 | `flags` | Every flag set. |
+| `seen` | Definitions met. |
 | `currentAreaId`, `tileX`, `tileZ` | Where the player stands. |
+| `healAreaId`, `healX`, `healZ` | Where the player wakes after losing. |
 | `unlockedAreaIds` | Areas opened by gates. |
 | `settings` | Text settings the player chose. |
 
-Content never writes a save. A save whose `packId` isn't the pack being played is ignored. Nothing yet handles a save
-that names a definition, area or flag the pack has since dropped; the instance is kept and the collection doesn't show it.
+Content never writes a save. A save whose `packId` isn't the pack being played is ignored.
 
 ## Fields a pack adds
 
@@ -198,12 +272,12 @@ value (`Definition.source`, `ContentLibrary.Raw`) so a rule set can read them. A
 them, belong in the pack's own notes; the German pack's are in `german-pack-extensions.md`.
 
 When a field turns out to be needed by more than one pack, it moves into this contract. `description` on definitions and
-requirements, `expectedChoice` on sessions and the `library` argument to `Begin` and `Apply` all moved in this way while
-the German pack was written.
+requirements, `expectedChoice` on sessions, the `library` argument to `Begin` and `Apply`, and later levels, learnsets,
+items, the type chart and the move check all moved in this way while the German pack was written.
 
 ## What the contract leaves out on purpose
 
-- What any tag, attribute or action means. Those belong to rule sets.
+- What any tag means, or what an action's own fields mean. Those belong to rule sets and move checks.
 - How a challenge is won. A rule set decides.
-- How things look beyond a colour and an optional mesh.
-- Anything about language, numbers of players, time or money.
+- How things look beyond a few named shapes, pieces, colours and an optional mesh.
+- Anything about language, numbers of players or time.
