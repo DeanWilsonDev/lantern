@@ -1,0 +1,90 @@
+Math :: import standard:::Math;
+RandomNumbers :: import RandomNumbers;
+Tuning :: import Tuning;
+
+// One patch of tall grass. The world file places it (a `grass_patch` entity with `half_x` and `half_z`, its size in
+// metres from the centre); this class plants the blades and makes them move.
+//
+// The blades are thin boxes, hundreds of them, each its own entity with a slightly different height, lean and green.
+// Scattering many cheap copies of one shape with small random differences is how most game grass is made: no two look
+// alike, and none of them had to be modelled by hand.
+GrassPatch :: class {
+public:
+    static BLADES_PER_TUFT :: 3;
+
+    patch~ string = "";
+    center~ lantern:::math:::Vec3 = lantern:::math:::Vec3:::Zero();
+    halfX~ f32 = 1.0f;
+    halfZ~ f32 = 1.0f;
+    blades~ Array<i64> = [];
+    bladeYaws~ Array<f32> = [];
+    rustleSeconds~ f32 = 0.0f;
+    rustleAround~ lantern:::math:::Vec3 = lantern:::math:::Vec3:::Zero();
+
+    GrassPatch~: (marker: i64) {
+        center = lantern:::world:::Position(marker);
+        patch = lantern:::world:::TextProperty(marker, "patch");
+        halfX = lantern:::world:::NumberProperty(marker, "half_x");
+        halfZ = lantern:::world:::NumberProperty(marker, "half_z");
+    }
+
+    Plant~: (bladeMesh: i64, random~ RandomNumbers) -> void {
+        count := i32(4.0f * halfX * halfZ * Tuning:::GRASS_DENSITY);
+        greens: Array<string> = ["3F8A3A", "4C9A40", "5BA647", "347A33", "7FA445"];
+        // A darker floor under the patch, so you can see where the tall grass starts.
+        floorLift: lantern:::math:::Vec3 = { y: 0.01f };
+        floor := lantern:::world:::Spawn(`grass_${patch}_floor`, center + floorLift);
+        lantern:::world:::SetMesh(floor, bladeMesh, "4F7A35");
+        floorSize: lantern:::math:::Vec3 = { x: halfX * 2.0f, y: 0.02f, z: halfZ * 2.0f };
+        lantern:::world:::SetScale(floor, floorSize);
+        lantern:::world:::SetCastsShadows(floor, false);
+        for index~ i32 = 0; index < count; index++ {
+            // A tuft: three blades at one spot, turned different ways, so it looks full from any side.
+            spot: lantern:::math:::Vec3 = {
+                x: (random.Fraction() * 2.0f - 1.0f) * halfX,
+                z: (random.Fraction() * 2.0f - 1.0f) * halfZ
+            };
+            tint := greens[random.Below(greens.length())];
+            for bladeIndex~ i32 = 0; bladeIndex < BLADES_PER_TUFT; bladeIndex++ {
+                height := 0.7f + random.Fraction() * 0.6f;
+                // The cube is centred on its origin, so a blade is lifted by half its height to stand on the ground.
+                lift: lantern:::math:::Vec3 = { y: height * 0.5f };
+                blade := lantern:::world:::Spawn(`grass_${patch}_${index:d}_${bladeIndex:d}`, center + spot + lift);
+                lantern:::world:::SetMesh(blade, bladeMesh, tint);
+                scale: lantern:::math:::Vec3 = { x: 0.12f, y: height, z: 0.03f };
+                lantern:::world:::SetScale(blade, scale);
+                yaw := random.Fraction() * Math:::TAU;
+                lantern:::world:::SetYaw(blade, yaw);
+                lantern:::world:::SetCastsShadows(blade, false);
+                blades.add(blade);
+                bladeYaws.add(yaw);
+            }
+        }
+    }
+
+    Contains :: (point: lantern:::math:::Vec3) -> bool {
+        return Math:::abs(point.x - center.x) <= halfX && Math:::abs(point.z - center.z) <= halfZ;
+    }
+
+    // Starts the rustle animation around a point (where the player searches).
+    Rustle~: (around: lantern:::math:::Vec3) -> void {
+        rustleSeconds = Tuning:::SEARCH_SECONDS;
+        rustleAround = around;
+    }
+
+    // Twists the blades near the search point back and forth while the rustle lasts: a fast sine wave that fades out as
+    // the time runs down, so it starts sharp and settles.
+    Animate~: (frameSeconds: f32) -> void {
+        guard rustleSeconds > 0.0f;
+        rustleSeconds = Math:::max(rustleSeconds - frameSeconds, 0.0f);
+        strength := rustleSeconds / Tuning:::SEARCH_SECONDS;
+        for index~ i32 = 0; index < blades.length(); index++ {
+            blade := blades[index];
+            distance := lantern:::world:::Position(blade).DistanceTo(rustleAround);
+            if distance < 2.5f {
+                wobble := Math:::sin(rustleSeconds * 40.0f + f32(index)) * 0.6f * strength;
+                lantern:::world:::SetYaw(blade, bladeYaws[index] + wobble);
+            }
+        }
+    }
+}

@@ -1,0 +1,655 @@
+Area :: import Area;
+Battle :: import Battle;
+BattleKind :: import BattleKind;
+BattlePhase :: import BattlePhase;
+ContentCheck :: import ContentCheck;
+ContentLoader :: import ContentLoader;
+DateTime :: import standard:::DateTime;
+FollowCamera :: import FollowCamera;
+GameUiModel :: import GameUiModel;
+GapSentence :: import GapSentence;
+GrassSearch :: import GrassSearch;
+InputSettings :: import InputSettings;
+Math :: import standard:::Math;
+Lexicon :: import Lexicon;
+Player :: import Player;
+RandomNumbers :: import RandomNumbers;
+Screen :: import Screen;
+TextWrap :: import TextWrap;
+Tuning :: import Tuning;
+Villager :: import Villager;
+VillagerRole :: import VillagerRole;
+
+// Wortschatz ("word treasure", German for vocabulary): walk a village, search the tall grass for German words, battle the
+// villagers with them, and beat the gym that asks for every word of the area.
+//
+// How this file meets the engine (docs/game-api.md in the engine is the whole seam):
+// - game.json names this file as `entry` and `Wortschatz` as `application_class`. The engine makes one Wortschatz and calls
+//   its hooks (OnStart, OnFixedUpdate, OnUpdate, OnRender, OnExit). The game never runs a loop of its own.
+// - Every `lantern:::` name is something the engine registers. Everything else is this game's own, in the folders beside
+//   this file: content/ (what a word, sentence or trainer is, and loading them from JSON), game-state/ (what you have
+//   collected), game-entities/ (people), game-systems/ (grass, battles, camera) and ui/ (the Chaos screens).
+//
+// The game is data-driven: the words, grammar lessons, sentences, trainers, explainers and the gym all come from
+// assets/content/areas/*.json, and the village is assets/worlds/*.world.json. Adding content is editing those files.
+//
+// The two clocks, as in every Lantern game: OnFixedUpdate runs the simulation (walking) at exactly 60 steps a second, and
+// OnUpdate and OnRender run once per drawn frame for everything that is about what you see and press (menus, battles,
+// the camera).
+Wortschatz :: class : Application {
+public:
+    // What the UI shows (ui/game-ui-model.nyx). Public because the UI reads it: the engine passes this object to
+    // ui/game-screen.chaos, which reads `game.ui`.
+    ui~ GameUiModel = new GameUiModel();
+    area~ Area = {};
+    lexicon~ Lexicon = new Lexicon();
+    random~ RandomNumbers = new RandomNumbers(i64(1));
+    player~ Player = new Player();
+    camera~ FollowCamera = new FollowCamera();
+    grass~ GrassSearch = new GrassSearch();
+    villagers~ Array<Villager> = [];
+    practiceBoard~ lantern:::math:::Vec3 = lantern:::math:::Vec3:::Zero();
+    hasPracticeBoard~ bool = false;
+    battle~ Battle? = null;
+    talkName~ string = "";
+    talkPages~ Array<string> = [];
+    talkPage~ i32 = 0;
+    toast~ string = "";
+    toastSeconds~ f32 = 0.0f;
+    contentProblems~ i32 = 0;
+    uiMount~ i32 = -1;
+
+    // Required by `Application`; the engine drives the game through the hooks instead.
+    Run :: () -> void { }
+
+    OnStart~: () -> void {
+        InputSettings:::Define();
+        random = new RandomNumbers(Seed());
+        LoadSounds();
+        SetTheScene();
+        LoadArea();
+        lantern:::ui:::SetNavigation(InputSettings:::MENU_PREVIOUS, InputSettings:::MENU_NEXT, InputSettings:::MENU_CONFIRM);
+        uiMount = lantern:::ui:::Mount("ui/game-screen.chaos", "GameScreen");
+        ShowToast(`Willkommen in ${area.name}! Find words in the tall grass.`);
+        StageShowcase(lantern:::engine:::Setting("WORTSCHATZ_SHOWCASE"));
+    }
+
+    // The simulation: the player walks only while exploring, but always steps, so gravity still holds them on the ground
+    // behind a menu. Villagers turn to look at the player.
+    OnFixedUpdate~: (dt: f32) -> void {
+        stick := ui.screen == Screen:::Exploring && !grass.IsSearching()
+            ? lantern:::input:::Vector(InputSettings:::MOVE)
+            : lantern:::math:::Vec2:::Zero();
+        player.Step(stick, dt);
+        feet := player.Feet();
+        for villager~ Villager in villagers {
+            villager.Notice(feet, Tuning:::NOTICE_REACH, dt);
+        }
+    }
+
+    // Once per drawn frame: whatever the current screen does with this frame's presses, then what the UI shows.
+    OnUpdate~: (frameSeconds: f32) -> void {
+        // A choice button clicked or confirmed this frame. The engine runs UI handlers just before OnUpdate, and they only
+        // record the choice (GameUiModel.Pick); it is acted on here with the rest of the input.
+        picked := ui.TakePick();
+        when ui.screen <Screen> {
+            Exploring -> { UpdateExploring(frameSeconds); },
+            Lexicon -> {
+                if lantern:::input:::IsPressed(InputSettings:::LEXICON) || lantern:::input:::IsPressed(InputSettings:::BACK) {
+                    ui.Show(Screen:::Exploring);
+                }
+            },
+            Talking -> { UpdateTalking(); },
+            Battle -> { UpdateBattle(picked); }
+        }
+        grass.Animate(frameSeconds);
+        toastSeconds = Math:::max(toastSeconds - frameSeconds, 0.0f);
+        Publish();
+        PublishDebugValues();
+    }
+
+    OnRender~: (alpha: f32, frameSeconds: f32) -> void {
+        camera.Place(lantern:::world:::InterpolatedPosition(player.root, alpha), frameSeconds);
+    }
+
+    OnExit~: () -> void {
+        lantern:::audio:::StopAllLayers(0.0f);
+        lantern:::world:::Clear();
+    }
+
+private:
+    static TOAST_SECONDS :: 3.5f;
+
+    // The seed for this run's random numbers: fixed when the tests ask (WORTSCHATZ_FIXED_SEED), so a test run plays the
+    // same every time, else made from the clock so each run differs.
+    Seed:: () -> i64 {
+        guard !lantern:::engine:::Flag("WORTSCHATZ_FIXED_SEED") return i64(20261202);
+        clock := DateTime:::nowIso8601();
+        hash~ i64 = i64(17);
+        for index~ i32 = 0; index < clock.length(); index++ {
+            digit := "0123456789".indexOf(clock.substring(index, 1), 0);
+            hash = (hash * i64(31) + i64(digit + 2)) % i64(1000000007);
+        }
+        return hash;
+    }
+
+    // For screenshots and trying a screen out quickly: WORTSCHATZ_SHOWCASE=grass, lexicon, lesson, question, feedback or
+    // gym starts the game on that screen instead of at the village square. Empty (the usual) does nothing.
+    StageShowcase~: (showcase: string) -> void {
+        guard showcase != "";
+        for wordId in ["hallo", "hund", "katze", "blume", "wasser"] {
+            lexicon.LearnWord(wordId);
+        }
+        when showcase {
+            "grass" -> {
+                spot: lantern:::math:::Vec3 = { x: 1.0f, z: -8.0f };
+                player.Teleport(spot, 0.4f);
+                grass.Begin(grass.PatchAt(spot), spot);
+                ShowToast("Neues Wort! die Blume: the flower.");
+                toastSeconds = 600.0f;
+            },
+            "lexicon" -> {
+                lexicon.LearnGrammar("articles");
+                ui.Show(Screen:::Lexicon);
+            },
+            "lesson" -> {
+                StandBeside("lena");
+                StartTrainerBattle("lena");
+            },
+            ("question" || "feedback") -> {
+                StandBeside("lena");
+                StartTrainerBattle("lena");
+                if current ~= battle {
+                    current.lessonPage = current.lessonPages.length() - 1;
+                    current.Continue(area, lexicon, random);
+                    if showcase == "feedback" {
+                        current.Choose(current.rightChoice == 0 ? 1 : 0, area);
+                    }
+                }
+            },
+            "gym" -> {
+                StandBeside("weber");
+                StartGym();
+            },
+            default -> {
+                lantern:::engine:::Warn(`WORTSCHATZ_SHOWCASE '${showcase}' isn't a showcase`);
+            }
+        }
+    }
+
+    StandBeside~: (personId: string) -> void {
+        for villager in villagers {
+            if villager.personId == personId {
+                offset: lantern:::math:::Vec3 = { x: -1.2f, z: 0.6f };
+                player.Teleport(villager.Feet() + offset, 0.0f);
+            }
+        }
+    }
+
+    LoadSounds~: () -> void {
+        // A sound whose file is missing falls back to the engine's generated sound of the same name (docs/audio.md), so
+        // these all play before the game has any recorded sounds of its own.
+        for name in ["footstep_grass", "ui_move", "ui_select", "ui_back", "ui_error", "ambience_wind"] {
+            lantern:::audio:::Load(name, `sounds/${name}.wav`);
+        }
+        lantern:::audio:::StartLayer("wind", "ambience_wind", "ambience", 0.35f, 1.0f);
+    }
+
+    // Materials, sky and sun. A world file's blocks name a material ("meadow", "roof"); the game says what each looks like.
+    // These are generated textures, so the village needs no image files yet.
+    SetTheScene~: () -> void {
+        lantern:::world:::SetMaterial("meadow", lantern:::textures:::Checker(64, 16, "6DA34D", "66994A"));
+        lantern:::world:::SetMaterial("cobble", lantern:::textures:::Checker(64, 8, "A89F91", "9A9183"));
+        lantern:::world:::SetMaterial("plaster", lantern:::textures:::Solid("EDE3CF"));
+        lantern:::world:::SetMaterial("roof", lantern:::textures:::Checker(32, 4, "B5482F", "A33F29"));
+        lantern:::world:::SetMaterial("roof_dark", lantern:::textures:::Checker(32, 4, "5E4A3F", "53413A"));
+        lantern:::world:::SetMaterial("timber", lantern:::textures:::Solid("6B4A2E"));
+        lantern:::world:::SetMaterial("window", lantern:::textures:::Solid("9FC6D9"));
+        lantern:::world:::SetMaterial("gym", lantern:::textures:::Checker(64, 8, "D8C7A6", "CDBB97"));
+        lantern:::world:::SetMaterial("gym_sign", lantern:::textures:::Solid("F2C14E"));
+        lantern:::world:::SetMaterial("bark", lantern:::textures:::Solid("6E5038"));
+        lantern:::world:::SetMaterial("leaves", lantern:::textures:::Solid("3E7D3A"));
+        lantern:::world:::SetMaterial("water", lantern:::textures:::Solid("4A8FC2"));
+        lantern:::world:::SetMaterial("board", lantern:::textures:::Solid("2F4A3A"));
+
+        lantern:::renderer:::SetClearColor("87B5E0");
+        lantern:::renderer:::SetFog(40.0f, 110.0f);
+        sunDirection: lantern:::math:::Vec3 = { x: -0.45f, y: -1.0f, z: -0.35f };
+        lantern:::lights:::SetSun(sunDirection.Normalized(), "FFF1D6", "5F7FA8", "3A3328");
+        lantern:::lights:::SetSunShadows(true);
+        // A little more colour than the camera sees: a storybook village.
+        lantern:::graphics:::SetColorGrade(1.15f, 1.05f, "FFFFFF", 0.15f);
+        lantern:::graphics:::SetExposure(0.7f);
+    }
+
+    // Reads the first area's content, checks it, loads its village and puts everyone in it.
+    LoadArea~: () -> void {
+        areaFiles := ContentLoader:::AreaFiles();
+        guard areaFiles.length() > 0 throw Error:::NotFound("content/course.json lists no areas");
+        area = ContentLoader:::LoadArea(areaFiles[0]);
+        problems := ContentCheck:::Problems(area);
+        contentProblems = problems.length();
+        for problem in problems {
+            lantern:::engine:::Warn(`content: ${problem}`);
+        }
+        if lantern:::engine:::Flag("WORTSCHATZ_ALL_WORDS") {
+            for word in area.words {
+                lexicon.LearnWord(word.id);
+            }
+        }
+
+        lantern:::world:::Load(area.world);
+        spawn~ lantern:::math:::Vec3 = lantern:::math:::Vec3:::Zero();
+        for marker: i64 in lantern:::world:::FindByKind("spawn") {
+            spawn = lantern:::world:::Position(marker);
+        }
+        rig := lantern:::animation:::MannequinRig();
+        skin := lantern:::textures:::Solid("FFFFFF");
+        player.Spawn(spawn, rig, skin);
+        grass.Plant(random);
+        for marker: i64 in lantern:::world:::FindByKind("person") {
+            villagers.add(MakeVillager(marker, rig, skin));
+        }
+        for marker: i64 in lantern:::world:::FindByKind("practice_board") {
+            practiceBoard = lantern:::world:::Position(marker);
+            hasPracticeBoard = true;
+        }
+    }
+
+    // Who a `person` marker is, from the area file: a trainer, an explainer or the gym leader, each in their own colour.
+    MakeVillager~: (marker: i64, rig: i64, skin: i64) -> Villager {
+        personId := lantern:::world:::TextProperty(marker, "person");
+        if trainer := area.FindTrainer(personId) {
+            return new Villager(marker, personId, trainer.name, VillagerRole:::Trainer, rig, skin, "4F7FC9");
+        }
+        if explainer := area.FindExplainer(personId) {
+            return new Villager(marker, personId, explainer.name, VillagerRole:::Explainer, rig, skin, "8E6FB8");
+        }
+        if area.gym.id != "" && personId == GymLeaderId() {
+            return new Villager(marker, personId, area.gym.leader, VillagerRole:::GymLeader, rig, skin, "D9A93A");
+        }
+        return new Villager(marker, personId, personId, VillagerRole:::Stranger, rig, skin, "888888");
+    }
+
+    // The gym leader's marker id is the first word of their name in lower case ("Frau Weber" stands at "weber").
+    GymLeaderId:: () -> string {
+        parts := area.gym.leader.split(" ");
+        return parts[parts.length() - 1].toLower();
+    }
+
+    UpdateExploring~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::LEXICON) {
+            ui.Show(Screen:::Lexicon);
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            lantern:::engine:::Quit();
+            return;
+        }
+        message := grass.Update(frameSeconds, area, lexicon, random);
+        if message != "" {
+            ShowToast(message);
+        }
+        guard lantern:::input:::IsPressed(InputSettings:::INTERACT);
+        guard !grass.IsSearching();
+        feet := player.Feet();
+        nearest := NearestVillager(feet);
+        if nearest >= 0 {
+            TalkTo(villagers[nearest]);
+            return;
+        }
+        if IsAtPracticeBoard(feet) {
+            StartDrill();
+            return;
+        }
+        patchIndex := grass.PatchAt(feet);
+        if patchIndex >= 0 {
+            grass.Begin(patchIndex, feet);
+        }
+    }
+
+    // The index of the villager within talking reach, the closest if there are several, or -1.
+    NearestVillager:: (feet: lantern:::math:::Vec3) -> i32 {
+        nearest~ i32 = -1;
+        nearestDistance~ f32 = Tuning:::TALK_REACH;
+        for index~ i32 = 0; index < villagers.length(); index++ {
+            distance := villagers[index].Feet().DistanceTo(feet);
+            if distance < nearestDistance {
+                nearestDistance = distance;
+                nearest = index;
+            }
+        }
+        return nearest;
+    }
+
+    IsAtPracticeBoard:: (feet: lantern:::math:::Vec3) -> bool {
+        return hasPracticeBoard && practiceBoard.DistanceTo(feet) < Tuning:::TALK_REACH;
+    }
+
+    // What E does where you stand, for the hint box.
+    ExploringHint:: () -> string {
+        feet := player.Feet();
+        nearest := NearestVillager(feet);
+        if nearest >= 0 {
+            return `E: talk to ${villagers[nearest].name}`;
+        }
+        if IsAtPracticeBoard(feet) {
+            return "E: drill the grammar you've learned at the practice board";
+        }
+        if grass.IsSearching() {
+            return "Rustle, rustle...";
+        }
+        if grass.PatchAt(feet) >= 0 {
+            return "E: search the tall grass";
+        }
+        return "";
+    }
+
+    TalkTo~: (villager: Villager) -> void {
+        when villager.role <VillagerRole> {
+            Trainer -> {
+                guard trainer := area.FindTrainer(villager.personId);
+                if lexicon.HasBeaten(trainer.id) {
+                    OpenTalk(trainer.name, [`You beat me already! Drill ${GrammarTitle(trainer.grammar)} at the practice board by the bakery.`]);
+                } else {
+                    StartTrainerBattle(trainer.id);
+                }
+            },
+            Explainer -> {
+                guard explainer := area.FindExplainer(villager.personId);
+                OpenTalk(explainer.name, explainer.pages);
+            },
+            GymLeader -> {
+                if lexicon.HasBadge(area.gym.id) {
+                    OpenTalk(area.gym.leader, ["You have the Wiesental badge. The next area is still being written!"]);
+                } else {
+                    StartGym();
+                }
+            },
+            Stranger -> {
+                OpenTalk(villager.name, [`'${villager.personId}' is in the world file but not in the area file.`]);
+            }
+        }
+    }
+
+    GrammarTitle:: (grammarId: string) -> string {
+        guard point := area.FindGrammar(grammarId) return grammarId;
+        return point.title;
+    }
+
+    OpenTalk~: (name: string, pages: Array<string>) -> void {
+        talkName = name;
+        talkPages = pages;
+        talkPage = 0;
+        ui.Show(Screen:::Talking);
+    }
+
+    UpdateTalking~: () -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            ui.Show(Screen:::Exploring);
+            return;
+        }
+        guard lantern:::input:::IsPressed(InputSettings:::CONTINUE);
+        talkPage++;
+        if talkPage >= talkPages.length() {
+            ui.Show(Screen:::Exploring);
+        }
+    }
+
+    StartTrainerBattle~: (trainerId: string) -> void {
+        guard trainer := area.FindTrainer(trainerId);
+        sentences~ Array<GapSentence> = [];
+        for sentenceId in trainer.sentences {
+            if sentence := area.FindSentence(sentenceId) {
+                sentences.add(sentence);
+            }
+        }
+        started ~= new Battle(BattleKind:::Trainer, trainer.id, trainer.name, trainer.greeting, sentences);
+        if point := area.FindGrammar(trainer.grammar) {
+            started.TeachFirst(point.title, point.lesson);
+            lexicon.LearnGrammar(point.id);
+        }
+        OpenBattle(started);
+    }
+
+    StartGym~: () -> void {
+        sentences~ Array<GapSentence> = [];
+        for sentenceId in random.Shuffled(area.gym.sentences) {
+            if sentence := area.FindSentence(sentenceId) {
+                sentences.add(sentence);
+            }
+        }
+        OpenBattle(new Battle(BattleKind:::Gym, area.gym.id, area.gym.leader, area.gym.greeting, sentences));
+    }
+
+    // The practice board: rounds from every grammar point you've learned, in a random order. Nothing to win or lose.
+    StartDrill~: () -> void {
+        learnedIds~ Array<string> = [];
+        for sentence in area.sentences {
+            if sentence.grammar != "" && lexicon.HasLearned(sentence.grammar) {
+                learnedIds.add(sentence.id);
+            }
+        }
+        if learnedIds.length() == 0 {
+            OpenTalk("Practice board", ["The board is empty. Battle a trainer to learn a grammar point, then drill it here."]);
+            return;
+        }
+        sentences~ Array<GapSentence> = [];
+        shuffled := random.Shuffled(learnedIds);
+        for index~ i32 = 0; index < shuffled.length() && sentences.length() < Tuning:::DRILL_ROUNDS; index++ {
+            if sentence := area.FindSentence(shuffled[index]) {
+                sentences.add(sentence);
+            }
+        }
+        OpenBattle(new Battle(BattleKind:::Drill, "practice", "Practice board", "Drill what you've learned. No stakes.", sentences));
+    }
+
+    OpenBattle~: (started~ Battle) -> void {
+        if started.phase == BattlePhase:::Question {
+            started.PrepareRound(area, lexicon, random);
+        }
+        battle = started;
+        ui.Show(Screen:::Battle);
+    }
+
+    UpdateBattle~: (picked: i32) -> void {
+        guard current ~= battle;
+        if current.phase == BattlePhase:::Question {
+            choice := picked >= 0 ? picked : InputSettings:::PressedChoice();
+            if choice >= 0 {
+                current.Choose(choice, area);
+            }
+            return;
+        }
+        guard lantern:::input:::IsPressed(InputSettings:::CONTINUE);
+        current.Continue(area, lexicon, random);
+        if current.isOver {
+            FinishBattle(current);
+        }
+    }
+
+    FinishBattle~: (finished: Battle) -> void {
+        battle = null;
+        ui.Show(Screen:::Exploring);
+        guard finished.hasWon;
+        when finished.kind <BattleKind> {
+            Trainer -> {
+                lexicon.RecordWin(finished.opponentId);
+                guard trainer := area.FindTrainer(finished.opponentId);
+                guard reward := area.FindWord(trainer.reward);
+                if lexicon.LearnWord(reward.id) {
+                    ShowToast(`Neues Wort! ${reward.Display()}: ${reward.english}.`);
+                }
+            },
+            Gym -> {
+                lexicon.AwardBadge(finished.opponentId);
+                ShowToast(`You earned the ${area.name} badge!`);
+            },
+            Drill
+        }
+    }
+
+    ShowToast~: (message: string) -> void {
+        toast = message;
+        toastSeconds = TOAST_SECONDS;
+    }
+
+    // Turns the game's state into what the UI shows. The model's setters skip values that haven't changed, so calling this
+    // every frame costs nothing on screen.
+    Publish~: () -> void {
+        badge := lexicon.HasBadge(area.gym.id) ? "   Badge!" : "";
+        ui.SetStatus(`${area.Title()}   Words ${KnownWordCount():d} / ${area.words.length():d}${badge}`);
+        ui.SetToast(toastSeconds > 0.0f ? toast : "", Tuning:::HINT_ROW_CHARACTERS);
+        ui.SetHint(ui.screen == Screen:::Exploring ? ExploringHint() : "", Tuning:::HINT_ROW_CHARACTERS);
+        when ui.screen <Screen> {
+            Exploring -> {
+                ui.SetControls("WASD walk   E talk / search   Tab lexicon   Esc quit");
+                ui.SetPanel("", "", [], "");
+                ui.SetQuestion("", "", []);
+            },
+            Lexicon -> {
+                ui.SetControls("");
+                PublishLexicon();
+                ui.SetQuestion("", "", []);
+            },
+            Talking -> {
+                ui.SetControls("");
+                page := talkPage < talkPages.length() ? talkPages[talkPage] : "";
+                footer := `Enter: continue (${talkPage + 1:d} / ${talkPages.length():d})`;
+                ui.SetPanel(talkName, "", TextWrap:::Rows(page, Tuning:::WIDE_ROW_CHARACTERS), footer);
+                ui.SetQuestion("", "", []);
+            },
+            Battle -> {
+                ui.SetControls("");
+                if current := battle {
+                    PublishBattle(current);
+                }
+            }
+        }
+    }
+
+    PublishLexicon~: () -> void {
+        rows~ Array<string> = [];
+        for word in area.words {
+            if lexicon.Knows(word.id) {
+                rows.add(`${word.Display()}  -  ${word.english}`);
+            } else {
+                rows.add(`???  -  ${area.WhereToFind(word.id)}`);
+            }
+        }
+        rows.add(" ");
+        rows.add("Grammar");
+        if lexicon.learnedGrammarIds.length() == 0 {
+            rows.add("Nothing yet: each trainer teaches you a grammar point before you battle.");
+        }
+        for point in area.grammar {
+            if lexicon.HasLearned(point.id) {
+                for row in TextWrap:::Rows(`${point.title}: ${point.summary}`, Tuning:::WIDE_ROW_CHARACTERS) {
+                    rows.add(row);
+                }
+            }
+        }
+        subtitle := `${area.Title()}   ${KnownWordCount():d} of ${area.words.length():d} words`;
+        ui.SetPanel("Lexikon", subtitle, rows, "Tab: close");
+    }
+
+    PublishBattle~: (current: Battle) -> void {
+        focus := `${current.opponentName}: ${current.RoundsLeft():d} to go`;
+        confidence := current.kind == BattleKind:::Drill
+            ? `Streak ${current.streak:d}`
+            : `Your confidence ${current.confidence:d} / ${Tuning:::CONFIDENCE:d}`;
+        subtitle := `${focus}     ${confidence}`;
+        when current.phase <BattlePhase> {
+            Lesson -> {
+                pages: Array<string> = current.lessonPage == 0 ? [current.greeting, current.lessonPages[0]] : [current.lessonPages[current.lessonPage]];
+                title := `${current.opponentName} teaches: ${current.lessonTitle}`;
+                footer := `Enter: continue (${current.lessonPage + 1:d} / ${current.lessonPages.length():d})`;
+                ui.SetPanel(title, "Lesson", TextWrap:::Paragraphs(pages, Tuning:::WIDE_ROW_CHARACTERS), footer);
+                ui.SetQuestion("", "", []);
+            },
+            Question -> {
+                round := current.CurrentRound();
+                ui.SetPanel(current.opponentName, subtitle, [], "1-4, arrows and Enter, or click: fill the gap");
+                ui.SetQuestion(round.text.replace(GapSentence:::GAP, "_____"), round.english, current.choices);
+            },
+            Feedback -> {
+                rows := TextWrap:::Rows(current.feedback, Tuning:::WIDE_ROW_CHARACTERS);
+                ui.SetPanel(current.wasRight ? "Richtig!" : "Falsch", subtitle, rows, "Enter: continue");
+                ui.SetQuestion("", "", []);
+            },
+            Result -> {
+                ui.SetPanel(ResultTitle(current), subtitle, TextWrap:::Rows(ResultLine(current), Tuning:::WIDE_ROW_CHARACTERS), "Enter: back to the village");
+                ui.SetQuestion("", "", []);
+            }
+        }
+    }
+
+    ResultTitle:: (current: Battle) -> string {
+        guard current.kind != BattleKind:::Drill return "Practice done";
+        return current.hasWon ? "Gewonnen!" : "Verloren";
+    }
+
+    ResultLine:: (current: Battle) -> string {
+        score := `${current.rightAnswers:d} of ${current.rounds.length():d} right, best streak ${current.bestStreak:d}.`;
+        when current.kind <BattleKind> {
+            Trainer -> {
+                guard trainer := area.FindTrainer(current.opponentId) return score;
+                return `${current.hasWon ? trainer.won : trainer.lost} ${score}`;
+            },
+            Gym -> {
+                return `${current.hasWon ? area.gym.won : area.gym.lost} ${score}`;
+            },
+            Drill -> {
+                return score;
+            }
+        }
+    }
+
+    KnownWordCount:: () -> i32 {
+        count~ i32 = 0;
+        for word in area.words {
+            if lexicon.Knows(word.id) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // The debug window (F1) and the tests read these.
+    PublishDebugValues~: () -> void {
+        lantern:::debug:::SetValue("Wortschatz/Area", area.Title());
+        lantern:::debug:::SetValue("Wortschatz/Words", `${KnownWordCount():d} / ${area.words.length():d}`);
+        lantern:::debug:::SetValue("Wortschatz/Grammar", `${lexicon.learnedGrammarIds.length():d}`);
+        lantern:::debug:::SetValue("Wortschatz/Badges", `${lexicon.badges.length():d}`);
+        lantern:::debug:::SetValue("Wortschatz/ContentProblems", `${contentProblems:d}`);
+        lantern:::debug:::SetValue("Wortschatz/Screen", ScreenName());
+        lantern:::debug:::SetValue("Wortschatz/Villagers", `${villagers.length():d}`);
+        lantern:::debug:::SetValue("Wortschatz/GrassPatches", `${grass.patches.length():d}`);
+        lantern:::debug:::SetValue("Wortschatz/LastFound", grass.lastFoundWordId);
+        lantern:::debug:::SetValue("Wortschatz/Toast", toastSeconds > 0.0f ? toast : "");
+        feet := player.Feet();
+        lantern:::debug:::SetValue("Player/Position", `${feet.x:.2f}, ${feet.y:.2f}, ${feet.z:.2f}`);
+        battlePhase~ string = "";
+        rightChoice~ i32 = -1;
+        if current := battle {
+            battlePhase = when current.phase <BattlePhase> {
+                Lesson -> "lesson",
+                Question -> "question",
+                Feedback -> "feedback",
+                Result -> current.hasWon ? "won" : "lost"
+            };
+            rightChoice = current.rightChoice;
+        }
+        lantern:::debug:::SetValue("Battle/Phase", battlePhase);
+        lantern:::debug:::SetValue("Battle/RightChoice", `${rightChoice + 1:d}`);
+    }
+
+    ScreenName:: () -> string {
+        return when ui.screen <Screen> {
+            Exploring -> "exploring",
+            Lexicon -> "lexicon",
+            Talking -> "talking",
+            Battle -> "battle"
+        };
+    }
+}

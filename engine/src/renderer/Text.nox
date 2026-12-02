@@ -3,17 +3,22 @@ lantern:::renderer :: namespace {
     GLYPH_SIZE: u32 : 8;
     /** Glyph cells per atlas row. */
     ATLAS_COLUMNS: u32 : 16;
-    /** Rows of glyph cells: 16 x 6 = 96 cells, 95 printable ASCII characters plus one solid white cell. */
-    ATLAS_ROWS: u32 : 6;
+    /**
+     * Rows of glyph cells: 16 x 7 = 112 cells, 95 printable ASCII characters, one solid white cell, then the extra
+     * letters (`ExtraGlyphCodepoints`) and room for more.
+     */
+    ATLAS_ROWS: u32 : 7;
     /** The atlas's width in pixels: 16 cells of 8. */
     ATLAS_WIDTH: u32 : 128;
-    /** The atlas's height in pixels: 6 cells of 8. */
-    ATLAS_HEIGHT: u32 : 48;
+    /** The atlas's height in pixels: 7 cells of 8. */
+    ATLAS_HEIGHT: u32 : 56;
     /**
      * The last cell, filled solid white. Solid overlay shapes sample its middle, so text and boxes share one texture
      * and one draw call.
      */
     WHITE_CELL: u32 : 95;
+    /** The cell of the first extra letter; the others follow in `ExtraGlyphCodepoints` order. */
+    FIRST_EXTRA_CELL: u32 : 96;
     /** Distance between lines of text, in font pixels: the 8-pixel glyph plus 2 of spacing. */
     LINE_HEIGHT_IN_GLYPH_PIXELS: f32 : 10.0f;
     /** `?`, drawn for any character the font doesn't have. */
@@ -46,7 +51,7 @@ lantern:::renderer :: namespace {
     }
 
     /**
-     * Bakes the built-in 8x8 font into a 128x48 texture (a texture atlas: many small images in one texture, so all text
+     * Bakes the built-in 8x8 font into a 128x56 texture (a texture atlas: many small images in one texture, so all text
      * needs one texture binding). Nearest filtering and clamping keep the pixels crisp. Uploaded once at start-up and
      * set as `RenderWorld.overlayTexture`.
      */
@@ -69,6 +74,20 @@ lantern:::renderer :: namespace {
             }
         }
         delete packedGlyphs;
+        extraGlyphs: Array<u64>! = ExtraPackedGlyphRows();
+        for extraIndex~ u32 = 0; usize(extraIndex) < extraGlyphs.length(); extraIndex += 1 {
+            extraX: u32 = CellOriginX(FIRST_EXTRA_CELL + extraIndex);
+            extraY: u32 = CellOriginY(FIRST_EXTRA_CELL + extraIndex);
+            for row~ u32 = 0; row < GLYPH_SIZE; row += 1 {
+                bits: u8 = GlyphRow(extraGlyphs, usize(extraIndex), row);
+                for column~ u32 = 0; column < GLYPH_SIZE; column += 1 {
+                    if (bits & (u8(1) << u8(column))) != 0 {
+                        SetAtlasPixel(atlas, extraX + column, extraY + row, 255);
+                    }
+                }
+            }
+        }
+        delete extraGlyphs;
         whiteX: u32 = CellOriginX(WHITE_CELL);
         whiteY: u32 = CellOriginY(WHITE_CELL);
         for y~ u32 = 0; y < GLYPH_SIZE; y += 1 {
@@ -89,13 +108,59 @@ lantern:::renderer :: namespace {
         };
     }
 
-    /** The atlas cell for an ASCII byte, or the `?` cell for anything else. */
-    GlyphCell :: (character: u8) -> u32 {
-        glyph~ u8 = REPLACEMENT_GLYPH;
-        if character >= FIRST_GLYPH && usize(character - FIRST_GLYPH) < GLYPH_COUNT {
-            glyph = character;
+    /**
+     * The atlas cell for a character, by Unicode code point: printable ASCII, then the extra letters, or the `?` cell
+     * for anything else.
+     */
+    GlyphCell :: (codepoint: u32) -> u32 {
+        if codepoint >= u32(FIRST_GLYPH) && usize(codepoint - u32(FIRST_GLYPH)) < GLYPH_COUNT {
+            return codepoint - u32(FIRST_GLYPH);
         }
-        return u32(glyph - FIRST_GLYPH);
+        extraCodepoints: Array<u32>! = ExtraGlyphCodepoints();
+        defer delete extraCodepoints;
+        for extraIndex~ usize = 0; extraIndex < extraCodepoints.length(); extraIndex += 1 {
+            if extraCodepoints[extraIndex] == codepoint {
+                return FIRST_EXTRA_CELL + u32(extraIndex);
+            }
+        }
+        return u32(REPLACEMENT_GLYPH - FIRST_GLYPH);
+    }
+
+    /**
+     * The Unicode code point of the UTF-8 character that starts at `byteIndex`. Text is stored as UTF-8: ASCII is one
+     * byte, and every other character is a lead byte that says how many bytes follow (two for `ä`, which is U+00E4),
+     * each continuation byte carrying six more bits. A broken sequence reads as the replacement glyph.
+     */
+    CodepointAt :: (text: string, byteIndex: usize) -> u32 {
+        lead: u8 = text.byteAt(byteIndex);
+        if lead < 128 {
+            return u32(lead);
+        }
+        continuationCount~ usize = 0;
+        codepoint~ u32 = 0;
+        if (lead & 224) == 192 {
+            continuationCount = 1;
+            codepoint = u32(lead & 31);
+        } else if (lead & 240) == 224 {
+            continuationCount = 2;
+            codepoint = u32(lead & 15);
+        } else if (lead & 248) == 240 {
+            continuationCount = 3;
+            codepoint = u32(lead & 7);
+        } else {
+            return u32(REPLACEMENT_GLYPH);
+        }
+        for offset~ usize = 1; offset <= continuationCount; offset += 1 {
+            if byteIndex + offset >= text.length() {
+                return u32(REPLACEMENT_GLYPH);
+            }
+            continuation: u8 = text.byteAt(byteIndex + offset);
+            if !IsUtf8Continuation(continuation) {
+                return u32(REPLACEMENT_GLYPH);
+            }
+            codepoint = (codepoint << u32(6)) | u32(continuation & 63);
+        }
+        return codepoint;
     }
 
     /** Whether a byte continues a multi-byte UTF-8 character. Those are skipped, so each character takes one cell. */
@@ -130,7 +195,7 @@ lantern:::renderer :: namespace {
 
     /**
      * Lays text out as one quad per glyph, left to right from `topLeft`, in screen pixels. `scale` is screen pixels per
-     * font pixel. Glyph corners are rounded to whole pixels so the font stays sharp. Non-ASCII characters show as `?`.
+     * font pixel. Glyph corners are rounded to whole pixels so the font stays sharp. Characters the font doesn't have show as `?`.
      */
     PushText :: (overlay: Overlay~*, text: string, topLeft: Vec2, scale: f32, color: lantern:::core:::Color) -> void {
         glyph: f32 = f32(GLYPH_SIZE) * scale;
@@ -146,7 +211,7 @@ lantern:::renderer :: namespace {
                 continue;
             }
             if byte != SPACE {
-                cell: u32 = GlyphCell(byte);
+                cell: u32 = GlyphCell(CodepointAt(text, byteIndex));
                 uvMin: Vec2 = Vec2 { x: f32(CellOriginX(cell)) / f32(ATLAS_WIDTH), y: f32(CellOriginY(cell)) / f32(ATLAS_HEIGHT) };
                 corner: Vec2 = Vec2 { x: Math:::round(pen.x), y: Math:::round(pen.y) };
                 overlay->Quad(corner, corner + Vec2 { x: glyph, y: glyph }, uvMin, uvMin + glyphUvSize, color);

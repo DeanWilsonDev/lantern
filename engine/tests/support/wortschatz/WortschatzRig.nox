@@ -1,0 +1,113 @@
+// Helpers for the Wortschatz tests: start the word game headless with a fixed random seed, then play it with the
+// platformer rig's scripted platform (press, hold, run frames) and read its debug values.
+lantern:::testing :: namespace {
+    WORTSCHATZ_DIRECTORY: string : "../games/wortschatz";
+
+    LoadWortschatzManifest :: () -> lantern:::host:::GameManifest*! {
+        when lantern:::host:::GameManifest:::Load(WORTSCHATZ_DIRECTORY) {
+            Result:::Ok(manifest) -> {
+                return manifest!;
+            },
+            Result:::Err(message) -> {
+                print(`the word game's manifest failed to load: ${message}`);
+                delete message;
+                assert(false, "the word game's manifest loads");
+                return new lantern:::host:::GameManifest("", "", "", "");
+            }
+        }
+    }
+
+    WortschatzState :: (manifest: lantern:::host:::GameManifest*) -> lantern:::host:::EngineState*! {
+        assets: string!? = manifest->AssetsDirectory(WORTSCHATZ_DIRECTORY);
+        defer delete assets;
+        assetsView~ string? = null;
+        if path := assets {
+            assetsView = path;
+        }
+        when lantern:::host:::EngineState:::Create(new lantern:::renderer:::HeadlessRenderer(), new lantern:::engine:::AudioSystem(null), assetsView) {
+            Result:::Ok(state) -> {
+                return state!;
+            },
+            Result:::Err(message) -> {
+                print(`the engine state failed: ${message}`);
+                delete message;
+                assert(false, "the headless engine state starts");
+                return new lantern:::host:::EngineState(new lantern:::renderer:::HeadlessRenderer(), new lantern:::engine:::AudioSystem(null), null);
+            }
+        }
+    }
+
+    /**
+     * Starts the word game with its random numbers fixed, so the same presses find the same words. `knowsEveryWord` starts
+     * the lexicon full, for the gym.
+     */
+    StartWortschatz :: (manifest: lantern:::host:::GameManifest*, knowsEveryWord: bool) -> lantern:::host:::GameHost*! {
+        state := WortschatzState(manifest);
+        state->SetFlag("WORTSCHATZ_FIXED_SEED", true);
+        if knowsEveryWord {
+            state->SetFlag("WORTSCHATZ_ALL_WORDS", true);
+        }
+        return new lantern:::host:::GameHost(state!, manifest->ScriptSourceFor(WORTSCHATZ_DIRECTORY));
+    }
+
+    /** Runs frames until the word game shows `screen`, at most `maximumFrames`. */
+    RunUntilScreen :: (gameHost: lantern:::host:::GameHost~*, scriptedPlatform: ScriptedPlatform~*, frameLoop: lantern:::engine:::GameLoop~*, screen: string, maximumFrames: usize) -> void {
+        for frame~ usize = 0; frame < maximumFrames; frame++ {
+            if DebugText(gameHost, "Wortschatz/Screen") == screen {
+                return;
+            }
+            RunFrames(frameLoop, scriptedPlatform, gameHost, 1);
+        }
+    }
+
+    /** Presses a key and runs a few frames so the game sees it. */
+    Press :: (gameHost: lantern:::host:::GameHost~*, scriptedPlatform: ScriptedPlatform~*, frameLoop: lantern:::engine:::GameLoop~*, key: lantern:::core:::KeyCode) -> void {
+        PressKey(scriptedPlatform, key);
+        QueueFrames(scriptedPlatform, 2);
+        RunQueued(frameLoop, scriptedPlatform, gameHost);
+    }
+
+    /** Holds a key for `frames` frames, then lets go and lets the player stop. */
+    Walk :: (gameHost: lantern:::host:::GameHost~*, scriptedPlatform: ScriptedPlatform~*, frameLoop: lantern:::engine:::GameLoop~*, key: lantern:::core:::KeyCode, frames: usize) -> void {
+        HoldKey(scriptedPlatform, key, frames);
+        QueueFrames(scriptedPlatform, 10);
+        RunQueued(frameLoop, scriptedPlatform, gameHost);
+    }
+
+    /** The digit key for a 1-based choice. */
+    ChoiceKey :: (choice: string) -> lantern:::core:::KeyCode {
+        if choice == "2" {
+            return lantern:::core:::KeyCode:::Digit2;
+        }
+        if choice == "3" {
+            return lantern:::core:::KeyCode:::Digit3;
+        }
+        if choice == "4" {
+            return lantern:::core:::KeyCode:::Digit4;
+        }
+        return lantern:::core:::KeyCode:::Digit1;
+    }
+
+    /**
+     * Plays the battle on screen to its result: Enter through the lesson and the feedback, and the right number key for
+     * every question (the game publishes it as Battle/RightChoice) unless `answerWrongly`, which picks another one.
+     */
+    PlayBattle :: (gameHost: lantern:::host:::GameHost~*, scriptedPlatform: ScriptedPlatform~*, frameLoop: lantern:::engine:::GameLoop~*, answerWrongly: bool) -> void {
+        for step~ usize = 0; step < 80; step++ {
+            phase := DebugText(gameHost, "Battle/Phase");
+            if phase == "won" || phase == "lost" || phase == "" {
+                return;
+            }
+            if phase == "question" {
+                right := DebugText(gameHost, "Battle/RightChoice");
+                answer~ string = right;
+                if answerWrongly || right == "0" {
+                    answer = right == "1" ? "2" : "1";
+                }
+                Press(gameHost, scriptedPlatform, frameLoop, ChoiceKey(answer));
+            } else {
+                Press(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+            }
+        }
+    }
+}
