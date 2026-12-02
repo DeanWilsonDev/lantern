@@ -30,7 +30,8 @@ TypeChart :: import TypeChart;
 // 3. Then the opponent uses one of its moves. With a move check, the player answers a question about it, and a right
 //    answer halves the damage.
 // 4. A monster at 0 health is out of the fight. The winner of each knock-out gains experience, and levels it reaches
-//    teach it the moves its learnset lists.
+//    teach it the moves its learnset lists. Reaching its definition's evolve level turns it into the next definition
+//    in its line.
 //
 // The challenge's parameters: `opponents` (each a `definitionId` and a `level`), `wild` (it can be caught and run from),
 // `reward` (coins for winning) and `lessonPages` (shown before the first turn).
@@ -268,7 +269,7 @@ private:
     static ChooseMove :: (battle~ MonsterBattleSession, actionId: string, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
         action := FindAction(actionId, library);
         if check := battle.moveCheck {
-            if question := check.Attack(action, library, battle.random) {
+            if question := check.Attack(action, battle.team[battle.active].definition.stage, library, battle.random) {
                 battle.question = question;
                 battle.pendingActionId = actionId;
                 battle.stage = BattleStage:::AttackQuestion;
@@ -351,16 +352,52 @@ private:
             result.messages.add(`${player.Name()} grew to level ${level:d}!`);
         }
         for actionId in grown.learnedActionIds {
-            action := FindAction(actionId, library);
-            result.messages.add(`${player.Name()} learned ${action.displayName}!`);
-            if check := battle.moveCheck {
-                lesson := check.Lesson(action, library);
-                if lesson != "" {
-                    result.messages.add(lesson);
-                }
+            result = Learned(battle, player, actionId, library, result);
+        }
+        return Evolve(battle, player, library, result);
+    }
+
+    static Learned :: (battle: MonsterBattleSession, player: Fighter, actionId: string, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        action := FindAction(actionId, library);
+        result.messages.add(`${player.Name()} learned ${action.displayName}!`);
+        if check := battle.moveCheck {
+            lesson := check.Lesson(action, library);
+            if lesson != "" {
+                result.messages.add(lesson);
             }
         }
         return result;
+    }
+
+    // A fighter that has reached its definition's evolve level becomes the next definition in its line: same level,
+    // experience and numbers, the new definition's health and the words its learnset has taught by now.
+    static Evolve :: (battle~ MonsterBattleSession, player~ Fighter, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        guard player.definition.EvolvesAt(player.instance.level) return result;
+        guard next := library.FindDefinition(player.definition.evolvesTo) return result;
+        before := player.Name();
+        known := player.instance.knownActionIds;
+        missing := player.maximumHealth - player.instance.health;
+        player.definition = next;
+        player.instance.definitionId = next.id;
+        player.maximumHealth = Growth:::MaximumHealth(next, player.instance.level);
+        player.instance.health = Math:::max(1.0f, player.maximumHealth - missing);
+        player.instance.knownActionIds = next.ActionsAt(player.instance.level);
+        result.messages.add(`What? ${before} is evolving!`);
+        result.messages.add(`${before} became ${next.displayName}!`);
+        if check := battle.moveCheck {
+            page := check.Evolved(next, library);
+            if page != "" {
+                result.messages.add(page);
+            }
+        }
+        for actionId in player.instance.knownActionIds {
+            if !known.contains(actionId) {
+                result = Learned(battle, player, actionId, library, result);
+            }
+        }
+        return Evolve(battle, player, library, result);
     }
 
     // The opponent uses one of its moves, in turn. With a move check, the player first answers its question.
@@ -373,7 +410,7 @@ private:
         action := FindAction(actionId, library);
         result~ BattleOutcome = outcome;
         if check := battle.moveCheck {
-            if question := check.Defence(action, library, battle.random) {
+            if question := check.Defence(action, opponent.definition.stage, library, battle.random) {
                 result.messages.add(`${opponent.Name()} uses ${action.displayName}!`);
                 battle.question = question;
                 battle.pendingActionId = actionId;

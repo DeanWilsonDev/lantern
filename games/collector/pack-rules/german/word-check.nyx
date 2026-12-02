@@ -1,4 +1,5 @@
 Action :: import Action;
+Definition :: import Definition;
 ContentLibrary :: import ContentLibrary;
 Json :: import standard:::Json;
 JsonRead :: import JsonRead;
@@ -18,6 +19,11 @@ RandomNumbers :: import RandomNumbers;
 // When the opponent uses a word, the player sees its `example` sentence in German and picks what it means; another
 // word's example gives the wrong choices. Understood, the blow is softened.
 //
+// A word also carries `questions`: more ways to use it, each with the evolution `stage` it opens at (a noun's plural, its
+// accusative and dative, a verb's Perfekt participle and auxiliary, an adjective's comparative and endings). A monster
+// at stage 1 is asked the first kind of question; an evolved one is asked any question its stage has opened, so the same
+// word is used in more contexts as the monster grows. `examples` does the same for the opponent's sentences.
+//
 // Every question is built from the word's data, so a new word needs a file and no code. docs/german-pack-extensions.md
 // lists these fields.
 WordCheck :: class {
@@ -31,21 +37,34 @@ public:
         return "german-words";
     }
 
-    Attack :: (action: Action, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
+    Attack :: (action: Action, stage: i32, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
         guard word := action.source return null;
-        return when JsonRead:::Text(word, "kind", "") {
-            "noun" -> NounQuestion(word),
-            "verb" -> VerbQuestion(word, random),
-            "adjective" -> AdjectiveQuestion(word, random),
-            default -> null
-        };
+        first := FirstQuestion(word, random);
+        opened := OpenedQuestions(word, stage);
+        guard opened.length() > 0 return first;
+        pick := random.Below(opened.length() + 1);
+        guard pick < opened.length() return first;
+        return Shuffled(opened[pick], opened[pick].choices, opened[pick].choices[opened[pick].answerIndex], random);
     }
 
-    Defence :: (action: Action, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
+    Defence :: (action: Action, stage: i32, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
         guard word := action.source return null;
-        guard example := Json:::get(word, "example") return null;
-        german := JsonRead:::Text(example, "de", "");
-        meaning := JsonRead:::Text(example, "en", "");
+        germans~ Array<string> = [];
+        meanings~ Array<string> = [];
+        if example := Json:::get(word, "example") {
+            germans.add(JsonRead:::Text(example, "de", ""));
+            meanings.add(JsonRead:::Text(example, "en", ""));
+        }
+        for example in JsonRead:::Objects(word, "examples") {
+            if JsonRead:::Whole(example, "stage", 1) <= stage {
+                germans.add(JsonRead:::Text(example, "de", ""));
+                meanings.add(JsonRead:::Text(example, "en", ""));
+            }
+        }
+        guard germans.length() > 0 return null;
+        chosen := random.Below(germans.length());
+        german := germans[chosen];
+        meaning := meanings[chosen];
         guard german != "" && meaning != "" return null;
         options~ Array<string> = [meaning];
         for attempt~ i32 = 0; attempt < 12 && options.length() < 3; attempt++ {
@@ -55,6 +74,11 @@ public:
             }
         }
         return Shuffled({ prompt: german, detail: "What does it mean?", why: `"${german}" means "${meaning}"` }, options, meaning, random);
+    }
+
+    Evolved :: (definition: Definition, library: ContentLibrary) -> string {
+        guard value := definition.source return "";
+        return JsonRead:::Text(value, "evolutionPage", "");
     }
 
     Lesson :: (action: Action, library: ContentLibrary) -> string {
@@ -82,6 +106,40 @@ public:
     }
 
 private:
+    static FirstQuestion :: (word: Json:::Value, random~ RandomNumbers) -> MoveQuestion? {
+        return when JsonRead:::Text(word, "kind", "") {
+            "noun" -> NounQuestion(word),
+            "verb" -> VerbQuestion(word, random),
+            "adjective" -> AdjectiveQuestion(word, random),
+            default -> null
+        };
+    }
+
+    // The word's `questions` that a monster at `stage` has opened, past the first stage.
+    static OpenedQuestions :: (word: Json:::Value, stage: i32) -> Array<MoveQuestion> {
+        opened~ Array<MoveQuestion> = [];
+        for item in JsonRead:::Objects(word, "questions") {
+            guard JsonRead:::Whole(item, "stage", 1) <= stage continue;
+            choices := JsonRead:::TextList(item, "choices");
+            answer := JsonRead:::Text(item, "answer", "");
+            guard choices.length() > 1 && choices.contains(answer) continue;
+            answerIndex~ i32 = 0;
+            for index~ i32 = 0; index < choices.length(); index++ {
+                if choices[index] == answer {
+                    answerIndex = index;
+                }
+            }
+            opened.add({
+                prompt: JsonRead:::Text(item, "prompt", ""),
+                detail: JsonRead:::Text(item, "detail", ""),
+                choices: choices,
+                answerIndex: answerIndex,
+                why: JsonRead:::Text(item, "why", "")
+            });
+        }
+        return opened;
+    }
+
     // "___ Apfel": der, die or das, always in that order so the eye learns where each is.
     static NounQuestion :: (word: Json:::Value) -> MoveQuestion? {
         article := JsonRead:::Text(word, "article", "");
