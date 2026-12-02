@@ -2330,18 +2330,18 @@ game manages itself (every game would rewrite the same stack, and the engine cou
 Card: `collector-a-content-neutral-creature-collector-prototype/engine-pieces-in-nox`. Provisional (2026-12-02): not
 reviewed by Dean.
 
-## D-298: Saves are one Calamus file per slot, written and read as JSON text, `lantern:::save`
+## D-298: Saves are one JSON file per slot, `lantern:::save`
 
 The brief asks for save and load with one file and a format version. `lantern:::save` has `Write(slot, typeName,
 formatVersion, valueJson)`, `Exists`, `FormatVersion`, `Read` and `Delete`. A slot is 1 to 64 letters, digits, `-` and
-`_`, and its file is `<slot>.calamus` in `LANTERN_SAVE_DIRECTORY`, or `saves/` beside the game's assets folder. The game
-hands over and gets back its progress as JSON text, so the engine knows nothing about what a game saves; the game's type
-name and format version go in the Calamus header, so a game can read the version before the value and refuse a newer
-save. Calamus was chosen so a save is readable and diffable like every other file Lantern writes, which sits awkwardly
-beside the asset rule that the shipped game never reads Calamus: a save is the player's data, with no build step to bake
-it. Whether saves should be JSON instead is a question for Dean on the card
-`.../close-the-gaps-the-collector-recorded/decide-whether-saves-stay-calamus-files-read-at-run-time`. Provisional
-(2026-12-02): not reviewed by Dean.
+`_`, and its file is `<slot>.json` in `LANTERN_SAVE_DIRECTORY`, or `saves/` beside the game's assets folder. The file is
+one JSON object, `{"type": …, "formatVersion": …, "value": …}`, laid out by the engine's JSON writer. The game hands over
+and gets back its progress as JSON text, so the engine knows nothing about what a game saves, and `FormatVersion` reads
+the version without the game parsing the value, so a game can refuse or migrate a newer or older save. `Write` refuses a
+value that isn't JSON. The first version of this decision wrote saves as Calamus files with the type and version in the
+header; Dean (2026-12-02) chose JSON instead, because the shipped game never reads Calamus (the asset rule of 2026-11-18)
+and a save, being the player's data written while the game runs, has no build step to bake it. Card:
+`collector-a-content-neutral-creature-collector-prototype/engine-gaps-the-collector-found/close-the-gaps-the-collector-recorded/decide-whether-saves-stay-calamus-files-read-at-run-time`.
 
 ## D-299: A game's Calamus content folder is baked into `content.json`
 

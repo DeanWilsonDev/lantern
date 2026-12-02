@@ -51,15 +51,47 @@ lantern:::host :: namespace {
             return null;
         }
         directory: string! = SaveDirectory(state);
-        path: string! = `${directory}/${slot}.calamus`;
+        path: string! = `${directory}/${slot}${SAVE_FILE_EXTENSION}`;
         delete directory;
         return path!;
     }
 
     /**
-     * Reads and parses a slot's file, failing the call with `NotFound` when there is none.
+     * A save file's extension. Saves are the player's data, written while the game runs, so they are JSON like the
+     * baked content and never Calamus.
      */
-    ReadSaveDocument :: (context: lantern:::nyx:::CallContext~*, path: string) -> lantern:::calamus:::CalamusDocument*!? {
+    SAVE_FILE_EXTENSION: string : ".json";
+
+    /**
+     * The whole text of a save file: an object with the game's `type` name, its `formatVersion` and its `value`, laid
+     * out by the JSON writer. An error when `valueJson` isn't JSON.
+     */
+    SaveFileText :: (typeName: string, formatVersion: i32, valueJson: string) -> Result<string!, string!> {
+        quotedType: string! = lantern:::json:::QuotedText(typeName);
+        joined: string! = `{"type":${quotedType},"formatVersion":${formatVersion},"value":${valueJson}}`;
+        delete quotedType;
+        parsed := lantern:::json:::Parse(joined);
+        delete joined;
+        when parsed! {
+            Result:::Err(problem) -> {
+                message: string! = `the value isn't JSON: ${problem}`;
+                delete problem;
+                return Result<string!, string!>:::Err(message!);
+            },
+            Result:::Ok(document) -> {
+                written~ string! = document->Write(document->root);
+                written += "\n";
+                delete document;
+                return Result<string!, string!>:::Ok(written!);
+            }
+        }
+    }
+
+    /**
+     * Reads and parses a slot's file, failing the call with `NotFound` when there is none, and with `Unknown` when it
+     * isn't a save object.
+     */
+    ReadSaveDocument :: (context: lantern:::nyx:::CallContext~*, path: string) -> lantern:::json:::JsonDocument*!? {
         contents: string!? = tryReadTextFile(path);
         if contents == null {
             message: string! = `no save at ${path}`;
@@ -68,10 +100,17 @@ lantern:::host :: namespace {
             return null;
         }
         guard text := contents return null;
-        parsed := lantern:::calamus:::ParseCalamus(text);
+        parsed := lantern:::json:::Parse(text);
         delete contents;
         when parsed! {
             Result:::Ok(document) -> {
+                if document->Kind(document->root) != lantern:::json:::JsonKind:::Object {
+                    message: string! = `${path}: a save is a JSON object`;
+                    context->Fail("Error::Unknown", message);
+                    delete message;
+                    delete document;
+                    return null;
+                }
                 return document!;
             },
             Result:::Err(problem) -> {
@@ -85,8 +124,8 @@ lantern:::host :: namespace {
     }
 
     /**
-     * Registers `lantern:::save`: one Calamus file per slot, with the game's own type name and save format version in its
-     * header. The game hands over and gets back its progress as JSON text, so the engine knows nothing about what a
+     * Registers `lantern:::save`: one JSON file per slot, holding the game's own type name, its save format version and
+     * the value. The game hands over and gets back its progress as JSON text, so the engine knows nothing about what a
      * game saves.
      */
     RegisterSaveApi :: (runtime: lantern:::nyx:::Runtime~*, state: raw EngineState~*) -> lantern:::nyx:::NyxError*!? {
@@ -103,7 +142,7 @@ lantern:::host :: namespace {
                 delete path;
                 return;
             }
-            when lantern:::calamus:::WriteCalamus(typeName, formatVersion, null, "", valueJson, "") {
+            when SaveFileText(typeName, formatVersion, valueJson) {
                 Result:::Err(problem) -> {
                     message: string! = `lantern:::save:::Write: ${problem}`;
                     context->Fail("Error::Unknown", message);
@@ -144,9 +183,16 @@ lantern:::host :: namespace {
         saves->Function("FormatVersion", "(slot: string) -> i32", new (context: lantern:::nyx:::CallContext~*) -> void [state] {
             path: string!? = SaveSlotPath(context, state, 0);
             guard target := path return;
-            document: lantern:::calamus:::CalamusDocument*!? = ReadSaveDocument(context, target);
+            document: lantern:::json:::JsonDocument*!? = ReadSaveDocument(context, target);
             if loaded := document {
-                context->ReturnI32(loaded->Version());
+                version~ i32 = 0;
+                if member := loaded->Member(loaded->root, "formatVersion") {
+                    node: lantern:::json:::JsonNode = loaded->Node(member);
+                    if node.kind == lantern:::json:::JsonKind:::Number {
+                        version = node.isInteger ? i32(node.integer) : i32(node.number);
+                    }
+                }
+                context->ReturnI32(version);
             }
             delete document;
             delete path;
@@ -154,19 +200,16 @@ lantern:::host :: namespace {
         saves->Function("Read", "(slot: string) -> string", new (context: lantern:::nyx:::CallContext~*) -> void [state] {
             path: string!? = SaveSlotPath(context, state, 0);
             guard target := path return;
-            document: lantern:::calamus:::CalamusDocument*!? = ReadSaveDocument(context, target);
+            document: lantern:::json:::JsonDocument*!? = ReadSaveDocument(context, target);
             if loaded := document {
-                when loaded->Resolve("") {
-                    Result:::Ok(value) -> {
-                        context->ReturnText(value);
-                        delete value;
-                    },
-                    Result:::Err(problem) -> {
-                        message: string! = `${target}: ${problem}`;
-                        context->Fail("Error::Unknown", message);
-                        delete message;
-                        delete problem;
-                    }
+                if member := loaded->Member(loaded->root, "value") {
+                    value: string! = loaded->Write(member);
+                    context->ReturnText(value);
+                    delete value;
+                } else {
+                    message: string! = `${target}: the save has no value`;
+                    context->Fail("Error::Unknown", message);
+                    delete message;
                 }
             }
             delete document;
