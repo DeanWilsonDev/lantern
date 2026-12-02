@@ -2314,3 +2314,61 @@ a font like that can still name it in its own `game.json`. Rejected: baking an a
 size, and for fonts like Sentient the bitmap is itself the font under its licence) and SDF text (more shader work than the
 overlay needs today). The editor's own UI is Penumbra and already uses Inter, and the viewport's view cube keeps the 8x8
 font. Card: `engine-follow-ups/engine-text-can-use-a-truetype-font`. Provisional (2026-12-02): not reviewed by Dean.
+
+## D-297: A game can keep a stack of modes, `lantern:::modes`
+
+Dean's creature-collector brief (2026-12-02) has a game with several screens of play: exploring, a battle, a dialog,
+the collection. `lantern:::modes:::Mode` is a host base class (`InheritableType`, new: a host type with only hooks, each
+with an empty default, and no host state) that Nyx classes extend, and `lantern:::modes` has `Push`, `Pop`, `PopAll` and
+`Depth`. The engine calls the top mode's `OnFixedUpdate` and `OnUpdate` after the application's, and every mode's
+`OnRender` from the bottom up, and tells a mode when it is entered, left, covered and uncovered. A push or pop is queued
+and applied after the hook that asked for it returns (`ScriptSession.ApplyModeChanges`), so no mode is entered halfway
+through another's call; `Depth` counts the queued changes. The stack holds a reference to each mode and lets go of them,
+without calling hooks, before the runtime is released. It lives on `GameUiState` for now because every API closure
+already captured it; moving it is a card. A game with no modes is unchanged. Rejected: modes as plain Nyx objects the
+game manages itself (every game would rewrite the same stack, and the engine couldn't keep input and rendering in order).
+Card: `collector-a-content-neutral-creature-collector-prototype/engine-pieces-in-nox`. Provisional (2026-12-02): not
+reviewed by Dean.
+
+## D-298: Saves are one Calamus file per slot, written and read as JSON text, `lantern:::save`
+
+The brief asks for save and load with one file and a format version. `lantern:::save` has `Write(slot, typeName,
+formatVersion, valueJson)`, `Exists`, `FormatVersion`, `Read` and `Delete`. A slot is 1 to 64 letters, digits, `-` and
+`_`, and its file is `<slot>.calamus` in `LANTERN_SAVE_DIRECTORY`, or `saves/` beside the game's assets folder. The game
+hands over and gets back its progress as JSON text, so the engine knows nothing about what a game saves; the game's type
+name and format version go in the Calamus header, so a game can read the version before the value and refuse a newer
+save. Calamus was chosen so a save is readable and diffable like every other file Lantern writes, which sits awkwardly
+beside the asset rule that the shipped game never reads Calamus: a save is the player's data, with no build step to bake
+it. Whether saves should be JSON instead is a question for Dean on the card
+`.../close-the-gaps-the-collector-recorded/decide-whether-saves-stay-calamus-files-read-at-run-time`. Provisional
+(2026-12-02): not reviewed by Dean.
+
+## D-299: A game's Calamus content folder is baked into `content.json`
+
+The asset rule (Dean, 2026-11-18) keeps Calamus with the project and out of the shipped game. A game with a `content/`
+folder now has every `.calamus` file in it baked into `<assets>/content.json` (`lantern:::gamecontent`,
+`engine/src/content/ContentBake.nox`): one entry per file with its path without the extension, `@type`, `@version`,
+`@base` name and its value with the `@base` chain laid under it (at most 16 deep; deeper is reported as a loop). The
+`content/bases/` folder holds shared defaults and isn't listed as content. Files are taken in name order and the file is
+written only when its text changes, so the bake runs on every start (`Programs`) and whenever the content watcher sees a
+content file change, which then restarts the game. File and `@base` names may not hold quotes, backslashes or control
+characters, so names go into the JSON as they are. The game reads the file with the new `lantern:::files:::ReadText`,
+which reads a text file under the assets folder. The collector's test `the-committed-baked-content-matches-the-calamus-files`
+checks the committed bake (`LANTERN_UPDATE_BAKED_CONTENT=1` rewrites it). Rejected: having the game parse Calamus at run
+time (against the asset rule), and a bake per type (a game would have to know the file list). Provisional (2026-12-02):
+not reviewed by Dean.
+
+## D-300: The collector prototype, its content contract and its packs; hooks a mode doesn't define are skipped
+
+`games/collector` is Dean's content-neutral creature collector (brief, 2026-12-02): a tile area with a top-down camera,
+tall grass that rolls weighted encounters, turn-based battles whose rules are Nyx rule sets (`Begin`,
+`AvailableActions`, `Apply`), a gate with a requirement tree and a challenge that opens the next area, and one save file
+with a format version. All data is Calamus, every screen is Chaos and Cosmos, and the game is Nyx. Two packs play on the
+same code: `example` and `german`, which absorbed the earlier Wortschatz slice (Dean: "Fold in, no separate PR"); the
+German letters added to the 8x8 font for Wortschatz were dropped in favour of D-296, and the collector names Fira Sans.
+The contract between content and code is `games/collector/docs/content-contract.md`; the gaps it found are on the Nyx,
+Nox and Lantern boards and listed in `games/collector/docs/gap-list.md`. Two engine fixes came with it: the engine no
+longer calls a mode hook the mode's class doesn't define (it asks `DefinesMethodOn`, since the C API doesn't reach a host
+base type's default), and `CallModeHooks` groups its arms as `(A || B) ->`, because `A, B ->` was a bodiless arm `A` that
+kept every mode's `OnFixedUpdate` from running. `InheritableType` hands Nyx its hook records with `rawElements`.
+Provisional (2026-12-02): not reviewed by Dean.
