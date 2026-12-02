@@ -23,10 +23,13 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   (word order, questions, directions, the doctor, the café, modal verbs, Perfekt, the station, weil and dass) and
   Sortieren (articles, topics, plurals, haben or sein, separable verbs, case, clothes or body), plus quizzes on
   opposites, numbers, family and the time. Every one can be played again.
+- About 70 trainers: the hand-placed ones, two more in the tall grass of every outdoor area past Ahornbach, and two
+  sparring partners in every inn who can be fought again for coins.
+- A colours quiz and a shopping Satzbau in the shops.
 - Items: Netz, Gutes Netz, Meisternetz, Tee, Kakao, Saft and Eintopf.
 
 All of it is written by `generate_german_pack.py`, `german_maps.py`, `german_regions.py`, `german_minigames.py`,
-`german_words.py`, `german_words_more.py` and `german_grammar.py` in the project files (`collector/tools/`); edit those
+`german_words.py`, `german_words_more.py`, `german_grammar.py` and `german_extras.py` in the project files (`collector/tools/`); edit those
 and run them again rather than editing the files by hand. Then bake with the
 `the-committed-baked-content-matches-the-calamus-files` test and `LANTERN_UPDATE_BAKED_CONTENT=1`.
 

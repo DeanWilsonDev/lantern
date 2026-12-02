@@ -2474,3 +2474,14 @@ carrying the leftover time, so walking no longer stutters at every tile. A catch
 `strength × catchRate × (1.15 − 0.95 × health)`, plus 12% for every throw that already failed in the battle, kept between
 5% and 95%: a net on a monster at a tenth of its health works about four times in ten, and a near miss says so.
 Provisional (2026-12-02): not reviewed by Dean.
+
+## D-312: More battles are placed by the generator, and every word has sentences for the opponent
+
+The German pack's generator now adds, after the hand-placed world: two trainers in every outdoor area's tall grass
+(except Ahornbach, where the player has no team yet), with teams from that area's own wild table a level or more above it
+and a small German lesson in their lines; two sparring partners in every inn, a lighter and a harder team that can be
+fought again and again for coins; and two minigames in the shops, a colours quiz (with adjective endings) and a shopping
+Satzbau. Each place is chosen so every exit, person and sign stays reachable and nobody stands near an entrance. Each
+harder question also becomes an example sentence the opponent can use at that stage, so the defence questions grow from
+one sentence a word to 1,223 in all. `COLLECTOR_TEAM` ("brotling:32") starts a game owning those monsters, for tests and
+screenshots. Provisional (2026-12-02): not reviewed by Dean.
