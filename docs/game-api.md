@@ -143,6 +143,25 @@ the game decides what a kind means.
 | `lantern:::textures:::Bumps(size, cells, steepness) -> i64` | a generated normal map of round bumps; see `normal-maps.md` |
 | `lantern:::meshes:::Load(path) -> i64` | a glTF/GLB mesh; throws `NotFound` |
 | `lantern:::meshes:::Capsule(radius, halfHeight, segments, rings)`, `Sphere(radius, segments, rings)`, `Cube(size)`, `Gem(radius, height)` | generated, `-> i64` |
+| `lantern:::files:::ReadText(path) -> string` | a text file in the assets folder, such as the baked `content.json`; throws `NotFound` |
+
+### Baked content
+
+A game with a `content/` folder keeps its data there as Calamus files (`@version`, `@type`, an optional `@base` and the
+starred values that differ from the base). The game never reads Calamus: whenever the engine starts a game from its
+folder, and whenever a file under `content/` changes while it runs, it bakes every Calamus file outside
+`content/bases/` into `<assets>/content.json` (D-299), which the game reads with `lantern:::files:::ReadText`:
+
+```json
+{"format":1,"files":[
+{"path":"packs/example/definitions/emberpup","type":"Definition","version":1,"base":"bases/definition","value":{...}}
+]}
+```
+
+`path` is the file's path under `content/` without `.calamus`, `type`, `version` and `base` come from its header, and
+`value` is the file's value with its whole `@base` chain laid under it, so a file states only what differs. The files
+are in name order, and the baked file is written only when it changes. A chain deeper than 16 files is reported as a
+loop. Commit the baked file with the game, as the shipped game reads only it.
 
 ## Physics
 
@@ -274,6 +293,47 @@ Keep class names unique across the folder.
   px, %, vw or vh. A frame stacks its children in a column unless it says otherwise.
 - Errors in a component or a handler are reported as `UI: ...` like a failed hook. Stylesheet
   problems are logged as warnings.
+
+## Modes, `lantern:::modes`
+
+A game with several screens (exploring, a dialog, a battle, a menu) can keep them as a stack of modes (D-297). A mode is
+a Nyx class that extends `lantern:::modes:::Mode` and overrides any of its hooks:
+
+| Hook | Called |
+|---|---|
+| `OnEnter~: () -> void` | when it is pushed |
+| `OnExit~: () -> void` | when it is popped |
+| `OnCovered~: () -> void`, `OnUncovered~: () -> void` | when another mode is pushed on top of it, and when that one is popped |
+| `OnFixedUpdate~: (dt: f32) -> void`, `OnUpdate~: (frameSeconds: f32) -> void` | each step and frame, on the top mode only, after the `Application`'s own hook |
+| `OnRender~: (alpha: f32, frameSeconds: f32) -> void` | each frame, on every mode from the bottom up, so a battle draws over the world it covers |
+
+| Call | |
+|---|---|
+| `lantern:::modes:::Push(mode)` | puts a mode on top, made with `new` (a mode's constructor may take arguments) |
+| `lantern:::modes:::Pop()` | takes the top mode off; throws `NotFound` when the stack is (or will be) empty |
+| `lantern:::modes:::PopAll()` | takes every mode off |
+| `lantern:::modes:::Depth() -> i32` | how deep the stack is, counting the changes asked for so far |
+
+A push or pop asked for during a hook happens after that hook returns, so a mode is never entered or left in the middle
+of another mode's code: `Pop()` then `Push(next)` in one hook replaces the top mode. A hook a mode doesn't override
+isn't called. The stack is emptied, without calling `OnExit`, when the game stops or reloads.
+
+## Saves, `lantern:::save`
+
+The engine writes and reads one file per save slot and knows nothing about what is in it (D-298). The game hands over its
+progress as JSON text with its own type name and save format version, and the engine writes it as a Calamus file,
+`<slot>.calamus`, whose header carries both, so a game can see a save's version before reading it and migrate an old one.
+
+| Call | |
+|---|---|
+| `lantern:::save:::Write(slot, typeName, formatVersion: i32, valueJson)` | writes the slot, creating the folder |
+| `lantern:::save:::Exists(slot) -> bool` | |
+| `lantern:::save:::FormatVersion(slot) -> i32` | the header's version; throws `NotFound` when there is no save |
+| `lantern:::save:::Read(slot) -> string` | the saved value as JSON; throws `NotFound` when there is no save |
+| `lantern:::save:::Delete(slot)` | |
+
+A slot name is 1 to 64 letters, digits, `-` and `_`; any other name is refused. Saves go in `LANTERN_SAVE_DIRECTORY` when
+it is set, else in `saves/` beside the game's assets folder (add it to the game's `.gitignore`).
 
 ## Overlay
 
@@ -698,6 +758,31 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `Mount` | `(file: string, component: string) -> i32` |
 | `Unmount` | `(mount: i32) -> void` |
 | `SetNavigation` | `(previous: string, next: string, confirm: string) -> void` |
+
+### `lantern:::files`
+
+| Function | Signature |
+| --- | --- |
+| `ReadText` | `(path: string) -> string` |
+
+### `lantern:::modes`
+
+| Function | Signature |
+| --- | --- |
+| `Push` | `(mode: lantern:::modes:::Mode) -> void` |
+| `Pop` | `() -> void` |
+| `PopAll` | `() -> void` |
+| `Depth` | `() -> i32` |
+
+### `lantern:::save`
+
+| Function | Signature |
+| --- | --- |
+| `Write` | `(slot: string, typeName: string, formatVersion: i32, valueJson: string) -> void` |
+| `Exists` | `(slot: string) -> bool` |
+| `FormatVersion` | `(slot: string) -> i32` |
+| `Read` | `(slot: string) -> string` |
+| `Delete` | `(slot: string) -> void` |
 
 ### `lantern:::debug`
 

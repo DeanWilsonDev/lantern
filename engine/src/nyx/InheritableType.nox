@@ -1,0 +1,125 @@
+NyxC :: import NyxC;
+
+lantern:::nyx :: namespace {
+    /**
+     * One overridable method of an inheritable type: its name and Nyx signature. Its default does nothing.
+     */
+    InheritableHook :: class {
+    public:
+        nameText~ CText*!;
+        signatureText~ CText*!;
+
+        InheritableHook~: (hookName: string, hookSignature: string) {
+            nameText = new CText(hookName);
+            signatureText = new CText(hookSignature);
+        }
+
+        !InheritableHook~: () {
+            delete nameText;
+            delete signatureText;
+        }
+    }
+
+    /**
+     * A base class defined by the host that Nyx classes extend (`Battle :: class : lantern:::modes:::Mode`). It has
+     * only hooks, each with an empty default, and no host state: the host keeps the Nyx instance itself and calls its
+     * methods through the program. A script makes one with `new`, because the base takes no constructor arguments.
+     */
+    InheritableType :: class {
+    public:
+        nameText~ CText*!;
+        noConstructorText~ CText*!;
+        hooks~ Array<InheritableHook*!>! = [];
+        released~ bool = false;
+        userdata~ raw u8~* = null;
+
+        InheritableType~: (typeName: string) {
+            nameText = new CText(typeName);
+            noConstructorText = new CText("");
+            unsafe {
+                self: raw InheritableType~* = this;
+                viewed := reinterpret<raw u8~*>(self);
+                userdata = viewed^*;
+            }
+        }
+
+        !InheritableType~: () {
+            delete nameText;
+            delete noConstructorText;
+            hooks.freeAll();
+        }
+
+        /**
+         * Adds a hook a subclass may override, such as `OnUpdate` with `(frameSeconds: f32) -> void`.
+         */
+        AddHook~: (hookName: string, hookSignature: string) -> void {
+            hooks.push(new InheritableHook(hookName, hookSignature));
+        }
+
+        /**
+         * Hands Nyx the type's table. Nyx copies the records, so they only live for the call.
+         */
+        Register~: (runtime: raw NyxC:::nyx_runtime~*) -> NyxError*!? {
+            hookRecords~ Array<NyxC:::nyx_bridge_method>! = [];
+            for hook in hooks {
+                unsafe {
+                    hookRecords.push(NyxC:::nyx_bridge_method {
+                        name: hook->nameText->Str(),
+                        signature: hook->signatureText->Str(),
+                        function: EmptyHookTrampoline,
+                        receiver: NyxC:::NYX_RECEIVER_MUTABLE,
+                        userdata: userdata
+                    });
+                }
+            }
+            table~ NyxC:::nyx_inheritable_type_table = NyxC:::nyx_inheritable_type_table { };
+            status~ NyxC:::nyx_status = 0;
+            unsafe {
+                if hookRecords.length() > 0 {
+                    table.hooks = rawElements(hookRecords);
+                    table.hook_count = hookRecords.length();
+                }
+                table.constructor_signature = noConstructorText->Str();
+                table.create = CreateBridgedInstanceTrampoline;
+                table.destroy = DestroyBridgedInstanceTrampoline;
+                status = NyxC:::nyx_runtime_register_inheritable_type(runtime, nameText->Str(), table, userdata, FreeInheritableTypeTrampoline);
+            }
+            delete hookRecords;
+            return CheckStatus(runtime, status);
+        }
+    }
+
+    /**
+     * The default of every hook: does nothing and returns nothing.
+     */
+    EmptyHookTrampoline :: (call: raw NyxC:::nyx_call~*, instance: raw u8~*, args: raw NyxC:::nyx_value~**, count: usize, outResult: raw NyxC:::nyx_value~*~*, userdata: raw u8~*) -> NyxC:::nyx_status {
+        return NyxC:::NYX_OK;
+    }
+
+    /**
+     * Runs when a script makes an instance. The type holds no state per instance, so the instance pointer is the
+     * type's own, which Nyx only hands back.
+     */
+    CreateBridgedInstanceTrampoline :: (call: raw NyxC:::nyx_call~*, bridge: raw NyxC:::nyx_bridge~*, baseArgs: raw NyxC:::nyx_value~**, baseCount: usize, outInstance: raw u8~*~*, userdata: raw u8~*) -> NyxC:::nyx_status {
+        unsafe {
+            outInstance^* = userdata;
+        }
+        return NyxC:::NYX_OK;
+    }
+
+    /**
+     * Runs when an instance goes away. Nothing was made for it.
+     */
+    DestroyBridgedInstanceTrampoline :: (instance: raw u8~*, userdata: raw u8~*) -> void { }
+
+    /**
+     * Called by Nyx when it lets go of the type: marks it released so the Runtime can free it.
+     */
+    FreeInheritableTypeTrampoline :: (userdata: raw u8~*) -> void {
+        unsafe {
+            viewed := reinterpret<raw InheritableType~*>(userdata);
+            owner: raw InheritableType~* = viewed^*;
+            owner->released = true;
+        }
+    }
+}

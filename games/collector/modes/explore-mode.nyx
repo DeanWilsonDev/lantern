@@ -1,0 +1,193 @@
+BattleMode :: import BattleMode;
+CollectionMode :: import CollectionMode;
+CollectorGame :: import CollectorGame;
+DialogMode :: import DialogMode;
+EncounterKind :: import EncounterKind;
+Encounters :: import Encounters;
+GateCheck :: import GateCheck;
+InputSettings :: import InputSettings;
+Math :: import standard:::Math;
+Screen :: import Screen;
+TileKind :: import TileKind;
+
+// One step on the grid: east is +x, south is +z.
+TileStep :: data {
+    x: i32 = 0;
+    z: i32 = 0;
+}
+
+// Walking the area: the bottom mode, always on the stack. It is the only mode that moves the player, and every other
+// screen is a mode pushed on top of it, so while a dialog, a battle or the collection is open the world stands still (the
+// engine only calls the top mode's update hooks) but is still drawn (every mode's OnRender is called, bottom up).
+//
+// - Holding a direction steps one tile at a time. A step onto a grass tile rolls that zone's encounter table; a step
+//   onto an exit moves to another area.
+// - E talks to the character or the gate next to you (the one you face first). A gate whose requirement holds starts its
+//   challenge; one that doesn't says what is missing.
+// - Tab opens the collection. Esc saves and quits.
+ExploreMode :: class : lantern:::modes:::Mode {
+public:
+    game~ CollectorGame;
+
+    static STICK_THRESHOLD :: 0.5f;
+
+    ExploreMode~: (owner~ CollectorGame) {
+        game = owner;
+    }
+
+    OnEnter~: () -> void {
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        Show();
+    }
+
+    OnCovered~: () -> void {
+        game.ui.SetHint("");
+    }
+
+    OnFixedUpdate~: (dt: f32) -> void {
+        if game.walker.Advance(dt) {
+            Arrive();
+            return;
+        }
+        guard !game.walker.IsMoving();
+        step := StickStep();
+        guard step.x != 0 || step.z != 0;
+        if game.IsWalkable(game.walker.tileX + step.x, game.walker.tileZ + step.z) {
+            game.walker.StartStep(step.x, step.z);
+        } else {
+            game.walker.Face(step.x, step.z);
+        }
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::COLLECTION) {
+            lantern:::modes:::Push(new CollectionMode(game));
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            game.Save();
+            lantern:::engine:::Quit();
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::INTERACT) && !game.walker.IsMoving() {
+            Interact();
+            return;
+        }
+        game.ui.SetHint(Hint());
+    }
+
+    // The camera follows the player whatever is on top, so the world behind a dialog stays where it was.
+    OnRender~: (alpha: f32, frameSeconds: f32) -> void {
+        game.camera.Place(lantern:::world:::InterpolatedPosition(game.walker.root, alpha), frameSeconds);
+    }
+
+private:
+    Show~: () -> void {
+        game.ui.Show(Screen:::Exploring);
+        game.ui.SetControls("WASD walk   E talk   Tab collection   Esc save and quit");
+    }
+
+    // The stick's direction as one grid step, the stronger axis winning. Up on the stick is north, -z.
+    StickStep :: () -> TileStep {
+        stick := lantern:::input:::Vector(InputSettings:::MOVE);
+        guard Math:::abs(stick.x) >= STICK_THRESHOLD || Math:::abs(stick.y) >= STICK_THRESHOLD return {};
+        guard Math:::abs(stick.x) < Math:::abs(stick.y) return { x: stick.x > 0.0f ? 1 : -1 };
+        return { z: stick.y > 0.0f ? -1 : 1 };
+    }
+
+    // The four neighbouring tiles, the one faced first.
+    Neighbours :: () -> Array<TileStep> {
+        facing: TileStep = { x: game.walker.facingX, z: game.walker.facingZ };
+        steps~ Array<TileStep> = [facing];
+        all: Array<TileStep> = [{ z: -1 }, { x: 1 }, { z: 1 }, { x: -1 }];
+        for step in all {
+            if step.x != facing.x || step.z != facing.z {
+                steps.add(step);
+            }
+        }
+        return steps;
+    }
+
+    Arrive~: () -> void {
+        game.RememberTile();
+        tile := game.map.TileAt(game.walker.tileX, game.walker.tileZ);
+        when tile.kind <TileKind> {
+            Exit -> {
+                game.EnterArea(tile.toAreaId, tile.toX, tile.toZ);
+            },
+            Zone -> {
+                RollEncounter(tile.zoneId);
+            },
+            _
+        }
+    }
+
+    RollEncounter~: (zoneId: string) -> void {
+        guard zone := game.area.FindZone(zoneId);
+        guard entry := Encounters:::Roll(zone, game.random);
+        game.lastEncounter = entry.targetId;
+        when entry.kind <EncounterKind> {
+            Collect -> {
+                game.Collect(entry.targetId, "grass");
+            },
+            Battle -> {
+                lantern:::modes:::Push(new BattleMode(game, entry.targetId));
+            },
+            Dialog -> {
+                OpenDialog(entry.targetId, []);
+            }
+        }
+    }
+
+    Interact~: () -> void {
+        for step in Neighbours() {
+            if InteractWith(game.walker.tileX + step.x, game.walker.tileZ + step.z) {
+                game.walker.Face(step.x, step.z);
+                return;
+            }
+        }
+    }
+
+    // Talks to a character or a closed gate on tile (x, z). False when there is neither.
+    InteractWith~: (x: i32, z: i32) -> bool {
+        if character := game.map.CharacterAt(x, z) {
+            OpenDialog(character.dialogId, []);
+            return true;
+        }
+        tile := game.map.TileAt(x, z);
+        guard tile.kind == TileKind:::Gate && !game.IsGateOpen(tile.gateId) return false;
+        guard gate := game.library.FindGate(tile.gateId) return false;
+        if GateCheck:::Met(gate.requirement, game.progress, game.library) {
+            lantern:::modes:::Push(new BattleMode(game, gate.challengeId));
+        } else {
+            OpenDialog(gate.lockedDialogId, GateCheck:::Missing(gate.requirement, game.progress, game.library));
+        }
+        return true;
+    }
+
+    OpenDialog~: (dialogId: string, extraLines: Array<string>) -> void {
+        guard dialog := game.library.FindDialog(dialogId);
+        lantern:::modes:::Push(new DialogMode(game, dialog, extraLines));
+    }
+
+    // What E would do here, for the hint box.
+    Hint :: () -> string {
+        for step in Neighbours() {
+            x := game.walker.tileX + step.x;
+            z := game.walker.tileZ + step.z;
+            if character := game.map.CharacterAt(x, z) {
+                return `E: talk to ${character.displayName}`;
+            }
+            tile := game.map.TileAt(x, z);
+            if tile.kind == TileKind:::Gate && !game.IsGateOpen(tile.gateId) {
+                guard gate := game.library.FindGate(tile.gateId) continue;
+                ready := GateCheck:::Met(gate.requirement, game.progress, game.library);
+                return ready ? `E: challenge ${gate.displayName}` : `E: look at ${gate.displayName} (locked)`;
+            }
+        }
+        return "";
+    }
+}

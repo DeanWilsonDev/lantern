@@ -1,0 +1,191 @@
+BattleChoice :: import BattleChoice;
+BattleSession :: import BattleSession;
+CollectorGame :: import CollectorGame;
+InputSettings :: import InputSettings;
+RuleSet :: import RuleSet;
+RuleSets :: import RuleSets;
+Screen :: import Screen;
+
+// The stages of the battle screen: the rule set's intro pages, the player choosing, the messages one choice produced,
+// and the result.
+BattlePhase :: enum {
+    Intro,
+    Choosing,
+    Messages,
+    Over
+}
+
+// A battle, as a mode on top of exploring. It knows nothing about any rule set's battles: it asks the challenge's rule
+// set (rules/rule-sets.nyx) to begin a session, shows the session's lines and the choices AvailableActions gives,
+// passes the picked one to Apply, shows its messages, and hands the outcome to the game (CollectorGame.ApplyOutcome),
+// which changes the progress. When the session is finished it shows the result, then pops itself and saves.
+BattleMode :: class : lantern:::modes:::Mode {
+public:
+    game~ CollectorGame;
+    challengeId~ string = "";
+    ruleSet~ RuleSet? = null;
+    session~ BattleSession = new BattleSession();
+    phase~ BattlePhase = BattlePhase:::Choosing;
+    choices~ Array<BattleChoice> = [];
+    pages~ Array<string> = [];
+    page~ i32 = 0;
+    leaving~ bool = false;
+
+    BattleMode~: (owner~ CollectorGame, challenge: string) {
+        game = owner;
+        challengeId = challenge;
+    }
+
+    OnEnter~: () -> void {
+        Begin();
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        picked := game.ui.TakePick();
+        continuing := lantern:::input:::IsPressed(InputSettings:::CONTINUE);
+        when phase <BattlePhase> {
+            Intro -> {
+                if continuing {
+                    page++;
+                    if page >= pages.length() {
+                        StartChoosing();
+                    }
+                }
+            },
+            Choosing -> {
+                index := picked >= 0 ? picked : InputSettings:::PressedChoice();
+                if index >= 0 && index < choices.length() {
+                    Choose(choices[index]);
+                }
+            },
+            Messages -> {
+                if continuing {
+                    page++;
+                    if page >= pages.length() {
+                        StartChoosing();
+                    }
+                }
+            },
+            Over -> {
+                if continuing {
+                    Leave();
+                }
+            }
+        }
+        guard !leaving;
+        Show();
+    }
+
+    PhaseName :: () -> string {
+        return when phase <BattlePhase> {
+            Intro -> "intro",
+            Choosing -> "choosing",
+            Messages -> "messages",
+            Over -> session.won ? "won" : "lost"
+        };
+    }
+
+private:
+    Begin~: () -> void {
+        found := game.library.FindChallenge(challengeId);
+        if found == null {
+            Stop(`There is no challenge '${challengeId}'.`);
+            return;
+        }
+        guard challenge := found;
+        ruleSet = RuleSets:::Find(challenge.ruleSetId);
+        if ruleSet == null {
+            Stop(`There is no rule set '${challenge.ruleSetId}'.`);
+            return;
+        }
+        guard rules := ruleSet;
+        session = rules.Begin(challenge, game.progress, game.library);
+        if session.finished {
+            Stop(session.prompt);
+            return;
+        }
+        if session.introPages.length() > 0 {
+            phase = BattlePhase:::Intro;
+            pages = session.introPages;
+            page = 0;
+            return;
+        }
+        StartChoosing();
+    }
+
+    // Shows the choices of the next turn, or the result once the session is finished.
+    StartChoosing~: () -> void {
+        guard rules := ruleSet;
+        choices = rules.AvailableActions(session);
+        if session.finished || choices.length() == 0 {
+            phase = BattlePhase:::Over;
+            return;
+        }
+        phase = BattlePhase:::Choosing;
+    }
+
+    Choose~: (choice: BattleChoice) -> void {
+        guard rules := ruleSet;
+        outcome := rules.Apply(session, choice, game.library);
+        game.ApplyOutcome(outcome, challengeId);
+        choices = [];
+        pages = outcome.messages;
+        page = 0;
+        phase = BattlePhase:::Messages;
+        if pages.length() == 0 {
+            StartChoosing();
+        }
+    }
+
+    Leave~: () -> void {
+        leaving = true;
+        lantern:::modes:::Pop();
+        game.battlePhase = "";
+        game.Save();
+    }
+
+    // Ends a battle that can't be played, saying why.
+    Stop~: (reason: string) -> void {
+        session.prompt = reason;
+        session.finished = true;
+        session.won = false;
+        phase = BattlePhase:::Over;
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Battle);
+        game.ui.SetControls("");
+        game.battlePhase = PhaseName();
+        game.battleExpectedChoice = phase == BattlePhase:::Choosing ? session.expectedChoice : -1;
+        game.ui.SetBattleSides(session.title, session.playerLine, session.opponentLine);
+        when phase <BattlePhase> {
+            Intro -> {
+                footer := `Enter: continue (${page + 1:d} / ${pages.length():d})`;
+                game.ui.SetBattleBody("", "", CurrentPage(), [], footer);
+            },
+            Choosing -> {
+                labels~ Array<string> = [];
+                for choice in choices {
+                    labels.add(choice.label);
+                }
+                game.ui.SetBattleBody(session.prompt, session.promptDetail, "", labels, "1-4, arrows and Enter, or click");
+            },
+            Messages -> {
+                game.ui.SetBattleBody("", "", CurrentPage(), [], "Enter: continue");
+            },
+            Over -> {
+                game.ui.SetBattleBody(session.won ? "You won!" : "The battle is over.", "", session.prompt, [], "Enter: back");
+            }
+        }
+    }
+
+    CurrentPage :: () -> string {
+        guard page < pages.length() return "";
+        return pages[page];
+    }
+}

@@ -1,0 +1,190 @@
+Area :: import Area;
+AreaScene :: import AreaScene;
+BattleOutcome :: import BattleOutcome;
+CollectorUiModel :: import CollectorUiModel;
+ContentCheck :: import ContentCheck;
+ContentLibrary :: import ContentLibrary;
+FollowCamera :: import FollowCamera;
+GridWalker :: import GridWalker;
+Math :: import standard:::Math;
+Pack :: import Pack;
+Progress :: import Progress;
+RandomNumbers :: import RandomNumbers;
+SaveFile :: import SaveFile;
+Screen :: import Screen;
+TileKind :: import TileKind;
+TileMap :: import TileMap;
+TileSpace :: import TileSpace;
+
+// The state every mode shares: the content, the player's progress, the area on screen and the UI model. The modes
+// (modes/) decide what input does; this class holds what they change and the rules that don't belong to any one mode:
+// which tiles can be walked on, what collecting does, and what a won or lost battle changes.
+//
+// It never names any content. Everything specific comes from the pack in content/packs/<pack>/.
+CollectorGame :: class {
+public:
+    library~ ContentLibrary = new ContentLibrary();
+    progress~ Progress = new Progress();
+    random~ RandomNumbers = new RandomNumbers(i64(1));
+    ui~ CollectorUiModel = new CollectorUiModel();
+    scene~ AreaScene = new AreaScene();
+    walker~ GridWalker = new GridWalker();
+    camera~ FollowCamera = new FollowCamera();
+    pack~ Pack = {};
+    area~ Area = {};
+    map~ TileMap = {};
+    contentProblems~ Array<string> = [];
+    saveSlot~ string = "";
+    savesProgress~ bool = true;
+    toast~ string = "";
+    toastSeconds~ f32 = 0.0f;
+    lastEncounter~ string = "";
+    battlesWon~ i32 = 0;
+    battlesLost~ i32 = 0;
+    // The battle on screen, for the debug window and the tests: its phase ("" with no battle) and the choice the rule
+    // set expects (-1 when it doesn't say).
+    battlePhase~ string = "";
+    battleExpectedChoice~ i32 = -1;
+
+    static TOAST_SECONDS :: 3.5f;
+
+    // Loads a pack and the player's progress in it: the save in `slot` unless `startNew`, else a new game.
+    Start~: (packId: string, slot: string, startNew: bool, seed: i64) -> void {
+        random = new RandomNumbers(seed);
+        library.Load(packId);
+        pack = library.ReadPack();
+        contentProblems = ContentCheck:::Problems(library);
+        for problem in contentProblems {
+            lantern:::engine:::Warn(`content: ${problem}`);
+        }
+        saveSlot = slot;
+        saved~ Progress? = null;
+        if !startNew {
+            saved = SaveFile:::Load(saveSlot, packId);
+        }
+        if loaded ~= saved {
+            progress = loaded;
+        } else {
+            NewProgress();
+        }
+        walker.Spawn();
+        EnterArea(progress.currentAreaId, progress.tileX, progress.tileZ);
+    }
+
+    // A new game: the pack's start area and starting collection.
+    NewProgress~: () -> void {
+        progress = new Progress();
+        progress.packId = pack.id;
+        progress.currentAreaId = pack.startAreaId;
+        progress.tileX = -1;
+        progress.tileZ = -1;
+        for definitionId in pack.startingCollection {
+            progress.Add(definitionId, "start", true);
+        }
+    }
+
+    // Builds an area and puts the player on tile (x, z), or on the map's spawn tile when x is below 0.
+    EnterArea~: (areaId: string, x: i32, z: i32) -> void {
+        guard nextArea := library.FindArea(areaId) throw Error:::NotFound(`area '${areaId}' doesn't exist`);
+        guard nextMap := library.FindTileMap(nextArea.mapPath) throw Error:::NotFound(`map '${nextArea.mapPath}' doesn't exist`);
+        area = nextArea;
+        map = nextMap;
+        startX := x < 0 ? map.spawnX : x;
+        startZ := x < 0 ? map.spawnZ : z;
+        progress.currentAreaId = areaId;
+        progress.Unlock(areaId);
+        scene.Build(map, progress);
+        walker.Place(startX, startZ);
+        RememberTile();
+        camera.Snap(TileSpace:::Centre(startX, startZ));
+    }
+
+    RememberTile~: () -> void {
+        progress.tileX = walker.tileX;
+        progress.tileZ = walker.tileZ;
+    }
+
+    // Walls and characters block; a gate blocks until it is opened. Grass, floor and exits can be walked on.
+    IsWalkable :: (x: i32, z: i32) -> bool {
+        guard map.CharacterAt(x, z) == null return false;
+        tile := map.TileAt(x, z);
+        return when tile.kind <TileKind> {
+            Wall -> false,
+            Gate -> IsGateOpen(tile.gateId),
+            default -> true
+        };
+    }
+
+    IsGateOpen :: (gateId: string) -> bool {
+        return progress.HasFlag(`opened:${gateId}`);
+    }
+
+    // Adds a definition to the collection and says so. `acquiredBy` is kept with it ("grass", "dialog", "battle").
+    Collect~: (definitionId: string, acquiredBy: string) -> void {
+        added := progress.Add(definitionId, acquiredBy, pack.duplicatesAllowed);
+        name := library.NameOf(definitionId);
+        ShowToast(added ? `New: ${name}!` : `${name} again. You already have it.`);
+    }
+
+    // What a rule set's Apply changed, applied to the progress. A finished, won battle sets `won:<challengeId>` and
+    // opens every gate whose challenge it was.
+    ApplyOutcome~: (outcome: BattleOutcome, challengeId: string) -> void {
+        for change in outcome.instanceChanges {
+            progress.ChangeInstanceNumber(change.definitionId, change.number, change.delta);
+        }
+        for definitionId in outcome.collectDefinitionIds {
+            progress.Add(definitionId, "battle", pack.duplicatesAllowed);
+        }
+        for flag in outcome.setFlags {
+            progress.SetFlag(flag);
+        }
+        guard outcome.finished;
+        if !outcome.won {
+            battlesLost++;
+            return;
+        }
+        battlesWon++;
+        progress.SetFlag(`won:${challengeId}`);
+        OpenGatesWonBy(challengeId);
+    }
+
+    // Writes the progress to the save slot, unless this run doesn't save (the tests).
+    Save~: () -> void {
+        guard savesProgress;
+        RememberTile();
+        SaveFile:::Save(saveSlot, progress);
+    }
+
+    ShowToast~: (message: string) -> void {
+        toast = message;
+        toastSeconds = TOAST_SECONDS;
+    }
+
+    // Once per frame, whatever mode is on top: the toast's clock and the HUD's status line. The toast only shows over the
+    // world, so it never covers a dialog or a battle.
+    Tick~: (frameSeconds: f32) -> void {
+        toastSeconds = Math:::max(toastSeconds - frameSeconds, 0.0f);
+        ui.SetToast(toastSeconds > 0.0f && ui.screen == Screen:::Exploring ? toast : "");
+        ui.SetStatus(`${area.displayName}   Collection ${OwnedCount():d} / ${library.IdsOf("Definition").length():d}`);
+    }
+
+    OwnedCount :: () -> i32 {
+        return progress.DistinctOwned().length();
+    }
+
+private:
+    OpenGatesWonBy~: (challengeId: string) -> void {
+        for gateId in library.IdsOf("Gate") {
+            guard gate := library.FindGate(gateId) continue;
+            if gate.challengeId != challengeId || IsGateOpen(gateId) {
+                continue;
+            }
+            progress.SetFlag(`opened:${gateId}`);
+            if gate.unlocksAreaId != "" {
+                progress.Unlock(gate.unlocksAreaId);
+            }
+            scene.OpenGate(gateId);
+            ShowToast(`${gate.displayName} opens!`);
+        }
+    }
+}

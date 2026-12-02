@@ -1,0 +1,188 @@
+BattleChoice :: import BattleChoice;
+BattleOutcome :: import BattleOutcome;
+BattleSession :: import BattleSession;
+Challenge :: import Challenge;
+ContentLibrary :: import ContentLibrary;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+Progress :: import Progress;
+RuleSet :: import RuleSet;
+
+// The German pack's battle rules: sentences with a gap, and you pick what fills it. This is the test of whether the
+// framework is content-neutral: nothing outside this folder and the German content knows about sentences, gaps or
+// words. Everything it needs beyond the contract is listed in docs/german-pack-extensions.md.
+//
+// The challenge's parameters:
+// - `questions`: each has a `sentence` with "___" for the gap, its `english`, the accepted `answers`, the `choices` to
+//   show, the `wordId` it practises (a definition id, or ""), its `grammarTag` ("vocabulary" when the gap is the word
+//   itself, else the grammar point, such as "articles") and a `why` shown after a wrong answer.
+// - `questionChallengeIds`: other challenges whose questions are asked too (the gym asks every sentence of the area).
+// - `lessonPages`: shown before the first question (a trainer teaching a grammar point).
+// - `misses`: how many wrong answers lose the battle.
+// - `rewardDefinitionId`: collected on a win.
+//
+// A right answer about a word you own adds 1 to that word's "mastery", a per-instance number the gate reads. A question
+// about a word you haven't found offers "(I haven't found this word yet)" in place of the word, which is always a miss:
+// to beat the gym you need the words.
+GapQuestion :: data {
+    sentence: string = "";
+    english: string = "";
+    answers: Array<string> = [];
+    choices: Array<string> = [];
+    wordId: string = "";
+    grammarTag: string = "";
+    why: string = "";
+}
+
+GapFillSession :: class : BattleSession {
+public:
+    questions~ Array<GapQuestion> = [];
+    shownChoices~ Array<string> = [];
+    questionIndex~ i32 = 0;
+    misses~ i32 = 0;
+    missesAllowed~ i32 = 3;
+    rewardDefinitionId~ string = "";
+    ownedWords~ Array<string> = [];
+}
+
+GapFill :: class {
+implements:
+    RuleSet;
+
+public:
+    static GAP :: "___";
+    static NOT_FOUND_YET :: "(I haven't found this word yet)";
+    static MASTERY :: "mastery";
+    static VOCABULARY :: "vocabulary";
+
+    Id :: () -> string {
+        return "gap-fill";
+    }
+
+    Begin :: (challenge: Challenge, progress: Progress, library: ContentLibrary) -> BattleSession {
+        session ~= new GapFillSession();
+        session.challengeId = challenge.id;
+        session.title = challenge.displayName;
+        session.opponentName = challenge.opponentName;
+        session.ownedWords = progress.DistinctOwned();
+        if parameters := challenge.parameters {
+            session.introPages = JsonRead:::TextList(parameters, "lessonPages");
+            session.missesAllowed = JsonRead:::Whole(parameters, "misses", 3);
+            session.rewardDefinitionId = JsonRead:::Text(parameters, "rewardDefinitionId", "");
+            session.questions = ReadQuestions(parameters);
+            for otherId in JsonRead:::TextList(parameters, "questionChallengeIds") {
+                guard other := library.FindChallenge(otherId) continue;
+                guard otherParameters := other.parameters continue;
+                for question in ReadQuestions(otherParameters) {
+                    session.questions.add(question);
+                }
+            }
+        }
+        if session.questions.length() == 0 {
+            session.prompt = "This challenge has no questions.";
+            session.finished = true;
+            return session;
+        }
+        Ask(session);
+        return session;
+    }
+
+    AvailableActions :: (session: BattleSession) -> Array<BattleChoice> {
+        choices~ Array<BattleChoice> = [];
+        guard !session.finished return choices;
+        guard gaps := session as GapFillSession return choices;
+        for index~ i32 = 0; index < gaps.shownChoices.length(); index++ {
+            choices.add({ id: `${index:d}`, label: gaps.shownChoices[index] });
+        }
+        return choices;
+    }
+
+    Apply :: (session~ BattleSession, choice: BattleChoice, library: ContentLibrary) -> BattleOutcome {
+        outcome~ BattleOutcome = {};
+        guard gaps ~= session as GapFillSession return outcome;
+        guard !gaps.finished return outcome;
+        question := gaps.questions[gaps.questionIndex];
+        picked := choice.label;
+        if question.answers.contains(picked) {
+            outcome.messages.add(`Richtig! ${question.sentence.replace(GAP, picked)}`);
+            if question.wordId != "" && gaps.ownedWords.contains(question.wordId) {
+                outcome.instanceChanges.add({ definitionId: question.wordId, number: MASTERY, delta: 1.0f });
+            }
+        } else {
+            gaps.misses += 1;
+            right := question.answers.length() > 0 ? question.answers[0] : "?";
+            outcome.messages.add(`Not quite: ${question.sentence.replace(GAP, right)}`);
+            if question.why != "" {
+                outcome.messages.add(question.why);
+            }
+        }
+        if gaps.misses >= gaps.missesAllowed {
+            outcome.messages.add(`${gaps.opponentName} wins this time. Practise and come back!`);
+            return Finish(gaps, outcome, false);
+        }
+        gaps.questionIndex += 1;
+        if gaps.questionIndex >= gaps.questions.length() {
+            outcome.messages.add("You filled every gap. You win!");
+            if gaps.rewardDefinitionId != "" {
+                outcome.collectDefinitionIds.add(gaps.rewardDefinitionId);
+                outcome.messages.add(`${gaps.opponentName} gives you a word: ${library.NameOf(gaps.rewardDefinitionId)}.`);
+            }
+            return Finish(gaps, outcome, true);
+        }
+        Ask(gaps);
+        return outcome;
+    }
+
+private:
+    static ReadQuestions :: (parameters: Json:::Value) -> Array<GapQuestion> {
+        questions~ Array<GapQuestion> = [];
+        for item in JsonRead:::Objects(parameters, "questions") {
+            questions.add({
+                sentence: JsonRead:::Text(item, "sentence", ""),
+                english: JsonRead:::Text(item, "english", ""),
+                answers: JsonRead:::TextList(item, "answers"),
+                choices: JsonRead:::TextList(item, "choices"),
+                wordId: JsonRead:::Text(item, "wordId", ""),
+                grammarTag: JsonRead:::Text(item, "grammarTag", ""),
+                why: JsonRead:::Text(item, "why", "")
+            });
+        }
+        return questions;
+    }
+
+    // Shows the current question: its sentence, its English and its choices, with a word you haven't found replaced.
+    static Ask :: (gaps~ GapFillSession) -> void {
+        question := gaps.questions[gaps.questionIndex];
+        shown~ Array<string> = [];
+        for option in question.choices {
+            if question.wordId != "" && !gaps.ownedWords.contains(question.wordId) && question.answers.contains(option) && question.grammarTag == VOCABULARY {
+                shown.add(NOT_FOUND_YET);
+            } else {
+                shown.add(option);
+            }
+        }
+        gaps.shownChoices = shown;
+        gaps.expectedChoice = -1;
+        for index~ i32 = 0; index < shown.length(); index++ {
+            if question.answers.contains(shown[index]) && gaps.expectedChoice < 0 {
+                gaps.expectedChoice = index;
+            }
+        }
+        gaps.prompt = question.sentence;
+        gaps.promptDetail = question.english;
+        gaps.playerLine = `Your confidence ${gaps.missesAllowed - gaps.misses:d} / ${gaps.missesAllowed:d}`;
+        gaps.opponentLine = `${gaps.opponentName}: ${gaps.questions.length() - gaps.questionIndex:d} to go`;
+    }
+
+    static Finish :: (gaps~ GapFillSession, outcome: BattleOutcome, won: bool) -> BattleOutcome {
+        gaps.finished = true;
+        gaps.won = won;
+        gaps.shownChoices = [];
+        gaps.expectedChoice = -1;
+        gaps.prompt = won ? "Gewonnen!" : "Verloren.";
+        gaps.promptDetail = won ? "Won!" : "Lost.";
+        gaps.playerLine = `Your confidence ${gaps.missesAllowed - gaps.misses:d} / ${gaps.missesAllowed:d}`;
+        gaps.opponentLine = gaps.opponentName;
+        return { ...outcome, finished: true, won: won };
+    }
+}

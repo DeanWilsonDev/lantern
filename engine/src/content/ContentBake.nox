@@ -1,0 +1,273 @@
+lantern:::gamecontent :: namespace {
+    /**
+     * The folder, inside a game's `content` folder, that holds base files. Other files name them with `@base`, and
+     * the bake doesn't list them as content of their own.
+     */
+    BASES_FOLDER: string : "bases";
+
+    /**
+     * The version of the baked file's own layout, written as its `format`.
+     */
+    BAKED_CONTENT_FORMAT: i32 : 1;
+
+    /**
+     * How many `@base` files deep a chain may go before the bake calls it a loop.
+     */
+    MAXIMUM_BASE_DEPTH: i32 : 16;
+
+    /**
+     * The file the bake writes into a game's assets folder.
+     */
+    BAKED_CONTENT_FILE: string : "content.json";
+
+    CALAMUS_FILE_EXTENSION: string : ".calamus";
+
+    /**
+     * True when a name can go into the baked JSON between quotes as it is: no quote, no backslash and no control
+     * character.
+     */
+    IsPlainText :: (text: string) -> bool {
+        for index~ usize = 0; index < text.length(); index++ {
+            byte: u8 = text.byteAt(index);
+            if byte == 34 || byte == 92 || byte < 32 {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Reads `<contentFolder>/<relativeStem>.calamus` and returns its value as JSON with its `@base` chain laid under it.
+     */
+    ResolvedValue :: (contentFolder: string, relativeStem: string, depth: i32) -> Result<string!, string!> {
+        if depth > MAXIMUM_BASE_DEPTH {
+            loopMessage: string! = `${relativeStem}: the @base chain is more than ${MAXIMUM_BASE_DEPTH} files deep, or loops`;
+            return Result<string!, string!>:::Err(loopMessage!);
+        }
+        path: string! = `${contentFolder}/${relativeStem}${CALAMUS_FILE_EXTENSION}`;
+        defer delete path;
+        when readTextFile(path) {
+            Result:::Err(error) -> {
+                readMessage: string! = `${path}: ${error.message()}`;
+                delete error;
+                return Result<string!, string!>:::Err(readMessage!);
+            },
+            Result:::Ok(text) -> {
+                parsed := lantern:::calamus:::ParseCalamus(text);
+                delete text;
+                when parsed! {
+                    Result:::Err(parseMessage) -> {
+                        located: string! = `${path}: ${parseMessage}`;
+                        delete parseMessage;
+                        return Result<string!, string!>:::Err(located!);
+                    },
+                    Result:::Ok(document) -> {
+                        baseJson~ string! = "".copy();
+                        baseName: string!? = document->BaseName();
+                        if name := baseName {
+                            when ResolvedValue(contentFolder, name, depth + 1) {
+                                Result:::Err(baseMessage) -> {
+                                    delete baseName;
+                                    delete baseJson;
+                                    delete document;
+                                    return Result<string!, string!>:::Err(baseMessage!);
+                                },
+                                Result:::Ok(resolvedBase) -> {
+                                    delete baseJson;
+                                    baseJson = resolvedBase!;
+                                }
+                            }
+                        }
+                        delete baseName;
+                        resolved := document->Resolve(baseJson);
+                        delete baseJson;
+                        delete document;
+                        when resolved! {
+                            Result:::Err(resolveMessage) -> {
+                                located: string! = `${path}: ${resolveMessage}`;
+                                delete resolveMessage;
+                                return Result<string!, string!>:::Err(located!);
+                            },
+                            Result:::Ok(value) -> {
+                                return Result<string!, string!>:::Ok(value!);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * One file's entry in the baked JSON: its path without the extension, its `@type`, `@version` and `@base`, and its
+     * resolved value.
+     */
+    BakedEntry :: (contentFolder: string, relativeStem: string) -> Result<string!, string!> {
+        if !IsPlainText(relativeStem) {
+            nameMessage: string! = `${relativeStem}: content file names can't hold quotes, backslashes or control characters`;
+            return Result<string!, string!>:::Err(nameMessage!);
+        }
+        path: string! = `${contentFolder}/${relativeStem}${CALAMUS_FILE_EXTENSION}`;
+        defer delete path;
+        typeName~ string! = "".copy();
+        baseText~ string! = "null".copy();
+        version~ i32 = 0;
+        defer delete typeName;
+        defer delete baseText;
+        when readTextFile(path) {
+            Result:::Err(error) -> {
+                readMessage: string! = `${path}: ${error.message()}`;
+                delete error;
+                return Result<string!, string!>:::Err(readMessage!);
+            },
+            Result:::Ok(text) -> {
+                parsed := lantern:::calamus:::ParseCalamus(text);
+                delete text;
+                when parsed! {
+                    Result:::Err(parseMessage) -> {
+                        located: string! = `${path}: ${parseMessage}`;
+                        delete parseMessage;
+                        return Result<string!, string!>:::Err(located!);
+                    },
+                    Result:::Ok(document) -> {
+                        delete typeName;
+                        typeName = document->TypeName();
+                        version = document->Version();
+                        baseName: string!? = document->BaseName();
+                        if name := baseName {
+                            if !IsPlainText(name) {
+                                badBase: string! = `${path}: the @base name can't hold quotes, backslashes or control characters`;
+                                delete baseName;
+                                delete document;
+                                return Result<string!, string!>:::Err(badBase!);
+                            }
+                            delete baseText;
+                            baseText = `"${name}"`;
+                        }
+                        delete baseName;
+                        delete document;
+                    }
+                }
+            }
+        }
+        when ResolvedValue(contentFolder, relativeStem, 0) {
+            Result:::Err(message) -> {
+                return Result<string!, string!>:::Err(message!);
+            },
+            Result:::Ok(value) -> {
+                entry: string! = `{"path":"${relativeStem}","type":"${typeName}","version":${version},"base":${baseText},"value":${value}}`;
+                delete value;
+                return Result<string!, string!>:::Ok(entry!);
+            }
+        }
+    }
+
+    /**
+     * The baked entries for every Calamus file under `<contentFolder>/<relativeFolder>`, in name order, joined with
+     * commas. The `bases` folder at the top is left out.
+     */
+    BakedEntries :: (contentFolder: string, relativeFolder: string) -> Result<string!, string!> {
+        folder: string! = when (relativeFolder.length() == 0) {
+            true -> `${contentFolder}`,
+            false -> `${contentFolder}/${relativeFolder}`
+        };
+        defer delete folder;
+        joined~ string! = "".copy();
+        when lantern:::silhouette:::SortedEntries(folder) {
+            Result:::Err(message) -> {
+                delete joined;
+                return Result<string!, string!>:::Err(message!);
+            },
+            Result:::Ok(listed) -> {
+                entries~ Array<string!>! = listed!;
+                for entry in entries {
+                    relative: string! = when (relativeFolder.length() == 0) {
+                        true -> `${entry}`,
+                        false -> `${relativeFolder}/${entry}`
+                    };
+                    child: string! = `${contentFolder}/${relative}`;
+                    piece~ string!? = null;
+                    failure~ string!? = null;
+                    if directoryExists(child) {
+                        if relative != BASES_FOLDER {
+                            when BakedEntries(contentFolder, relative) {
+                                Result:::Err(message) -> { failure = message!; },
+                                Result:::Ok(text) -> { piece = text!; }
+                            }
+                        }
+                    } else if entry.endsWith(CALAMUS_FILE_EXTENSION) {
+                        stem: string! = `${relative.substring(0, relative.length() - CALAMUS_FILE_EXTENSION.length())}`;
+                        when BakedEntry(contentFolder, stem) {
+                            Result:::Err(message) -> { failure = message!; },
+                            Result:::Ok(text) -> { piece = text!; }
+                        }
+                        delete stem;
+                    }
+                    delete child;
+                    delete relative;
+                    if problem := failure {
+                        message: string! = problem.copy();
+                        delete failure;
+                        delete piece;
+                        entries.freeAll();
+                        delete joined;
+                        return Result<string!, string!>:::Err(message!);
+                    }
+                    if text := piece {
+                        if text.length() > 0 {
+                            if joined.length() > 0 {
+                                joined += ",\n";
+                            }
+                            joined += text;
+                        }
+                    }
+                    delete piece;
+                }
+                entries.freeAll();
+            }
+        }
+        return Result<string!, string!>:::Ok(joined!);
+    }
+
+    /**
+     * The whole baked file for a content folder: `format` and one entry per Calamus file outside `bases`.
+     */
+    BakedContentText :: (contentFolder: string) -> Result<string!, string!> {
+        when BakedEntries(contentFolder, "") {
+            Result:::Err(message) -> {
+                return Result<string!, string!>:::Err(message!);
+            },
+            Result:::Ok(entries) -> {
+                text~ string! = `{"format":${BAKED_CONTENT_FORMAT},"files":[`;
+                text += "\n";
+                text += entries;
+                text += "\n]}\n";
+                delete entries;
+                return Result<string!, string!>:::Ok(text!);
+            }
+        }
+    }
+
+    /**
+     * Bakes every Calamus file in `<gameDirectory>/content` into `<assetsDirectory>/content.json`, which is what the
+     * game reads: the shipped game never parses Calamus. Writes only when the text changed. The Ok value is whether it
+     * was out of date; a game with no `content` folder is never out of date.
+     */
+    BakeGameContent :: (gameDirectory: string, assetsDirectory: string) -> Result<bool, string!> {
+        contentFolder: string! = `${gameDirectory}/content`;
+        defer delete contentFolder;
+        if !directoryExists(contentFolder) {
+            return Result<bool, string!>:::Ok(false);
+        }
+        when BakedContentText(contentFolder) {
+            Result:::Err(message) -> {
+                return Result<bool, string!>:::Err(message!);
+            },
+            Result:::Ok(text) -> {
+                synced := lantern:::editorbackend:::SyncOutput(assetsDirectory, BAKED_CONTENT_FILE, text, true);
+                delete text;
+                return synced!;
+            }
+        }
+    }
+}

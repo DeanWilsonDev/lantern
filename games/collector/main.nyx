@@ -1,0 +1,151 @@
+CollectionMode :: import CollectionMode;
+BattleMode :: import BattleMode;
+CollectorGame :: import CollectorGame;
+CollectorUiModel :: import CollectorUiModel;
+DateTime :: import standard:::DateTime;
+DialogMode :: import DialogMode;
+ExploreMode :: import ExploreMode;
+InputSettings :: import InputSettings;
+Screen :: import Screen;
+
+// Collector: a small creature-collector built to find out what the engine needs for one, without the engine or this
+// code knowing what is being collected. Walk a tile area, step into tall grass to meet things, battle with rules
+// written in Nyx, and open a gate by meeting a requirement and winning its challenge.
+//
+// Everything specific lives in a content pack, content/packs/<pack>/, written as Calamus files: creatures in the
+// example pack, German words in the German pack. docs/content-contract.md (beside the engine's docs) is the contract
+// between the two halves.
+//
+// How this file meets the engine (docs/game-api.md in the engine is the whole seam):
+// - game.json names this file as `entry` and `Collector` as `application_class`. The engine makes one Collector and
+//   calls its hooks.
+// - The screens are modes (modes/): Nyx classes that extend the engine's `lantern:::modes:::Mode`. The engine keeps them
+//   on a stack and calls the top one's update hooks after this class's, so this class only does what every screen
+//   shares: start the game, tick the toast and status line, publish debug values and save on the way out.
+// - The UI is Chaos (ui/*.chaos) styled with Cosmos (ui/*.cosmos), mounted once here.
+//
+// Settings, read from the environment: COLLECTOR_PACK picks the pack ("example" unless set). Flags, which the tests
+// can set too: COLLECTOR_GERMAN plays the German pack, COLLECTOR_NEW_GAME ignores the save, COLLECTOR_TEST plays with
+// fixed random numbers and its own save slot, and COLLECTOR_COLLECT_ALL starts owning every definition.
+Collector :: class : Application {
+public:
+    // Public because the UI reads it: the engine passes this object to ui/game-screen.chaos, which reads `game.ui`.
+    game~ CollectorGame = new CollectorGame();
+    uiMount~ i32 = -1;
+
+    // Required by `Application`; the engine drives the game through the hooks instead.
+    Run :: () -> void { }
+
+    OnStart~: () -> void {
+        InputSettings:::Define();
+        SetTheScene();
+        packId := PackId();
+        testing := lantern:::engine:::Flag("COLLECTOR_TEST");
+        slot := testing ? `test-${packId}` : `collector-${packId}`;
+        game.Start(packId, slot, lantern:::engine:::Flag("COLLECTOR_NEW_GAME"), Seed(testing));
+        if lantern:::engine:::Flag("COLLECTOR_COLLECT_ALL") {
+            for definitionId in game.library.IdsOf("Definition") {
+                game.progress.Add(definitionId, "debug", false);
+            }
+        }
+        lantern:::ui:::SetNavigation(InputSettings:::MENU_PREVIOUS, InputSettings:::MENU_NEXT, InputSettings:::MENU_CONFIRM);
+        uiMount = lantern:::ui:::Mount("ui/game-screen.chaos", "GameScreen");
+        lantern:::modes:::Push(new ExploreMode(game));
+        game.ShowToast(`${game.pack.displayName}: ${game.area.displayName}`);
+        StageShowcase(lantern:::engine:::Setting("COLLECTOR_SHOWCASE"));
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        game.Tick(frameSeconds);
+        PublishDebugValues();
+    }
+
+    OnExit~: () -> void {
+        game.Save();
+        lantern:::world:::Clear();
+    }
+
+private:
+    PackId :: () -> string {
+        chosen := lantern:::engine:::Setting("COLLECTOR_PACK");
+        guard chosen == "" return chosen;
+        return lantern:::engine:::Flag("COLLECTOR_GERMAN") ? "german" : "example";
+    }
+
+    // Fixed when testing, so a test run meets the same encounters every time; else made from the clock.
+    Seed :: (testing: bool) -> i64 {
+        guard !testing return i64(20261202);
+        clock := DateTime:::nowIso8601();
+        hash~ i64 = i64(17);
+        for index~ i32 = 0; index < clock.length(); index++ {
+            digit := "0123456789".indexOf(clock.substring(index, 1), 0);
+            hash = (hash * i64(31) + i64(digit + 2)) % i64(1000000007);
+        }
+        return hash;
+    }
+
+    // For screenshots: COLLECTOR_SHOWCASE=collection, battle:<challengeId> or dialog:<dialogId> opens that screen at
+    // the start.
+    StageShowcase~: (showcase: string) -> void {
+        guard showcase != "";
+        parts := showcase.split(":");
+        target := parts.length() > 1 ? parts[1] : "";
+        when parts[0] {
+            "collection" -> {
+                lantern:::modes:::Push(new CollectionMode(game));
+            },
+            "battle" -> {
+                lantern:::modes:::Push(new BattleMode(game, target));
+            },
+            "dialog" -> {
+                guard dialog := game.library.FindDialog(target);
+                lantern:::modes:::Push(new DialogMode(game, dialog, []));
+            },
+            default -> {
+                lantern:::engine:::Warn(`COLLECTOR_SHOWCASE '${showcase}' isn't a showcase`);
+            }
+        }
+    }
+
+    // Sky, sun and the look of the placeholder cubes.
+    SetTheScene~: () -> void {
+        lantern:::renderer:::SetClearColor("9CC3E6");
+        lantern:::renderer:::SetFog(30.0f, 80.0f);
+        sunDirection: lantern:::math:::Vec3 = { x: -0.4f, y: -1.0f, z: -0.55f };
+        lantern:::lights:::SetSun(sunDirection.Normalized(), "FFF1D6", "6F8FB8", "3A3328");
+        lantern:::lights:::SetSunShadows(true);
+        lantern:::graphics:::SetExposure(0.75f);
+    }
+
+    // The debug window (F1) and the tests read these.
+    PublishDebugValues~: () -> void {
+        lantern:::debug:::SetValue("Collector/Pack", game.pack.id);
+        lantern:::debug:::SetValue("Collector/Area", game.area.id);
+        lantern:::debug:::SetValue("Collector/Tile", `${game.walker.tileX:d},${game.walker.tileZ:d}`);
+        lantern:::debug:::SetValue("Collector/Owned", `${game.OwnedCount():d}`);
+        lantern:::debug:::SetValue("Collector/Instances", `${game.progress.instances.length():d}`);
+        lantern:::debug:::SetValue("Collector/Flags", game.progress.flags.reduce((all: string, flag: string) -> all == "" ? flag : `${all} ${flag}`, ""));
+        lantern:::debug:::SetValue("Collector/LastEncounter", game.lastEncounter);
+        lantern:::debug:::SetValue("Collector/ContentProblems", `${game.contentProblems.length():d}`);
+        lantern:::debug:::SetValue("Collector/ModeDepth", `${lantern:::modes:::Depth():d}`);
+        lantern:::debug:::SetValue("Collector/Screen", ScreenName());
+        lantern:::debug:::SetValue("Collector/Toast", game.toastSeconds > 0.0f ? game.toast : "");
+        lantern:::debug:::SetValue("Collector/BattlesWon", `${game.battlesWon:d}`);
+        lantern:::debug:::SetValue("Collector/BattlesLost", `${game.battlesLost:d}`);
+        lantern:::debug:::SetValue("Collector/Dialog", game.ui.dialogRows.length() > 0 ? game.ui.dialogRows[0] : "");
+        lantern:::debug:::SetValue("Battle/Prompt", game.ui.battlePrompt);
+        lantern:::debug:::SetValue("Battle/Choices", `${game.ui.choices.length():d}`);
+        lantern:::debug:::SetValue("Battle/Footer", game.ui.battleFooter);
+        lantern:::debug:::SetValue("Battle/Phase", game.battlePhase);
+        lantern:::debug:::SetValue("Battle/ExpectedChoice", `${game.battleExpectedChoice + 1:d}`);
+    }
+
+    ScreenName :: () -> string {
+        return when game.ui.screen <Screen> {
+            Exploring -> "exploring",
+            Dialog -> "dialog",
+            Battle -> "battle",
+            Collection -> "collection"
+        };
+    }
+}
