@@ -18,6 +18,11 @@ lantern:::host :: namespace {
     }
 
     /**
+     * How many mode changes one hook may cause before the engine stops applying them.
+     */
+    MAXIMUM_MODE_CHANGES_PER_CALL: i32 : 64;
+
+    /**
      * The hook with a number, for looping over them all.
      */
     GameHookAt :: (index: usize) -> GameHook {
@@ -307,9 +312,209 @@ lantern:::host :: namespace {
          * success or a description of the script error. A hook the game doesn't define is skipped.
          */
         Call~: (hook: GameHook, arguments: Array<f32>) -> string!? {
-            if !Defines(hook) {
+            if Defines(hook) {
+                failure: string!? = CallApplicationHook(hook, arguments);
+                if failure != null {
+                    return failure!;
+                }
+                delete failure;
+            }
+            appliedBefore: string!? = ApplyModeChanges();
+            if appliedBefore != null {
+                return appliedBefore!;
+            }
+            delete appliedBefore;
+            modeFailure: string!? = CallModeHooks(hook, arguments);
+            if modeFailure != null {
+                return modeFailure!;
+            }
+            delete modeFailure;
+            return ApplyModeChanges();
+        }
+
+        /**
+         * Calls a method on a mode with float arguments, adding the time to the script total. Null on success, else
+         * the error described as for a hook. A hook the mode's class doesn't define is skipped: calling it by name
+         * doesn't reach the `Mode` type's empty default.
+         */
+        CallModeMethod~: (hook: GameHook, mode: lantern:::nyx:::Value*, method: string, arguments: Array<f32>) -> string!? {
+            guard mountedProgram ~= program return null;
+            when mountedProgram->DefinesMethodOn(mode, method) {
+                Result:::Ok(defined) -> {
+                    if !defined {
+                        return null;
+                    }
+                },
+                Result:::Err(error) -> {
+                    delete error;
+                    return null;
+                }
+            }
+            values~ Array<lantern:::nyx:::Value*!>! = [];
+            for argument in arguments {
+                values.push(runtime->MakeF32(argument));
+            }
+            borrowed~ Array<lantern:::nyx:::Value*>! = [];
+            for value in values {
+                borrowed.push(value);
+            }
+            started: u64 = monotonicNanoseconds();
+            result := mountedProgram->CallMethod(mode, method, borrowed);
+            scriptSeconds += SecondsSince(started);
+            delete borrowed;
+            values.freeAll();
+            when result! {
+                Result:::Ok(returned) -> {
+                    delete returned;
+                    return null;
+                },
+                Result:::Err(error) -> {
+                    description: string! = DescribeHookError(hook, error);
+                    delete error;
+                    modeDescription: string! = `mode ${method}: ${description}`;
+                    delete description;
+                    return modeDescription!;
+                }
+            }
+        }
+
+        /**
+         * The modes' part of a hook: the top mode gets `OnFixedUpdate` and `OnUpdate`, and every mode, bottom first,
+         * gets `OnRender`, so a battle can draw over the area it covers.
+         */
+        CallModeHooks~: (hook: GameHook, arguments: Array<f32>) -> string!? {
+            stack: raw ModeStack~* = ModeStackPointer();
+            count~ usize = 0;
+            unsafe {
+                count = stack->modes.length();
+            }
+            if count == 0 {
                 return null;
             }
+            when hook {
+                (GameHook:::OnFixedUpdate || GameHook:::OnUpdate) -> {
+                    unsafe {
+                        top: lantern:::nyx:::Value* = stack->modes[count - 1];
+                        return CallModeMethod(hook, top, GameHookName(hook), arguments);
+                    }
+                },
+                GameHook:::OnRender -> {
+                    for index~ usize = 0; index < count; index++ {
+                        unsafe {
+                            if index >= stack->modes.length() {
+                                return null;
+                            }
+                            mode: lantern:::nyx:::Value* = stack->modes[index];
+                            failure: string!? = CallModeMethod(hook, mode, "OnRender", arguments);
+                            if failure != null {
+                                return failure!;
+                            }
+                            delete failure;
+                        }
+                    }
+                    return null;
+                },
+                (GameHook:::OnStart || GameHook:::OnExit) -> { }
+            }
+            return null;
+        }
+
+        /**
+         * The session's mode stack, which the `lantern:::modes` functions change.
+         */
+        ModeStackPointer~: () -> raw ModeStack~* {
+            unsafe {
+                stack: raw ModeStack~* = gameUi->modeStack;
+                return stack;
+            }
+        }
+
+        /**
+         * Applies the pushes and pops scripts asked for, in order, calling `OnCovered`, `OnEnter`, `OnExit` and
+         * `OnUncovered`. A change asked for inside one of those is applied too, up to a limit that stops a mode that
+         * pushes itself forever.
+         */
+        ApplyModeChanges~: () -> string!? {
+            stack: raw ModeStack~* = ModeStackPointer();
+            noArguments: Array<f32>! = [];
+            defer delete noArguments;
+            applied~ i32 = 0;
+            while true {
+                pendingCount~ usize = 0;
+                unsafe {
+                    pendingCount = stack->pending.length();
+                }
+                if pendingCount == 0 {
+                    return null;
+                }
+                applied += 1;
+                if applied > MAXIMUM_MODE_CHANGES_PER_CALL {
+                    unsafe {
+                        stack->pending.freeAll();
+                        stack->pending = [];
+                    }
+                    return OwnedText("lantern:::modes: more than 64 mode changes in one hook; a mode probably pushes itself");
+                }
+                change~ ModeChange*!? = null;
+                unsafe {
+                    change = stack->pending.remove(0);
+                }
+                guard taken ~= change return null;
+                failure~ string!? = null;
+                if taken->kind == ModeChangeKind:::Push {
+                    depth~ usize = 0;
+                    unsafe {
+                        depth = stack->modes.length();
+                    }
+                    if depth > 0 {
+                        unsafe {
+                            covered: lantern:::nyx:::Value* = stack->modes[depth - 1];
+                            failure = CallModeMethod(GameHook:::OnUpdate, covered, "OnCovered", noArguments);
+                        }
+                    }
+                    if entering := taken->mode {
+                        unsafe {
+                            stack->modes.push(entering->Retained());
+                            entered: lantern:::nyx:::Value* = stack->modes[stack->modes.length() - 1];
+                            if failure == null {
+                                delete failure;
+                                failure = CallModeMethod(GameHook:::OnUpdate, entered, "OnEnter", noArguments);
+                            }
+                        }
+                    }
+                } else {
+                    popped~ lantern:::nyx:::Value*!? = null;
+                    unsafe {
+                        if stack->modes.length() > 0 {
+                            leaving: lantern:::nyx:::Value* = stack->modes[stack->modes.length() - 1];
+                            failure = CallModeMethod(GameHook:::OnUpdate, leaving, "OnExit", noArguments);
+                            popped = stack->modes.pop();
+                        }
+                    }
+                    delete popped;
+                    if failure == null {
+                        unsafe {
+                            if stack->modes.length() > 0 {
+                                uncovered: lantern:::nyx:::Value* = stack->modes[stack->modes.length() - 1];
+                                delete failure;
+                                failure = CallModeMethod(GameHook:::OnUpdate, uncovered, "OnUncovered", noArguments);
+                            }
+                        }
+                    }
+                }
+                delete change;
+                if failure != null {
+                    return failure!;
+                }
+                delete failure;
+            }
+            return null;
+        }
+
+        /**
+         * Calls one of the application's hooks.
+         */
+        CallApplicationHook~: (hook: GameHook, arguments: Array<f32>) -> string!? {
             guard mountedProgram ~= program return null;
             values~ Array<lantern:::nyx:::Value*!>! = [];
             for argument in arguments {

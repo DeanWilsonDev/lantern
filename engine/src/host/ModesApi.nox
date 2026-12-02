@@ -1,0 +1,134 @@
+lantern:::host :: namespace {
+    /**
+     * The Nyx name of the base class a game's modes extend.
+     */
+    MODE_TYPE_NAME: string : "lantern::modes::Mode";
+
+    /**
+     * A change a script asked for, applied after the hook that asked for it returns, so a mode is never entered or left
+     * in the middle of another script call.
+     */
+    ModeChangeKind :: enum {
+        Push,
+        Pop
+    }
+
+    ModeChange :: class {
+    public:
+        kind~ ModeChangeKind = ModeChangeKind:::Pop;
+        mode~ lantern:::nyx:::Value*!? = null;
+
+        ModeChange~: (changeKind: ModeChangeKind, changeMode: lantern:::nyx:::Value*!?) {
+            kind = changeKind;
+            mode = changeMode!;
+        }
+
+        !ModeChange~: () {
+            delete mode;
+        }
+    }
+
+    /**
+     * The game's stack of modes, such as exploring, a battle on top of it and a dialog on top of that. The engine calls
+     * the hooks of the top mode each step and frame (`OnFixedUpdate`, `OnUpdate`), draws every mode from the bottom up
+     * (`OnRender`), and tells a mode when it is entered, left, covered by another or uncovered again. Modes are Nyx
+     * objects; the stack holds a reference to each, released before the runtime goes.
+     */
+    ModeStack :: class {
+    public:
+        modes~ Array<lantern:::nyx:::Value*!>! = [];
+        pending~ Array<ModeChange*!>! = [];
+
+        ModeStack~: () { }
+
+        !ModeStack~: () {
+            Release();
+        }
+
+        /**
+         * Lets go of every mode without calling its hooks, for when the session ends.
+         */
+        Release~: () -> void {
+            modes.freeAll();
+            modes = [];
+            pending.freeAll();
+            pending = [];
+        }
+
+        /**
+         * How deep the stack will be once the changes asked for so far are applied.
+         */
+        PlannedDepth :: () -> i32 {
+            depth~ i32 = i32(modes.length());
+            for change in pending {
+                if change->kind == ModeChangeKind:::Push {
+                    depth += 1;
+                } else if depth > 0 {
+                    depth -= 1;
+                }
+            }
+            return depth;
+        }
+
+        AskPush~: (mode: lantern:::nyx:::Value*!) -> void {
+            pending.push(new ModeChange(ModeChangeKind:::Push, mode!));
+        }
+
+        AskPop~: () -> void {
+            pending.push(new ModeChange(ModeChangeKind:::Pop, null));
+        }
+    }
+
+    /**
+     * Registers `lantern:::modes`: the `Mode` base class and `Push`, `Pop`, `PopAll` and `Depth`.
+     */
+    RegisterModesApi :: (runtime: lantern:::nyx:::Runtime~*, ui: raw GameUiState~*) -> lantern:::nyx:::NyxError*!? {
+        modeType := new lantern:::nyx:::InheritableType(MODE_TYPE_NAME);
+        modeType->AddHook("OnEnter", "() -> void");
+        modeType->AddHook("OnExit", "() -> void");
+        modeType->AddHook("OnCovered", "() -> void");
+        modeType->AddHook("OnUncovered", "() -> void");
+        modeType->AddHook("OnFixedUpdate", "(dt: f32) -> void");
+        modeType->AddHook("OnUpdate", "(frameSeconds: f32) -> void");
+        modeType->AddHook("OnRender", "(alpha: f32, frameSeconds: f32) -> void");
+        failure~ lantern:::nyx:::NyxError*!? = runtime->RegisterInheritableType(modeType!);
+        if failure != null {
+            return failure!;
+        }
+        modes := new HostNamespace(runtime, "lantern::modes");
+        modes->Function("Push", "(mode: lantern:::modes:::Mode) -> void", new (context: lantern:::nyx:::CallContext~*) -> void [ui] {
+            if context->Missing(0) {
+                return;
+            }
+            unsafe {
+                ui->modeStack->AskPush(context->Argument(0));
+            }
+        });
+        modes->Function("Pop", "() -> void", new (context: lantern:::nyx:::CallContext~*) -> void [ui] {
+            unsafe {
+                if ui->modeStack->PlannedDepth() == 0 {
+                    NotFound(context, "lantern:::modes:::Pop: the mode stack is empty");
+                    return;
+                }
+                ui->modeStack->AskPop();
+            }
+        });
+        modes->Function("PopAll", "() -> void", new (context: lantern:::nyx:::CallContext~*) -> void [ui] {
+            unsafe {
+                remaining~ i32 = ui->modeStack->PlannedDepth();
+                while remaining > 0 {
+                    ui->modeStack->AskPop();
+                    remaining -= 1;
+                }
+            }
+        });
+        modes->Function("Depth", "() -> i32", new (context: lantern:::nyx:::CallContext~*) -> void [ui] {
+            unsafe {
+                context->ReturnI32(ui->modeStack->PlannedDepth());
+            }
+        });
+        failure = modes->Finish();
+        delete modes;
+        return failure!;
+    }
+}

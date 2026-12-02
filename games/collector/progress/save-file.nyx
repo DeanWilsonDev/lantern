@@ -1,0 +1,100 @@
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+OwnedInstance :: import OwnedInstance;
+Progress :: import Progress;
+
+// Saving and loading the progress. The engine (lantern:::save) writes one Calamus file per slot, with a type name and a
+// format version in its header, and hands back what is in it as JSON. What goes into that JSON is decided here.
+//
+// SAVE_FORMAT_VERSION goes up whenever the shape below changes. Load reads the version first and refuses a save from a
+// newer game; an older one would be migrated here, one version at a time (there is only version 1 so far).
+SaveFile :: namespace {
+    SAVE_FORMAT_VERSION :: 1;
+    SAVE_TYPE_NAME :: "CollectorProgress";
+
+    ToJson :: (progress: Progress) -> string {
+        document~ Json:::Value = Json:::parseString("{}");
+        Json:::insert(document, "saveFormatVersion", Json:::parseString(`${SAVE_FORMAT_VERSION:d}`));
+        Json:::insert(document, "packId", Json:::parseString(Quoted(progress.packId)));
+        Json:::insert(document, "currentAreaId", Json:::parseString(Quoted(progress.currentAreaId)));
+        Json:::insert(document, "tileX", Json:::parseString(`${progress.tileX:d}`));
+        Json:::insert(document, "tileZ", Json:::parseString(`${progress.tileZ:d}`));
+        Json:::insert(document, "flags", TextArray(progress.flags));
+        Json:::insert(document, "unlockedAreaIds", TextArray(progress.unlockedAreaIds));
+        instances~ Json:::Value = Json:::parseString("[]");
+        for instance in progress.instances {
+            item~ Json:::Value = Json:::parseString("{}");
+            Json:::insert(item, "definitionId", Json:::parseString(Quoted(instance.definitionId)));
+            Json:::insert(item, "acquiredBy", Json:::parseString(Quoted(instance.acquiredBy)));
+            numbers~ Json:::Value = Json:::parseString("{}");
+            for name in instance.numbers.keys() {
+                Json:::insert(numbers, name, Json:::parseString(`${instance.numbers[name]}`));
+            }
+            Json:::insert(item, "numbers", numbers);
+            Json:::pushBack(instances, item);
+        }
+        Json:::insert(document, "instances", instances);
+        settings~ Json:::Value = Json:::parseString("{}");
+        for name in progress.settings.keys() {
+            Json:::insert(settings, name, Json:::parseString(Quoted(progress.settings[name])));
+        }
+        Json:::insert(document, "settings", settings);
+        return Json:::toString(document);
+    }
+
+    FromJson :: (text: string) -> Progress {
+        document := Json:::parseString(text);
+        progress ~= new Progress();
+        progress.packId = JsonRead:::Text(document, "packId", "");
+        progress.currentAreaId = JsonRead:::Text(document, "currentAreaId", "");
+        progress.tileX = JsonRead:::Whole(document, "tileX", 0);
+        progress.tileZ = JsonRead:::Whole(document, "tileZ", 0);
+        progress.flags = JsonRead:::TextList(document, "flags");
+        progress.unlockedAreaIds = JsonRead:::TextList(document, "unlockedAreaIds");
+        for item in JsonRead:::Objects(document, "instances") {
+            progress.instances.add(OwnedInstance {
+                definitionId: JsonRead:::Text(item, "definitionId", ""),
+                acquiredBy: JsonRead:::Text(item, "acquiredBy", ""),
+                numbers: JsonRead:::Numbers(item, "numbers")
+            });
+        }
+        if settings := Json:::get(document, "settings") {
+            for name in Json:::keys(settings) {
+                progress.settings[name] = JsonRead:::Text(settings, name, "");
+            }
+        }
+        return progress;
+    }
+
+    // Writes the progress to a slot.
+    Save :: (slot: string, progress: Progress) -> void {
+        lantern:::save:::Write(slot, SAVE_TYPE_NAME, SAVE_FORMAT_VERSION, ToJson(progress));
+    }
+
+    // The progress in a slot, or null when there is none, it belongs to another pack, or it was written by a newer game.
+    Load :: (slot: string, packId: string) -> Progress? {
+        guard lantern:::save:::Exists(slot) return null;
+        version := lantern:::save:::FormatVersion(slot);
+        if version > SAVE_FORMAT_VERSION {
+            lantern:::engine:::Warn(`save '${slot}' has format version ${version:d}, newer than this game's ${SAVE_FORMAT_VERSION:d}; starting a new game`);
+            return null;
+        }
+        progress ~= FromJson(lantern:::save:::Read(slot));
+        guard progress.packId == packId return null;
+        return progress;
+    }
+
+    // A JSON string literal for a text: quotes and backslashes escaped.
+    Quoted :: (text: string) -> string {
+        escaped := text.replace("\\", "\\\\").replace("\"", "\\\"");
+        return `"${escaped}"`;
+    }
+
+    TextArray :: (texts: Array<string>) -> Json:::Value {
+        array~ Json:::Value = Json:::parseString("[]");
+        for text in texts {
+            Json:::pushBack(array, Json:::parseString(Quoted(text)));
+        }
+        return array;
+    }
+}

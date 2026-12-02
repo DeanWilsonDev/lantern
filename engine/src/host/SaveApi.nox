@@ -1,0 +1,190 @@
+lantern:::host :: namespace {
+    /**
+     * True when a save slot's name is safe to use as a file name: letters, digits, `-` and `_`, 1 to 64 of them.
+     */
+    IsSaveSlotName :: (slot: string) -> bool {
+        if slot.length() == 0 || slot.length() > 64 {
+            return false;
+        }
+        for index~ usize = 0; index < slot.length(); index++ {
+            byte: u8 = slot.byteAt(index);
+            letter: bool = (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122);
+            digit: bool = byte >= 48 && byte <= 57;
+            if !letter && !digit && byte != 45 && byte != 95 {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The folder saves go in: `LANTERN_SAVE_DIRECTORY` when it is set, else `saves` beside the game's assets folder.
+     */
+    SaveDirectory :: (state: raw EngineState~*) -> string! {
+        configured: string!? = environmentVariable("LANTERN_SAVE_DIRECTORY");
+        if directory := configured {
+            if directory.length() > 0 {
+                chosen: string! = `${directory}`;
+                delete configured;
+                return chosen!;
+            }
+        }
+        delete configured;
+        unsafe {
+            return state->AssetPath("../saves");
+        }
+    }
+
+    /**
+     * The path of a slot's file, or null (and the call refused) when the slot name isn't allowed.
+     */
+    SaveSlotPath :: (context: lantern:::nyx:::CallContext~*, state: raw EngineState~*, index: usize) -> string!? {
+        slot: string! = context->Text(index);
+        defer delete slot;
+        if Stopped(context) {
+            return null;
+        }
+        if !IsSaveSlotName(slot) {
+            message: string! = `'${slot}' isn't a save slot name: use letters, digits, '-' and '_'`;
+            context->Refuse(message);
+            delete message;
+            return null;
+        }
+        directory: string! = SaveDirectory(state);
+        path: string! = `${directory}/${slot}.calamus`;
+        delete directory;
+        return path!;
+    }
+
+    /**
+     * Reads and parses a slot's file, failing the call with `NotFound` when there is none.
+     */
+    ReadSaveDocument :: (context: lantern:::nyx:::CallContext~*, path: string) -> lantern:::calamus:::CalamusDocument*!? {
+        contents: string!? = tryReadTextFile(path);
+        if contents == null {
+            message: string! = `no save at ${path}`;
+            NotFound(context, message);
+            delete message;
+            return null;
+        }
+        guard text := contents return null;
+        parsed := lantern:::calamus:::ParseCalamus(text);
+        delete contents;
+        when parsed! {
+            Result:::Ok(document) -> {
+                return document!;
+            },
+            Result:::Err(problem) -> {
+                message: string! = `${path}: ${problem}`;
+                context->Fail("Error::Unknown", message);
+                delete message;
+                delete problem;
+                return null;
+            }
+        }
+    }
+
+    /**
+     * Registers `lantern:::save`: one Calamus file per slot, with the game's own type name and save format version in its
+     * header. The game hands over and gets back its progress as JSON text, so the engine knows nothing about what a
+     * game saves.
+     */
+    RegisterSaveApi :: (runtime: lantern:::nyx:::Runtime~*, state: raw EngineState~*) -> lantern:::nyx:::NyxError*!? {
+        saves := new HostNamespace(runtime, "lantern::save");
+        saves->Function("Write", "(slot: string, typeName: string, formatVersion: i32, valueJson: string) -> void", new (context: lantern:::nyx:::CallContext~*) -> void [state] {
+            path: string!? = SaveSlotPath(context, state, 0);
+            guard target := path return;
+            typeName: string! = context->Text(1);
+            formatVersion: i32 = context->I32(2);
+            valueJson: string! = context->Text(3);
+            defer delete typeName;
+            defer delete valueJson;
+            if Stopped(context) {
+                delete path;
+                return;
+            }
+            when lantern:::calamus:::WriteCalamus(typeName, formatVersion, null, "", valueJson, "") {
+                Result:::Err(problem) -> {
+                    message: string! = `lantern:::save:::Write: ${problem}`;
+                    context->Fail("Error::Unknown", message);
+                    delete message;
+                    delete problem;
+                },
+                Result:::Ok(text) -> {
+                    directory: string! = SaveDirectory(state);
+                    when createDirectories(directory) {
+                        Result:::Ok(created) -> { },
+                        Result:::Err(error) -> {
+                            delete error;
+                        }
+                    }
+                    delete directory;
+                    when writeTextFile(target, text) {
+                        Result:::Ok(written) -> { },
+                        Result:::Err(error) -> {
+                            message: string! = `${target}: ${error.message()}`;
+                            context->Fail("Error::Unknown", message);
+                            delete message;
+                            delete error;
+                        }
+                    }
+                    delete text;
+                }
+            }
+            delete path;
+        });
+        saves->Function("Exists", "(slot: string) -> bool", new (context: lantern:::nyx:::CallContext~*) -> void [state] {
+            path: string!? = SaveSlotPath(context, state, 0);
+            guard target := path return;
+            contents: string!? = tryReadTextFile(target);
+            context->ReturnBool(contents != null);
+            delete contents;
+            delete path;
+        });
+        saves->Function("FormatVersion", "(slot: string) -> i32", new (context: lantern:::nyx:::CallContext~*) -> void [state] {
+            path: string!? = SaveSlotPath(context, state, 0);
+            guard target := path return;
+            document: lantern:::calamus:::CalamusDocument*!? = ReadSaveDocument(context, target);
+            if loaded := document {
+                context->ReturnI32(loaded->Version());
+            }
+            delete document;
+            delete path;
+        });
+        saves->Function("Read", "(slot: string) -> string", new (context: lantern:::nyx:::CallContext~*) -> void [state] {
+            path: string!? = SaveSlotPath(context, state, 0);
+            guard target := path return;
+            document: lantern:::calamus:::CalamusDocument*!? = ReadSaveDocument(context, target);
+            if loaded := document {
+                when loaded->Resolve("") {
+                    Result:::Ok(value) -> {
+                        context->ReturnText(value);
+                        delete value;
+                    },
+                    Result:::Err(problem) -> {
+                        message: string! = `${target}: ${problem}`;
+                        context->Fail("Error::Unknown", message);
+                        delete message;
+                        delete problem;
+                    }
+                }
+            }
+            delete document;
+            delete path;
+        });
+        saves->Function("Delete", "(slot: string) -> void", new (context: lantern:::nyx:::CallContext~*) -> void [state] {
+            path: string!? = SaveSlotPath(context, state, 0);
+            guard target := path return;
+            when removeFile(target) {
+                Result:::Ok(removed) -> { },
+                Result:::Err(error) -> {
+                    delete error;
+                }
+            }
+            delete path;
+        });
+        failure: lantern:::nyx:::NyxError*!? = saves->Finish();
+        delete saves;
+        return failure!;
+    }
+}
