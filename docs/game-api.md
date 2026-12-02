@@ -281,7 +281,7 @@ Keep class names unique across the folder.
   else cancels. A mouse that doesn't move never takes focus from the keyboard.
 - **Drawing**: the engine lays the UI out and draws it after `OnRender`, on top of `lantern:::overlay:::`
   drawing. A Cosmos `px` is one window point (`lantern:::screen:::UiScale() / 2` pixels). `font-size`
-  snaps to multiples of 8, the bitmap font's size. The focused button and its contents use
+  snaps to multiples of 8, the 8x8 font's size (a TrueType font is sized to match it). The focused button and its contents use
   their `:hover` style (write `.label:hover`, not a rule nested in `:hover { }`), and `:active`
   while confirmed or held down by the mouse.
 - **Supported elements**: `<frame>` and `<text>`. Supported properties: `background-color`,
@@ -343,7 +343,7 @@ components (`lantern:::ui`); `lantern:::overlay:::` is for quick text and rectan
 | Call | |
 |---|---|
 | `lantern:::overlay:::Rect(x, y, width, height, color)` | screen pixels |
-| `lantern:::overlay:::Text(text, x, y, scale, color)` | the engine's 8×8 bitmap font |
+| `lantern:::overlay:::Text(text, x, y, scale, color)` | in the game's font: the one `game.json` names as `"font"`, else the built-in 8×8 font; `\n` starts a new line |
 | `lantern:::overlay:::TextWidth(text, scale) / TextHeight(text, scale) -> f32`, `lantern:::overlay:::GlyphSize() -> f32` | |
 
 ## Audio

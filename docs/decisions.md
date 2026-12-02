@@ -125,7 +125,8 @@ a system SDL3 instead, build with `--no-default-features --features system-sdl` 
 The brief allowed bitmap or SDF. A bitmap font needs no font file, no licence question (the
 glyphs are the public-domain `font8x8_basic` set) and no rasteriser dependency. Text is drawn at a
 whole-number scale chosen from the window's pixel density, so it stays sharp on high-DPI screens.
-An SDF or TTF atlas can replace `BitmapFont` without touching the UI code.
+An SDF or TTF atlas can replace `BitmapFont` without touching the UI code. (D-296 added TrueType fonts; the 8x8 font is
+still the default and the fallback.)
 
 ## D-006 Audio: WAV only, mixed on the main thread
 
@@ -2286,3 +2287,30 @@ now accepts a wire from any number node as well as a literal, and refuses a wire
 and the asset preview when it is docked at the bottom beside it, start hidden on every launch whatever was remembered, and
 come up together with Ctrl+Space. On a Mac `Shortcut` is Cmd and Cmd+Space is Spotlight, so Control+Space shows them too.
 Provisional (2026-11-27): not reviewed by Dean.
+
+## D-296: Overlay text can use a TrueType font, and the platformer uses Fira Sans
+
+Dean (2026-12-02) wanted a better font than the 8x8 bitmap one (D-005), and German text for the German collector
+prototype needs `ä ö ü ß`, which the bitmap font shows as `?`. A game names a `.ttf` or `.otf` file in its `game.json`
+(`"font"`, a path inside its assets folder). At start-up `lantern:::sdl:::LoadTrueTypeFont` opens it with SDL3_ttf (already
+built by Mist for the editor), draws each glyph white on a transparent surface and hands the coverage to
+`lantern:::renderer:::FontBuilder`, which packs the glyphs into a 1024-wide atlas with a white patch for solid shapes. The
+overlay owns its `Font` (`Overlay.font`), which `MeasureText`, `PushText`, Chaos layout and `lantern:::overlay:::TextWidth`
+all read, so text is still one texture and one draw call and nothing outside the renderer and the SDL facade knows which
+kind of font it is. The 8x8 font is a `Font` too (`BitmapFont`), and it stays the default and the fallback: a game with no
+`font`, or whose font is missing or broken, logs a warning and keeps it.
+
+Sizing: the font is opened at the point size that makes a capital `H` 7 font pixels tall, the height of the 8x8 font's
+capitals, so menus and the HUD laid out for the bitmap font still fit; a line's top is the top of its capitals. It is drawn
+at 4 raster pixels per font pixel and linearly filtered with mipmaps, so text at the usual 2 to 4 screen pixels per font
+pixel is shown at the atlas's size or shrunk, never blurred. The glyphs covered are printable ASCII, Latin-1, Latin
+Extended-A and common punctuation (`„ “ – … €`); anything else shows the font's `?`. Text is decoded as UTF-8 by code
+point (`DecodeCodePoint`).
+
+The platformer uses Fira Sans Regular, committed in `games/platformer/assets/fonts/` with its licence, the SIL Open Font
+License 1.1, which allows bundling and has no reserved names. Sentient, Dean's first pick, was rejected: its ITF Free Font
+License forbids redistributing it, and a public tutorial repository would be redistribution. A game that has a licence for
+a font like that can still name it in its own `game.json`. Rejected: baking an atlas offline (a generated file per font and
+size, and for fonts like Sentient the bitmap is itself the font under its licence) and SDF text (more shader work than the
+overlay needs today). The editor's own UI is Penumbra and already uses Inter, and the viewport's view cube keeps the 8x8
+font. Card: `engine-follow-ups/engine-text-can-use-a-truetype-font`. Provisional (2026-12-02): not reviewed by Dean.

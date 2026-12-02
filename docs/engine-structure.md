@@ -52,7 +52,7 @@ engine/src/
   renderer/                    the backend-neutral renderer: the RenderBackend interface, RenderWorld (one frame's
                                draw list, its lights, materials, sky, fog and post-processing
                                settings), ShadowPlan (which shadow maps a frame needs), Camera, Frustum,
-                               meshes, textures, primitives, glTF and PNG loading, the bitmap font, the
+                               meshes, textures, primitives, glTF and PNG loading, fonts and text, the
                                particle system, and HeadlessRenderer for tests
   sdl-facade/                  everything SDL
     core/                      SdlContext: SDL's start and shutdown
@@ -63,6 +63,7 @@ engine/src/
                                resource, uniform and draw-list files, GpuShadows (the shadow atlases and the shadow pass), GpuSky
                                (the sky's uniforms) and GpuPost (the HDR scene, bloom, occlusion and FXAA
                                passes)
+    text/                      LoadTrueTypeFont: a .ttf or .otf rasterised with SDL3_ttf for the overlay's Font
   engine/
     loop/                      the Game interface and the GameLoop (events, fixed steps, frame update, render)
     input/                     InputRouter: platform events to each step's action snapshot

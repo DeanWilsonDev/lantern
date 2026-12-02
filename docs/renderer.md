@@ -84,7 +84,7 @@ The effects and the quality levels that switch them are in `graphics-effects.md`
 | `renderer/Texture.nox`, `Png.nox` | `TextureData` (RGBA8 pixels, filter, wrap), PNG reading and writing |
 | `renderer/Primitives.nox` | Cube, box, plane, ramp, capsule, sphere and gem meshes built in code |
 | `renderer/GltfLoader.nox` | A `.glb`/`.gltf` file flattened into one `MeshData` |
-| `renderer/FontData.nox`, `Text.nox` | An 8x8 bitmap font baked into a 128x48 atlas, and text laid out as overlay quads |
+| `renderer/FontData.nox`, `Text.nox`, `FontBuilder.nox` | The `Font` overlay text is drawn in: the 8x8 bitmap font baked into a 128x48 atlas, or a TrueType font's glyphs (rasterised by `sdl-facade/text/`) packed into a larger one; text laid out as overlay quads, decoded as UTF-8 |
 | `renderer/HeadlessRenderer.nox` | A `RenderBackend` with no GPU |
 | `sdl-facade/renderer/GpuRenderer.nox` | `GpuRenderer`: the `RenderBackend` over SDL GPU; the frame itself |
 | `sdl-facade/renderer/GpuDevice.nox` | Device options, the depth format and the swapchain set-up |

@@ -50,6 +50,7 @@ docs/                the guides, the decision log and the kanban board that trac
 
 ## Credits
 
-The 8x8 bitmap font is Daniel Hepper's public-domain `font8x8_basic`. The world editor's UI font is Inter, under the
+The 8x8 bitmap font is Daniel Hepper's public-domain `font8x8_basic`. The game's text font is Fira Sans (The Mozilla
+Foundation and Telefonica S.A., designed by Carrois and Edenspiekermann, SIL Open Font License 1.1, in `games/platformer/assets/fonts/FiraSans-LICENSE.txt`). The world editor's UI font is Inter, under the
 licence in `apps/world-editor/data/fonts/Inter-LICENSE.txt`. Actor (Thomas Junold, SIL Open Font License 1.1, in
 `apps/world-editor/data/fonts/Actor-LICENSE.txt`) is kept beside it for the Graph tab's look.

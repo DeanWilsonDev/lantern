@@ -30,7 +30,7 @@ hardware.
 | **Particles as textured quads** | Particles are one-pixel lines drawn after the composite, so they don't bloom or fog (`particles.md`). | A billboard pipeline is the next step |
 | **Direct3D 12** | SDL GPU takes Vulkan on Windows and Metal on macOS. | Needs shaders compiled to DXIL. |
 | **A Vulkan `RenderBackend`** | `GpuRenderer` over SDL GPU. | Card `engine-follow-ups/a-vulkan-renderbackend-for-full-control-of-the-renderer` (todo) |
-| **Text beyond ASCII, compressed audio, audio on its own thread** | An 8x8 bitmap font, WAV files and a mixer on the main thread. | `future-work.md` |
+| **Text beyond Latin scripts, compressed audio, audio on its own thread** | TrueType text covers Latin-1 and Latin Extended-A (the 8x8 fallback only ASCII), WAV files and a mixer on the main thread. | `future-work.md` |
 | **Sound behind walls, height, Doppler, a duller sound behind the listener** | Positional sound is distance and left-right pan only; the sound of a thing on a floor above sounds the same as one beside you. | `audio.md` |
 | **Automatic hot reload** | Silhouettes and graphs reload by themselves; `.nyx`, `.chaos` and `.cosmos` edits still need F5, and every reload restarts the game. | `future-work.md` |
 | **Input rebinding and saved settings** | Bindings are set in `games/platformer/settings/input-settings.nyx`. | `future-work.md` |
