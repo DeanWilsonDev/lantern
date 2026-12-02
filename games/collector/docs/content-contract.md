@@ -242,7 +242,7 @@ id content names. It never draws anything and never touches the progress directl
 A session (`BattleSession`, extended by the rule set with its own state) fills these for the battle screen: `title`,
 `opponentName`, `introPages`, `playerLine` and `opponentLine`, `playerHealth` and `opponentHealth` (0 to 1, for the
 bars), the health cards' parts (`playerCardName`, `playerCardBadge`, `playerCardTag` and `playerCardHealth`, the same for
-the opponent, and `cardMeterLabel`; a rule set that leaves a card's name empty gets its line there, and a minigame can
+the opponent, `cardMeterLabel`, and `playerCardExperience`, 0 to 1 for the player's XP bar or below 0 for none; a rule set that leaves a card's name empty gets its line there, and a minigame can
 call `ShowTally` to count down what is left and the misses still allowed), `playerDefinitionId` and `opponentDefinitionId` (who stands in the arena), `prompt` and `promptDetail`,
 `expectedChoice` (the index of the best choice, or -1; only tests and the debug window read it), `finished` and `won`.
 
