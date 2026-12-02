@@ -2498,3 +2498,12 @@ prepositions (Angst vor, stolz auf) and wenn-clauses. Reflexive verbs are not wo
 marks a separable prefix. Region 4's words live in their own generator module, `german_words_reisen.py`, with their
 grammar tables, so they can be reused as they are if the game's systems change. Provisional (2026-12-02): not reviewed
 by Dean.
+
+## D-314: Every outdoor area gets a word quiz and a word sort from its own monsters' topics
+
+The generator places two more hosts in every outdoor area past Ahornbach: a word quiz of up to twelve questions
+(adjective gap sentences, and the German noun or verb for an English word) and a sort (topics, or articles when the area
+has one topic). Both are built from the topics of the monsters in that area's tall grass, so what an area teaches
+matches what can be caught there. Their ids end in `-gebiet-wortquiz`, `-gebiet-themen` and `-gebiet-artikel`, so they
+can't collide with hand-placed games. Placement skips the tiles on any character's walking route. Provisional
+(2026-12-02): not reviewed by Dean.
