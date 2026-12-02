@@ -175,12 +175,12 @@ An outcome lists `messages` (shown in order), `instanceChanges` (add `delta` to 
 
 ## Progress and saves
 
-The game saves one file per slot (`collector-<pack>`) with a type name and a save format version in its header. The
-game reads the header's version first and starts a new game when the save is newer than it knows. The value is:
+The game saves one JSON file per slot (`collector-<pack>.json`) holding a type name, a save format version and the value.
+The game reads the file's version first and starts a new game when the save is newer than it knows. The value is:
 
 | Field | Meaning |
 | --- | --- |
-| `saveFormatVersion` | The same number as the header's, kept in the value too. |
+| `saveFormatVersion` | The same number as the file's `formatVersion`, kept in the value too. |
 | `packId` | The pack it belongs to. A save is never loaded into another pack. |
 | `instances` | Each owned instance: `definitionId`, `acquiredBy` and `numbers` (named numbers such as a mastery count). |
 | `flags` | Every flag set. |

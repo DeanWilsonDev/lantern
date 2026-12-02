@@ -321,14 +321,15 @@ isn't called. The stack is emptied, without calling `OnExit`, when the game stop
 ## Saves, `lantern:::save`
 
 The engine writes and reads one file per save slot and knows nothing about what is in it (D-298). The game hands over its
-progress as JSON text with its own type name and save format version, and the engine writes it as a Calamus file,
-`<slot>.calamus`, whose header carries both, so a game can see a save's version before reading it and migrate an old one.
+progress as JSON text with its own type name and save format version, and the engine writes one JSON file,
+`<slot>.json`, holding `type`, `formatVersion` and `value`, so a game can see a save's version before reading it and
+migrate an old one. A value that isn't JSON is refused.
 
 | Call | |
 |---|---|
 | `lantern:::save:::Write(slot, typeName, formatVersion: i32, valueJson)` | writes the slot, creating the folder |
 | `lantern:::save:::Exists(slot) -> bool` | |
-| `lantern:::save:::FormatVersion(slot) -> i32` | the header's version; throws `NotFound` when there is no save |
+| `lantern:::save:::FormatVersion(slot) -> i32` | the file's `formatVersion`; throws `NotFound` when there is no save |
 | `lantern:::save:::Read(slot) -> string` | the saved value as JSON; throws `NotFound` when there is no save |
 | `lantern:::save:::Delete(slot)` | |
 

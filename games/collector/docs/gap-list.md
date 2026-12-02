@@ -34,7 +34,7 @@ on Lantern's board.
 | Gap | Card | Now |
 | --- | --- | --- |
 | Engine settings come only from the environment, so a test has to use a flag (`COLLECTOR_GERMAN`) where a setting (`COLLECTOR_PACK`) would do. | `a-game-can-set-an-engine-setting-not-only-the-environment` | The game reads both. |
-| Saves are Calamus files the game parses at run time, beside the rule that the game never reads Calamus. | `decide-whether-saves-stay-calamus-files-read-at-run-time` | A question for Dean; D-298 keeps Calamus provisionally. |
+| Saves were Calamus files the game parsed at run time, beside the rule that the game never reads Calamus. | `decide-whether-saves-stay-calamus-files-read-at-run-time` | Dean chose JSON; saves are `<slot>.json` (D-298). |
 | A host signature string written with `::` fails to register without saying where. | `host-signature-strings-name-what-is-wrong-when-they-use-instead-of` | Written with `:::`. |
 | The mode stack lives on `GameUiState`. | `give-the-mode-stack-its-own-state-out-of-gameuistate` | Works; in the wrong place. |
 | `meshPath` on a definition isn't exercised: everything is a cube. | `collector-definitions-use-meshpath-with-a-real-model` | Untested. |
