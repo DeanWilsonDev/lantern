@@ -1,0 +1,51 @@
+// A font built from glyph pictures packs them into one atlas with a white patch for solid shapes, finds each glyph by
+// its code point, and lays out UTF-8 text by whole characters: `ä` is two bytes but one glyph, and a character the font
+// lacks shows as its `?`.
+lantern :: import lantern;
+
+Picture :: (codePoint: u32, width: u32, height: u32, advance: f32) -> lantern:::renderer:::GlyphPicture*! {
+    picture := new lantern:::renderer:::GlyphPicture(codePoint, width, height);
+    for pixelIndex~ u32 = 0; pixelIndex < width * height; pixelIndex += 1 {
+        picture->coverage.push(200);
+    }
+    picture->advance = advance;
+    return picture!;
+}
+
+main :: () -> i32 {
+    assert(lantern:::renderer:::DecodeCodePoint("ß", 0) == 223, "two bytes decode to one code point");
+    assert(lantern:::renderer:::DecodeCodePoint("€", 0) == 8364, "three bytes decode to one code point");
+    assert(lantern:::renderer:::DecodeCodePoint("a", 0) == 97, "ASCII is itself");
+
+    builder := new lantern:::renderer:::FontBuilder("test font");
+    defer delete builder;
+    builder->rasterPixelsPerFontPixel = 2.0f;
+    builder->lineHeight = 24.0f;
+    builder->lineBoxHeight = 20.0f;
+    builder->Add(Picture(63, 6, 10, 12.0f));
+    builder->Add(Picture(65, 8, 10, 16.0f));
+    builder->Add(Picture(228, 8, 12, 16.0f));
+    font := builder->Build();
+    defer delete font;
+
+    assert(font->GlyphFor(65).advance == 8.0f, "sizes are in font pixels, raster pixels divided by the raster scale");
+    assert(font->GlyphFor(228).codePoint == 228, "a glyph is found by its code point");
+    assert(font->GlyphFor(66).codePoint == 63, "a missing character shows the font's question mark");
+    whiteOffset: usize = font->atlas->PixelOffset(u32(font->whiteUv.x * f32(font->atlas->width)), u32(font->whiteUv.y * f32(font->atlas->height)));
+    assert(font->atlas->rgba8[whiteOffset + 3] == 255, "solid shapes sample an opaque white texel");
+    glyphA: lantern:::renderer:::Glyph = font->GlyphFor(65);
+    cornerOffset: usize = font->atlas->PixelOffset(u32(glyphA.uvMinimum.x * f32(font->atlas->width)), u32(glyphA.uvMinimum.y * f32(font->atlas->height)));
+    assert(font->atlas->rgba8[cornerOffset + 3] == 200, "the glyph's coverage is in the atlas's alpha");
+
+    overlay := new lantern:::renderer:::Overlay();
+    defer delete overlay;
+    unused: lantern:::renderer:::Font*! = overlay->UseFont(builder->Build());
+    delete unused;
+    overlay->Text("Aä", Vec2 { }, 1.0f, lantern:::core:::Color:::White());
+    assert(overlay->vertices.length() == 12, "two characters, three bytes, make two quads");
+    assert(overlay->vertices[6].position[0] == 8.0f, "the second glyph starts one advance along");
+    measured: Vec2 = overlay->Measure("Aä\nA", 1.0f);
+    assert(measured.x == 16.0f && measured.y == 22.0f, "measuring adds advances and line heights");
+    print("a built font packs its glyphs and reads utf8");
+    return 0;
+}

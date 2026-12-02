@@ -7,7 +7,7 @@ been checked, is in `known-gaps.md`.
 - A hand-written Vulkan `RenderBackend`, for full control of the renderer (board card
   `engine-follow-ups/a-vulkan-renderbackend-for-full-control-of-the-renderer`).
 - Deferred GPU destruction with per-frame fences instead of waiting for idle on release.
-- SDF or TTF font atlas, and UTF-8 text beyond ASCII.
+- SDF text, and glyphs beyond the Latin ranges a TrueType font is rasterised for (D-296).
 - Compressed audio (Ogg Vorbis) for music.
 - Audio on its own callback thread with a lock-free command queue.
 - A BVH instead of the uniform grid when levels get large.

@@ -1,0 +1,158 @@
+lantern:::renderer :: namespace {
+    /** How wide a TrueType font's atlas is, in pixels. Rows of glyphs fill it left to right, and it grows downwards. */
+    FONT_ATLAS_WIDTH: u32 : 1024;
+    /**
+     * Empty pixels around every glyph in the atlas. The atlas is linearly filtered with mipmaps, and each smaller mip
+     * level blends neighbouring pixels, so without a gap a glyph would pick up the edge of the one beside it when text is
+     * drawn small.
+     */
+    FONT_ATLAS_PADDING: u32 : 4;
+    /** The side of the all-white square at the atlas's corner that solid overlay shapes sample. */
+    FONT_ATLAS_WHITE_SIZE: u32 : 16;
+
+    /**
+     * One rasterised glyph on its way into an atlas: a coverage picture (how much of each pixel the glyph covers, 0 to
+     * 255) plus where it sits relative to the pen. Sizes are in raster pixels, the pixels the font was drawn at.
+     */
+    GlyphPicture :: class {
+    public:
+        /** The Unicode code point it draws. */
+        codePoint~ u32 = 0;
+        /** The picture's width in raster pixels; 0 for a glyph with nothing to draw, such as a space. */
+        width~ u32 = 0;
+        /** The picture's height in raster pixels. */
+        height~ u32 = 0;
+        /** `width * height` coverage values, rows from the top. */
+        coverage~ Array<u8>! = [];
+        /** From the pen (the top of the line) to the picture's top-left corner, in raster pixels. */
+        offset~ Vec2 = Vec2 { };
+        /** How far the pen moves on, in raster pixels. */
+        advance~ f32 = 0.0f;
+
+        /** An empty picture of this size for one code point; the caller fills `coverage`, `offset` and `advance`. */
+        GlyphPicture~: (pictureCodePoint: u32, pictureWidth: u32, pictureHeight: u32) {
+            codePoint = pictureCodePoint;
+            width = pictureWidth;
+            height = pictureHeight;
+        }
+
+        /** Frees the coverage. */
+        !GlyphPicture~: () {
+            delete coverage;
+        }
+    }
+
+    /**
+     * Packs rasterised glyphs into one atlas texture and makes the `Font` that draws from it. The SDL facade rasterises a
+     * TrueType font into `GlyphPicture`s and hands them here, so the renderer never needs to know how a font file is read.
+     *
+     * Packing is the simplest kind that works: glyphs go left to right along a row, and a new row starts below the
+     * tallest glyph of the last one when the next glyph doesn't fit. The atlas height is then rounded up to a power of
+     * two.
+     */
+    FontBuilder :: class {
+    public:
+        /** Raster pixels per font pixel: the font is drawn this many times bigger than the unit `scale` multiplies. */
+        rasterPixelsPerFontPixel~ f32 = 4.0f;
+        /** The distance between line tops, in raster pixels. */
+        lineHeight~ f32 = 0.0f;
+        /** One measured line's height, in raster pixels. */
+        lineBoxHeight~ f32 = 0.0f;
+        /** The glyphs so far, in code point order. Owned. */
+        pictures~ Array<GlyphPicture*!>! = [];
+        /** The font's name, for logs. */
+        name~ string!;
+
+        /** An empty builder for a font of this name. */
+        FontBuilder~: (fontName: string) {
+            name = `${fontName}`;
+        }
+
+        /** Frees the pictures. */
+        !FontBuilder~: () {
+            pictures.freeAll();
+            delete name;
+        }
+
+        /** Adds a glyph. Add them in increasing code point order, which is the order `Font` searches in. */
+        Add~: (picture: GlyphPicture*!) -> void {
+            pictures.push(picture!);
+        }
+
+        /**
+         * Packs every glyph and returns the font. The atlas is white everywhere with the coverage in alpha, so a vertex
+         * colour tints text any colour and smaller mip levels never darken its edges.
+         */
+        Build :: () -> Font*! {
+            corners~ Array<u32>! = [];
+            cursorX~ u32 = FONT_ATLAS_WHITE_SIZE + FONT_ATLAS_PADDING * 2;
+            cursorY~ u32 = FONT_ATLAS_PADDING;
+            rowHeight~ u32 = FONT_ATLAS_WHITE_SIZE;
+            for index~ usize = 0; index < pictures.length(); index += 1 {
+                width: u32 = pictures[index]->width;
+                height: u32 = pictures[index]->height;
+                if cursorX + width + FONT_ATLAS_PADDING > FONT_ATLAS_WIDTH {
+                    cursorX = FONT_ATLAS_PADDING;
+                    cursorY += rowHeight + FONT_ATLAS_PADDING * 2;
+                    rowHeight = 0;
+                }
+                corners.push(cursorX);
+                corners.push(cursorY);
+                cursorX += width + FONT_ATLAS_PADDING * 2;
+                if height > rowHeight {
+                    rowHeight = height;
+                }
+            }
+            atlasHeight~ u32 = 64;
+            while atlasHeight < cursorY + rowHeight + FONT_ATLAS_PADDING {
+                atlasHeight *= 2;
+            }
+
+            atlas := new TextureData(FONT_ATLAS_WIDTH, atlasHeight, TextureFilter:::Linear, TextureWrap:::Clamp);
+            for pixelIndex~ u32 = 0; pixelIndex < FONT_ATLAS_WIDTH * atlasHeight; pixelIndex += 1 {
+                atlas->rgba8.push(255);
+                atlas->rgba8.push(255);
+                atlas->rgba8.push(255);
+                atlas->rgba8.push(0);
+            }
+            for y~ u32 = 0; y < FONT_ATLAS_WHITE_SIZE; y += 1 {
+                for x~ u32 = 0; x < FONT_ATLAS_WHITE_SIZE; x += 1 {
+                    atlas->rgba8[atlas->PixelOffset(FONT_ATLAS_PADDING + x, FONT_ATLAS_PADDING + y) + 3] = 255;
+                }
+            }
+            for index~ usize = 0; index < pictures.length(); index += 1 {
+                originX: u32 = corners[index * 2];
+                originY: u32 = corners[index * 2 + 1];
+                width: u32 = pictures[index]->width;
+                for y~ u32 = 0; y < pictures[index]->height; y += 1 {
+                    for x~ u32 = 0; x < width; x += 1 {
+                        atlas->rgba8[atlas->PixelOffset(originX + x, originY + y) + 3] = pictures[index]->coverage[usize(y * width + x)];
+                    }
+                }
+            }
+
+            font := new Font(atlas!, name);
+            atlasSize: Vec2 = Vec2 { x: f32(FONT_ATLAS_WIDTH), y: f32(atlasHeight) };
+            toFontPixels: f32 = 1.0f / rasterPixelsPerFontPixel;
+            for index~ usize = 0; index < pictures.length(); index += 1 {
+                corner: Vec2 = Vec2 { x: f32(corners[index * 2]), y: f32(corners[index * 2 + 1]) };
+                pictureSize: Vec2 = Vec2 { x: f32(pictures[index]->width), y: f32(pictures[index]->height) };
+                font->glyphs.push(Glyph {
+                    codePoint: pictures[index]->codePoint,
+                    uvMinimum: Vec2 { x: corner.x / atlasSize.x, y: corner.y / atlasSize.y },
+                    uvMaximum: Vec2 { x: (corner.x + pictureSize.x) / atlasSize.x, y: (corner.y + pictureSize.y) / atlasSize.y },
+                    offset: pictures[index]->offset * toFontPixels,
+                    size: pictureSize * toFontPixels,
+                    advance: pictures[index]->advance * toFontPixels
+                });
+            }
+            delete corners;
+            whiteMiddle: f32 = f32(FONT_ATLAS_PADDING) + f32(FONT_ATLAS_WHITE_SIZE) * 0.5f;
+            font->whiteUv = Vec2 { x: whiteMiddle / atlasSize.x, y: whiteMiddle / atlasSize.y };
+            font->lineHeight = lineHeight * toFontPixels;
+            font->lineBoxHeight = lineBoxHeight * toFontPixels;
+            font->Finish();
+            return font!;
+        }
+    }
+}
