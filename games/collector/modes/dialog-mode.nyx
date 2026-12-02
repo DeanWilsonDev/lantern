@@ -1,26 +1,37 @@
 BattleMode :: import BattleMode;
 CollectorGame :: import CollectorGame;
 Dialog :: import Dialog;
+DialogEffect :: import DialogEffect;
 InputSettings :: import InputSettings;
 Screen :: import Screen;
+ShopMode :: import ShopMode;
+TeamMode :: import TeamMode;
 
 // A dialog box over the world: one line per page, Enter for the next. When the last page closes the dialog's effects run
-// in order (contract/dialog.nyx): setting a flag, collecting something, or starting a challenge, which pushes a battle
-// in the dialog's place. `extraLines` are pages the game adds after the content's own, such as what a locked gate
-// still wants.
+// in order (contract/dialog.nyx): setting a flag, giving a monster, an item or coins, healing the team, or opening a
+// battle, a shop or the team screen in the dialog's place. `extraLines` are pages the game adds after the content's
+// own, such as what a locked gate still wants, and `extraEffects` run after the content's, such as a trainer's battle.
+//
+// A dialog with a `onceFlag` that is already set shows its `repeatLines` and runs no effects: a gift is given once.
 DialogMode :: class : lantern:::modes:::Mode {
 public:
     game~ CollectorGame;
     dialog~ Dialog = {};
     pages~ Array<string> = [];
+    effects~ Array<DialogEffect> = [];
     page~ i32 = 0;
 
-    DialogMode~: (owner~ CollectorGame, shown: Dialog, extraLines: Array<string>) {
+    DialogMode~: (owner~ CollectorGame, shown: Dialog, extraLines: Array<string>, extraEffects: Array<DialogEffect>) {
         game = owner;
         dialog = shown;
-        pages = shown.lines;
+        repeating := shown.onceFlag != "" && owner.progress.HasFlag(shown.onceFlag);
+        pages = repeating && shown.repeatLines.length() > 0 ? shown.repeatLines : shown.lines;
         for line in extraLines {
             pages.add(line);
+        }
+        effects = repeating ? [] : shown.effects;
+        for effect in extraEffects {
+            effects.add(effect);
         }
     }
 
@@ -53,20 +64,48 @@ private:
 
     Finish~: () -> void {
         lantern:::modes:::Pop();
-        for effect in dialog.effects {
-            when effect.kind {
-                "setFlag" -> {
-                    game.progress.SetFlag(effect.flag);
-                },
-                "collect" -> {
-                    game.Collect(effect.definitionId, "dialog");
-                },
-                "startChallenge" -> {
-                    lantern:::modes:::Push(new BattleMode(game, effect.challengeId));
-                },
-                default -> {
-                    lantern:::engine:::Warn(`dialog ${dialog.id}: '${effect.kind}' isn't an effect`);
+        if dialog.onceFlag != "" && effects.length() > 0 {
+            game.progress.SetFlag(dialog.onceFlag);
+        }
+        for effect in effects {
+            Run(effect);
+        }
+        game.RefreshPeople();
+    }
+
+    Run~: (effect: DialogEffect) -> void {
+        when effect.kind {
+            "setFlag" -> {
+                game.progress.SetFlag(effect.flag);
+            },
+            "collect" -> {
+                game.Collect(effect.definitionId, effect.level, "gift");
+            },
+            "startChallenge" -> {
+                if challenge := game.library.FindChallenge(effect.challengeId) {
+                    lantern:::modes:::Push(new BattleMode(game, challenge));
                 }
+            },
+            "heal" -> {
+                game.Heal();
+                game.ShowToast("Your team is rested and well.");
+            },
+            "giveItem" -> {
+                game.progress.ChangeItem(effect.itemId, effect.count);
+                game.ShowToast(`You got ${effect.count:d} x ${game.library.FindItem(effect.itemId)?.displayName ?? effect.itemId}.`);
+            },
+            "giveCoins" -> {
+                game.progress.coins += effect.count;
+                game.ShowToast(`You got ${effect.count:d} coins.`);
+            },
+            "shop" -> {
+                lantern:::modes:::Push(new ShopMode(game, dialog.speaker, effect.itemIds));
+            },
+            "team" -> {
+                lantern:::modes:::Push(new TeamMode(game, true));
+            },
+            default -> {
+                lantern:::engine:::Warn(`dialog ${dialog.id}: '${effect.kind}' isn't an effect`);
             }
         }
     }

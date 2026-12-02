@@ -1,5 +1,5 @@
-CollectionMode :: import CollectionMode;
 BattleMode :: import BattleMode;
+EncounterKind :: import EncounterKind;
 CollectorGame :: import CollectorGame;
 CollectorUiModel :: import CollectorUiModel;
 DateTime :: import standard:::DateTime;
@@ -7,6 +7,7 @@ DialogMode :: import DialogMode;
 ExploreMode :: import ExploreMode;
 InputSettings :: import InputSettings;
 Screen :: import Screen;
+TeamMode :: import TeamMode;
 
 // Collector: a small creature-collector built to find out what the engine needs for one, without the engine or this
 // code knowing what is being collected. Walk a tile area, step into tall grass to meet things, battle with rules
@@ -45,7 +46,9 @@ public:
         game.Start(packId, slot, lantern:::engine:::Flag("COLLECTOR_NEW_GAME"), Seed(testing));
         if lantern:::engine:::Flag("COLLECTOR_COLLECT_ALL") {
             for definitionId in game.library.IdsOf("Definition") {
-                game.progress.Add(definitionId, "debug", false);
+                if definition := game.library.FindDefinition(definitionId) {
+                    game.progress.Add(definition, game.pack.startingLevel, "debug", false);
+                }
             }
         }
         lantern:::ui:::SetNavigation(InputSettings:::MENU_PREVIOUS, InputSettings:::MENU_NEXT, InputSettings:::MENU_CONFIRM);
@@ -84,22 +87,45 @@ private:
         return hash;
     }
 
-    // For screenshots: COLLECTOR_SHOWCASE=collection, battle:<challengeId> or dialog:<dialogId> opens that screen at
-    // the start.
+    static WholeNumber :: (text: string) -> i32 {
+        value~ i32 = 0;
+        for index~ i32 = 0; index < text.length(); index++ {
+            digit := "0123456789".indexOf(text.substring(index, 1), 0);
+            guard digit >= 0 continue;
+            value = value * 10 + digit;
+        }
+        return value;
+    }
+
+    // For screenshots: COLLECTOR_SHOWCASE=collection (the team screen), battle:<challengeId>, wild:<definitionId> or
+    // dialog:<dialogId> opens that screen at the start; area:<areaId>[:x:z] starts in that area.
     StageShowcase~: (showcase: string) -> void {
         guard showcase != "";
         parts := showcase.split(":");
         target := parts.length() > 1 ? parts[1] : "";
         when parts[0] {
             "collection" -> {
-                lantern:::modes:::Push(new CollectionMode(game));
+                lantern:::modes:::Push(new TeamMode(game, true));
             },
             "battle" -> {
-                lantern:::modes:::Push(new BattleMode(game, target));
+                if challenge := game.library.FindChallenge(target) {
+                    lantern:::modes:::Push(new BattleMode(game, challenge));
+                }
+            },
+            "wild" -> {
+                lantern:::modes:::Push(new BattleMode(game, game.WildChallenge({ kind: EncounterKind:::Wild, targetId: target, minLevel: 5, maxLevel: 5 })));
+            },
+            "area" -> {
+                if parts.length() > 3 {
+                    game.EnterArea(target, WholeNumber(parts[2]), WholeNumber(parts[3]));
+                } else {
+                    game.EnterArea(target, -1, -1);
+                }
             },
             "dialog" -> {
-                guard dialog := game.library.FindDialog(target);
-                lantern:::modes:::Push(new DialogMode(game, dialog, []));
+                if dialog := game.library.FindDialog(target) {
+                    lantern:::modes:::Push(new DialogMode(game, dialog, [], []));
+                }
             },
             default -> {
                 lantern:::engine:::Warn(`COLLECTOR_SHOWCASE '${showcase}' isn't a showcase`);
@@ -110,11 +136,13 @@ private:
     // Sky, sun and the look of the placeholder cubes.
     SetTheScene~: () -> void {
         lantern:::renderer:::SetClearColor("9CC3E6");
-        lantern:::renderer:::SetFog(30.0f, 80.0f);
+        lantern:::renderer:::SetFog(40.0f, 110.0f);
         sunDirection: lantern:::math:::Vec3 = { x: -0.4f, y: -1.0f, z: -0.55f };
-        lantern:::lights:::SetSun(sunDirection.Normalized(), "FFF1D6", "6F8FB8", "3A3328");
+        lantern:::lights:::SetSun(sunDirection.Normalized(), "FFE6BE", "46566E", "2A2418");
         lantern:::lights:::SetSunShadows(true);
-        lantern:::graphics:::SetExposure(0.75f);
+        lantern:::graphics:::SetExposure(0.7f);
+        lantern:::graphics:::SetToneMapper("neutral");
+        lantern:::graphics:::SetColorGrade(1.35f, 1.12f, "FFF6EC", 0.18f);
     }
 
     // The debug window (F1) and the tests read these.
@@ -132,6 +160,11 @@ private:
         lantern:::debug:::SetValue("Collector/Toast", game.toastSeconds > 0.0f ? game.toast : "");
         lantern:::debug:::SetValue("Collector/BattlesWon", `${game.battlesWon:d}`);
         lantern:::debug:::SetValue("Collector/BattlesLost", `${game.battlesLost:d}`);
+        lantern:::debug:::SetValue("Collector/Party", game.PartySummary());
+        lantern:::debug:::SetValue("Collector/Coins", `${game.progress.coins:d}`);
+        lantern:::debug:::SetValue("Collector/Known", `${game.KnownCount():d}`);
+        lantern:::debug:::SetValue("Collector/Seen", `${game.progress.seen.length():d}`);
+        lantern:::debug:::SetValue("Collector/SceneEntities", `${game.shapes.Count("area"):d}`);
         lantern:::debug:::SetValue("Collector/Dialog", game.ui.dialogRows.length() > 0 ? game.ui.dialogRows[0] : "");
         lantern:::debug:::SetValue("Battle/Prompt", game.ui.battlePrompt);
         lantern:::debug:::SetValue("Battle/Choices", `${game.ui.choices.length():d}`);
@@ -145,7 +178,8 @@ private:
             Exploring -> "exploring",
             Dialog -> "dialog",
             Battle -> "battle",
-            Collection -> "collection"
+            Collection -> "team",
+            Shop -> "shop"
         };
     }
 }

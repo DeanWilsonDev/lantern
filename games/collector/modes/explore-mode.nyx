@@ -1,13 +1,16 @@
 BattleMode :: import BattleMode;
-CollectionMode :: import CollectionMode;
 CollectorGame :: import CollectorGame;
+Dialog :: import Dialog;
+DialogEffect :: import DialogEffect;
 DialogMode :: import DialogMode;
+MapCharacter :: import MapCharacter;
 EncounterKind :: import EncounterKind;
 Encounters :: import Encounters;
 GateCheck :: import GateCheck;
 InputSettings :: import InputSettings;
 Math :: import standard:::Math;
 Screen :: import Screen;
+TeamMode :: import TeamMode;
 TileKind :: import TileKind;
 
 // One step on the grid: east is +x, south is +z.
@@ -22,9 +25,11 @@ TileStep :: data {
 //
 // - Holding a direction steps one tile at a time. A step onto a grass tile rolls that zone's encounter table; a step
 //   onto an exit moves to another area.
-// - E talks to the character or the gate next to you (the one you face first). A gate whose requirement holds starts its
-//   challenge; one that doesn't says what is missing.
-// - Tab opens the collection. Esc saves and quits.
+// - People walk their routes meanwhile (world/people.nyx). A trainer who hasn't been beaten and sees you along their
+//   line walks you into their battle.
+// - E talks to the person, reads the sign or tries the gate next to you (the one you face first). A gate whose
+//   requirement holds starts its challenge; one that doesn't says what is missing.
+// - Tab opens the team. Esc saves and quits.
 ExploreMode :: class : lantern:::modes:::Mode {
 public:
     game~ CollectorGame;
@@ -48,6 +53,7 @@ public:
     }
 
     OnFixedUpdate~: (dt: f32) -> void {
+        game.people.Advance(dt, game.map, game.walker.tileX, game.walker.tileZ, game.walker.fromX, game.walker.fromZ);
         if game.walker.Advance(dt) {
             Arrive();
             return;
@@ -64,7 +70,7 @@ public:
 
     OnUpdate~: (frameSeconds: f32) -> void {
         if lantern:::input:::IsPressed(InputSettings:::COLLECTION) {
-            lantern:::modes:::Push(new CollectionMode(game));
+            lantern:::modes:::Push(new TeamMode(game, false));
             return;
         }
         if lantern:::input:::IsPressed(InputSettings:::BACK) {
@@ -87,7 +93,7 @@ public:
 private:
     Show~: () -> void {
         game.ui.Show(Screen:::Exploring);
-        game.ui.SetControls("WASD walk   E talk   Tab collection   Esc save and quit");
+        game.ui.SetControls("WASD walk   E talk or read   Tab team   Esc save and quit");
     }
 
     // The stick's direction as one grid step, the stronger axis winning. Up on the stick is north, -z.
@@ -114,32 +120,60 @@ private:
     Arrive~: () -> void {
         game.RememberTile();
         tile := game.map.TileAt(game.walker.tileX, game.walker.tileZ);
-        when tile.kind <TileKind> {
-            Exit -> {
-                game.EnterArea(tile.toAreaId, tile.toX, tile.toZ);
+        if tile.kind == TileKind:::Exit {
+            game.EnterArea(tile.toAreaId, tile.toX, tile.toZ);
+            return;
+        }
+        if tile.kind == TileKind:::Zone && RollEncounter(tile.zoneId) {
+            return;
+        }
+        CheckTrainers();
+    }
+
+    // Rolls the zone's table. True when what it met opened a screen (a battle or a dialog).
+    RollEncounter~: (zoneId: string) -> bool {
+        guard zone := game.area.FindZone(zoneId) return false;
+        guard entry := Encounters:::Roll(zone, game.random) return false;
+        game.lastEncounter = entry.targetId;
+        when entry.kind <EncounterKind> {
+            Wild -> {
+                lantern:::modes:::Push(new BattleMode(game, game.WildChallenge(entry)));
             },
-            Zone -> {
-                RollEncounter(tile.zoneId);
+            Collect -> {
+                game.Collect(entry.targetId, entry.minLevel, "grass");
             },
-            _
+            Battle -> {
+                StartChallenge(entry.targetId);
+            },
+            Dialog -> {
+                OpenDialog(entry.targetId, [], []);
+            }
+        }
+        return entry.kind != EncounterKind:::Collect;
+    }
+
+    // A trainer who hasn't been beaten and sees the player turns to them and starts their battle.
+    CheckTrainers~: () -> void {
+        for index~ i32 = 0; index < game.people.people.length(); index++ {
+            character := game.people.people[index].character;
+            if character.challengeId == "" || game.progress.HasFlag(`won:${character.challengeId}`) {
+                continue;
+            }
+            if game.people.Sees(index, game.map, game.walker.tileX, game.walker.tileZ) {
+                game.people.FaceTile(index, game.walker.tileX, game.walker.tileZ);
+                FaceToward(index);
+                TalkTo(character);
+                return;
+            }
         }
     }
 
-    RollEncounter~: (zoneId: string) -> void {
-        guard zone := game.area.FindZone(zoneId);
-        guard entry := Encounters:::Roll(zone, game.random);
-        game.lastEncounter = entry.targetId;
-        when entry.kind <EncounterKind> {
-            Collect -> {
-                game.Collect(entry.targetId, "grass");
-            },
-            Battle -> {
-                lantern:::modes:::Push(new BattleMode(game, entry.targetId));
-            },
-            Dialog -> {
-                OpenDialog(entry.targetId, []);
-            }
-        }
+    // Turns the player to look at person `index`.
+    FaceToward~: (index: i32) -> void {
+        person := game.people.people[index];
+        directionX := person.tileX - game.walker.tileX;
+        directionZ := person.tileZ - game.walker.tileZ;
+        game.walker.Face(directionX > 0 ? 1 : (directionX < 0 ? -1 : 0), directionZ > 0 ? 1 : (directionZ < 0 ? -1 : 0));
     }
 
     Interact~: () -> void {
@@ -151,26 +185,56 @@ private:
         }
     }
 
-    // Talks to a character or a closed gate on tile (x, z). False when there is neither.
+    // Talks to a person, reads a sign or tries a closed gate on tile (x, z). False when there is none of them.
     InteractWith~: (x: i32, z: i32) -> bool {
-        if character := game.map.CharacterAt(x, z) {
-            OpenDialog(character.dialogId, []);
+        personIndex := game.people.IndexAt(x, z);
+        if personIndex >= 0 {
+            game.people.FaceTile(personIndex, game.walker.tileX, game.walker.tileZ);
+            TalkTo(game.people.people[personIndex].character);
+            return true;
+        }
+        if sign := game.map.SignAt(x, z) {
+            lantern:::modes:::Push(new DialogMode(game, { id: "sign", lines: [sign.text] }, [], []));
             return true;
         }
         tile := game.map.TileAt(x, z);
         guard tile.kind == TileKind:::Gate && !game.IsGateOpen(tile.gateId) return false;
         guard gate := game.library.FindGate(tile.gateId) return false;
         if GateCheck:::Met(gate.requirement, game.progress, game.library) {
-            lantern:::modes:::Push(new BattleMode(game, gate.challengeId));
+            StartChallenge(gate.challengeId);
         } else {
-            OpenDialog(gate.lockedDialogId, GateCheck:::Missing(gate.requirement, game.progress, game.library));
+            OpenDialog(gate.lockedDialogId, GateCheck:::Missing(gate.requirement, game.progress, game.library), []);
         }
         return true;
     }
 
-    OpenDialog~: (dialogId: string, extraLines: Array<string>) -> void {
+    // A trainer says their piece and battles, once; after that they say their `afterDialogId`. Anyone else says their
+    // dialog.
+    TalkTo~: (character: MapCharacter) -> void {
+        if character.challengeId == "" {
+            OpenDialog(character.dialogId, [], []);
+            return;
+        }
+        if game.progress.HasFlag(`won:${character.challengeId}`) {
+            OpenDialog(character.afterDialogId != "" ? character.afterDialogId : character.dialogId, [], []);
+            return;
+        }
+        battle: DialogEffect = { kind: "startChallenge", challengeId: character.challengeId };
+        if dialog := game.library.FindDialog(character.dialogId) {
+            lantern:::modes:::Push(new DialogMode(game, dialog, [], [battle]));
+            return;
+        }
+        StartChallenge(character.challengeId);
+    }
+
+    StartChallenge~: (challengeId: string) -> void {
+        guard challenge := game.library.FindChallenge(challengeId);
+        lantern:::modes:::Push(new BattleMode(game, challenge));
+    }
+
+    OpenDialog~: (dialogId: string, extraLines: Array<string>, extraEffects: Array<DialogEffect>) -> void {
         guard dialog := game.library.FindDialog(dialogId);
-        lantern:::modes:::Push(new DialogMode(game, dialog, extraLines));
+        lantern:::modes:::Push(new DialogMode(game, dialog, extraLines, extraEffects));
     }
 
     // What E would do here, for the hint box.
@@ -178,8 +242,11 @@ private:
         for step in Neighbours() {
             x := game.walker.tileX + step.x;
             z := game.walker.tileZ + step.z;
-            if character := game.map.CharacterAt(x, z) {
+            if character := game.people.CharacterAt(x, z) {
                 return `E: talk to ${character.displayName}`;
+            }
+            if game.map.SignAt(x, z) != null {
+                return "E: read the sign";
             }
             tile := game.map.TileAt(x, z);
             if tile.kind == TileKind:::Gate && !game.IsGateOpen(tile.gateId) {

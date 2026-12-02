@@ -1,24 +1,32 @@
 Area :: import Area;
 AreaScene :: import AreaScene;
+BattleArena :: import BattleArena;
 BattleOutcome :: import BattleOutcome;
+Challenge :: import Challenge;
 CollectorUiModel :: import CollectorUiModel;
 ContentCheck :: import ContentCheck;
 ContentLibrary :: import ContentLibrary;
+EncounterEntry :: import EncounterEntry;
 FollowCamera :: import FollowCamera;
 GridWalker :: import GridWalker;
+Growth :: import Growth;
+Json :: import standard:::Json;
 Math :: import standard:::Math;
 Pack :: import Pack;
+People :: import People;
 Progress :: import Progress;
 RandomNumbers :: import RandomNumbers;
 SaveFile :: import SaveFile;
 Screen :: import Screen;
+Shapes :: import Shapes;
 TileKind :: import TileKind;
 TileMap :: import TileMap;
 TileSpace :: import TileSpace;
 
 // The state every mode shares: the content, the player's progress, the area on screen and the UI model. The modes
 // (modes/) decide what input does; this class holds what they change and the rules that don't belong to any one mode:
-// which tiles can be walked on, what collecting does, and what a won or lost battle changes.
+// which tiles can be walked on, what joining the team does, what a battle's outcome changes, and where the player wakes
+// after losing one.
 //
 // It never names any content. Everything specific comes from the pack in content/packs/<pack>/.
 CollectorGame :: class {
@@ -27,7 +35,10 @@ public:
     progress~ Progress = new Progress();
     random~ RandomNumbers = new RandomNumbers(i64(1));
     ui~ CollectorUiModel = new CollectorUiModel();
+    shapes~ Shapes = new Shapes();
     scene~ AreaScene = new AreaScene();
+    people~ People = new People();
+    arena~ BattleArena = new BattleArena();
     walker~ GridWalker = new GridWalker();
     camera~ FollowCamera = new FollowCamera();
     pack~ Pack = {};
@@ -47,10 +58,12 @@ public:
     battleExpectedChoice~ i32 = -1;
 
     static TOAST_SECONDS :: 3.5f;
+    static WILD_PREFIX :: "wild:";
 
     // Loads a pack and the player's progress in it: the save in `slot` unless `startNew`, else a new game.
     Start~: (packId: string, slot: string, startNew: bool, seed: i64) -> void {
         random = new RandomNumbers(seed);
+        shapes.Load();
         library.Load(packId);
         pack = library.ReadPack();
         contentProblems = ContentCheck:::Problems(library);
@@ -67,19 +80,23 @@ public:
         } else {
             NewProgress();
         }
-        walker.Spawn();
+        walker.Spawn(shapes);
         EnterArea(progress.currentAreaId, progress.tileX, progress.tileZ);
     }
 
-    // A new game: the pack's start area and starting collection.
+    // A new game: the pack's start area, starting team, coins and items.
     NewProgress~: () -> void {
         progress = new Progress();
         progress.packId = pack.id;
         progress.currentAreaId = pack.startAreaId;
         progress.tileX = -1;
         progress.tileZ = -1;
+        progress.healAreaId = pack.startAreaId;
+        progress.coins = pack.startingCoins;
+        progress.AddStartingItems(pack.startingItems);
         for definitionId in pack.startingCollection {
-            progress.Add(definitionId, "start", true);
+            guard definition := library.FindDefinition(definitionId) continue;
+            progress.Add(definition, pack.startingLevel, "start", true);
         }
     }
 
@@ -93,7 +110,8 @@ public:
         startZ := x < 0 ? map.spawnZ : z;
         progress.currentAreaId = areaId;
         progress.Unlock(areaId);
-        scene.Build(map, progress);
+        scene.Build(map, progress, shapes);
+        people.Build(map, progress, library, shapes);
         walker.Place(startX, startZ);
         RememberTile();
         camera.Snap(TileSpace:::Centre(startX, startZ));
@@ -104,9 +122,9 @@ public:
         progress.tileZ = walker.tileZ;
     }
 
-    // Walls and characters block; a gate blocks until it is opened. Grass, floor and exits can be walked on.
+    // Walls and people block; a gate blocks until it is opened. Grass, floor and exits can be walked on.
     IsWalkable :: (x: i32, z: i32) -> bool {
-        guard map.CharacterAt(x, z) == null return false;
+        guard !people.IsOccupied(x, z) return false;
         tile := map.TileAt(x, z);
         return when tile.kind <TileKind> {
             Wall -> false,
@@ -119,33 +137,96 @@ public:
         return progress.HasFlag(`opened:${gateId}`);
     }
 
-    // Adds a definition to the collection and says so. `acquiredBy` is kept with it ("grass", "dialog", "battle").
-    Collect~: (definitionId: string, acquiredBy: string) -> void {
-        added := progress.Add(definitionId, acquiredBy, pack.duplicatesAllowed);
-        name := library.NameOf(definitionId);
-        ShowToast(added ? `New: ${name}!` : `${name} again. You already have it.`);
+    // Adds a definition to what the player owns, at `level` (the pack's starting level when 0), and says where it went.
+    Collect~: (definitionId: string, level: i32, acquiredBy: string) -> void {
+        guard definition := library.FindDefinition(definitionId);
+        partyBefore := progress.party.length();
+        added := progress.Add(definition, level > 0 ? level : pack.startingLevel, acquiredBy, pack.duplicatesAllowed);
+        if added == 0 {
+            ShowToast(`${definition.displayName} again. You already have one.`);
+        } else if progress.party.length() > partyBefore {
+            ShowToast(`${definition.displayName} joined your team!`);
+        } else {
+            ShowToast(`${definition.displayName} waits for you at the inn: your team is full.`);
+        }
     }
 
-    // What a rule set's Apply changed, applied to the progress. A finished, won battle sets `won:<challengeId>` and
-    // opens every gate whose challenge it was.
-    ApplyOutcome~: (outcome: BattleOutcome, challengeId: string) -> void {
-        for change in outcome.instanceChanges {
-            progress.ChangeInstanceNumber(change.definitionId, change.number, change.delta);
+    // A wild encounter as a challenge for the pack's battle rule set: one opponent at a level from the entry's range.
+    WildChallenge~: (entry: EncounterEntry) -> Challenge {
+        spread := Math:::max(entry.maxLevel - entry.minLevel, 0);
+        level := entry.minLevel + random.Below(spread + 1);
+        name := library.NameOf(entry.targetId);
+        parameters := Json:::parseString(`{"wild": true, "opponents": [{"definitionId": "${entry.targetId}", "level": ${level:d}}]}`);
+        return {
+            id: `${WILD_PREFIX}${entry.targetId}`,
+            displayName: `Wild ${name}`,
+            opponentName: name,
+            ruleSetId: pack.battleRuleSetId,
+            parameters: parameters
+        };
+    }
+
+    // What a rule set's Apply changed, applied to the progress. Returns what the player should also be told, such as
+    // where a caught monster went. A finished, won battle sets `won:<challengeId>` (not for wild ones) and opens every
+    // gate whose challenge it was.
+    ApplyOutcome~: (outcome: BattleOutcome, challengeId: string) -> Array<string> {
+        notes~ Array<string> = [];
+        for instance in outcome.updatedInstances {
+            progress.Store(instance);
+        }
+        for caught in outcome.caught {
+            guard definition := library.FindDefinition(caught.definitionId) continue;
+            partyBefore := progress.party.length();
+            instanceId := progress.Add(definition, caught.level, "caught", pack.duplicatesAllowed);
+            if instanceId > 0 {
+                notes.add(progress.party.length() > partyBefore
+                    ? `${definition.displayName} joins your team.`
+                    : `Your team is full, so ${definition.displayName} waits at the inn.`);
+            }
+        }
+        progress.coins = Math:::max(0, progress.coins + outcome.coinsDelta);
+        for change in outcome.itemChanges {
+            progress.ChangeItem(change.itemId, change.delta);
         }
         for definitionId in outcome.collectDefinitionIds {
-            progress.Add(definitionId, "battle", pack.duplicatesAllowed);
+            guard definition := library.FindDefinition(definitionId) continue;
+            progress.Add(definition, pack.startingLevel, "reward", pack.duplicatesAllowed);
         }
         for flag in outcome.setFlags {
             progress.SetFlag(flag);
         }
-        guard outcome.finished;
+        guard outcome.finished return notes;
         if !outcome.won {
             battlesLost++;
-            return;
+            return notes;
         }
         battlesWon++;
+        guard !challengeId.startsWith(WILD_PREFIX) return notes;
         progress.SetFlag(`won:${challengeId}`);
         OpenGatesWonBy(challengeId);
+        return notes;
+    }
+
+    // Takes away anyone whose `hideFlag` was just set, such as a monster the player took home.
+    RefreshPeople~: () -> void {
+        guard people.HasHiddenSince(progress);
+        people.Build(map, progress, library, shapes);
+    }
+
+    // Heals the whole team and remembers this spot as the place to come back to after losing a battle.
+    Heal~: () -> void {
+        progress.HealAll(library);
+        progress.healAreaId = area.id;
+        progress.healX = walker.tileX;
+        progress.healZ = walker.tileZ;
+    }
+
+    // After the whole team was knocked out: back to the last place the player healed, rested.
+    ReturnToRest~: () -> void {
+        progress.HealAll(library);
+        areaId := progress.healAreaId != "" ? progress.healAreaId : pack.startAreaId;
+        EnterArea(areaId, progress.healX, progress.healZ);
+        ShowToast("You hurried back and rested. Your team is well again.");
     }
 
     // Writes the progress to the save slot, unless this run doesn't save (the tests).
@@ -160,16 +241,32 @@ public:
         toastSeconds = TOAST_SECONDS;
     }
 
-    // Once per frame, whatever mode is on top: the toast's clock and the HUD's status line. The toast only shows over the
-    // world, so it never covers a dialog or a battle.
+    // Once per frame, whatever mode is on top: the toast's clock and the HUD's status line. Both only show over the world,
+    // so they never cover a dialog, a battle or the team screen.
     Tick~: (frameSeconds: f32) -> void {
         toastSeconds = Math:::max(toastSeconds - frameSeconds, 0.0f);
         ui.SetToast(toastSeconds > 0.0f && ui.screen == Screen:::Exploring ? toast : "");
-        ui.SetStatus(`${area.displayName}   Collection ${OwnedCount():d} / ${library.IdsOf("Definition").length():d}`);
+        exploring := ui.screen == Screen:::Exploring;
+        ui.SetStatus(exploring ? `${area.displayName}   Team ${progress.party.length():d}   Coins ${progress.coins:d}` : "");
     }
 
     OwnedCount :: () -> i32 {
         return progress.DistinctOwned().length();
+    }
+
+    // How many moves the whole team has learned: what a gate that asks for moves known counts.
+    KnownCount :: () -> i32 {
+        return progress.CountKnown(library, "", "", 0.0f);
+    }
+
+    // The party as "definition:level" pairs, for the debug window and the tests.
+    PartySummary :: () -> string {
+        summary~ string = "";
+        for member in progress.PartyInstances() {
+            entry := `${member.definitionId}:${member.level:d}`;
+            summary = summary == "" ? entry : `${summary} ${entry}`;
+        }
+        return summary;
     }
 
 private:

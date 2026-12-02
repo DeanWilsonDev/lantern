@@ -1,5 +1,6 @@
 BattleChoice :: import BattleChoice;
 BattleSession :: import BattleSession;
+Challenge :: import Challenge;
 CollectorGame :: import CollectorGame;
 InputSettings :: import InputSettings;
 RuleSet :: import RuleSet;
@@ -19,10 +20,13 @@ BattlePhase :: enum {
 // set (rules/rule-sets.nyx) to begin a session, shows the session's lines and the choices AvailableActions gives,
 // passes the picked one to Apply, shows its messages, and hands the outcome to the game (CollectorGame.ApplyOutcome),
 // which changes the progress. When the session is finished it shows the result, then pops itself and saves.
+//
+// While it is on top, the camera looks at the battle arena (world/battle-arena.nyx), where the two monsters the session
+// names stand facing each other.
 BattleMode :: class : lantern:::modes:::Mode {
 public:
     game~ CollectorGame;
-    challengeId~ string = "";
+    challenge~ Challenge = {};
     ruleSet~ RuleSet? = null;
     session~ BattleSession = new BattleSession();
     phase~ BattlePhase = BattlePhase:::Choosing;
@@ -30,10 +34,12 @@ public:
     pages~ Array<string> = [];
     page~ i32 = 0;
     leaving~ bool = false;
+    defeated~ bool = false;
+    stopReason~ string = "";
 
-    BattleMode~: (owner~ CollectorGame, challenge: string) {
+    BattleMode~: (owner~ CollectorGame, played: Challenge) {
         game = owner;
-        challengeId = challenge;
+        challenge = played;
     }
 
     OnEnter~: () -> void {
@@ -49,7 +55,7 @@ public:
         picked := game.ui.TakePick();
         continuing := lantern:::input:::IsPressed(InputSettings:::CONTINUE);
         when phase <BattlePhase> {
-            Intro -> {
+            (Intro || Messages) -> {
                 if continuing {
                     page++;
                     if page >= pages.length() {
@@ -63,14 +69,6 @@ public:
                     Choose(choices[index]);
                 }
             },
-            Messages -> {
-                if continuing {
-                    page++;
-                    if page >= pages.length() {
-                        StartChoosing();
-                    }
-                }
-            },
             Over -> {
                 if continuing {
                     Leave();
@@ -79,6 +77,11 @@ public:
         }
         guard !leaving;
         Show();
+    }
+
+    OnRender~: (alpha: f32, frameSeconds: f32) -> void {
+        guard !leaving;
+        game.arena.Frame(frameSeconds);
     }
 
     PhaseName :: () -> string {
@@ -92,12 +95,6 @@ public:
 
 private:
     Begin~: () -> void {
-        found := game.library.FindChallenge(challengeId);
-        if found == null {
-            Stop(`There is no challenge '${challengeId}'.`);
-            return;
-        }
-        guard challenge := found;
         ruleSet = RuleSets:::Find(challenge.ruleSetId);
         if ruleSet == null {
             Stop(`There is no rule set '${challenge.ruleSetId}'.`);
@@ -105,6 +102,9 @@ private:
         }
         guard rules := ruleSet;
         session = rules.Begin(challenge, game.progress, game.library);
+        if session.opponentDefinitionId != "" {
+            game.progress.See(session.opponentDefinitionId);
+        }
         if session.finished {
             Stop(session.prompt);
             return;
@@ -120,6 +120,10 @@ private:
 
     // Shows the choices of the next turn, or the result once the session is finished.
     StartChoosing~: () -> void {
+        if ruleSet == null {
+            phase = BattlePhase:::Over;
+            return;
+        }
         guard rules := ruleSet;
         choices = rules.AvailableActions(session);
         if session.finished || choices.length() == 0 {
@@ -132,9 +136,16 @@ private:
     Choose~: (choice: BattleChoice) -> void {
         guard rules := ruleSet;
         outcome := rules.Apply(session, choice, game.library);
-        game.ApplyOutcome(outcome, challengeId);
+        notes := game.ApplyOutcome(outcome, challenge.id);
+        defeated = defeated || outcome.defeated;
+        if session.opponentDefinitionId != "" {
+            game.progress.See(session.opponentDefinitionId);
+        }
         choices = [];
         pages = outcome.messages;
+        for note in notes {
+            pages.add(note);
+        }
         page = 0;
         phase = BattlePhase:::Messages;
         if pages.length() == 0 {
@@ -144,13 +155,18 @@ private:
 
     Leave~: () -> void {
         leaving = true;
+        game.arena.Hide(game.shapes);
         lantern:::modes:::Pop();
         game.battlePhase = "";
+        if defeated {
+            game.ReturnToRest();
+        }
         game.Save();
     }
 
     // Ends a battle that can't be played, saying why.
     Stop~: (reason: string) -> void {
+        stopReason = reason;
         session.prompt = reason;
         session.finished = true;
         session.won = false;
@@ -160,26 +176,26 @@ private:
     Show~: () -> void {
         game.ui.Show(Screen:::Battle);
         game.ui.SetControls("");
+        game.arena.Show(game.shapes, game.library, session.playerDefinitionId, session.opponentDefinitionId);
         game.battlePhase = PhaseName();
         game.battleExpectedChoice = phase == BattlePhase:::Choosing ? session.expectedChoice : -1;
-        game.ui.SetBattleSides(session.title, session.playerLine, session.opponentLine);
+        game.ui.SetBattleSides(session.title, session.playerLine, session.opponentLine, session.playerHealth, session.opponentHealth);
         when phase <BattlePhase> {
             Intro -> {
-                footer := `Enter: continue (${page + 1:d} / ${pages.length():d})`;
-                game.ui.SetBattleBody("", "", CurrentPage(), [], footer);
+                game.ui.SetBattleBody("", "", CurrentPage(), [], `Enter: continue (${page + 1:d} / ${pages.length():d})`);
             },
             Choosing -> {
                 labels~ Array<string> = [];
                 for choice in choices {
                     labels.add(choice.label);
                 }
-                game.ui.SetBattleBody(session.prompt, session.promptDetail, "", labels, "1-4, arrows and Enter, or click");
+                game.ui.SetBattleBody(session.prompt, session.promptDetail, "", labels, `1-${labels.length():d}, arrows and Enter, or click`);
             },
             Messages -> {
                 game.ui.SetBattleBody("", "", CurrentPage(), [], "Enter: continue");
             },
             Over -> {
-                game.ui.SetBattleBody(session.won ? "You won!" : "The battle is over.", "", session.prompt, [], "Enter: back");
+                game.ui.SetBattleBody(session.won ? "You won!" : "The battle is over.", "", stopReason, [], "Enter: back");
             }
         }
     }

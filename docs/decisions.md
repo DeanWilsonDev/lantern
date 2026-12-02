@@ -2372,3 +2372,51 @@ longer calls a mode hook the mode's class doesn't define (it asks `DefinesMethod
 base type's default), and `CallModeHooks` groups its arms as `(A || B) ->`, because `A, B ->` was a bodiless arm `A` that
 kept every mode's `OnFixedUpdate` from running. `InheritableType` hands Nyx its hook records with `rawElements`.
 Provisional (2026-12-02): not reviewed by Dean.
+
+## D-301: Collector monsters level up and learn moves; actions, items and a type chart are content
+
+Dean (2026-12-02) asked for words as moves: monsters you collect learn different words as they level up, so you catch
+and train a team. The contract now holds it for any pack: a Definition has a `type`, a `look`, `attributes` (health,
+attack and speed at level 1), a `learnset` of level and Action id, a `catchRate` and an `experience`; an instance keeps
+its level, experience, health and the last four actions it learned. `Action` (type, power), `Item` (catch or heal, with a
+price) and an optional `TypeChart` are content files. Growth is `progress/growth.nyx`: health grows 20% of base a level,
+attack and speed 12.5%, and level L needs 7(L-1)^2 experience. The save format went to 2; a version 1 save starts a new
+game. Provisional (2026-12-02): not reviewed by Dean.
+
+## D-302: `monster-battle` is the collector's battle; a pack's move check decides whether a move lands
+
+One rule set, `rules/monster-battle.nyx`, plays every trainer and wild battle: a menu of Fight, Bag, Team and Run, up to
+six on a side, switching, catching with a catch item (chance strength x catchRate x (1 - 0.7 x health fraction)),
+experience to the monster that fought, and coins. A pack may name a move check (`moveCheckId`): before the player's move
+lands it asks the check's question, and a wrong answer misses; before the opponent's lands it asks another, and a right
+answer halves the damage. A right answer adds 1 to the instance's `mastery:<actionId>`, which the new `knows`
+requirement counts. Dean chose "use it right to land it" on 2026-12-02. The old `stat-and-tag` rule set is gone.
+
+## D-303: Collector worlds are built from shapes: people, monsters, buildings and scenery pieces
+
+Placeholder cubes looked like a step back, so the collector draws everything from a few meshes (cube, sphere, capsule,
+and two generated glTF models, a cone and a gable roof): people from six parts, monsters by `look` (round, tall, long,
+winged, spiky), buildings over rectangles of wall tiles with a door on any exit doorstep, and a scenery `piece` per legend
+symbol. Long hedges, walls, water, fences and the new `forest` are merged into one box per run of a row, so a 40 by 36
+town costs a few thousand shapes. People can walk routes, trainers battle when the player crosses their line of sight,
+and signs are read with E. The battle has its own arena away from every area. The collector's look is a brighter sun,
+the neutral tone mapper and a colour grade with more saturation, and a higher camera. Provisional (2026-12-02): not
+reviewed by Dean.
+
+## D-304: The German pack is "Der Weg nach Steinburg", written by a script
+
+The German pack is a first-gym adventure on the scale of a classic monster game's first gym, but denser: six areas
+(Ahornbach, the Feldweg, Lindenstadt, the Wiesenpfad, the Dunkelwald, Steinburg) and twelve interiors, 18 monsters
+(three per topic: Essen, Tiere, Natur, Stadt, Zuhause, Menschen), 161 German words as moves, 13 trainers, a school with
+three grammar lessons, and Frau Steiner's gym, which wants 20 words used right and every lesson passed. A word asks for its
+article (a noun), its ending for a subject (a verb) or the sentence it fits (an adjective). The 315 content files are
+written by `generate_german_pack.py`, `german_maps.py` and `german_words.py`, kept in the project files' `collector/tools/`
+with `generate_example_pack.py`, which moved the example pack to the new contract and renamed its creatures. All names
+are original. Provisional (2026-12-02): not reviewed by Dean.
+
+## D-305: A test can set an engine setting; a group of shapes is cleared newest first
+
+`EngineState.SetSetting` sets a value that `lantern:::engine:::Setting` returns in place of the environment variable, so
+a test can start the collector in an area or a battle (`StartCollectorWithShowcase`); there is no way to set an
+environment variable from Nox. Clearing a group of shapes despawns its entities newest first: despawning a figure's root
+takes its parts with it, and despawning them afterwards logged a warning for each.
