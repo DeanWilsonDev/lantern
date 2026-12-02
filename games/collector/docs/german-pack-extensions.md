@@ -1,6 +1,6 @@
 # What the German pack needed
 
-The German pack (`content/packs/german/`) is "Deutsch A1: Der Weg nach Uhrenberg": a three-gym adventure where monsters
+The German pack (`content/packs/german/`) is "Deutsch A1: Der Weg zum Meer": a four-gym adventure where monsters
 fight with German words. It plays on the same engine and the same game code as the example pack. Its own code is two
 files in `pack-rules/german/`: `word-check.nyx`, the move check that turns a word into a question, and `gap-fill.nyx`,
 the rule set for lessons, quizzes and gate guards. Its other minigames use the generic `sequence` and `sort` rule sets.
@@ -10,20 +10,23 @@ The design is in `german-adventure-design.md`. This note lists every extension t
 
 ## What the pack holds
 
-- 69 monsters in 33 evolution lines across 11 topics: Essen, Tiere, Natur, Stadt, Zuhause, Menschen, Kleidung, Körper,
-  Freizeit, Arbeit and Zeit. A monster's type is its topic. The three starters evolve twice, the rest once, and a later
+- 81 monsters in 39 evolution lines across 13 topics: Essen, Tiere, Natur, Stadt, Zuhause, Menschen, Kleidung, Körper,
+  Freizeit, Arbeit, Zeit, Reisen and Gefühle. A monster's type is its topic. The three starters evolve twice, the rest once, and a later
   stage learns harder words (compound nouns, separable and modal verbs, harder adjectives).
-- 359 word moves (nouns, verbs and adjectives), each an Action file with a pool of 2,401 questions in all.
+- 427 word moves (nouns, verbs and adjectives), each an Action file with a pool of 2,848 questions in all.
 - A type chart: Essen beats Tiere beats Natur beats Stadt beats Zuhause beats Essen, and Kleidung beats Körper beats
-  Freizeit beats Arbeit beats Kleidung (x2 one way, x0.5 the other), with a few cross matches. Menschen and Zeit are even.
-- Three regions, 48 maps: Ahornbach to Steinburg (gym 1, Frau Steiner); the Bergpass, Quellbad, the Uferweg and
-  Nadelstadt (gym 2, Herr Faden); Sonnenfeld, Mühlental, Nebelmoor and Uhrenberg (gym 3, Frau Glocke). A guard's gate
+  Freizeit beats Arbeit beats Kleidung (x2 one way, x0.5 the other), with a few cross matches. Reisen beats Zeit and Stadt, Gefühle beats Reisen and Menschen, and Arbeit, Natur and Menschen
+  beat Gefühle or Reisen.
+- Four regions, 60 maps: Ahornbach to Steinburg (gym 1, Frau Steiner); the Bergpass, Quellbad, the Uferweg and
+  Nadelstadt (gym 2, Herr Faden); Sonnenfeld, Mühlental, Nebelmoor and Uhrenberg (gym 3, Frau Glocke); the Fernweg, the
+  Herzsee, the Wolkenhang and the harbour town Möwenhafen (gym 4, Kapitänin Welle). A guard's gate
   and quiz stands between regions, and each wants the last gym won.
-- Schools in Lindenstadt, Nadelstadt and Uhrenberg with nine lessons, and minigame hosts in every town: Satzbau
-  (word order, questions, directions, the doctor, the café, modal verbs, Perfekt, the station, weil and dass) and
-  Sortieren (articles, topics, plurals, haben or sein, separable verbs, case, clothes or body), plus quizzes on
-  opposites, numbers, family and the time. Every one can be played again.
-- About 70 trainers: the hand-placed ones, two more in the tall grass of every outdoor area past Ahornbach, and two
+- Schools in Lindenstadt, Nadelstadt, Uhrenberg and Möwenhafen with twelve lessons (the last three: war and hatte,
+  wo or wohin with the nine two-way prepositions, and reflexive verbs), and minigame hosts in every town: Satzbau
+  (word order, questions, directions, the doctor, the café, modal verbs, Perfekt, the station, weil and dass, travel, wenn-clauses, wo and wohin) and
+  Sortieren (articles, topics, plurals, haben or sein, separable verbs, case, clothes or body, wo or wohin, pleasant or
+  unpleasant feelings), plus quizzes on opposites, numbers, family, the time, travel and feelings. Every one can be played again.
+- About 90 trainers: the hand-placed ones, two more in the tall grass of every outdoor area past Ahornbach, and two
   sparring partners in every inn who can be fought again for coins.
 - A colours quiz and a shopping Satzbau in the shops.
 - Items: Netz, Gutes Netz, Meisternetz, Tee, Kakao, Saft and Eintopf.
