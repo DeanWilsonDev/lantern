@@ -2485,3 +2485,16 @@ Satzbau. Each place is chosen so every exit, person and sign stays reachable and
 harder question also becomes an example sentence the opponent can use at that stage, so the defence questions grow from
 one sentence a word to 1,223 in all. `COLLECTOR_TEAM` ("brotling:32") starts a game owning those monsters, for tests and
 screenshots. Provisional (2026-12-02): not reviewed by Dean.
+
+## D-313: A fourth region past Uhrenberg teaches the past, two-way prepositions and feelings
+
+The German pack grows a fourth region behind a gate east of Uhrenberg (Wächterin Ilka, who wants Frau Glocke's badge and
+a five-question quiz): the Fernweg, the Herzsee, the Wolkenhang and the harbour town Möwenhafen, whose gym (Kapitänin
+Welle) wants 120 words used right, three school lessons and the harbour master's travel quiz. Two new topics, Reisen and
+Gefühle, bring 68 words with full grammar data and six evolution lines that evolve at 33, 35 and 37. The new grammar is
+taught as lessons and minigames rather than as word moves: the Präteritum of sein and haben (war, hatte), the nine
+two-way prepositions (wo? dative, wohin? accusative), reflexive verbs (sich freuen auf and über), feelings with their
+prepositions (Angst vor, stolz auf) and wenn-clauses. Reflexive verbs are not word moves, because a space in a verb form
+marks a separable prefix. Region 4's words live in their own generator module, `german_words_reisen.py`, with their
+grammar tables, so they can be reused as they are if the game's systems change. Provisional (2026-12-02): not reviewed
+by Dean.
