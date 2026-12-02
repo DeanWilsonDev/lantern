@@ -29,6 +29,9 @@ The design is in `german-adventure-design.md`. This note lists every extension t
 - About 90 trainers: the hand-placed ones, two more in the tall grass of every outdoor area past Ahornbach, and two
   sparring partners in every inn who can be fought again for coins.
 - A colours quiz and a shopping Satzbau in the shops.
+- In every outdoor area past Ahornbach, a word quiz and a word sort built from the topics of that area's wild
+  monsters: adjective gaps and German for English nouns and verbs, then a topic sort (or an article sort where the area
+  has one topic).
 - Items: Netz, Gutes Netz, Meisternetz, Tee, Kakao, Saft and Eintopf.
 
 All of it is written by `generate_german_pack.py`, `german_maps.py`, `german_regions.py`, `german_minigames.py`,
