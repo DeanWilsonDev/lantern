@@ -27,6 +27,11 @@ TypeChart :: import TypeChart;
 // 1. The menu: Fight, Bag, Team or Run.
 // 2. Fight lists the active monster's moves. When the pack has a move check, the player answers its question to land
 //    the move: right, it hits; wrong, it misses and the check says why. With no check, every move hits.
+//    - Each move landed right counts towards that move's own level on that monster (its "mastery:<move>" number): level
+//      2 at 3, level 3 at 8. A move's question can be as hard as the higher of its level and the monster's evolution
+//      stage, and a harder question landed right does more damage (+30% a tier).
+//    - Each turn one move is the bonus word: its question is always the hardest it has opened, and landed it does half as
+//      much again. The same move twice in a row does less (×0.6). Together they pay the player to use every word.
 // 3. Then the opponent uses one of its moves. With a move check, the player answers a question about it, and a right
 //    answer halves the damage.
 // 4. A monster at 0 health is out of the fight. The winner of each knock-out gains experience, and levels it reaches
@@ -35,6 +40,8 @@ TypeChart :: import TypeChart;
 //
 // The challenge's parameters: `opponents` (each a `definitionId` and a `level`), `wild` (it can be caught and run from),
 // `reward` (coins for winning) and `lessonPages` (shown before the first turn).
+//
+// A catch item works more often the weaker the opponent is, and every failed throw makes the next one likelier.
 Fighter :: class {
 public:
     definition~ Definition = {};
@@ -87,6 +94,9 @@ public:
     random~ RandomNumbers = new RandomNumbers(i64(1));
     opponentTurns~ i32 = 0;
     turnOver~ bool = false;
+    featuredActionId~ string = "";
+    lastActionId~ string = "";
+    failedThrows~ i32 = 0;
     moveLabels~ Dictionary<string, string> = {};
     itemLabels~ Dictionary<string, string> = {};
 }
@@ -98,6 +108,11 @@ implements:
 public:
     static BACK :: "back";
     static MASTERY :: "mastery";
+    static LEVEL_TWO_MASTERY :: 3.0f;
+    static LEVEL_THREE_MASTERY :: 8.0f;
+    static TIER_BONUS :: 0.3f;
+    static FEATURED_BONUS :: 1.5f;
+    static REPEAT_PENALTY :: 0.6f;
 
     Id :: () -> string {
         return "monster-battle";
@@ -197,6 +212,7 @@ public:
             battle.stage = BattleStage:::Menu;
         } else if choice.id == "menu:fight" {
             battle.stage = BattleStage:::Fight;
+            Feature(battle);
         } else if choice.id == "menu:bag" {
             battle.stage = BattleStage:::Bag;
         } else if choice.id == "menu:team" {
@@ -269,14 +285,39 @@ private:
     static ChooseMove :: (battle~ MonsterBattleSession, actionId: string, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
         action := FindAction(actionId, library);
         if check := battle.moveCheck {
-            if question := check.Attack(action, battle.team[battle.active].definition.stage, library, battle.random) {
+            fighter := battle.team[battle.active];
+            opened := Math:::max(fighter.definition.stage, WordLevel(fighter.instance, actionId));
+            if question := check.Attack(action, opened, actionId == battle.featuredActionId, library, battle.random) {
                 battle.question = question;
                 battle.pendingActionId = actionId;
                 battle.stage = BattleStage:::AttackQuestion;
+                if question.tier > 1 {
+                    battle.question = { ...question, detail: `${question.detail}  (tier ${question.tier:d}: +${i32(TIER_BONUS * 100.0f) * (question.tier - 1):d}% damage)` };
+                }
                 return outcome;
             }
         }
+        battle.question = {};
         return ThenOpponent(battle, library, PlayerStrikes(battle, action, true, library, outcome));
+    }
+
+    // Picks this turn's featured move: any the active monster knows except the one it just used.
+    static Feature :: (battle~ MonsterBattleSession) -> void {
+        candidates~ Array<string> = [];
+        for actionId in battle.team[battle.active].instance.knownActionIds {
+            guard actionId != battle.lastActionId continue;
+            candidates.add(actionId);
+        }
+        battle.featuredActionId = candidates.length() > 0 ? candidates[battle.random.Below(candidates.length())] : "";
+    }
+
+    // A move's own level on a monster, from how many times the monster has landed it right.
+    static WordLevel :: (instance: OwnedInstance, actionId: string) -> i32 {
+        landed := instance.Number(`${MASTERY}:${actionId}`);
+        return when (landed >= LEVEL_THREE_MASTERY) {
+            true -> 3,
+            false -> landed >= LEVEL_TWO_MASTERY ? 2 : 1
+        };
     }
 
     // After the player's move the opponent has its turn, unless the battle is over or a fresh opponent just came out.
@@ -311,18 +352,44 @@ private:
         player ~= battle.team[battle.active];
         opponent ~= battle.opponents[battle.opponentIndex];
         battle.stage = BattleStage:::Menu;
+        featured := action.id == battle.featuredActionId;
+        repeated := action.id == battle.lastActionId;
+        tier := battle.question.tier;
+        battle.lastActionId = action.id;
+        battle.featuredActionId = "";
+        battle.question = {};
         if !landed {
             result.messages.add(`${player.Name()} used ${action.displayName}, but it missed.`);
             return result;
         }
         if battle.moveCheck != null {
             name := `${MASTERY}:${action.id}`;
+            before := WordLevel(player.instance, action.id);
             player.instance.numbers[name] = player.instance.Number(name) + 1.0f;
+            after := WordLevel(player.instance, action.id);
+            if after > before {
+                result.messages.add(`${action.displayName} reached word level ${after:d}! Harder sentences open up for it, and they hit harder.`);
+            }
         }
         multiplier := battle.typeChart.Multiplier(action.type, opponent.definition.type);
-        damage := Damage(player, action, multiplier);
+        bonus~ f32 = 1.0f + TIER_BONUS * f32(tier - 1);
+        if featured {
+            bonus *= FEATURED_BONUS;
+        }
+        if repeated {
+            bonus *= REPEAT_PENALTY;
+        }
+        damage := Damage(player, action, multiplier * bonus);
         opponent.instance.health = Math:::max(0.0f, opponent.instance.health - damage);
         result.messages.add(`${player.Name()} used ${action.displayName}: ${i32(damage):d} damage.${Effectiveness(multiplier)}`);
+        if featured {
+            result.messages.add("The bonus word hits half as hard again!");
+        } else if tier > 1 {
+            result.messages.add(`A tier ${tier:d} sentence: it hits harder.`);
+        }
+        if repeated {
+            result.messages.add(`${action.displayName} again? The same word twice hits softer. Try another one!`);
+        }
         guard opponent.IsOut() return result;
         result.messages.add(`${opponent.Name()} is out of the fight!`);
         result = Grow(battle, player, opponent, library, result);
@@ -454,14 +521,16 @@ private:
             Spend(battle, itemId);
             result.itemChanges.add({ itemId: itemId, delta: -1 });
             opponent := battle.opponents[battle.opponentIndex];
-            chance := item.strength * opponent.definition.catchRate * (1.0f - 0.7f * opponent.HealthFraction());
+            chance := CatchChance(item.strength, opponent.definition.catchRate, opponent.HealthFraction(), battle.failedThrows);
             result.messages.add(`You throw a ${item.displayName}...`);
-            if battle.random.Fraction() < chance {
+            roll := battle.random.Fraction();
+            if roll < chance {
                 result.messages.add(`Gotcha! ${opponent.Name()} was caught.`);
                 result.caught.add({ definitionId: opponent.definition.id, level: opponent.instance.level, health: opponent.instance.health });
                 return Finish(battle, result, true);
             }
-            result.messages.add(`${opponent.Name()} broke free!`);
+            battle.failedThrows++;
+            result.messages.add(roll < chance + 0.2f ? `Argh! ${opponent.Name()} almost stayed in!` : `${opponent.Name()} broke free!`);
             return OpponentTurn(battle, library, result);
         }
         player ~= battle.team[battle.active];
@@ -471,6 +540,13 @@ private:
         player.instance.health = Math:::min(player.maximumHealth, player.instance.health + item.strength);
         result.messages.add(`${player.Name()} feels better after the ${item.displayName}.`);
         return OpponentTurn(battle, library, result);
+    }
+
+    // How likely a throw is to catch: the item's strength times the definition's catch rate, much better on a weak
+    // opponent, and 12% better for every throw that already failed this battle.
+    static CatchChance :: (strength: f32, catchRate: f32, healthFraction: f32, failedThrows: i32) -> f32 {
+        base := strength * catchRate * (1.15f - 0.95f * healthFraction);
+        return Math:::clamp(base + 0.12f * f32(failedThrows), 0.05f, 0.95f);
     }
 
     static Spend :: (battle~ MonsterBattleSession, itemId: string) -> void {
@@ -541,6 +617,9 @@ private:
             },
             Fight -> {
                 battle.prompt = "Which move?";
+                if battle.featuredActionId != "" {
+                    battle.promptDetail = `Bonus word: ${FindAction(battle.featuredActionId, library).displayName}. Its hardest sentence, for half as much damage again.`;
+                }
                 battle.expectedChoice = StrongestMove(battle, library);
                 LabelMoves(battle, library);
             },
@@ -565,9 +644,13 @@ private:
     }
 
     static LabelMoves :: (battle~ MonsterBattleSession, library: ContentLibrary) -> void {
-        for actionId in battle.team[battle.active].instance.knownActionIds {
+        instance := battle.team[battle.active].instance;
+        for actionId in instance.knownActionIds {
             action := FindAction(actionId, library);
-            battle.moveLabels[actionId] = action.type == "" ? action.displayName : `${action.displayName} (${action.type})`;
+            star := actionId == battle.featuredActionId ? "Bonus: " : "";
+            level := battle.moveCheck != null && WordLevel(instance, actionId) > 1 ? ` Lv${WordLevel(instance, actionId):d}` : "";
+            kind := action.type == "" ? "" : ` (${action.type})`;
+            battle.moveLabels[actionId] = `${star}${action.displayName}${level}${kind}`;
         }
     }
 
@@ -586,7 +669,13 @@ private:
         known := battle.team[battle.active].instance.knownActionIds;
         for index~ i32 = 0; index < known.length(); index++ {
             action := FindAction(known[index], library);
-            score := action.power * battle.typeChart.Multiplier(action.type, battle.opponents[battle.opponentIndex].definition.type);
+            score~ f32 = action.power * battle.typeChart.Multiplier(action.type, battle.opponents[battle.opponentIndex].definition.type);
+            if known[index] == battle.featuredActionId {
+                score *= FEATURED_BONUS;
+            }
+            if known[index] == battle.lastActionId {
+                score *= REPEAT_PENALTY;
+            }
             if score > strongestScore {
                 strongestScore = score;
                 strongest = index;

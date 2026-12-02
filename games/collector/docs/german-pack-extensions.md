@@ -1,27 +1,49 @@
 # What the German pack needed
 
-The German pack (`content/packs/german/`) is "Deutsch A1: Der Weg nach Steinburg": a first-gym adventure where monsters
+The German pack (`content/packs/german/`) is "Deutsch A1: Der Weg nach Uhrenberg": a three-gym adventure where monsters
 fight with German words. It plays on the same engine and the same game code as the example pack. Its own code is two
 files in `pack-rules/german/`: `word-check.nyx`, the move check that turns a word into a question, and `gap-fill.nyx`,
-the rule set for the school's lessons and the village gate.
+the rule set for lessons, quizzes and gate guards. Its other minigames use the generic `sequence` and `sort` rule sets.
+Play it with `mist run collector`.
 
 The design is in `german-adventure-design.md`. This note lists every extension the pack needed and where each one ended up.
 
 ## What the pack holds
 
-- 18 monsters, three per topic: Essen, Tiere, Natur, Stadt, Zuhause and Menschen. A monster's type is its topic.
-- 161 word moves (nouns, verbs and adjectives), each an Action file. Each monster learns nine or ten of its topic's words,
-  mixing nouns, verbs and adjectives, at levels 1, 1, 3, 5, 8, 11, 14, 17, 20 and 24; no two monsters share a word.
-- A type chart: Essen beats Tiere beats Natur beats Stadt beats Zuhause beats Essen (x2 one way, x0.5 the other).
-  Menschen is even against everything.
-- Six areas: Ahornbach (the home village), the Feldweg, Lindenstadt (inn, shop, school, market, park), the Wiesenpfad,
-  the Dunkelwald and Steinburg (inn, shop, museum, the gym), with twelve interiors. 13 trainers, about 50 people.
-- Three school lessons (der, die, das; sein and haben; verb endings) and Herr Ahorn's greetings at the village gate.
-- The gym: Frau Steiner's gate wants 20 different words used right in battle and all three lessons passed.
-- Four items: Netz, Gutes Netz, Tee and Kakao.
+- 69 monsters in 33 evolution lines across 11 topics: Essen, Tiere, Natur, Stadt, Zuhause, Menschen, Kleidung, Körper,
+  Freizeit, Arbeit and Zeit. A monster's type is its topic. The three starters evolve twice, the rest once, and a later
+  stage learns harder words (compound nouns, separable and modal verbs, harder adjectives).
+- 359 word moves (nouns, verbs and adjectives), each an Action file with a pool of 2,401 questions in all.
+- A type chart: Essen beats Tiere beats Natur beats Stadt beats Zuhause beats Essen, and Kleidung beats Körper beats
+  Freizeit beats Arbeit beats Kleidung (x2 one way, x0.5 the other), with a few cross matches. Menschen and Zeit are even.
+- Three regions, 48 maps: Ahornbach to Steinburg (gym 1, Frau Steiner); the Bergpass, Quellbad, the Uferweg and
+  Nadelstadt (gym 2, Herr Faden); Sonnenfeld, Mühlental, Nebelmoor and Uhrenberg (gym 3, Frau Glocke). A guard's gate
+  and quiz stands between regions, and each wants the last gym won.
+- Schools in Lindenstadt, Nadelstadt and Uhrenberg with nine lessons, and minigame hosts in every town: Satzbau
+  (word order, questions, directions, the doctor, the café, modal verbs, Perfekt, the station, weil and dass) and
+  Sortieren (articles, topics, plurals, haben or sein, separable verbs, case, clothes or body), plus quizzes on
+  opposites, numbers, family and the time. Every one can be played again.
+- Items: Netz, Gutes Netz, Meisternetz, Tee, Kakao, Saft and Eintopf.
 
-All of it is written by `generate_german_pack.py`, `german_maps.py` and `german_words.py` in the project files
-(`collector/tools/`); edit those and run them again rather than editing the 315 files by hand.
+All of it is written by `generate_german_pack.py`, `german_maps.py`, `german_regions.py`, `german_minigames.py`,
+`german_words.py`, `german_words_more.py` and `german_grammar.py` in the project files (`collector/tools/`); edit those
+and run them again rather than editing the files by hand. Then bake with the
+`the-committed-baked-content-matches-the-calamus-files` test and `LANTERN_UPDATE_BAKED_CONTENT=1`.
+
+## How a word is asked
+
+Each word's `questions` is a pool. Every question has a tier (`stage`):
+
+- Tier 1: the word's example sentence with the word gapped, its translation, and the first question of its kind (a
+  noun's article, a verb's form for a subject, an adjective in a sentence). A separable verb's prefix is tier 1 too.
+- Tier 2: a noun's plural, accusative (einen, den) and possessive; a verb's Perfekt participle and modal form; an
+  adjective's opposite and comparative.
+- Tier 3: kein and the dative after mit; the Perfekt helper, a modal sentence and the imperative; the superlative and
+  adjective endings after ein and der.
+
+The battle opens tiers up to the higher of the monster's evolution stage and the word's own level on that monster
+(level 2 after three right answers, level 3 after eight), and asks any open question, so the same word comes back in
+new sentences. A harder question does more damage, and each turn's bonus word always asks its hardest one.
 
 ## Moved into the contract
 
@@ -52,6 +74,10 @@ These are read only by `word-check.nyx` or `gap-fill.nyx`.
 | `infinitive`, `forms` | verb Action | word check | `forms` has `ich`, `du`, `er`, `wir`, `ihr`, `sie`; the question asks for one subject's form. |
 | `adjective`, `gaps`, `distractors` | adjective Action | word check | Each gap is a `sentence` with `___` and its `english`; the distractors are the wrong choices. |
 | `english`, `example` | every word Action | word check | The meaning, and an example sentence (`de`, `en`) for the defence question and the lesson page. |
+| `questions` | every word Action | word check | The pool: each has a `stage` (its tier), `kind`, `prompt` with `___`, `detail`, `answer`, `choices` and `why`. |
+| `examples` | word Action | word check | More example sentences, each with the `stage` the opponent needs to use it. |
+| `perfekt`, `separablePrefix`, `comparative`, `superlative`, `opposite` | word Action | the generator | Grammar facts the questions were built from, kept for future rule sets. |
+| `evolutionPage` | Definition | word check | The page shown when a monster evolves into it. |
 | `questions`, `lessonPages`, `misses`, `rewardCoins`, `questionChallengeIds` | gap-fill parameters | gap fill | A lesson's pages and its questions (`sentence`, `english`, `answers`, `choices`, `grammarTag`, `why`). |
 
 The tags `monster` and the lower-case topic names mean nothing to the game. The village gate selects `monster`.

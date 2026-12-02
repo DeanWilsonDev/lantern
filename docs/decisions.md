@@ -2420,3 +2420,57 @@ are original. Provisional (2026-12-02): not reviewed by Dean.
 a test can start the collector in an area or a battle (`StartCollectorWithShowcase`); there is no way to set an
 environment variable from Nox. Clearing a group of shapes despawns its entities newest first: despawning a figure's root
 takes its parts with it, and despawning them afterwards logged a warning for each.
+
+## D-306: Collector monsters evolve, and a word's questions open by tier
+
+A definition can name `evolvesTo` and `evolveLevel`, and its `stage` in its line (1, 2 or 3). The monster battle's grow
+step turns a fighter that reaches its evolve level into the next definition: same level, experience and per-instance
+numbers, the new definition's health (keeping the damage taken) and the moves its learnset has taught by then, with an
+evolution page from the move check. The German pack has 33 lines (69 monsters, the three starters in three stages, the
+rest in two), and a later stage learns harder words. Provisional (2026-12-02): not reviewed by Dean.
+
+## D-307: Each word has a pool of gap sentences, and words level up on their own
+
+From Dean's playtest (2026-12-02): answers were always the same, so every word now carries a pool of `questions`, each
+with a tier (`stage`). Tier 1 holds the word in its example sentence and its translation; tiers 2 and 3 hold plurals,
+accusative and dative, Perfekt, modal verbs, imperatives, comparatives and adjective endings. The battle opens tiers up to
+the higher of the monster's evolution stage and the word's own level on that monster (level 2 after 3 right answers,
+level 3 after 8, from the `mastery:<move>` number), and asks any open question. A harder question landed right does 30%
+more damage per tier above 1. Provisional (2026-12-02): Dean asked for the idea; the numbers are not reviewed by him.
+
+## D-308: One move is featured each turn, and the same move twice hits softer
+
+Also from the playtest, to stop one known answer being spammed: when the player opens Fight, one move the monster knows
+(not the one it just used) is the bonus word, marked "Bonus:" on its button. Its question is always the hardest it has opened, and landed it does
+half as much again. Using the same move two turns running does ×0.6. The battle's expected choice (what the tests and the
+showcase pick) weighs both. Provisional (2026-12-02): not reviewed by Dean.
+
+## D-309: Satzbau and Sortieren are generic rule sets
+
+Two minigames join `gap-fill` and `monster-battle`: `sequence` builds a sentence (or any ordered answer) piece by piece,
+at most six pieces shown at once, a wrong pick costing a miss and placing the right piece; `sort` puts items into at most
+six bins, a random `count` of them each play. Neither knows German. A host character starts one with the dialog effect
+`startChallenge`, so a minigame can be played again. The German pack uses them for word order, questions, directions,
+the doctor, the café, modal verbs, Perfekt, the station, weil and dass, and time; and for articles, topics, plurals,
+haben or sein, separable verbs, case after prepositions and clothes or body. Provisional (2026-12-02): not reviewed by Dean.
+
+## D-310: The German pack is "Der Weg nach Uhrenberg": three regions and three gyms
+
+The pack grows past Steinburg: a guard holds the road north until Frau Steiner is beaten and his quiz is passed. Region 2
+is the Bergpass, Quellbad (baths with three minigames), the Uferweg and Nadelstadt (a school with the accusative, Perfekt
+and possessive lessons, a café, a clothes shop and Herr Faden's gym, 45 words and three lessons). Region 3, behind
+Wächterin Edda's gate, is Sonnenfeld, Mühlental, Nebelmoor and Uhrenberg (an academy with the dative, modal verbs and
+adjective endings, a station with the time quiz, a library and Frau Glocke's gym, 80 words and four lessons). 359 words
+in 11 topics (Kleidung, Körper, Freizeit, Arbeit and Zeit are new), 48 maps, 2,401 questions. `mist run collector` plays
+it (`COLLECTOR_PACK=example` for the example pack). The generators are still kept in the project files' `collector/tools/`.
+Provisional (2026-12-02): not reviewed by Dean.
+
+## D-311: Collector figures face the engine's forward, walking doesn't stop at each tile, and nets catch
+
+Three playtest fixes. Figures were built facing +z, but `Vec3.Yaw` turns -z (the engine's forward) towards a direction,
+so everyone faced backwards, which showed in battle as the opponent's back and the player's monster's face; figures are
+now built facing -z. A step that arrives while a direction is held starts the next one on the same fixed update,
+carrying the leftover time, so walking no longer stutters at every tile. A catch is now
+`strength × catchRate × (1.15 − 0.95 × health)`, plus 12% for every throw that already failed in the battle, kept between
+5% and 95%: a net on a monster at a tenth of its health works about four times in ten, and a near miss says so.
+Provisional (2026-12-02): not reviewed by Dean.
