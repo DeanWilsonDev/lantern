@@ -3085,3 +3085,36 @@ beyond the ask.
   would stand out as "bonus".
 
 **Why:** the bonus word and the focused answer were both amber, which Dean said looked like two words were selected.
+
+## D-348: Topic sorts ask only what a word's meaning tells
+
+Dean (2026-12-03) was asked by Wortjäger Kai whether "sehen" is a Tiere, Essen or Natur word. Verbs like sehen fit all
+three, das Wasser was filed under Essen though it is just as much Natur, and nothing said what was being sorted, so it
+looked like a question about monster types, which a player can't know at that point. An audit of the 34 topic sorts
+found four verbs per topic in every area sort (laufen as Tiere, kaufen as Essen), and the region 5 to 12 sorts drawing
+250 to 1,600 words each straight from the lexicon's topics, many misfiled or too abstract to place (das Monster as
+Gesellschaft, der Trick as Wissen).
+
+- A topic sort is a sort by meaning (`sortsByMeaning` in its parameters). Its words come from hand-picked lists in the
+  generator (`german_sort_words.py`): nouns that fit one topic and no other, a plainer list for regions 1 to 5 and a
+  harder one from region 6. The only verbs are essen, trinken and kochen, and only in Essen.
+- Words that fit two topics (das Wasser, der Fisch, die Küche, der Sommer, das Kino and about 70 more) are excluded
+  rather than accepted in either bin: a box that takes two answers teaches less, and the miss message would have to
+  explain both. The list goes in the pack file as `meaningSortAmbiguous`, with `meaningSortKinds` (`noun`) and
+  `meaningSortAlsoAllowed` (the three verbs).
+- The intro says the words are sorted by meaning, that the boxes share the monster types' names but this isn't about
+  monsters, and names each box in plain words ("Natur (nature: plants, land, sky and weather)"). Regions 1 to 4 say it
+  in English, 5 and 6 in German with an English line, 7 on in German. A miss says what the word means and why it
+  belongs ("Kuh means the cow: an animal").
+- `showMeaning` shows each word's English under it while it waits to be sorted, in regions 1 to 8, so a player who
+  hasn't met the word can still sort it. From region 9, where people speak only German, the English comes after the
+  pick, as before.
+- `MeaningSortCheck` in the content check refuses an item in a sort by meaning that has no `meaning`, isn't a kind the
+  pack allows or a text it names, is listed as ambiguous, or goes in another bin in another sort. The test
+  `a-sort-by-meaning-takes-only-words-with-one-meaning` shows the pack's sorts pass and a probe sort with each fault is
+  refused (`COLLECTOR_MEANING_SORT_PROBE`).
+- Kai and the other area sorters now say what they sort ("Help me sort words by what they mean: Tiere (animals),
+  Essen (food), Natur (nature)?"). No other minigame asks for a monster type.
+
+**Why:** a minigame the player can't reason about is a guess, and a guess teaches nothing. Not reviewed by Dean beyond
+the ask.
