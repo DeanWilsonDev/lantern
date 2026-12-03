@@ -3086,10 +3086,103 @@ beyond the ask.
 
 **Why:** the bonus word and the focused answer were both amber, which Dean said looked like two words were selected.
 
+## D-348: Topic sorts ask only what a word's meaning tells
+
+Dean (2026-12-03) was asked by Wortjäger Kai whether "sehen" is a Tiere, Essen or Natur word. Verbs like sehen fit all
+three, das Wasser was filed under Essen though it is just as much Natur, and nothing said what was being sorted, so it
+looked like a question about monster types, which a player can't know at that point. An audit of the 34 topic sorts
+found four verbs per topic in every area sort (laufen as Tiere, kaufen as Essen), and the region 5 to 12 sorts drawing
+250 to 1,600 words each straight from the lexicon's topics, many misfiled or too abstract to place (das Monster as
+Gesellschaft, der Trick as Wissen).
+
+- A topic sort is a sort by meaning (`sortsByMeaning` in its parameters). Its words come from hand-picked lists in the
+  generator (`german_sort_words.py`): nouns that fit one topic and no other, a plainer list for regions 1 to 5 and a
+  harder one from region 6. The only verbs are essen, trinken and kochen, and only in Essen.
+- Words that fit two topics (das Wasser, der Fisch, die Küche, der Sommer, das Kino and about 70 more) are excluded
+  rather than accepted in either bin: a box that takes two answers teaches less, and the miss message would have to
+  explain both. The list goes in the pack file as `meaningSortAmbiguous`, with `meaningSortKinds` (`noun`) and
+  `meaningSortAlsoAllowed` (the three verbs).
+- The intro says the words are sorted by meaning, that the boxes share the monster types' names but this isn't about
+  monsters, and names each box in plain words ("Natur (nature: plants, land, sky and weather)"). Regions 1 to 4 say it
+  in English, 5 and 6 in German with an English line, 7 on in German. A miss says what the word means and why it
+  belongs ("Kuh means the cow: an animal").
+- `showMeaning` shows each word's English under it while it waits to be sorted, in regions 1 to 8, so a player who
+  hasn't met the word can still sort it. From region 9, where people speak only German, the English comes after the
+  pick, as before.
+- `MeaningSortCheck` in the content check refuses an item in a sort by meaning that has no `meaning`, isn't a kind the
+  pack allows or a text it names, is listed as ambiguous, or goes in another bin in another sort. The test
+  `a-sort-by-meaning-takes-only-words-with-one-meaning` shows the pack's sorts pass and a probe sort with each fault is
+  refused (`COLLECTOR_MEANING_SORT_PROBE`).
+- Kai and the other area sorters now say what they sort ("Help me sort words by what they mean: Tiere (animals),
+  Essen (food), Natur (nature)?"). No other minigame asks for a monster type.
+
+**Why:** a minigame the player can't reason about is a guess, and a guess teaches nothing. Not reviewed by Dean beyond
+the ask.
+
+## D-349: Ground tops have no sides, so tile edges never show as lines
+
+**Decision:** the collector draws each run of ground as a flat quad at the ground's height (`models/tile-top.glb`, a
+square one unit across with no sides) over a box that stops 2 cm below it: a thin one under flat ground, the column of
+earth under raised ground. Before, the top was itself a box.
+
+**Why:** Dean (2026-12-03) saw black streaks run across the screen as he walked. A box's front side shares its top edge
+with the next row's top, at exactly the same depth. When that edge lands on a row of pixels, which happens at some
+camera positions and not others, the row drawn first wins the depth test and its side shows as a one-pixel line across
+the whole screen. It isn't a T-junction (splitting runs per tile changed nothing) and isn't shadows, ambient occlusion,
+FXAA or reflections. With no side on the top and the box tucked under, nothing meets a neighbour's top on its edge.
+`engine/tests/screenshots/ground-tiles-show-no-seams-as-the-camera-moves` renders ground drawn this way over 48 camera
+positions and fails on any such line; drawn as boxes, 10 of the 48 show one.
+
+**Provisional** (not reviewed by Dean): the 2 cm gap. A step's face starts 2 cm below the top's edge, which can't be seen
+at the collector's camera distance.
+
+## D-350: The team screen lists every word a monster learns
+
+Dean (2026-12-03) asked for a list on the monster's summary page of every word it can learn and at what level, with
+locked words hidden as ???, so the player can see how far away the next word is and when a monster won't learn any
+more.
+
+- The team screen's detail panel adds the monster's attack and speed and a line saying when its next learnset word
+  comes ("Next word at Lv 8, 3 levels to go"), that its learnset is done, or that it learns nothing more.
+- L (View on a gamepad) swaps the stats for the list: one row per learnset word in level order with a level column,
+  learned words by name with their gloss and power, words still to come as ??? with "in 3 levels", "next level" or
+  "when it evolves". It opens on the next word to come, Up and Down scroll, A and D (L1 and R1) page, L or Esc closes.
+  Learned lexicon words follow as "Extra" rows, and the last row counts the lexicon words of its type it has learned
+  ("12 of 646 Essen words") and when the next can come, or says "Learns nothing more".
+- `LearnPlans:::Of` (games/collector/progress/learn-plan.nyx) works the plan out from the same rules the battle uses:
+  a later form's learnset replaces the old one's from the evolve level, words and evolutions past
+  `Growth:::MAXIMUM_LEVEL` are left out because the monster never reaches them, and a word the old form would teach
+  after evolving is dropped unless the new form teaches it too.
+- Locked lexicon words are counted, never listed: the plan checks the pool once per band and form (at most a dozen
+  lookups), and the team screen keeps the plan until the monster's id, form, level or lexicon words change, so a
+  10,000-word pack costs nothing per frame.
+- Test: `the-team-screen-lists-every-word-a-monster-learns`. `COLLECTOR_SHOWCASE=collection:learns` opens the list.
+
+**Why:** Dean's ask. Hiding locked words keeps the surprise while still showing the level. Not reviewed by Dean beyond
+the ask.
+
+## D-351: Lexicon words come only from mastering a word
+
+Dean (2026-12-03) noticed monsters learning words faster than he could level each one up. Counting the German pack: a
+learnset holds about 12 words (one every 3 to 4 levels), but every level up and every mastered word also taught a
+lexicon word, so a Lv 20 monster had about 8 learnset words and 19 or more lexicon words for its four slots, each
+needing 8 landings to master.
+
+- Reaching a level no longer teaches a lexicon word. Mastering a word still does (`MonsterBattle:::LearnFromPool`), so
+  new lexicon words come as fast as old ones are learned.
+- The learnset still teaches at its levels, and evolving still teaches the new form's words.
+
+**Why:** Dean chose "only on mastering a word" on a decision card, over every third level plus mastery and keeping it
+as it was.
+
+Found while counting: player monsters stop at `Growth:::MAXIMUM_LEVEL` (50), but 40 of the 90 evolutions are above
+Lv 50, 558 of 2,181 learnset entries (26%) are above it, and opponents go up to Lv 157. That's left for its own change.
+
 ## D-352: The collector's compendium: every monster, and a dictionary of the words met
 
 - A compendium (`games/collector/modes/compendium-mode.nyx`, `ui/compendium-*.chaos`, `ui/compendium.cosmos`) opens
-  with C (View on a gamepad) from the walk and from the team screen. It has two books: **Monsters**, every definition
+  with C (R3, a click of the right stick, on a gamepad, since View opens the team screen's learnset list) from the walk
+  and from the team screen. It has two books: **Monsters**, every definition
   in pack order and numbered ("No. 013"), "???" until seen, with seen and caught counts; and **Words**, every action
   from A to Z, listing by default only the words met. A word is unknown until met, then seen, learning or learnt, with
   the colours the text boxes use (D-328). The detail gives a monster's description, evolution line (later forms "???"
@@ -3130,7 +3223,7 @@ the ask.
   letter, A adds it and X takes one off.
 - A search matches a word's German (with its article) or its English, folded to lower case with ä, ö, ü and ß as a, o,
   u and ss, so "schon" finds "schön". Words not met never match, so a search can't reveal them.
-- Keys in the compendium: Up and Down choose, Left and Right or A and D (L1 and R1) turn a page, C (View) switches book,
+- Keys in the compendium: Up and Down choose, Left and Right or A and D (L1 and R1) turn a page, C (R3) switches book,
   X (X) opens the filters, S (Y) searches, Esc (B) goes back. The gap is in `games/collector/docs/gap-list.md`.
 
 **Why:** a 10,000-word dictionary needs a search, and Dean plays on a gamepad too. Not reviewed by Dean.

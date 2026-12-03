@@ -28,7 +28,7 @@ Arrows or the left stick walk, E talks or reads, Tab opens the team, Esc saves a
 (X) runs, and with the bike, B (R1) gets on and off. In battle, 1 to 6 pick and
 Esc goes back out of a submenu. On the team screen, Up and Down choose, A and D turn the inn's pages, W chooses the selected monster's four
 words (Enter puts one in or takes it out), and I (Menu) opens the items to heal or boost it.
-C (View on a gamepad), while walking or on the team screen, opens the compendium: every monster in the pack (??? until
+C (R3, a click of the right stick, on a gamepad), while walking or on the team screen, opens the compendium: every monster in the pack (??? until
 met, with how many are seen and caught) and a dictionary of the words met so far, each unknown, seen, learning or
 learnt. C switches between the two, X (X) opens the filters (status, type or topic, level, region, kind: Left and
 Right choose one, Up and Down change it), and S (Y) searches: type letters, or pick them with the D-pad and add them

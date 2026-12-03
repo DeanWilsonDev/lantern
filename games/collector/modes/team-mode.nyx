@@ -7,6 +7,9 @@ Item :: import Item;
 ItemUse :: import ItemUse;
 JsonRead :: import JsonRead;
 KeyHint :: import KeyHint;
+LearnPlan :: import LearnPlan;
+LearnPlans :: import LearnPlans;
+LearnStep :: import LearnStep;
 Math :: import standard:::Math;
 OwnedInstance :: import OwnedInstance;
 Screen :: import Screen;
@@ -29,6 +32,10 @@ WordRowView :: import WordRowView;
 // I uses an item on the selected member: up and down choose among the heal and boost items carried, Enter uses one,
 // and I or Esc is done.
 //
+// L (View on a gamepad) lists every word the selected member learns, in level order: the words it has by name and the
+// ones to come as ??? with the level they come at, then how many lexicon words it has picked up, or that it learns
+// nothing more. It opens on the next word to come. Up and down scroll, A and D page, and L or Esc is done. Outside the list, the stats say when the next word comes.
+//
 // The subtitle counts what the player has seen and caught, out of everything in the pack, and the badges won.
 TeamMode :: class : lantern:::modes:::Mode {
 public:
@@ -39,10 +46,15 @@ public:
     wordCursor~ i32 = 0;
     usingItems~ bool = false;
     itemCursor~ i32 = 0;
+    learning~ bool = false;
+    learnCursor~ i32 = -1;
     notice~ string = "";
+    planKey~ string = "";
+    plan~ LearnPlan = {};
 
     static PAGE_SIZE :: 6;
     static WORD_WINDOW :: 6;
+    static LEARN_WINDOW :: 8;
     static DESCRIPTION_CHARACTERS :: 48;
 
     TeamMode~: (owner~ CollectorGame, inn: bool) {
@@ -73,6 +85,11 @@ public:
             Show();
             return;
         }
+        if learning {
+            UpdateLearning();
+            Show();
+            return;
+        }
         if lantern:::input:::IsPressed(InputSettings:::BACK) {
             lantern:::modes:::Pop();
             return;
@@ -86,6 +103,13 @@ public:
         if lantern:::input:::IsPressed(InputSettings:::ITEMS) {
             usingItems = true;
             itemCursor = 0;
+            notice = "";
+            Show();
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::LEARNSET) {
+            learning = true;
+            learnCursor = -1;
             notice = "";
             Show();
             return;
@@ -119,6 +143,99 @@ private:
     static ROW_GLOSS_CHARACTERS :: 27;
     static LABEL_WIDTH_IN_GLOSS_CHARACTERS :: 1.45f;
     static SHORTEST_GLOSS :: 6;
+    static LEVEL_COLUMN_GLOSS_CHARACTERS :: 6;
+
+    UpdateLearning~: () -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) || lantern:::input:::IsPressed(InputSettings:::LEARNSET) {
+            learning = false;
+            return;
+        }
+        rowCount := Math:::max(LearnRowCount(), 1);
+        if learnCursor < 0 {
+            learnCursor = plan.FirstLockedIndex();
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_PREVIOUS) {
+            learnCursor = Math:::max(learnCursor - 1, 0);
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_NEXT) {
+            learnCursor = Math:::min(learnCursor + 1, rowCount - 1);
+        }
+        if lantern:::input:::IsPressed(InputSettings:::PAGE_PREVIOUS) {
+            learnCursor = Math:::max(learnCursor - LEARN_WINDOW, 0);
+        }
+        if lantern:::input:::IsPressed(InputSettings:::PAGE_NEXT) {
+            learnCursor = Math:::min(learnCursor + LEARN_WINDOW, rowCount - 1);
+        }
+    }
+
+    // The learn plan of `instance`, worked out again only when something it depends on changes: which monster, its
+    // form, its level or the pool words it has. The team screen shows every frame, and a pool can hold thousands of words.
+    PlanFor~: (instance: OwnedInstance) -> LearnPlan {
+        key := `${instance.id:d}:${instance.definitionId}:${instance.level:d}:${instance.poolActionIds.length():d}`;
+        guard key != planKey return plan;
+        guard definition := game.library.FindDefinition(instance.definitionId) return {};
+        plan = LearnPlans:::Of(instance, definition, game.library);
+        planKey = key;
+        return plan;
+    }
+
+    // The rows of the learn list: one per word in the plan, then one for the lexicon words or for learning nothing more.
+    LearnRowCount :: () -> i32 {
+        return plan.steps.length() + 1;
+    }
+
+    LearnRows :: (instance: OwnedInstance) -> Array<WordRowView> {
+        rows~ Array<WordRowView> = [];
+        for step in plan.steps {
+            rows.add(LearnRow(instance, step));
+        }
+        rows.add(LearnTail(instance));
+        return rows;
+    }
+
+    LearnRow :: (instance: OwnedInstance, step: LearnStep) -> WordRowView {
+        level := step.fromPool ? "Extra" : `Lv ${step.level:d}`;
+        if step.learned {
+            return Row(instance, step.actionId, level, instance.knownActionIds.contains(step.actionId), false);
+        }
+        action := game.library.FindAction(step.actionId);
+        type := action?.type ?? "";
+        togo := step.level - instance.level;
+        return {
+            level: level,
+            locked: true,
+            label: "???",
+            gloss: step.afterEvolving ? "when it evolves" : (togo == 1 ? "next level" : `in ${togo:d} levels`),
+            tag: type,
+            tagTone: UiLook:::TagTone(type)
+        };
+    }
+
+    // The last row: how many words of its type's lexicon it has learned and when the next comes, or that it learns
+    // nothing more.
+    LearnTail :: (instance: OwnedInstance) -> WordRowView {
+        guard plan.LearnsMore() || plan.poolLearned > 0 return { label: "Learns nothing more", locked: true };
+        guard plan.poolSize > 0 return { label: "Learns nothing more", locked: true };
+        nextText := plan.poolNextLevel == 0
+            ? "none left"
+            : (plan.poolNextLevel <= instance.level ? "master a word" : `master one from Lv ${plan.poolNextLevel:d}`);
+        return {
+            level: "Extra",
+            label: "Lexicon",
+            gloss: `${plan.poolLearned:d} of ${plan.poolSize:d} ${plan.poolType} words`,
+            use: nextText,
+            tag: plan.poolType,
+            tagTone: UiLook:::TagTone(plan.poolType)
+        };
+    }
+
+    // The stats' line about the next word: when it comes, or that none will.
+    NextWordText :: (instance: OwnedInstance) -> string {
+        guard plan.LearnsMore() return "Learns nothing more";
+        guard plan.nextLevel > 0 return "Every learnset word learned: lexicon words still come";
+        togo := plan.nextLevel - instance.level;
+        return togo == 1 ? `Next word at Lv ${plan.nextLevel:d}, at the next level` : `Next word at Lv ${plan.nextLevel:d}, ${togo:d} levels to go`;
+    }
 
     UpdateWords~: () -> void {
         if lantern:::input:::IsPressed(InputSettings:::BACK) || lantern:::input:::IsPressed(InputSettings:::WORDS) {
@@ -235,11 +352,12 @@ private:
         };
     }
 
-    Row :: (instance: OwnedInstance, actionId: string, equipped: bool, selected: bool) -> WordRowView {
-        guard action := game.library.FindAction(actionId) return { label: actionId, equipped: equipped, selected: selected };
+    Row :: (instance: OwnedInstance, actionId: string, level: string, equipped: bool, selected: bool) -> WordRowView {
+        guard action := game.library.FindAction(actionId) return { level: level, label: actionId, equipped: equipped, selected: selected };
         return {
+            level: level,
             label: action.displayName,
-            gloss: Gloss(action),
+            gloss: Gloss(action, level == "" ? 0 : LEVEL_COLUMN_GLOSS_CHARACTERS),
             use: Use(action, Growth:::WordLevel(instance, actionId)),
             tag: action.type,
             tagTone: UiLook:::TagTone(action.type),
@@ -249,9 +367,9 @@ private:
     }
 
     // The word's English, cut to what fits on its row beside the word itself, or "" when too little would.
-    static Gloss :: (action: Action) -> string {
+    static Gloss :: (action: Action, columnCharacters: i32) -> string {
         guard word := action.source return "";
-        return Shortened(JsonRead:::Text(word, "english", ""), RoomBeside(action.displayName));
+        return Shortened(JsonRead:::Text(word, "english", ""), RoomBeside(action.displayName) - columnCharacters);
     }
 
     // How many gloss characters fit on a row beside `label`.
@@ -307,6 +425,9 @@ private:
         for index~ i32 = first; index < last; index++ {
             cards.add(Card(listed[index], index == cursor, index == 0));
         }
+        if listed.length() > 0 {
+            PlanFor(listed[cursor]);
+        }
         detail: TeamDetailView = listed.length() > 0 ? Detail(listed[cursor]) : {};
         total := game.library.IdsOf("Definition").length();
         subtitle~ string = `Seen ${game.progress.seen.length():d}   Caught ${game.OwnedCount():d} of ${total:d}   Words known ${game.KnownCount():d}`;
@@ -320,6 +441,8 @@ private:
             hints = [{ key: "Up/Down", action: "choose" }, { key: "Enter", action: "in or out" }, { key: "W", action: "done" }];
         } else if usingItems {
             hints = [{ key: "Up/Down", action: "choose" }, { key: "Enter", action: "use" }, { key: "I", action: "done" }];
+        } else if learning {
+            hints = [{ key: "Up/Down", action: "scroll" }, { key: "A/D", action: "page" }, { key: "L", action: "done" }];
         } else {
             hints.add({ key: "Up/Down", action: "choose" });
             if pages > 1 {
@@ -327,6 +450,7 @@ private:
             }
             hints.add({ key: "Enter", action: page == 0 ? "lead" : "swap in" });
             hints.add({ key: "W", action: "words" });
+            hints.add({ key: "L", action: "learns" });
             hints.add({ key: "I", action: "items" });
             hints.add({ key: "C", action: "compendium" });
             hints.add({ key: "Tab", action: "close" });
@@ -366,7 +490,7 @@ private:
             first := Math:::clamp(at - WORD_WINDOW / 2, 0, Math:::max(learned.length() - WORD_WINDOW, 0));
             last := Math:::min(first + WORD_WINDOW, learned.length());
             for index~ i32 = first; index < last; index++ {
-                moves.add(Row(instance, learned[index], instance.knownActionIds.contains(learned[index]), index == at));
+                moves.add(Row(instance, learned[index], "", instance.knownActionIds.contains(learned[index]), index == at));
             }
             movesHeading = notice != "" ? notice : `Choose up to four   ${instance.knownActionIds.length():d} of ${Growth:::MOVE_SLOTS:d} in use   ${at + 1:d} / ${learned.length():d}`;
         } else if usingItems {
@@ -378,9 +502,18 @@ private:
                 moves.add(ItemRow(items[index], index == at));
             }
             movesHeading = notice != "" ? notice : (items.length() == 0 ? "No items to use: look around, or buy some." : `Use an item on ${definition.displayName}   ${at + 1:d} / ${items.length():d}`);
+        } else if learning {
+            rows := LearnRows(instance);
+            at := Math:::clamp(learnCursor < 0 ? plan.FirstLockedIndex() : learnCursor, 0, Math:::max(rows.length() - 1, 0));
+            first := Math:::clamp(at - LEARN_WINDOW / 2, 0, Math:::max(rows.length() - LEARN_WINDOW, 0));
+            last := Math:::min(first + LEARN_WINDOW, rows.length());
+            for index~ i32 = first; index < last; index++ {
+                moves.add({ ...rows[index], selected: index == at });
+            }
+            movesHeading = `Words it learns   ${plan.LearnedCount():d} learned, ${plan.LockedCount():d} to come   ${at + 1:d} / ${rows.length():d}`;
         } else {
             for actionId in instance.knownActionIds {
-                moves.add(Row(instance, actionId, true, false));
+                moves.add(Row(instance, actionId, "", true, false));
             }
         }
         levelStart := Growth:::ExperienceForLevel(instance.level);
@@ -403,9 +536,12 @@ private:
             bar: UiLook:::Bar(fraction),
             experienceText: experienceText,
             experienceBar: UiLook:::Segments(progress, UiLook:::BAR_SEGMENTS),
+            statsText: `Attack ${i32(Math:::round(Growth:::AttackOf(definition, instance))):d}   Speed ${i32(Math:::round(Growth:::Speed(definition, instance.level))):d}`,
+            nextWord: NextWordText(instance),
             moves: moves,
             movesHeading: movesHeading,
             editing: editing,
+            learning: learning,
             evolution: boosts == "" ? evolution : `${evolution}   ${boosts}`
         };
     }

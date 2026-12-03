@@ -89,6 +89,9 @@ Defaults are in brackets. A field left out takes its default.
 | `moveCheckId` | text [""] | The move check that asks a question before each action lands; none when empty. |
 | `regions` | list of `name`, `label`, `areaIds` [none] | The compendium's region filter. An area is in the region listing its id, or the longest id it starts with followed by `-` (`weisenburg-gym` is in the region listing `weisenburg`). `label` is shown beside the name ("Region 2 (A1.2)"). |
 | `wordLevelNames` | list of text [none] | What the compendium calls each action `level`, level 1 first ("A1", "A2"). A level without a name is "Level 3". |
+| `meaningSortKinds` | list of text [] | The `kind`s an item in a sort by meaning may be; any when empty. |
+| `meaningSortAlsoAllowed` | list of text [] | Item texts a sort by meaning takes whatever their kind. |
+| `meaningSortAmbiguous` | list of text [] | Item texts that fit more than one meaning, which no sort by meaning may use. |
 
 ### Definition
 
@@ -127,7 +130,7 @@ A lexicon file holds `words`: a list of actions, each the value an Action file w
 reads every one as an Action, so a pack with thousands of actions needs a few lines for each instead of a file. The
 lexicon's actions are also each type's **pool**: an instance learns the next pool action of its definition's type, in
 the order the lexicon lists them, that it hasn't learned and whose `level` is at most 1 + its level / 10 + its
-evolution stage - 1 (at most 5), whenever it reaches a new level and whenever it masters a word. What it learned this
+evolution stage - 1 (at most 5), whenever it masters a word (reaching a level doesn't teach one). What it learned this
 way is kept on the instance (`poolActionIds`), on top of what its learnset teaches.
 
 ### WordForms
@@ -259,9 +262,13 @@ library folds them into the map when it is looked up.
 `why`), `joiner` [" "], `misses` [3], `rewardCoins` and `lessonPages`. Each turn shows the pieces still to place, at most
 six, in a random order; a wrong pick costs a miss and places the right piece.
 
-`sort` puts items into bins. It reads `bins` (at most six names), `items` (each `text`, `bin`, `meaning` and `why`),
-`count` (how many of the items one play uses, picked at random), `misses` [3], `coinsPerItem`, `rewardCoins` and
-`lessonPages`.
+`sort` puts items into bins. It reads `bins` (at most six names), `items` (each `text`, `bin`, `meaning`, `why` and
+`kind`), `count` (how many of the items one play uses, picked at random), `misses` [3], `coinsPerItem`, `rewardCoins`,
+`lessonPages`, `showMeaning` [false] (show each item's `meaning` under it while it waits) and `sortsByMeaning` [false].
+A sort by meaning has bins for what the items mean, such as food or animals, so a player must be able to place every
+item from its meaning alone: the content check refuses an item with no `meaning`, one whose `kind` the pack's
+`meaningSortKinds` doesn't allow (unless `meaningSortAlsoAllowed` names it), one the pack lists in
+`meaningSortAmbiguous`, and one that goes in a different bin in another sort by meaning.
 
 ### Gate
 
