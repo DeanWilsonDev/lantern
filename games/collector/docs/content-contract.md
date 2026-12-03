@@ -155,7 +155,7 @@ same rule (only in sentences in the pack's language), and when one of the player
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `displayName`, `description` | text | Shown in the bag and the shop. |
-| `kind` | `catch`, `heal`, `boost` or `gear` | Catch and heal items are used in battle; heal and boost items on the team screen (I); gear is never used up. |
+| `kind` | `catch`, `heal`, `boost`, `gear` or `words` | Catch and heal items are used in battle; heal, boost and words items on the team screen (I); gear is never used up. A `words` item (a word scroll) teaches `strength` collected lexicon words of the chosen monster's topic, up to its band, and is spent only when it teaches one. |
 | `effect` | text [""] | A boost's stat: `attack` or `health` (adds `strength` as a share, kept on the monster for good, at most a quarter each), or `level` (one level up). Gear's: `run` (holding Shift or X walks faster) or `ride` (B or R1 gets on and off the bike, which is faster again and goes up ramps). |
 | `strength` | number | A catch item's multiplier on the catch chance; a heal item's health given back; a boost's share. |
 | `price` | whole number | Its price in a shop. |

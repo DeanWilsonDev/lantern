@@ -3,10 +3,11 @@ Definition :: import Definition;
 Growth :: import Growth;
 Math :: import standard:::Math;
 OwnedInstance :: import OwnedInstance;
+Progress :: import Progress;
 
 // One word on a monster's learn plan: the level it comes at, whether the monster has it yet, and where it comes from.
 // `afterEvolving` marks a word a later form teaches (its level is when the monster gets it, never before it evolves),
-// and `fromPool` a word it picked up from its type's pool (the pack's lexicon), which has no level of its own.
+// and `fromPool` a lexicon word the player collected that it can use, which has no level of its own.
 LearnStep :: data {
     level: i32 = 1;
     actionId: string = "";
@@ -17,18 +18,20 @@ LearnStep :: data {
 
 // Everything a monster will learn, for the team screen.
 //
-// - `steps` is its learnset as a timeline, words it has and words to come in level order, then the pool words it has.
+// - `steps` is its learnset as a timeline, words it has and words to come in level order, then the lexicon words it
+//   can use.
 // - `nextLevel` is the level of the next learnset word, 0 when no more are coming.
-// - `poolType`, `poolLearned` and `poolSize` count its pool words; `poolNextLevel` is from when the next one can come
-//   (with the next word it masters): its own level while one is in reach, a later level when a harder band opens, 0
-//   when the pool has nothing left for it.
+// - `poolType` is its topic. `poolLearned` counts the collected words of it the monster can use, `poolWaiting` the
+//   collected ones of a harder band than it has yet, and `poolSize` every word of the topic in the pack.
+// - `topicRank` is the player's rank in the topic (Progress.TopicRank).
 LearnPlan :: data {
     steps: Array<LearnStep> = [];
     nextLevel: i32 = 0;
     poolType: string = "";
     poolLearned: i32 = 0;
+    poolWaiting: i32 = 0;
     poolSize: i32 = 0;
-    poolNextLevel: i32 = 0;
+    topicRank: i32 = 0;
 
     LockedCount :: () -> i32 {
         return steps.reduce((count: i32, step: LearnStep) -> step.learned ? count : count + 1, 0);
@@ -48,9 +51,10 @@ LearnPlan :: data {
         return steps.length();
     }
 
-    // Whether the monster has any word left to learn, from its learnset or its pool.
+    // Whether the monster has any word left to learn: from its learnset, or lexicon words the player can still collect
+    // or it can't use yet.
     LearnsMore :: () -> bool {
-        return nextLevel > 0 || poolNextLevel > 0;
+        return nextLevel > 0 || poolLearned < poolSize;
     }
 }
 
@@ -61,13 +65,10 @@ LearnPlan :: data {
 //   (Growth:::MAXIMUM_LEVEL). When the monster evolves first, the new form's learnset takes over: words the
 //   old form would teach later are dropped unless the new form teaches them too, and the new form's words up to the
 //   evolve level all come when it evolves.
-// - A pool word comes with each word mastered, while the pool holds a word in the monster's band
-//   (Growth:::PoolLevel), which rises every ten levels and with each evolution.
-//
-// Locked pool words are only counted, never listed, so a pack with thousands of words in a pool costs a handful of
-// lookups, not one per word.
+// - A lexicon word is one the player has collected, of the monster's topic and at most its band (Growth:::PoolLevel),
+//   which rises every ten levels and with each evolution. Progress.ShareLexicon has already given it those.
 LearnPlans :: namespace {
-    Of :: (instance: OwnedInstance, definition: Definition, library: ContentLibrary) -> LearnPlan {
+    Of :: (instance: OwnedInstance, definition: Definition, library: ContentLibrary, progress: Progress) -> LearnPlan {
         steps~ Array<LearnStep> = [];
         seen~ Array<string> = [];
         form~ Definition = definition;
@@ -111,8 +112,9 @@ LearnPlans :: namespace {
             nextLevel: nextLevel,
             poolType: definition.type,
             poolLearned: instance.poolActionIds.length(),
+            poolWaiting: Math:::max(0, CollectedOf(definition.type, library, progress) - instance.poolActionIds.length()),
             poolSize: library.PoolSize(definition.type),
-            poolNextLevel: PoolNextLevel(instance, definition, library)
+            topicRank: progress.TopicRank(library, definition.type)
         };
     }
 
@@ -123,30 +125,14 @@ LearnPlans :: namespace {
         return Math:::max(form.evolveLevel, level);
     }
 
-    // The first level, from the monster's own, at which the pool has a word for it, checked once per band and form rather
-    // than once per level.
-    PoolNextLevel :: (instance: OwnedInstance, definition: Definition, library: ContentLibrary) -> i32 {
-        known := Growth:::Learned(instance, definition);
-        guard library.PoolSize(definition.type) > 0 return 0;
-        checkedType~ string = "";
-        checkedBand~ i32 = -1;
-        form~ Definition = definition;
-        for level~ i32 = instance.level; level <= Growth:::MAXIMUM_LEVEL; level++ {
-            if form.EvolvesAt(level) {
-                if next := library.FindDefinition(form.evolvesTo) {
-                    form = next;
-                }
-            }
-            probe: OwnedInstance = { level: level };
-            band := Growth:::PoolLevel(probe, form);
-            if form.type != checkedType || band != checkedBand {
-                checkedType = form.type;
-                checkedBand = band;
-                if library.NextPoolWord(form.type, band, known) != "" {
-                    return level;
-                }
+    // How many words of a topic the player has collected.
+    CollectedOf :: (actionType: string, library: ContentLibrary, progress: Progress) -> i32 {
+        collected~ i32 = 0;
+        for wordId in progress.collectedWords {
+            if library.PoolWordType(wordId) == actionType {
+                collected++;
             }
         }
-        return 0;
+        return collected;
     }
 }

@@ -104,6 +104,8 @@ public:
     BeginPlaying~: (showcase: string) -> void {
         AddTeam(lantern:::engine:::Setting("COLLECTOR_TEAM"));
         AddItems(lantern:::engine:::Setting("COLLECTOR_ITEMS"));
+        game.progress.RecordWhatIsOwned(game.library);
+        AddDueReviews(lantern:::engine:::Setting("COLLECTOR_DUE_REVIEWS"));
         for flag in lantern:::engine:::Setting("COLLECTOR_FLAGS").split(",") {
             if flag != "" {
                 game.progress.SetFlag(flag);
@@ -180,6 +182,16 @@ private:
             hash = (hash * i64(31) + i64(digit + 2)) % i64(1000000007);
         }
         return hash;
+    }
+
+    // "reis:2,brot:0": each word comes back for review today, after that many reviews passed.
+    AddDueReviews~: (reviews: string) -> void {
+        for review in reviews.split(",") {
+            parts := review.split(":");
+            guard parts.length() == 2 && game.progress.HasCollected(parts[0]) continue;
+            game.progress.wordReviewStep[parts[0]] = f32(WholeNumber(parts[1]));
+            game.progress.wordReviewDue[parts[0]] = f32(game.progress.today);
+        }
     }
 
     // "brotling:14,pfoetchen:5": owns each definition at that level, in that order, so the first leads the team. A third
@@ -377,6 +389,11 @@ private:
         lantern:::debug:::SetValue("Collector/DialogWords", game.ui.ColouredWords());
         lantern:::debug:::SetValue("Collector/LeadWords", LeadWords());
         lantern:::debug:::SetValue("Collector/LeadPoolWords", LeadPoolWords());
+        lantern:::debug:::SetValue("Collector/WordReviews", WordReviews());
+        lantern:::debug:::SetValue("Collector/PartyPoolWords", PartyPoolWords(false));
+        lantern:::debug:::SetValue("Collector/PartyWordLevels", PartyPoolWords(true));
+        lantern:::debug:::SetValue("Collector/CollectedWords", Joined(game.progress.collectedWords, " "));
+        lantern:::debug:::SetValue("Collector/WordSources", WordSources());
         lantern:::debug:::SetValue("Collector/TeamNextWord", game.ui.teamDetail.nextWord);
         lantern:::debug:::SetValue("Collector/TeamExperience", game.ui.teamDetail.experienceText);
         lantern:::debug:::SetValue("Collector/TeamWords", game.ui.teamDetail.moves.reduce((all: string, row: WordRowView) -> string {
@@ -384,6 +401,7 @@ private:
             return all == "" ? text : `${all}|${text}`;
         }, ""));
         lantern:::debug:::SetValue("Collector/LeadBoosts", LeadBoosts());
+        lantern:::debug:::SetValue("Collector/LeadTopicRank", LeadTopicRank());
         lantern:::debug:::SetValue("Title/Slots", TitleSlotsText());
         lantern:::debug:::SetValue("Title/Options", game.ui.titleOptions.reduce((all: string, option: TitleOptionView) -> all == "" ? option.label : `${all} | ${option.label}`, ""));
         lantern:::debug:::SetValue("Title/Message", game.ui.titleMessage);
@@ -428,6 +446,12 @@ private:
     }
 
     // The lead's boosts, "attack +5% health +0%", for the tests.
+    LeadTopicRank :: () -> string {
+        party := game.progress.PartyInstances();
+        guard party.length() > 0 return "";
+        return `${i32(party[0].Number(Growth:::TOPIC_RANK)):d}`;
+    }
+
     LeadBoosts :: () -> string {
         party := game.progress.PartyInstances();
         guard party.length() > 0 return "";
@@ -440,6 +464,43 @@ private:
         party := game.progress.PartyInstances();
         guard party.length() > 0 return "";
         return Joined(party[0].poolActionIds, " ");
+    }
+
+    // Where the collected words came from, each source once in the order first met: "trainer:feldweg-lisa scroll".
+    WordSources :: () -> string {
+        sources~ Array<string> = [];
+        for wordId in game.progress.collectedWords {
+            source := game.progress.wordSources[wordId];
+            if !sources.contains(source) {
+                sources.add(source);
+            }
+        }
+        return Joined(sources, " ");
+    }
+
+    // Each party member's lexicon words, "|" between members: "reis nudel|reis", or with their levels, "reis:3|reis:3".
+    PartyPoolWords :: (withLevels: bool) -> string {
+        members~ Array<string> = [];
+        for instance in game.progress.PartyInstances() {
+            words~ Array<string> = [];
+            for wordId in instance.poolActionIds {
+                words.add(withLevels ? `${wordId}:${Growth:::WordLevel(instance, wordId):d}` : wordId);
+            }
+            members.add(Joined(words, " "));
+        }
+        return Joined(members, "|");
+    }
+
+    // "reis:1:3 brot:0:0": each collected word with a review, how many reviews it has passed and the days until the next.
+    WordReviews :: () -> string {
+        reviews~ Array<string> = [];
+        for wordId in game.progress.collectedWords {
+            days := game.progress.DaysToReview(wordId);
+            if days >= 0 {
+                reviews.add(`${wordId}:${i32(game.progress.wordReviewStep[wordId]):d}:${days:d}`);
+            }
+        }
+        return Joined(reviews, " ");
     }
 
     static Joined :: (parts: Array<string>, separator: string) -> string {

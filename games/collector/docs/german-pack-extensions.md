@@ -17,7 +17,8 @@ The design is in `german-adventure-design.md`. This note lists every extension t
 - The lexicon (`lexicon/<topic>-NN.calamus`): thousands more words, a few lines each, written one line per word in
   the project files' `collector/tools/lexicon/<topic>.txt` and expanded by `german_lexicon.py` (regular verb forms,
   participles and comparisons are worked out; irregular ones are written out). Each has a `level` from 1 (first words)
-  to 5. A monster learns its topic's lexicon words in that order as it masters words.
+  to 5. The player collects them in that order (trainers and word scrolls teach them), and a monster uses the collected
+  words of its topic up to its band (`player-lexicon-design.md`).
 - A type chart: Essen beats Tiere beats Natur beats Stadt beats Zuhause beats Essen, and Kleidung beats Körper beats
   Freizeit beats Arbeit beats Kleidung (x2 one way, x0.5 the other), with a few cross matches. Reisen beats Zeit and Stadt, Gefühle beats Reisen and Menschen, and Arbeit, Natur and Menschen
   beat Gefühle or Reisen.

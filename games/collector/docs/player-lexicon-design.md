@@ -21,7 +21,7 @@ and stay there whichever monsters come and go. They come from playing:
 | Source | What it gives | Status |
 | --- | --- | --- |
 | Trainers | The first time a trainer is beaten, it teaches one or two words of its monsters' topics (a gym leader three). | Built |
-| Word scrolls | A Wortrolle, found in bags or bought in Sternheim, teaches three words of one monster's topic. | Built |
+| Word scrolls | A Wortrolle, found in bags or bought from Netzhändler Olaf in Sternheim, teaches three words of one monster's topic. | Built |
 | Minigames | A word as a prize. | Next |
 | People | A person teaches a word once the player can read them. | Next |
 
@@ -31,8 +31,8 @@ allows, so words come in a sensible order and never repeat.
 ### A monster uses the words of its topic
 
 A monster can use every collected word of **its own topic**, up to **its band** (`Growth:::PoolLevel`: one band per ten
-levels, plus one per evolution). The word chooser on the team screen lists those beside its learnset words, unmastered
-words first. That keeps the list to the words that matter for that monster, tens rather than thousands; the whole
+levels, plus one per evolution). The word chooser on the team screen lists those after its learnset words: words due
+for review first, then unmastered words, then mastered ones. That keeps the list to the words that matter for that monster, tens rather than thousands; the whole
 collection lives in the compendium's dictionary.
 
 ### Mastery is the player's
@@ -50,13 +50,18 @@ Learnset words stay per monster and keep gating levels: a monster still has to m
 - **Gates** (next): a gate or gym can ask for a number of mastered words of a topic.
 - **People** who speak only German become readable as the player masters the words they use; the text boxes already
   colour words by what the player knows.
-- **Reviews** (later): a mastered word can fade and come back for a quick review, so it sticks.
+- **Reviews:** a mastered word fades and comes back for review after 1, 3, 7, 14 and then every 30 real days. While it
+  is due it shows "Review" and doesn't count towards a rank; landing it again passes the review.
 
 ## Saves
 
-Save format 5 keeps the collection (`collectedWords`, each with where it came from) and the player's landings per
-lexicon word (`wordLandings`). An older save's monsters' lexicon words join the collection, each with the most landings
+Save format 5 keeps the collection (`collectedWords`, each with where it came from), the player's landings per
+lexicon word (`wordLandings`) and each mastered word's next review (`wordReviewDue`, `wordReviewStep`). An older save's monsters' lexicon words join the collection, each with the most landings
 any monster had for it.
+
+## Decisions
+
+D-358 (the collection), D-359 (topic ranks) and D-360 (reviews on real days) in `docs/decisions.md`.
 
 ## Not chosen
 
