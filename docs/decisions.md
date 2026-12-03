@@ -2730,3 +2730,23 @@ seen (amber), learning (blue) or learnt (green).
 
 **Why:** Dean (2026-12-03): "we should highlight, just with a color, in the text box to show which words are unknown,
 seen, learning and learnt, based on their level on your monsters".
+
+## D-329: Twelve regions, one per half CEFR level; German-only speech grows from region 5
+
+**Decision:** the German pack is planned as twelve regions, each half a CEFR level (region 1 A1.1 up to region 12
+C2.2). Region 5 (B1.1) is no longer entirely German.
+
+- Region 5's people and teachers speak German with an English gloss in brackets (the dialog box leaves the gloss
+  uncoloured), and its lessons explain in English with German examples. Four of its people (two children, the
+  shopkeeper and the innkeeper) keep speaking only simple German.
+- Two German-only wanderers stand in each of regions 1 to 5, speaking a level or two above their region. A player may
+  not understand them at first; the word colours show which words they still need, and coming back later they can.
+- From region 6 the share of German-only people grows (about 40%, 55%, 70%, 85%, then everyone from region 10), and
+  their sentences get harder.
+- The generator does this in one pass (`tools/german_speech.py`) after the maps are built, so other generators write
+  their lines once and the pass glosses, rewrites or adds people.
+
+**Why:** Dean (2026-12-03): "if we are going by each region being half a level in the CEFR, i think we want about 12
+regions. this also means that region 5 is probably a bit too early being entirely german but we should still have a
+couple npc's speaking entirely in simple german", "random NPC's spread throughout each region that only speak german",
+and "after region 5, the npc's should gradually talk more in german and get more difficult to understand".
