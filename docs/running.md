@@ -116,7 +116,7 @@ mist run game ../games/platformer
 | Up, Down, Enter, Space | Menu: move, confirm |
 | F1 | Show or hide the debug window: pages of frame, audio, renderer, camera, player and other values |
 | F3 | Focus the debug window to filter, change page and scroll (see `debug-window.md`) |
-| F5 | Reload the game's `.nyx`, `.chaos` and `.cosmos` files from disk. A game run from its project folder also reloads by itself, within half a second, when a Silhouette, a graph or the generated Nyx beside them changes: it writes `BakedMaterials.nyx` and the graphs' generated Nyx again first. `LANTERN_HOT_RELOAD=0` turns that off. A packaged game never does. |
+| F5 | Reload the game's `.nyx`, `.chaos` and `.cosmos` files from disk. A game run from its project folder also reloads by itself, within about a second, when a Silhouette, a graph or the generated Nyx beside them changes: it writes `BakedMaterials.nyx` and the graphs' generated Nyx again first. `LANTERN_HOT_RELOAD=0` turns that off. A packaged game never does. |
 
 The main menu offers Play (the jump course), The streets and The streets, later (the streets in Chapter 3's look, with thorns). A script edit needs no rebuild: save and
 press F5.

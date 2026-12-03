@@ -1,8 +1,18 @@
+lantern:::filecalls :: foreign "lantern-native" {
+    lantern_files_stamp :: (path: string, out_modified_nanoseconds: i64~*, out_size: i64~*, out_is_directory: i32~*) -> i32;
+}
+
 lantern:::application :: namespace {
     /**
-     * How often, in seconds, the watcher looks at the project's files.
+     * How long, in seconds, the watcher rests between two looks at the project's files.
      */
     CONTENT_POLL_SECONDS: f32 : 0.5f;
+    /**
+     * How many files and folders one frame's `Poll` looks at. A look is one stat of the file (its size and when it was
+     * last written), never its bytes, and a pass over a big project (the collector's 3000 content files) is spread over
+     * frames, so watching never holds up a frame.
+     */
+    CONTENT_ENTRIES_PER_FRAME: usize : 96;
 
     /**
      * Folds the bytes of a text into an FNV-1a hash.
@@ -16,46 +26,116 @@ lantern:::application :: namespace {
     }
 
     /**
-     * Folds every file's path and bytes under `path` (a file or a folder) into a hash, in name order so the result
-     * doesn't depend on the order the system lists them.
+     * Folds the eight bytes of a number into an FNV-1a hash.
      */
-    FoldTree :: (hash: u32, path: string) -> u32 {
-        folded~ u32 = FoldText(hash, path);
-        if directoryExists(path) {
-            when lantern:::silhouette:::SortedEntries(path) {
-                Result:::Err(message) -> {
-                    delete message;
-                },
-                Result:::Ok(listed) -> {
-                    entries~ Array<string!>! = listed!;
-                    for entry in entries {
-                        child: string! = `${path}/${entry}`;
-                        folded = FoldTree(folded, child);
-                        delete child;
-                    }
-                    entries.freeAll();
-                }
-            }
-            return folded;
-        }
-        when readFileBytes(path) {
-            Result:::Err(error) -> {
-                delete error;
-            },
-            Result:::Ok(contents) -> {
-                for byte in contents {
-                    folded = (folded ^ u32(byte)).wrappingMultiply(16777619);
-                }
-                delete contents;
-            }
+    FoldNumber :: (hash: u32, number: i64) -> u32 {
+        folded~ u32 = hash;
+        remaining~ u64 = u64(number);
+        for index~ i32 = 0; index < 8; index++ {
+            folded = (folded ^ u32(remaining & 255)).wrappingMultiply(16777619);
+            remaining = remaining >> 8;
         }
         return folded;
     }
 
     /**
-     * Watches a game project's Silhouettes and graphs while the game runs from its source folder. When one changes it
-     * writes the generated Nyx again (`BakedMaterials.nyx` and the graphs' generated files) and says the scripts should
-     * reload. A packaged game has none of these folders, so it has no watcher.
+     * A walk over files and folders that folds each one's path, size and last write time into a stamp, a few at a time.
+     * Each entry's hash is added to the stamp, so the order the system lists a folder in doesn't change the result and no
+     * folder has to be sorted.
+     */
+    TreeScan :: class {
+    public:
+        pending~ Array<string!>! = [];
+        stamp~ u32 = 0;
+
+        !TreeScan~: () {
+            pending.freeAll();
+        }
+
+        /**
+         * Starts a new pass, dropping whatever the last pass hadn't reached. `Add` then names what it walks.
+         */
+        Begin~: () -> void {
+            pending.freeAll();
+            pending = [];
+            stamp = 0;
+        }
+
+        /**
+         * Adds a file or folder to the pass.
+         */
+        Add~: (path: string) -> void {
+            pending.push(`${path}`);
+        }
+
+        IsDone :: () -> bool {
+            return pending.length() == 0;
+        }
+
+        /**
+         * Looks at up to `budget` entries. A folder's entries join the walk; a missing path still counts, by its path.
+         * True once the pass is complete.
+         */
+        Step~: (budget: usize) -> bool {
+            for looked~ usize = 0; looked < budget; looked++ {
+                popped: string!? = pending.pop();
+                guard path := popped return true;
+                Visit(path);
+                delete popped;
+            }
+            return IsDone();
+        }
+
+        /**
+         * Runs the rest of the pass at once.
+         */
+        Finish~: () -> u32 {
+            while !Step(CONTENT_ENTRIES_PER_FRAME) { }
+            return stamp;
+        }
+
+    private:
+        Visit~: (path: string) -> void {
+            modified~ i64 = 0;
+            size~ i64 = 0;
+            isDirectory~ i32 = 0;
+            status~ i32 = 1;
+            unsafe {
+                status = lantern:::filecalls:::lantern_files_stamp(path, modified, size, isDirectory);
+            }
+            entryHash~ u32 = FoldText(2166136261, path);
+            if status != 0 {
+                stamp = stamp.wrappingAdd(entryHash);
+                return;
+            }
+            if isDirectory != 0 {
+                stamp = stamp.wrappingAdd(entryHash);
+                when listDirectory(path) {
+                    Result:::Err(error) -> {
+                        delete error;
+                    },
+                    Result:::Ok(listed) -> {
+                        entries~ Array<string!>! = listed!;
+                        for entry in entries {
+                            pending.push(`${path}/${entry}`);
+                        }
+                        entries.freeAll();
+                    }
+                }
+                return;
+            }
+            entryHash = FoldNumber(FoldNumber(entryHash, size), modified);
+            stamp = stamp.wrappingAdd(entryHash);
+        }
+    }
+
+    /**
+     * Watches a game project's Silhouettes, graphs and content while the game runs from its source folder. When one
+     * changes it writes the generated Nyx and the baked content again (`BakedMaterials.nyx`, the graphs' generated files,
+     * `content.json`) and says the scripts should reload. A packaged game has none of these folders, so it has no watcher.
+     *
+     * It notices a change by each file's size and last write time, looking at `CONTENT_ENTRIES_PER_FRAME` of them a frame,
+     * and rests `CONTENT_POLL_SECONDS` between passes, so a big project never holds up a frame.
      */
     ContentWatcher :: class {
         implements:
@@ -65,20 +145,24 @@ lantern:::application :: namespace {
         assetsDirectory~ string!;
         secondsSincePoll~ f32 = 0.0f;
         stamp~ u32 = 0;
+        scan~ TreeScan*!;
+        scanning~ bool = false;
 
         ContentWatcher~: (game: string, assets: string) {
             gameDirectory = `${game}`;
             assetsDirectory = `${assets}`;
+            scan = new TreeScan();
             stamp = CurrentStamp();
         }
 
         !ContentWatcher~: () {
             delete gameDirectory;
             delete assetsDirectory;
+            delete scan;
         }
 
         /**
-         * A watcher for the game when its Silhouettes or graphs are present, else null.
+         * A watcher for the game when its Silhouettes, graphs or content are present, else null.
          */
         static For :: (game: string, assets: string) -> ContentWatcher*!? {
             silhouettes: string! = `${assets}/silhouettes`;
@@ -95,52 +179,73 @@ lantern:::application :: namespace {
         }
 
         /**
-         * A hash of everything the watcher looks at: the Silhouettes, the graphs with their generated Nyx, and the baked
-         * materials.
+         * Puts everything the watcher looks at into a pass: the Silhouettes, the graphs with their generated Nyx, the
+         * baked materials, the content and the baked content.
          */
-        CurrentStamp :: () -> u32 {
+        static BeginWatchedPass :: (pass: TreeScan~*, gameDirectory: string, assetsDirectory: string) -> void {
+            pass->Begin();
             silhouettes: string! = `${assetsDirectory}/silhouettes`;
             graphsPath: string! = `${gameDirectory}/game-graphs`;
             baked: string! = `${gameDirectory}/game-assets/BakedMaterials.nyx`;
             contentPath: string! = `${gameDirectory}/content`;
             bakedContent: string! = `${assetsDirectory}/content.json`;
-            hash: u32 = FoldTree(FoldTree(FoldTree(FoldTree(FoldTree(2166136261, silhouettes), graphsPath), baked), contentPath), bakedContent);
-            delete contentPath;
-            delete bakedContent;
+            pass->Add(silhouettes);
+            pass->Add(graphsPath);
+            pass->Add(baked);
+            pass->Add(contentPath);
+            pass->Add(bakedContent);
             delete silhouettes;
             delete graphsPath;
             delete baked;
-            return hash;
+            delete contentPath;
+            delete bakedContent;
         }
 
         /**
-         * A hash of only what people edit: the Silhouettes and the graph JSON, not the Nyx generated from them.
+         * A stamp of everything the watcher looks at, taken at once.
+         */
+        CurrentStamp :: () -> u32 {
+            pass := new TreeScan();
+            BeginWatchedPass(pass, gameDirectory, assetsDirectory);
+            stampNow: u32 = pass->Finish();
+            delete pass;
+            return stampNow;
+        }
+
+        /**
+         * A stamp of only what people edit: the Silhouettes, the content and the graph JSON, not what is generated from
+         * them.
          */
         SourceStamp :: () -> u32 {
+            pass := new TreeScan();
+            pass->Begin();
             silhouettes: string! = `${assetsDirectory}/silhouettes`;
             graphsFolder: string! = `${gameDirectory}/game-graphs`;
             contentPath: string! = `${gameDirectory}/content`;
-            hash~ u32 = FoldTree(FoldTree(2166136261, silhouettes), contentPath);
-            delete contentPath;
-            delete silhouettes;
-            when lantern:::silhouette:::SortedEntries(graphsFolder) {
-                Result:::Err(message) -> {
-                    delete message;
+            pass->Add(silhouettes);
+            pass->Add(contentPath);
+            when listDirectory(graphsFolder) {
+                Result:::Err(error) -> {
+                    delete error;
                 },
                 Result:::Ok(listed) -> {
                     entries~ Array<string!>! = listed!;
                     for entry in entries {
                         if entry.endsWith(".graph.json") {
                             child: string! = `${graphsFolder}/${entry}`;
-                            hash = FoldTree(hash, child);
+                            pass->Add(child);
                             delete child;
                         }
                     }
                     entries.freeAll();
                 }
             }
+            delete silhouettes;
             delete graphsFolder;
-            return hash;
+            delete contentPath;
+            stampNow: u32 = pass->Finish();
+            delete pass;
+            return stampNow;
         }
 
         /**
@@ -189,17 +294,25 @@ lantern:::application :: namespace {
         }
 
         /**
-         * Call once per frame. Every half second it compares the files with how they were; on a change it regenerates
-         * the Nyx and returns true, meaning the scripts should reload.
+         * Call once per frame. After resting `CONTENT_POLL_SECONDS` it starts a pass over the files and carries it on a
+         * few files a frame; when a finished pass differs from the last, it regenerates what the game reads and returns
+         * true, meaning the scripts should reload.
          */
         Poll~: (frameSeconds: f32) -> bool {
-            secondsSincePoll += frameSeconds;
-            if secondsSincePoll < CONTENT_POLL_SECONDS {
+            if !scanning {
+                secondsSincePoll += frameSeconds;
+                if secondsSincePoll < CONTENT_POLL_SECONDS {
+                    return false;
+                }
+                secondsSincePoll = 0.0f;
+                BeginWatchedPass(scan, gameDirectory, assetsDirectory);
+                scanning = true;
+            }
+            if !scan->Step(CONTENT_ENTRIES_PER_FRAME) {
                 return false;
             }
-            secondsSincePoll = 0.0f;
-            current: u32 = CurrentStamp();
-            if current == stamp {
+            scanning = false;
+            if scan->stamp == stamp {
                 return false;
             }
             sourcesBefore: u32 = SourceStamp();

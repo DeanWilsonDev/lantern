@@ -1,0 +1,63 @@
+lantern :: import lantern;
+
+main :: () -> i32 {
+    root: string! = `/tmp/lantern-content-watcher-frames-${monotonicNanoseconds()}`;
+    defer delete root;
+    content: string! = `${root}/content/dialogs`;
+    defer delete content;
+    assets: string! = `${root}/assets`;
+    defer delete assets;
+    createDirectories(content);
+    createDirectories(assets);
+    fileCount: i32 = 1000;
+    for index~ i32 = 0; index < fileCount; index++ {
+        path: string! = `${content}/line-${index}.calamus`;
+        writeTextFile(path, "Dialog { id: \"x\" }");
+        delete path;
+    }
+
+    found~ lantern:::application:::ContentWatcher*!? = lantern:::application:::ContentWatcher:::For(root, assets);
+    guard watcher ~= found return 1;
+
+    framesToFinish~ i32 = 0;
+    worstFrameNanoseconds~ u64 = 0;
+    reloaded~ bool = false;
+    firstFrame: bool = watcher->Poll(0.6f);
+    assert(!firstFrame, "the first frame of a pass only starts it");
+    assert(watcher->scanning, "a thousand files take more than one frame");
+    while watcher->scanning && framesToFinish < 100 {
+        started: u64 = monotonicNanoseconds();
+        if watcher->Poll(0.016f) {
+            reloaded = true;
+        }
+        elapsed: u64 = monotonicNanoseconds() - started;
+        if elapsed > worstFrameNanoseconds {
+            worstFrameNanoseconds = elapsed;
+        }
+        framesToFinish++;
+    }
+    assert(!watcher->scanning, "a pass finishes within 100 frames");
+    assert(framesToFinish > 5, "the pass is spread over several frames");
+    assert(!reloaded, "nothing changed, so nothing reloads");
+    assert(worstFrameNanoseconds < u64(20000000), "no frame of the pass takes 20 ms");
+
+    before := new lantern:::application:::TreeScan();
+    before->Begin();
+    before->Add(root);
+    stampBefore: u32 = before->Finish();
+    delete before;
+    edited: string! = `${content}/line-500.calamus`;
+    defer delete edited;
+    writeTextFile(edited, "Dialog { id: \"changed\" }");
+    after := new lantern:::application:::TreeScan();
+    after->Begin();
+    after->Add(root);
+    stampAfter: u32 = after->Finish();
+    delete after;
+    assert(stampBefore != stampAfter, "an edited file changes the stamp");
+
+    delete found;
+    removeDirectory(root);
+    print("the content watcher spreads its look over frames");
+    return 0;
+}
