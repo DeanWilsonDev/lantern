@@ -35,9 +35,12 @@ The design is in `german-adventure-design.md`. This note lists every extension t
 - A steep ramp (D-323): each region adds levels to every wild monster and trainer (+2, +4, +7, +10 after region 1).
   Leaving a region needs its gym badge, its sentence-building games (its cave's too) and more words used right; from
   the second gate on, the guard's challenge is a Satzbau exam of the region's grammar with only two misses.
-- Region 5 speaks only German (D-320): its people, trainers and teachers say nothing in English, and its lessons (der
-  Genitiv, das Passiv, der Konjunktiv II, Relativsätze, um ... zu) explain grammar in simpler German, each hint a simpler
-  sentence with the same meaning. Its monsters (Wissen and Gesellschaft, six lines) learn lexicon words.
+- Region 5 (B1.1) is where German-only speech starts (D-320, D-329): most of its people speak German with the English
+  after it in brackets, and its lessons (der Genitiv, das Passiv, der Konjunktiv II, Relativsätze, um ... zu) explain in
+  English with German examples. A child in the Ratswiese, a child, the shopkeeper and the innkeeper in Weisenburg speak
+  only simple German. Its monsters (Wissen and Gesellschaft, six lines) learn lexicon words.
+- Wanderers (D-329): two people in each of regions 1 to 5 speak only German, a level or two above their region, so
+  they are hard to follow at first and easy when the player comes back. Their ids start `nur-deutsch-`.
 - Schools in Lindenstadt, Nadelstadt, Uhrenberg and Möwenhafen with twelve lessons (the last three: war and hatte,
   wo or wohin with the nine two-way prepositions, and reflexive verbs), and minigame hosts in every town: Satzbau
   (word order, questions, directions, the doctor, the café, modal verbs, Perfekt, the station, weil and dass, travel, wenn-clauses, wo and wohin) and
