@@ -52,7 +52,14 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   ohne dass, anstatt zu, falls and sofern, and Genitivpräpositionen with nouns made from verbs. Gym 7 is
   Kellermeisterin Traube (Trauben-Abzeichen). Six new monster lines of the Natur and Gefühle types learn lexicon words
   of levels 4 and 5.
-- Wanderers (D-329): two people in each of regions 1 to 7 speak only German, a level or two above their region, so
+- Region 8 (B2.2, D-332), north of Kelterburg through Wächterin Helga's gate: the windy North Sea coast. The Dünenweg
+  between the sea and the dunes, the Salzmarsch with its tidal channels, the lighthouse town Leuchtenburg at night in
+  the rain and the Klippenhöhle off the Dünenweg. About seven in ten of its people speak only German, and its lessons
+  are in German only: der Konjunktiv II der Vergangenheit, Modalverben für Vermutungen, lange Partizipialattribute,
+  Passiversatz (sein zu, sich lassen, -bar) and zumal, es sei denn, wohingegen and je nachdem. Gym 8 is
+  Leuchtturmwärterin Lumen (Leuchtturm-Abzeichen). Six new monster lines of the Tiere and Freizeit types learn lexicon
+  words of levels 4 and 5.
+- Wanderers (D-329): two people in each of regions 1 to 8 speak only German, a level or two above their region, so
   they are hard to follow at first and easy when the player comes back. Their ids start `nur-deutsch-`.
 - Schools in Lindenstadt, Nadelstadt, Uhrenberg and Möwenhafen with twelve lessons (the last three: war and hatte,
   wo or wohin with the nine two-way prepositions, and reflexive verbs), and minigame hosts in every town: Satzbau

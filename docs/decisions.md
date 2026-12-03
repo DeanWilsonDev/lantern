@@ -2789,3 +2789,20 @@ gap quiz, then a Satzbau exam of region 6's grammar with its three area Satzbau 
 
 **Why:** Dean (2026-12-03): one region per half CEFR level, with NPCs who "gradually talk more in german and get more
 difficult to understand" after region 5.
+
+## D-332: Region 8 (B2.2) is the North Sea coast, where about seven in ten people speak only German
+
+**Decision:** the German pack's region 8 lies north of Kelterburg, behind Wächterin Helga's gate (Trauben-Abzeichen, a
+gap quiz, then a Satzbau exam of region 7's grammar with its three area Satzbau games and 260 words used right).
+
+- Areas: the Dünenweg (the sea along its north edge), the Salzmarsch (tidal channels with their own encounters), the
+  lighthouse town Leuchtenburg (inn, shop, school, the old lighthouse, town hall, a house, gym 8) and the Klippenhöhle
+  off the Dünenweg. Levels go up by 22 (`REGION_BUMP`).
+- Grammar (B2.2): der Konjunktiv II der Vergangenheit with modal verbs, modal verbs for guesses and claims (muss,
+  dürfte, soll, will), long participle phrases and zu + Partizip I, the passive's other forms (sein zu, sich lassen,
+  -bar) and zumal, es sei denn, wohingegen, je nachdem and geschweige denn. Lessons, hints and the cave are German only.
+- Speech: about 70% of the region's people speak only German (42 of 59), including two C1 wanderers.
+- Monsters: six new lines of the Tiere and Freizeit types learn lexicon words of levels 4 and 5, hardest first.
+
+**Why:** Dean (2026-12-03): one region per half CEFR level, with NPCs who "gradually talk more in german and get more
+difficult to understand" after region 5.
