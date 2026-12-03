@@ -351,8 +351,10 @@ private:
             }
             if before < Growth:::MAXIMUM_WORD_LEVEL {
                 practice := Growth:::WordExperience(player.instance.level);
-                result.messages.add(`Practising ${action.displayName}: +${practice:d} experience.`);
-                result = GainExperience(battle, player, practice, library, result);
+                if !IsFull(player) {
+                    result.messages.add(`Practising ${action.displayName}: +${practice:d} experience.`);
+                }
+                result = GainExperience(battle, player, practice, library, result, false);
             }
         }
         multiplier := battle.typeChart.Multiplier(action.type, opponent.definition.type);
@@ -405,12 +407,37 @@ private:
         result~ BattleOutcome = outcome;
         earned := Growth:::ExperienceFor(opponent.definition, opponent.instance.level, !battle.wild);
         result.messages.add(`${player.Name()} gained ${earned:d} experience.`);
-        return GainExperience(battle, player, earned, library, result);
+        return GainExperience(battle, player, earned, library, result, true);
     }
 
-    // Adds experience to the player's fighter, with the levels it reaches, the words they teach and any evolution.
-    static GainExperience :: (battle~ MonsterBattleSession, player~ Fighter, earned: i32, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+    // Whether the fighter's experience is full where its words hold it: more would wait.
+    static IsFull :: (player: Fighter) -> bool {
+        held := Growth:::HeldAtLevel(player.instance, player.definition);
+        return held > 0 && held == player.instance.level
+            && player.instance.experience >= Growth:::ExperienceForLevel(held + 1);
+    }
+
+    // "Krümelix waits at Lv 7: master trinken and heiß to reach Lv 8."
+    static HeldLine :: (player: Fighter, library: ContentLibrary) -> string {
+        names~ Array<string> = [];
+        for actionId in Growth:::WordsToMaster(player.instance, player.definition) {
+            names.add(FindAction(actionId, library).displayName);
+        }
+        listed~ string = "";
+        for index~ i32 = 0; index < names.length(); index++ {
+            separator := index == 0 ? "" : (index == names.length() - 1 ? " and " : ", ");
+            listed = `${listed}${separator}${names[index]}`;
+        }
+        level := player.instance.level;
+        return `${player.Name()} waits at Lv ${level:d}: master ${listed} to reach Lv ${level + 1:d}.`;
+    }
+
+    // Adds experience to the player's fighter, with the levels it reaches, the words they teach and any evolution. When
+    // its words hold it back, says which words to master: the first time its experience fills, and after each knock-out
+    // when `remind` is set.
+    static GainExperience :: (battle~ MonsterBattleSession, player~ Fighter, earned: i32, library: ContentLibrary, outcome: BattleOutcome, remind: bool) -> BattleOutcome {
         result~ BattleOutcome = outcome;
+        wasFull := IsFull(player);
         grown := Growth:::Gain(player.instance, player.definition, earned);
         player.instance = grown.instance;
         player.maximumHealth = Growth:::MaximumHealthOf(player.definition, player.instance);
@@ -419,6 +446,9 @@ private:
         }
         for actionId in grown.learnedActionIds {
             result = Learned(battle, player, actionId, library, result);
+        }
+        if grown.held && (remind || !wasFull) {
+            result.messages.add(HeldLine(player, library));
         }
         return Evolve(battle, player, library, result);
     }

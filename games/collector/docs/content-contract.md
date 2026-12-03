@@ -103,12 +103,12 @@ Defaults are in brackets. A field left out takes its default.
 | `meshPath` | asset path [""] | A model to draw it with instead of shapes. |
 | `tags` | list of text | Words a requirement or a rule set can select it by. The game gives no tag a meaning. |
 | `attributes` | map of text to number | `health`, `attack` and `speed` at level 1, which grow with the level. |
-| `learnset` | list of `level`, `actionId` | The actions it learns as it levels up. An instance fights with up to four of everything it has learned: a new one takes a free slot, and the player chooses the four on the team screen. |
+| `learnset` | list of `level`, `actionId` | The actions it learns as it levels up, at levels from 1 to 100 (the level cap). An instance fights with up to four of everything it has learned: a new one takes a free slot, and the player chooses the four on the team screen. An instance can't reach the level of its next learnset action until it has mastered every learnset action it has; its experience waits there. |
 | `catchRate` | number [0.5] | How easily a weakened one is caught. |
 | `experience` | whole number [40] | Experience it gives when beaten at level 5; more at higher levels and from a trainer. |
 | `stage` | whole number [1] | Its place in its evolution line, from 1. A move check may ask more of a later stage. |
 | `evolvesTo` | Definition id [""] | What it becomes on reaching `evolveLevel`; none when empty. |
-| `evolveLevel` | whole number [0] | The level it evolves at. It keeps its level, experience, numbers and chosen moves; moves the new definition teaches by then take any free slots. |
+| `evolveLevel` | whole number [0] | The level it evolves at, at most 100. It keeps its level, experience, numbers and chosen moves; moves the new definition teaches by then take any free slots. |
 
 ### Action
 

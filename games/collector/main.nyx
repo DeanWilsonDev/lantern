@@ -11,6 +11,7 @@ ItemUse :: import ItemUse;
 InputSettings :: import InputSettings;
 KeyHint :: import KeyHint;
 MoveChecks :: import MoveChecks;
+OwnedInstance :: import OwnedInstance;
 QuestionAudit :: import QuestionAudit;
 QuestionAuditResult :: import QuestionAuditResult;
 SaveSlots :: import SaveSlots;
@@ -181,19 +182,31 @@ private:
 
     // "brotling:14,pfoetchen:5": owns each definition at that level, in that order, so the first leads the team. A third
     // part, "brotling:9:reis+kochen", gives it those words from the pool and has it use them, and a fourth,
-    // "brotling:9:reis:7", has it landed each of them that many times already.
+    // "brotling:9:reis:7", has it landed each of them that many times already. A third part of "*" names the learnset
+    // words it has instead, without giving it pool words: "brotling:10:*:8" has mastered all of them. A level of
+    // "7+90" gives it that much experience on top of the level's own.
     AddTeam~: (team: string) -> void {
         guard team != "";
         for member in team.split(",") {
             parts := member.split(":");
             guard definition := game.library.FindDefinition(parts[0]) continue;
-            level := parts.length() > 1 ? WholeNumber(parts[1]) : game.pack.startingLevel;
+            levelParts: Array<string> = parts.length() > 1 ? parts[1].split("+") : [];
+            level := levelParts.length() > 0 ? WholeNumber(levelParts[0]) : game.pack.startingLevel;
             instanceId := game.progress.Add(definition, level, "debug", true);
-            if parts.length() > 2 {
-                game.progress.SetPoolWords(instanceId, parts[2].split("+"));
+            if levelParts.length() > 1 {
+                if added := game.progress.Instance(instanceId) {
+                    banked~ OwnedInstance = added;
+                    banked.experience = banked.experience + WholeNumber(levelParts[1]);
+                    game.progress.Store(banked);
+                }
+            }
+            learnsetWords := parts.length() > 2 && parts[2] == "*";
+            words: Array<string> = learnsetWords ? definition.LearnedUpTo(level) : (parts.length() > 2 ? parts[2].split("+") : []);
+            if parts.length() > 2 && !learnsetWords {
+                game.progress.SetPoolWords(instanceId, words);
             }
             if parts.length() > 3 {
-                for word in parts[2].split("+") {
+                for word in words {
                     game.progress.ChangeInstanceNumber(instanceId, `${Growth:::MASTERY}:${word}`, f32(WholeNumber(parts[3])));
                 }
             }
@@ -339,6 +352,7 @@ private:
         lantern:::debug:::SetValue("Collector/LeadWords", LeadWords());
         lantern:::debug:::SetValue("Collector/LeadPoolWords", LeadPoolWords());
         lantern:::debug:::SetValue("Collector/TeamNextWord", game.ui.teamDetail.nextWord);
+        lantern:::debug:::SetValue("Collector/TeamExperience", game.ui.teamDetail.experienceText);
         lantern:::debug:::SetValue("Collector/TeamWords", game.ui.teamDetail.moves.reduce((all: string, row: WordRowView) -> string {
             text := row.level == "" ? row.label : `${row.level} ${row.label}`;
             return all == "" ? text : `${all}|${text}`;

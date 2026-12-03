@@ -2,12 +2,13 @@ Definition :: import Definition;
 Math :: import standard:::Math;
 OwnedInstance :: import OwnedInstance;
 
-// What experience did to an instance: the instance as it now is, the levels it reached and the actions those levels
-// taught it.
+// What experience did to an instance: the instance as it now is, the levels it reached, the actions those levels
+// taught it, and whether its words held it back (`held`: it earned more than it could take).
 GrowthResult :: data {
     instance: OwnedInstance = {};
     levelsReached: Array<i32> = [];
     learnedActionIds: Array<string> = [];
+    held: bool = false;
 }
 
 // How an instance grows with its level: the numbers a battle uses, and the experience each level takes. These are the
@@ -16,11 +17,14 @@ GrowthResult :: data {
 //
 // - Health grows by a fifth of the base for each level above 1, attack and speed by an eighth.
 // - Reaching level L takes 7 × (L − 1)² experience in all, so level 5 is 112 and level 14 is 1183.
+// - Every monster can reach MAXIMUM_LEVEL, but not past its words: it can't reach the level of its next learnset word
+//   until it has mastered every learnset word it has. Its experience waits there, full, until it does. Words from its
+//   type's pool don't count.
 // - Beating an opponent is worth its definition's `experience` × its level ÷ 5, half as much again from a trainer.
 // - A boost item adds a share to one instance's attack or maximum health for good, kept in its numbers as
 //   "boost:attack" and "boost:health", up to MAXIMUM_BOOST each.
 Growth :: namespace {
-    MAXIMUM_LEVEL :: 50;
+    MAXIMUM_LEVEL :: 100;
     MOVE_SLOTS :: 4;
     MASTERY :: "mastery";
     LEVEL_TWO_MASTERY :: 3.0f;
@@ -108,6 +112,36 @@ Growth :: namespace {
         return learned.length() > 0 && MasteredCount(instance, definition) == learned.length();
     }
 
+    // The learnset words the instance has and hasn't mastered: what stands between it and its next learnset word.
+    WordsToMaster :: (instance: OwnedInstance, definition: Definition) -> Array<string> {
+        left~ Array<string> = [];
+        for actionId in definition.LearnedUpTo(instance.level) {
+            if WordLevel(instance, actionId) < MAXIMUM_WORD_LEVEL {
+                left.add(actionId);
+            }
+        }
+        return left;
+    }
+
+    // The first level above `level` at which the learnset teaches a word, or 0 when it teaches none after it.
+    NextWordLevel :: (definition: Definition, level: i32) -> i32 {
+        next~ i32 = 0;
+        for entry in definition.learnset {
+            if entry.level > level && (next == 0 || entry.level < next) {
+                next = entry.level;
+            }
+        }
+        return next;
+    }
+
+    // The level the instance waits at until it masters its learnset words, the one before its next learnset word; 0
+    // when nothing holds it back.
+    HeldAtLevel :: (instance: OwnedInstance, definition: Definition) -> i32 {
+        next := Math:::min(NextWordLevel(definition, instance.level), MAXIMUM_LEVEL);
+        guard next > 0 && WordsToMaster(instance, definition).length() > 0 return 0;
+        return Math:::max(instance.level, next - 1);
+    }
+
     // Experience for landing a word that isn't mastered yet: practice pays, more at higher levels.
     WordExperience :: (level: i32) -> i32 {
         return Math:::max(2, i32(Math:::round(f32(level) * 0.6f)));
@@ -148,14 +182,21 @@ Growth :: namespace {
 
     // Adds experience. Each level reached raises the maximum health (and the health with it, so a level-up heals by the
     // difference) and teaches the actions the learnset lists for it. A new word takes a free move slot; with all four
-    // full the player keeps the words they chose and can swap the new one in from the team screen.
+    // full the player keeps the words they chose and can swap the new one in from the team screen. Levelling stops
+    // where the instance is held (HeldAtLevel), and its experience fills only up to the next level's, so mastering its
+    // words lets it reach that level at once and no further.
     Gain :: (instance: OwnedInstance, definition: Definition, amount: i32) -> GrowthResult {
         grown~ OwnedInstance = instance;
         levels~ Array<i32> = [];
         learned~ Array<string> = [];
+        held~ bool = false;
         grown.experience = grown.experience + amount;
         reached := LevelFor(grown.experience);
         while grown.level < reached {
+            if HeldAtLevel(grown, definition) == grown.level {
+                held = true;
+                break;
+            }
             before := MaximumHealthOf(definition, grown);
             grown.level = grown.level + 1;
             grown.health = grown.health + MaximumHealthOf(definition, grown) - before;
@@ -164,7 +205,10 @@ Growth :: namespace {
                 learned.add(actionId);
             }
         }
+        if held {
+            grown.experience = Math:::max(instance.experience, ExperienceForLevel(grown.level + 1));
+        }
         grown.knownActionIds = WithLearned(grown.knownActionIds, learned);
-        return { instance: grown, levelsReached: levels, learnedActionIds: learned };
+        return { instance: grown, levelsReached: levels, learnedActionIds: learned, held: held };
     }
 }
