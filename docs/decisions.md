@@ -3075,3 +3075,13 @@ quizzes, word pools) also had only two or three choices.
 
 **Why:** a question with one or two choices is won by guessing, which Dean called game-breaking. Not reviewed by Dean
 beyond the ask.
+
+## D-347: The bonus word is purple, apart from the amber selection
+
+- The battle's bonus word button (`.kind-bonus` in `games/collector/ui/panel.cosmos`) is tinted purple (`--bonus`,
+  `--bonus-soft` and `--bonus-strong` in `global.cosmos`), not amber. When it has focus it keeps a stronger purple with
+  the white focus border, rather than turning amber like every other focused button.
+- Purple, because green is the Team button and the health bar and blue is the Run button and the XP bar, so neither
+  would stand out as "bonus".
+
+**Why:** the bonus word and the focused answer were both amber, which Dean said looked like two words were selected.
