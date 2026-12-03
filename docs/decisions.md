@@ -2612,3 +2612,14 @@ grammar.
 
 **Why:** Dean (2026-12-03) asked for each region to feel different, with caves, biomes and weather, so the game
 doesn't look the same everywhere.
+
+## D-322: Monster looks are a body plan plus features
+
+**Decision:** a definition's `look` is a body plan, optionally followed by features joined with "+"
+("quadruped+ears+tail"). The plans are `round`, `tall`, `long`, `winged`, `spiky`, `quadruped`, `serpent`, `bird`,
+`fish`, `insect`, `plant`, `blob` and `ghost`; the features are `horns`, `ears`, `tail`, `crest`, `spots`,
+`antennae`, `shell`, `leaves`, `mane` and `bow`. An unknown plan draws `round` and an unknown feature draws nothing, so
+an older pack still loads. The German pack lists every monster's look in `collector/tools/german_looks.py`: a line
+keeps a family likeness and its evolutions gain a feature or a bigger plan.
+
+**Why:** Dean (2026-12-03) asked for more varied monster models. Five plans for 93 monsters made many look alike.

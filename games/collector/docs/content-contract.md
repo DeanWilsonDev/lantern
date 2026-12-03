@@ -93,7 +93,7 @@ Defaults are in brackets. A field left out takes its default.
 | `displayName` | text | Its name. |
 | `description` | text [""] | One line shown on the team screen. |
 | `type` | text [""] | Its type, for the type chart. |
-| `look` | text ["round"] | How it is built from shapes: `round`, `tall`, `long`, `winged` or `spiky`. |
+| `look` | text ["round"] | How it is built from shapes: a body plan (`round`, `tall`, `long`, `winged`, `spiky`, `quadruped`, `serpent`, `bird`, `fish`, `insect`, `plant`, `blob` or `ghost`), optionally followed by features joined with "+" (`horns`, `ears`, `tail`, `crest`, `spots`, `antennae`, `shell`, `leaves`, `mane`, `bow`): "bird+crest+tail". |
 | `color`, `accent` | hex RGB | Its body colour and the colour of its details. |
 | `meshPath` | asset path [""] | A model to draw it with instead of shapes. |
 | `tags` | list of text | Words a requirement or a rule set can select it by. The game gives no tag a meaning. |
