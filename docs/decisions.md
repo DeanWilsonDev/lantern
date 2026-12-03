@@ -2691,3 +2691,21 @@ it needs a new vibe. there is not really any battling happening here so we shoul
 
 **Why:** Dean (2026-12-03): "can we add controller support? i would like to chuck this on my steam deck and just play
 it on there".
+
+## D-327: A Linux build is a folder with the packed game, its libraries and a launcher
+
+**Decision:** `engine/tools/package-linux-bundle.sh` (`mist run package-linux`) makes a Linux build that runs with no
+tools installed, for a Steam Deck or any other x86-64 Linux.
+
+- It packs the game with `package-game.sh`, then copies every library `ldd` lists for the packed `lantern` into `lib/`,
+  except glibc and the dynamic loader, which come from the machine. It fails if a library is still missing with only
+  `lib/` on the path.
+- The launcher, named after the game, puts `lib/` first on `LD_LIBRARY_PATH` (which wins over the Mist cache paths the
+  binary was linked with), sets `LANTERN_SAVE_DIRECTORY` to `~/.local/share/lantern/<game>/saves` so saves outlive the
+  unpacked build in the cache, and sets each `NAME=value` given to the script unless it is already set.
+- `mist run package-collector-deck` builds the collector with `COLLECTOR_PACK=german`.
+- The folder is also written as a `.tar.gz`, with a README that walks through adding it to Steam as a non-Steam game.
+- `package-game.sh` now leaves the game folder's `saves/` out of the package, so development saves don't ship.
+
+**Why:** Dean (2026-12-03), after controller support: "make the self contained linux build", to play the collector on
+his Steam Deck.
