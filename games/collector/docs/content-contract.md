@@ -175,11 +175,12 @@ can be caught), `collect` (the definition joins at once), `battle` (a Challenge 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `rows` | list of text | One symbol per tile, row 0 at the north edge; a tile's column is its x and its row its z. |
+| `heights` | list of text | Optional. How high the ground stands, one character per tile like `rows`; below. Without it the map is flat. |
 | `legend` | list | What each symbol is: `symbol`, `kind`, the fields its kind needs, and how it looks (`piece`, `color`). |
 | `spawn` | `x`, `z` | Where a new game stands in its start area. |
 | `characters` | list | People (or monsters) standing on tiles; below. |
 | `signs` | list of `x`, `z`, `text` | What reading the sign on that tile shows. |
-| `buildings` | list | Houses raised over a rectangle of wall tiles: `x`, `z`, `width`, `depth`, `wallColor`, `roofColor`. A door is drawn wherever an exit tile is the doorstep just south of it. |
+| `buildings` | list | Houses raised over a rectangle of wall tiles: `x`, `z`, `width`, `depth`, `wallColor`, `roofColor` and `floors` [1], each floor with its own row of windows. A door is drawn wherever an exit tile is the doorstep just south of it. A building stands on the ground of its north-west tile. |
 | `groundColor` | hex RGB ["7FAF5F"] | The ground under tiles that don't colour their own. |
 | `indoors` | bool [false] | An interior. |
 | `look` | object | Optional. The area's light, sky and weather; below. Without it the area has the default daylight. |
@@ -189,9 +190,19 @@ Legend kinds: `floor` (walkable), `wall`, `zone` (walkable, with `zoneId`), `gat
 Any entry may add `needs`: the tile can be walked only by a player who meets it (`bike`: riding the bike).
 A `piece` is one of `tree`, `pine`, `forest`, `bush`, `hedge`, `fence`, `water`, `wall`, `flowers`, `rock`, `lamp`,
 `bench`, `stall`, `sign`, `barrel`, `well`, `counter`, `shelf`, `table`, `bed`, `plant`, `rug`, `statue`, `snowpine`,
-`deadtree`, `autumntree`, `palm`, `boulder`, `cliff`, `ruin`, `torch`, `crystal`, `stalagmite`, `boat`, `reeds`, `wheat`
-and `mushroom`; `hedge`, `forest`, `wall`, `water`, `fence` and `cliff` are drawn as merged runs, so a long one costs a
-few shapes.
+`deadtree`, `autumntree`, `palm`, `boulder`, `cliff`, `ruin`, `torch`, `crystal`, `stalagmite`, `boat`, `reeds`, `wheat`,
+`mushroom` and `stairs`; `hedge`, `forest`, `wall`, `water`, `fence` and `cliff` are drawn as merged runs, so a long one
+costs a few shapes.
+
+Heights: each character of a `heights` row is the level of that tile's ground, `0` to `9`, then `a` to `z` (10 to 35),
+then `A` to `Z` (36 to 61). A level is a quarter of a metre. A step may climb or drop one level; a step onto or off a
+floor tile whose piece is `stairs` may climb or drop four, and a stairs tile is drawn as four steps climbing towards its
+higher neighbour, so it stands halfway up its flight. Anything steeper can't be walked, and a trainer can't see past it.
+Where open ground (floor, grass, an exit or a gate, not stairs or water) rises one level to open ground beside it, and
+the ground on its other side is no higher, the lower tile is drawn as a slope climbing to its neighbour, and someone
+standing on it stands halfway up.
+Heights are the same across the world: the content check warns when an exit between two outdoor maps and the tile it
+lands on are more than a level apart.
 
 A `look` (`AreaLook`) holds, each optional with the default in brackets: `sky` ["9CC3E6"], `fogStart` [40] and `fogEnd`
 [110] (metres), `fogColor` [the sky], `heightFog` [0, off; up to about 1], `sunColor` ["FFE6BE"], `sunHeight` [1, high
