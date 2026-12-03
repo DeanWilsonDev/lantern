@@ -2826,3 +2826,21 @@ a gap quiz, then a Satzbau exam of region 8's grammar with its three area Satzba
 
 **Why:** Dean (2026-12-03): one region per half CEFR level, with NPCs who "gradually talk more in german and get more
 difficult to understand" after region 5. The reviewer asked for the hosts' English lines to become German.
+
+## D-334: Region 10 (C1.2) is the spa country, and everyone there speaks only German
+
+**Decision:** the German pack's region 10 lies west of Gastheim, behind Wächterin Brunhilde's gate (Löffel-Abzeichen, a
+gap quiz, then a Satzbau exam of region 9's grammar with its three area Satzbau games and 340 words used right).
+
+- Areas: the Kurpark (a fountain, flowerbeds and benches), the Gartenhang (allotments with a compost ground that has
+  its own encounters), the spa town Heilbrunn (spa hotel, pharmacy, school, bathhouse, town hall, a house, gym 10) and
+  the Quellgrotte south of the Kurpark. Levels go up by 30 (`REGION_BUMP`).
+- Grammar (C1.2): indirekte Rede with Konjunktiv II and würde where the Konjunktiv I looks like the indicative,
+  Partizipialsätze and fixed phrases (genau genommen, offen gesagt), gleichwohl, nichtsdestotrotz, ungeachtet,
+  wenngleich, insofern als and demzufolge, da-words before a dass or zu clause, and the order of the Mittelfeld
+  (temporal, kausal, modal, lokal; pronouns first).
+- Speech: all 51 of the region's people speak only German, including two C2 wanderers and the children.
+- Monsters: six new lines of the Körper and Zuhause types learn lexicon words of levels 4 and 5, hardest first.
+
+**Why:** Dean (2026-12-03): one region per half CEFR level, with NPCs who "gradually talk more in german and get more
+difficult to understand" after region 5; from C1.2 on, nobody translates.
