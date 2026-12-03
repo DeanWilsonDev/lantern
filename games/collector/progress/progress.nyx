@@ -1,7 +1,9 @@
+Calendar :: import Calendar;
 ContentLibrary :: import ContentLibrary;
 Definition :: import Definition;
 Growth :: import Growth;
 ItemStack :: import ItemStack;
+Math :: import standard:::Math;
 OwnedInstance :: import OwnedInstance;
 
 // Everything about one playthrough that a save keeps: what the player owns, the flags content has set, where they are,
@@ -14,6 +16,14 @@ OwnedInstance :: import OwnedInstance;
 //   its earlier form caught), for the compendium.
 // - `seenWords` holds every word move the player has met, with the area it was first met in ("" when that isn't known),
 //   so a word is "unknown" only the first time.
+// - `collectedWords` is every lexicon word the player has collected, in the order they came, and `wordSources` says
+//   where each came from ("trainer:<challengeId>", "scroll", "monster" for one a monster had before words were
+//   collected). A monster uses the collected words of its own type up to its band (ShareLexicon).
+// - `wordLandings` is how many times the player has landed each lexicon word, whichever monster used it: a lexicon word
+//   is mastered once, for every monster.
+// - `wordReviewDue` is the day (Calendar) a mastered lexicon word comes back for review, and `wordReviewStep` how many
+//   reviews it has passed. A word due for review doesn't count as mastered until it is landed again, which sends it
+//   further out (Growth:::ReviewGapDays).
 // - `healAreaId`, `healX`, `healZ` is where the player wakes after their whole party faints: the last place they healed.
 //
 // Flags are plain strings. Content sets its own ("met-rowan"), and the game sets two kinds itself: "won:<challengeId>"
@@ -27,6 +37,13 @@ public:
     seen~ Array<string> = [];
     caught~ Array<string> = [];
     seenWords~ Dictionary<string, string> = {};
+    collectedWords~ Array<string> = [];
+    wordSources~ Dictionary<string, string> = {};
+    wordLandings~ Dictionary<string, f32> = {};
+    wordReviewDue~ Dictionary<string, f32> = {};
+    wordReviewStep~ Dictionary<string, f32> = {};
+    today~ i32 = 0;
+    lexiconSerial~ i32 = 0;
     flags~ Array<string> = [];
     currentAreaId~ string = "";
     tileX~ i32 = 0;
@@ -109,10 +126,12 @@ public:
         return seenWords[wordId];
     }
 
-    // Whatever the player owns has been seen and caught, and every word an owned monster has learned has been seen. Run
-    // after loading (so a save from before the compendium starts with what the player clearly knows) and after every
-    // battle outcome (a monster that evolved or learned a word).
+    // Whatever the player owns has been seen and caught, every word an owned monster has learned has been seen, and every
+    // monster's lexicon words are in step with the collection (ShareLexicon). Run after loading (so a save from before
+    // the compendium starts with what the player clearly knows) and after every battle outcome (a monster that evolved,
+    // levelled or landed a word).
     RecordWhatIsOwned~: (library: ContentLibrary) -> void {
+        ShareLexicon(library);
         for instance in instances {
             Catch(instance.definitionId);
             guard definition := library.FindDefinition(instance.definitionId) continue;
@@ -124,6 +143,192 @@ public:
 
     HasSeenWord :: (wordId: string) -> bool {
         return seenWords.containsKey(wordId);
+    }
+
+    HasCollected :: (wordId: string) -> bool {
+        return wordSources.containsKey(wordId);
+    }
+
+    // Adds a lexicon word to the collection. True when it is new.
+    Collect~: (wordId: string, source: string) -> bool {
+        guard wordId != "" && !wordSources.containsKey(wordId) return false;
+        collectedWords.add(wordId);
+        wordSources[wordId] = source;
+        SeeWord(wordId);
+        return true;
+    }
+
+    // Collects up to `count` words of `actionType`'s pool, at most band `maximumLevel`, that the player doesn't have yet,
+    // in the pool's order (easiest first as the pack writes it). Returns the words collected, maybe none.
+    CollectNext~: (library: ContentLibrary, actionType: string, maximumLevel: i32, count: i32, source: string) -> Array<string> {
+        collected~ Array<string> = [];
+        for step~ i32 = 0; step < count; step++ {
+            next := library.NextPoolWord(actionType, maximumLevel, collectedWords);
+            guard next != "" break;
+            Collect(next, source);
+            collected.add(next);
+        }
+        return collected;
+    }
+
+    // How many times the player has landed a lexicon word.
+    WordLandings :: (wordId: string) -> f32 {
+        guard wordLandings.containsKey(wordId) return 0.0f;
+        return wordLandings[wordId];
+    }
+
+    // Shares the lexicon again when the day has changed since the last time, so reviews come due while the game runs.
+    RefreshDay~: (library: ContentLibrary) -> void {
+        guard Calendar:::Today() != today;
+        ShareLexicon(library);
+    }
+
+    // Whether the player has mastered a lexicon word and it isn't due for review.
+    IsMasteredWord :: (wordId: string) -> bool {
+        return WordLandings(wordId) >= Growth:::LEVEL_THREE_MASTERY && !IsDueForReview(wordId);
+    }
+
+    // Whether a mastered lexicon word has come back for review.
+    IsDueForReview :: (wordId: string) -> bool {
+        guard wordReviewDue.containsKey(wordId) return false;
+        return f32(today) >= wordReviewDue[wordId];
+    }
+
+    // The mastered lexicon words due for review today, in the order they were collected.
+    DueReviews :: () -> Array<string> {
+        due~ Array<string> = [];
+        for wordId in collectedWords {
+            if IsDueForReview(wordId) {
+                due.add(wordId);
+            }
+        }
+        return due;
+    }
+
+    // Days until a mastered word's next review, 0 when it is due, -1 when it has none.
+    DaysToReview :: (wordId: string) -> i32 {
+        guard wordReviewDue.containsKey(wordId) return -1;
+        return Math:::max(0, i32(wordReviewDue[wordId]) - today);
+    }
+
+    // A lexicon word was landed: once it is mastered, its first review is set; when it was due, it is reviewed and
+    // comes back after a longer gap.
+    ReviewLanded~: (wordId: string, landed: f32) -> void {
+        guard landed >= Growth:::LEVEL_THREE_MASTERY;
+        if !wordReviewDue.containsKey(wordId) {
+            wordReviewStep[wordId] = 0.0f;
+            wordReviewDue[wordId] = f32(today + Growth:::ReviewGapDays(0));
+            return;
+        }
+        guard IsDueForReview(wordId);
+        step := Math:::min(i32(wordReviewStep[wordId]) + 1, Growth:::LAST_REVIEW_STEP);
+        wordReviewStep[wordId] = f32(step);
+        wordReviewDue[wordId] = f32(today + Growth:::ReviewGapDays(step));
+    }
+
+    // How many collected words of `actionType` the player has mastered, not counting those due for review.
+    MasteredWordsOf :: (library: ContentLibrary, actionType: string) -> i32 {
+        mastered~ i32 = 0;
+        for wordId in collectedWords {
+            if library.PoolWordType(wordId) == actionType && IsMasteredWord(wordId) {
+                mastered++;
+            }
+        }
+        return mastered;
+    }
+
+    // The player's rank in a topic: one per Growth:::TOPIC_RANK_WORDS mastered words of it, up to Growth:::MAXIMUM_TOPIC_RANK.
+    TopicRank :: (library: ContentLibrary, actionType: string) -> i32 {
+        return Math:::min(Growth:::MAXIMUM_TOPIC_RANK, MasteredWordsOf(library, actionType) / Growth:::TOPIC_RANK_WORDS);
+    }
+
+    // Keeps every monster's lexicon words in step with the player's collection. First each monster's landings of its
+    // lexicon words since the last sync are added to the player's, so a word landed in a battle counts for everyone (a
+    // word that wasn't collected yet, from an older save, takes the most any monster has); then
+    // each monster gets the collected words of its own type up to its band (Growth:::PoolLevel), in the order they were
+    // collected, each with the player's landings, and its topic rank. A word it didn't have before takes a free move
+    // slot.
+    ShareLexicon~: (library: ContentLibrary) -> void {
+        today = Calendar:::Today();
+        lexiconSerial++;
+        sharedBefore := wordLandings;
+        collectedBefore := wordSources;
+        for instance in instances {
+            for wordId in instance.poolActionIds {
+                alreadyCollected := collectedBefore.containsKey(wordId);
+                Collect(wordId, "monster");
+                landed := instance.Number(`${Growth:::MASTERY}:${wordId}`);
+                before := sharedBefore.containsKey(wordId) ? sharedBefore[wordId] : 0.0f;
+                guard landed > before continue;
+                total := alreadyCollected ? WordLandings(wordId) + landed - before : Math:::max(WordLandings(wordId), landed);
+                wordLandings[wordId] = total;
+                ReviewLanded(wordId, total);
+            }
+        }
+        usableByBand~ Dictionary<string, Array<string>> = {};
+        ranks~ Dictionary<string, i32> = {};
+        for index~ i32 = 0; index < instances.length(); index++ {
+            instance~ OwnedInstance = instances[index];
+            guard definition := library.FindDefinition(instance.definitionId) continue;
+            band := Growth:::PoolLevel(instance, definition);
+            key := `${definition.type}:${band:d}`;
+            if !usableByBand.containsKey(key) {
+                usableByBand[key] = UsableWords(library, definition.type, band);
+            }
+            usable := usableByBand[key];
+            fresh~ Array<string> = [];
+            for wordId in usable {
+                if !instance.poolActionIds.contains(wordId) {
+                    fresh.add(wordId);
+                }
+                landed := WordLandings(wordId);
+                if landed > 0.0f {
+                    instance.numbers[`${Growth:::MASTERY}:${wordId}`] = landed;
+                }
+            }
+            instance.poolActionIds = ReviewOrder(usable);
+            instance.knownActionIds = Growth:::WithLearned(instance.knownActionIds, fresh);
+            if !ranks.containsKey(definition.type) {
+                ranks[definition.type] = TopicRank(library, definition.type);
+            }
+            instance.numbers[Growth:::TOPIC_RANK] = f32(ranks[definition.type]);
+            instances[index] = instance;
+        }
+    }
+
+    // Words due for review first, then words not yet mastered, then mastered ones, each in the order they were collected.
+    ReviewOrder :: (wordIds: Array<string>) -> Array<string> {
+        due~ Array<string> = [];
+        learning~ Array<string> = [];
+        mastered~ Array<string> = [];
+        for wordId in wordIds {
+            if IsDueForReview(wordId) {
+                due.add(wordId);
+            } else if WordLandings(wordId) >= Growth:::LEVEL_THREE_MASTERY {
+                mastered.add(wordId);
+            } else {
+                learning.add(wordId);
+            }
+        }
+        ordered~ Array<string> = due;
+        for wordId in learning {
+            ordered.add(wordId);
+        }
+        for wordId in mastered {
+            ordered.add(wordId);
+        }
+        return ordered;
+    }
+
+    // The collected words of `actionType` at most band `maximumLevel`, in the order they were collected.
+    UsableWords :: (library: ContentLibrary, actionType: string, maximumLevel: i32) -> Array<string> {
+        usable~ Array<string> = [];
+        for wordId in collectedWords {
+            if library.PoolWordType(wordId) == actionType && library.PoolWordLevel(wordId) <= maximumLevel {
+                usable.add(wordId);
+            }
+        }
+        return usable;
     }
 
     IndexOfInstance :: (instanceId: i32) -> i32 {
@@ -219,19 +424,15 @@ public:
         instances[index] = instance;
     }
 
-    // Gives an instance words from its pool and has it use them, first in its move slots.
+    // Has an instance use lexicon words, first in its move slots, as an older save would (for tests and showcases): the
+    // next ShareLexicon collects them.
     SetPoolWords~: (instanceId: i32, words: Array<string>) -> void {
         index := IndexOfInstance(instanceId);
         guard index >= 0;
         instance~ OwnedInstance = instances[index];
         instance.poolActionIds = words;
-        equipped~ Array<string> = words;
-        for actionId in instance.knownActionIds {
-            if equipped.length() < Growth:::MOVE_SLOTS && !equipped.contains(actionId) {
-                equipped.add(actionId);
-            }
-        }
-        instance.knownActionIds = equipped;
+        equipped: Array<string> = [];
+        instance.knownActionIds = Growth:::WithLearned(Growth:::WithLearned(equipped, words), instance.knownActionIds);
         instances[index] = instance;
     }
 
