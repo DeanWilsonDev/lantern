@@ -35,6 +35,13 @@ ContentEntry :: data {
     value: Json:::Value? = null;
 }
 
+// The ids of one type's files, in the order they were read. A class, so the library can add to one in place while it
+// loads.
+ContentIdList :: class {
+public:
+    ids~ Array<string> = [];
+}
+
 // Everything the game knows about its content, read from assets/content.json. The engine bakes that file from the
 // Calamus files in content/ whenever the game starts from its folder or a content file changes (the game never reads
 // Calamus itself). Only one pack's files are kept: those under content/packs/<pack>/.
@@ -46,14 +53,19 @@ public:
     packId~ string = "";
     entries~ Array<ContentEntry> = [];
     indexByKey~ Dictionary<string, i32> = {};
+    idsByType~ Dictionary<string, ContentIdList> = {};
+    poolsByType~ Dictionary<string, ContentIdList> = {};
 
     static BAKED_CONTENT_FILE :: "content.json";
+    static LEXICON_TYPE :: "Lexicon";
 
     // Reads the baked content and keeps the pack's files. Throws NotFound when the pack doesn't exist.
     Load~: (pack: string) -> void {
         packId = pack;
         entries = [];
         indexByKey = {};
+        idsByType = {};
+        poolsByType = {};
         document := Json:::parseString(lantern:::files:::ReadText(BAKED_CONTENT_FILE));
         prefix := `packs/${pack}/`;
         for file in JsonRead:::Objects(document, "files") {
@@ -63,15 +75,12 @@ public:
             }
             guard value := Json:::get(file, "value") continue;
             parts := path.split("/");
-            entry: ContentEntry = {
-                path: path,
-                typeName: JsonRead:::Text(file, "type", ""),
-                id: parts[parts.length() - 1],
-                value: value
-            };
-            indexByKey[Key(entry.typeName, entry.id)] = entries.length();
-            indexByKey[`path:${path}`] = entries.length();
-            entries.add(entry);
+            typeName := JsonRead:::Text(file, "type", "");
+            if typeName == LEXICON_TYPE {
+                AddLexicon(path, value);
+                continue;
+            }
+            AddEntry({ path: path, typeName: typeName, id: parts[parts.length() - 1], value: value });
         }
         guard Has("Pack", "pack") throw Error:::NotFound(`content/packs/${pack}/pack.calamus is missing`);
     }
@@ -94,13 +103,72 @@ public:
 
     // The ids of every file of a type, in name order.
     IdsOf :: (typeName: string) -> Array<string> {
-        ids~ Array<string> = [];
-        for entry in entries {
-            if entry.typeName == typeName {
-                ids.add(entry.id);
+        guard idsByType.containsKey(typeName) return [];
+        return idsByType[typeName].ids;
+    }
+
+    // The first word of an action type's pool (its lexicon words, in the order written) whose `level` is at most
+    // `maximumLevel` and which isn't in `known`. "" when there is none left.
+    NextPoolWord :: (actionType: string, maximumLevel: i32, known: Array<string>) -> string {
+        guard poolsByType.containsKey(actionType) return "";
+        pool := poolsByType[actionType];
+        count := pool.ids.length();
+        for index~ i32 = 0; index < count; index++ {
+            id := pool.ids[index];
+            guard !known.contains(id) continue;
+            guard word := Raw("Action", id) continue;
+            if JsonRead:::Whole(word, "level", 1) <= maximumLevel {
+                return id;
             }
         }
-        return ids;
+        return "";
+    }
+
+    // How many words an action type's pool holds.
+    PoolSize :: (actionType: string) -> i32 {
+        guard poolsByType.containsKey(actionType) return 0;
+        return poolsByType[actionType].ids.length();
+    }
+
+    // How many ids a type has, without copying them.
+    CountOf :: (typeName: string) -> i32 {
+        guard idsByType.containsKey(typeName) return 0;
+        return idsByType[typeName].ids.length();
+    }
+
+    // One id of a type, by its place in IdsOf, without copying the list. "" when out of range.
+    IdOfAt :: (typeName: string, index: i32) -> string {
+        guard idsByType.containsKey(typeName) return "";
+        list := idsByType[typeName];
+        guard index >= 0 && index < list.ids.length() return "";
+        return list.ids[index];
+    }
+
+    // A lexicon file holds many words, each the value an Action file would have (with an `id`), so one word needs a few
+    // lines instead of a file. Each word is kept as an Action: everything that reads actions reads it the same way.
+    AddLexicon~: (path: string, value: Json:::Value) -> void {
+        for word in JsonRead:::Objects(value, "words") {
+            id := JsonRead:::Text(word, "id", "");
+            guard id != "" continue;
+            AddEntry({ path: `${path}#${id}`, typeName: "Action", id: id, value: word });
+            actionType := JsonRead:::Text(word, "type", "");
+            if !poolsByType.containsKey(actionType) {
+                poolsByType[actionType] = new ContentIdList();
+            }
+            pool ~= poolsByType[actionType];
+            pool.ids.add(id);
+        }
+    }
+
+    AddEntry~: (entry: ContentEntry) -> void {
+        indexByKey[Key(entry.typeName, entry.id)] = entries.length();
+        indexByKey[`path:${entry.path}`] = entries.length();
+        entries.add(entry);
+        if !idsByType.containsKey(entry.typeName) {
+            idsByType[entry.typeName] = new ContentIdList();
+        }
+        list ~= idsByType[entry.typeName];
+        list.ids.add(entry.id);
     }
 
     ReadPack :: () -> Pack {
@@ -159,6 +227,7 @@ public:
             type: JsonRead:::Text(value, "type", ""),
             power: JsonRead:::Number(value, "power", 4.0f),
             effect: JsonRead:::Text(value, "effect", ""),
+            level: JsonRead:::Whole(value, "level", 1),
             source: value
         };
     }

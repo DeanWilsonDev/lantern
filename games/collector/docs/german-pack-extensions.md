@@ -14,6 +14,10 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   Freizeit, Arbeit, Zeit, Reisen and Gefühle. A monster's type is its topic. The three starters evolve twice, the rest once, and a later
   stage learns harder words (compound nouns, separable and modal verbs, harder adjectives).
 - 427 word moves (nouns, verbs and adjectives), each an Action file with a pool of 2,848 questions in all.
+- The lexicon (`lexicon/<topic>-NN.calamus`): thousands more words, a few lines each, written one line per word in
+  the project files' `collector/tools/lexicon/<topic>.txt` and expanded by `german_lexicon.py` (regular verb forms,
+  participles and comparisons are worked out; irregular ones are written out). Each has a `level` from 1 (first words)
+  to 5. A monster learns its topic's lexicon words in that order as it levels and masters words.
 - A type chart: Essen beats Tiere beats Natur beats Stadt beats Zuhause beats Essen, and Kleidung beats Körper beats
   Freizeit beats Arbeit beats Kleidung (x2 one way, x0.5 the other), with a few cross matches. Reisen beats Zeit and Stadt, Gefühle beats Reisen and Menschen, and Arbeit, Natur and Menschen
   beat Gefühle or Reisen.
@@ -40,6 +44,11 @@ and run them again rather than editing the files by hand. Then bake with the
 `the-committed-baked-content-matches-the-calamus-files` test and `LANTERN_UPDATE_BAKED_CONTENT=1`.
 
 ## How a word is asked
+
+A lexicon word has no `questions`: `pack-rules/german/word-questions.nyx` builds them from its fields. Tier 1 asks
+what it means both ways (the wrong choices are other words of the same kind); tier 2 a noun's plural, a verb's Perfekt
+participle and an adjective's comparative; tier 3 a noun's accusative and dative article, a verb's helper and an
+adjective's superlative. The rest of this section is about the hand-made words.
 
 Each word's `questions` is a pool. Every question has a tier (`stage`):
 
