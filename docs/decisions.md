@@ -2623,3 +2623,18 @@ an older pack still loads. The German pack lists every monster's look in `collec
 keeps a family likeness and its evolutions gain a feature or a bigger plan.
 
 **Why:** Dean (2026-12-03) asked for more varied monster models. Five plans for 93 monsters made many look alike.
+
+## D-323: A steep ramp, and each region's gate examines its grammar
+
+**Decision:** in the German pack every wild monster and every opponent gets extra levels by region (none in region 1,
+then 2, 4, 7 and 10), on top of the hand-written levels, and trainer rewards follow. A region's gate now wants, besides
+the gym badge, the region's sentence-building games (including its cave's) and more words used right in battle (25,
+55, 100, 140), and from the second gate on its guard's challenge is a Satzbau exam with only two misses: whole
+sentences in the region's grammar (the verb bracket and cases; side clauses and the Plusquamperfekt; relative clauses,
+Präteritum and zu, the last one explained in German). The gate's locked message lists what is missing and where to
+learn it. Weisenburg's gym also wants the Gelehrtenpfad's and the Runengewölbe's sentences. This lives in
+`collector/tools/german_ramp.py`.
+
+**Why:** Dean (2026-12-03) wants difficulty to ramp up fairly steeply, later regions to be hard, players to construct
+harder sentences as they learn more structures, and players who don't understand them to be incentivised to go back
+and learn them before continuing.
