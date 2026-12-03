@@ -188,10 +188,13 @@ Legend kinds: `floor` (walkable), `wall`, `zone` (walkable, with `zoneId`), `gat
 Any entry may also have `needs`: the id of a FieldSkill (below) the player must be able to use to walk on the tile,
 whatever its kind. Swimmable water is a `floor` with `piece` `water` that needs a swimming skill, water with encounters
 a `zone` with the same piece and need, and a dive spot an `exit` that needs a diving skill.
+A `zone` tile is drawn as tall grass unless it names a `piece`: then that piece is drawn instead, on the map's ground,
+so a cave floor (`bare`, nothing drawn), water or coral can roll encounters on every tile without grass in it.
 A `piece` is one of `tree`, `pine`, `forest`, `bush`, `hedge`, `fence`, `water`, `wall`, `flowers`, `rock`, `lamp`,
 `bench`, `stall`, `sign`, `barrel`, `well`, `counter`, `shelf`, `table`, `bed`, `plant`, `rug`, `statue`, `snowpine`,
 `deadtree`, `autumntree`, `palm`, `boulder`, `cliff`, `ruin`, `torch`, `crystal`, `stalagmite`, `boat`, `reeds`, `wheat`,
-`mushroom`, `darkness` (a pitch-black block over a passage), `thornbush`, `waterfall` and `divespot`; `hedge`, `forest`, `wall`, `water`, `fence` and `cliff` are drawn as merged runs, so a long one costs a
+`mushroom`, `darkness` (a pitch-black block over a passage), `thornbush`, `waterfall`, `divespot`, `coral` and `bare`
+(nothing); `hedge`, `forest`, `wall`, `water`, `fence` and `cliff` are drawn as merged runs, so a long one costs a
 few shapes.
 
 A `look` (`AreaLook`) holds, each optional with the default in brackets: `sky` ["9CC3E6"], `fogStart` [40] and `fogEnd`
@@ -255,6 +258,7 @@ boulder, fly. Tiles name it in their legend's `needs`.
 | `blockedLine` | text | What the player is told on walking into, or looking at, a tile they can't pass yet. |
 | `usedLine` | text | The toast when it is used: on stepping onto its tiles, clearing one, or arriving somewhere. |
 | `removesPiece` | bool [false] | Once one of its tiles can be passed (cleared, or the requirement holds), its scenery piece isn't drawn. |
+| `ride` | bool [false] | On a tile that needs it, the player rides the first monster of their team instead of walking (swimming, diving). |
 | `destinations` | list | A travel skill's places: `areaId`, `displayName`, `x` and `z` (the map's spawn tile when below 0). Only areas the player has been to are offered. |
 
 ### Requirement

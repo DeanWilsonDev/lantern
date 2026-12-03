@@ -2910,9 +2910,13 @@ Leuchtenburg, its cave a flooded sea grotto lit by water instead of torches, and
 - Nothing required sits behind a field word. `german_traversal.py` checks every map it changes: without any field word
   everything reachable before still is, and with all of them no exit past a gate becomes reachable.
 - Diving is an exit tile that needs the diving skill, so an underwater area is an ordinary area.
-- The player isn't drawn swimming; they walk on the water. A swimming pose is follow-up work.
+- On water and underwater the player rides the first monster of their team (FieldSkill `ride`), sitting on its back.
+- Caves and water roll encounters on every open tile, not in grass patches: a zone tile that names a piece draws that
+  piece instead of grass (`bare` for a cave floor). The underwater cave has open water and coral, two zones with
+  different monsters, the rarer ones in the coral. Every area already has its own zones and tables.
 
 **Why:** Dean (2026-12-03): words that help traverse the world, like the moves a monster game teaches for getting
 around, and water that opens areas once the ability is unlocked; one existing region turned water-heavy, to break up
-the run of dark caves, maybe with an underwater cave.
+the run of dark caves, maybe with an underwater cave. Then (16:31): ride a monster instead of walking on water, caves
+and water behave like grass without grass in them, coral underwater with its own monsters.
 
