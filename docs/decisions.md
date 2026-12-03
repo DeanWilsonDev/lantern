@@ -3310,3 +3310,15 @@ screen, comes first in its monster's list, and doesn't count towards a topic ran
 from the local date (`Calendar`); `COLLECTOR_TODAY` stands in for it in tests. Save format 5 keeps `wordReviewDue` and
 `wordReviewStep`. Real days were chosen because reviews are about the player's memory, which fades while the game is
 closed; play time would let a word stay "fresh" for months between sessions.
+
+## D-361: Words hold evolution, not levels
+
+Dean (2026-12-03, after playing D-357): a monster held at Lv 4 until it mastered 3 words couldn't keep up with the
+first area's Lv 7s. He chose, on a card, to move the gate: a monster now levels freely up to its evolve level whatever
+its words, and waits there, neither growing nor evolving, until every learnset word it has is mastered
+(`Growth:::GateLevel`, `Growth:::ReadyToEvolve`). A form that doesn't evolve (or is already past its evolve level) waits
+at each tenth level (10, 20, ...) the same way. One evolution happens per win: a monster past two evolve levels evolves
+once, then masters the new form's words before the next. Lexicon words still don't count. The battle and team screen
+say "master ... to evolve" at an evolve level and "to reach Lv N" at a tenth level. This replaces D-357's gate at the
+level before each new learnset word. Not chosen for now: a level cap per badge (10 at first, Lv 100 from the tenth
+badge).

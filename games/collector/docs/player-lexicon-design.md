@@ -1,7 +1,7 @@
 # Lexicon words the player collects
 
 A pack has two kinds of word move. **Learnset words** belong to a monster: a short, hand-picked list at fixed levels,
-which make the monster what it is and hold its level back until they are mastered (D-357). **Lexicon words** are the
+which make the monster what it is and hold it at its evolve level until they are mastered (D-357, D-361). **Lexicon words** are the
 pack's big shared vocabulary, grouped by topic (the monster types) and by band (1 to 5, how hard a word is). This page is
 about the second kind.
 
@@ -41,7 +41,8 @@ Landing a lexicon word counts for the player: 3 landings for word level 2 and 8 
 by every monster that can use the word. Mastering "Chefin" with one Arbeit monster masters it for all of them, because the
 player is the one who learned it.
 
-Learnset words stay per monster and keep gating levels: a monster still has to master its own words to grow.
+Learnset words stay per monster and keep their gate: a monster still has to master its own words to evolve and grow
+past its evolve level (D-361).
 
 ### Why master lexicon words
 
