@@ -177,6 +177,7 @@ A character is `id`, `displayName`, `x`, `z`, `color`, `accent`, `hair`, `facing
 | `opponentName` | text | Who or what the player is up against. |
 | `ruleSetId` | text | The rule set that plays it. |
 | `parameters` | anything | Read only by that rule set. |
+| `badge` | text | Optional. The badge a win awards, such as a gym's. The game counts and lists the badges won. |
 
 `monster-battle` reads `opponents` (a list of `definitionId`, `level`), `reward` (coins for a win), `wild` and
 `lessonPages` (shown before the first turn).
@@ -250,8 +251,8 @@ call `ShowTally` to count down what is left and the misses still allowed), `play
 An outcome lists `messages`, `updatedInstances` (the team's instances as the battle left them), `caught` (definitions to
 add at a level and health), `coinsDelta`, `itemChanges` (`itemId`, `delta`), `collectDefinitionIds`, `setFlags`,
 `finished`, `won` and `defeated` (the whole team fainted: the player wakes at the last place they healed). The game
-applies these to the progress, sets `won:<challenge>` on a win against a trainer, and opens any gate whose challenge it
-was.
+applies these to the progress, sets `won:<challenge>` on a win against a trainer, opens any gate whose challenge it
+was, and on the first win of a challenge with a `badge` says so in the battle text and with a toast back in the world.
 
 A move check (`rules/move-check.nyx`, listed in `rules/move-checks.nyx`) gives `monster-battle` a `MoveQuestion` before
 an action lands (`Attack`) and before the opponent's lands (`Defence`), a page explaining an action (`Lesson`) and a page
