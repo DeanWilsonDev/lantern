@@ -130,7 +130,8 @@ and run them again rather than editing the files by hand. Then bake with the
 A lexicon word has no `questions`: `pack-rules/german/word-questions.nyx` builds them from its fields. Tier 1 asks
 what it means both ways (the wrong choices are other words of the same kind); tier 2 a noun's plural, a verb's Perfekt
 participle and an adjective's comparative; tier 3 a noun's accusative and dative article, a verb's helper and an
-adjective's superlative. The rest of this section is about the hand-made words.
+adjective's superlative. Every question offers four choices, one right (D-346); the content check reports a written one
+with fewer. The rest of this section is about the hand-made words.
 
 Each word's `questions` is a pool. Every question has a tier (`stage`):
 
