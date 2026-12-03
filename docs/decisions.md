@@ -2903,10 +2903,11 @@ ledge. Raised ground is drawn as columns of earth under the ground colour, stair
 outdoor areas one altitude, gives each area a profile (base altitude, hills, how steeply its natural sides rise,
 summits, a raised gym square), and smooths the ground so a walkable step never climbs more than a level. Bergpass,
 Quellbad, Wolkenhang, Frostweg, Schneehain, Hammerstadt, Rebenhang, Gartenhang, Heilbrunn and Zeitenweg are the
-mountains; the coast and the moor stay low. Gyms stand on a square a metre (Uhrenberg, Hammerstadt and Sternheim: two)
-above the town; inns, libraries and town halls have a raised floor or gallery inside,
+mountains; the coast and the moor stay low. Gyms stand on a square a metre above the town; inns, libraries and town halls have a raised floor or gallery inside,
 and gym leaders a podium. One-level rises on open ground are drawn as slopes, so a hillside reads as a gentle ramp rather
-than a staircase. Stairs go only where a path leads in, as wide as the path, with two clear tiles in front of the foot
+than a staircase. Hills follow long, blurred noise, so the ground forms broad terraces rather than
+tile-sized bumps. Stairs are always a single straight flight, one tile deep, climbing one way, and go only where a
+path leads in, as wide as the path, with two clear tiles in front of the foot
 and a clear landing at the top; a square's edges are moved off any path that runs alongside them, and a square is
 only raised if every path crossing its edge gets such a flight, so no path ends at a ledge. Rooms get one flight near
 the middle, and counters and tables stay downstairs. Areas the table doesn't know (caves, new maps from other passes) take their roads' levels from
