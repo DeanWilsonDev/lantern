@@ -3135,3 +3135,45 @@ positions and fails on any such line; drawn as boxes, 10 of the 48 show one.
 
 **Provisional** (not reviewed by Dean): the 2 cm gap. A step's face starts 2 cm below the top's edge, which can't be seen
 at the collector's camera distance.
+
+## D-350: The team screen lists every word a monster learns
+
+Dean (2026-12-03) asked for a list on the monster's summary page of every word it can learn and at what level, with
+locked words hidden as ???, so the player can see how far away the next word is and when a monster won't learn any
+more.
+
+- The team screen's detail panel adds the monster's attack and speed and a line saying when its next learnset word
+  comes ("Next word at Lv 8, 3 levels to go"), that its learnset is done, or that it learns nothing more.
+- L (View on a gamepad) swaps the stats for the list: one row per learnset word in level order with a level column,
+  learned words by name with their gloss and power, words still to come as ??? with "in 3 levels", "next level" or
+  "when it evolves". It opens on the next word to come, Up and Down scroll, A and D (L1 and R1) page, L or Esc closes.
+  Learned lexicon words follow as "Extra" rows, and the last row counts the lexicon words of its type it has learned
+  ("12 of 646 Essen words") and when the next can come, or says "Learns nothing more".
+- `LearnPlans:::Of` (games/collector/progress/learn-plan.nyx) works the plan out from the same rules the battle uses:
+  a later form's learnset replaces the old one's from the evolve level, words and evolutions past
+  `Growth:::MAXIMUM_LEVEL` are left out because the monster never reaches them, and a word the old form would teach
+  after evolving is dropped unless the new form teaches it too.
+- Locked lexicon words are counted, never listed: the plan checks the pool once per band and form (at most a dozen
+  lookups), and the team screen keeps the plan until the monster's id, form, level or lexicon words change, so a
+  10,000-word pack costs nothing per frame.
+- Test: `the-team-screen-lists-every-word-a-monster-learns`. `COLLECTOR_SHOWCASE=collection:learns` opens the list.
+
+**Why:** Dean's ask. Hiding locked words keeps the surprise while still showing the level. Not reviewed by Dean beyond
+the ask.
+
+## D-351: Lexicon words come only from mastering a word
+
+Dean (2026-12-03) noticed monsters learning words faster than he could level each one up. Counting the German pack: a
+learnset holds about 12 words (one every 3 to 4 levels), but every level up and every mastered word also taught a
+lexicon word, so a Lv 20 monster had about 8 learnset words and 19 or more lexicon words for its four slots, each
+needing 8 landings to master.
+
+- Reaching a level no longer teaches a lexicon word. Mastering a word still does (`MonsterBattle:::LearnFromPool`), so
+  new lexicon words come as fast as old ones are learned.
+- The learnset still teaches at its levels, and evolving still teaches the new form's words.
+
+**Why:** Dean chose "only on mastering a word" on a decision card, over every third level plus mastery and keeping it
+as it was.
+
+Found while counting: player monsters stop at `Growth:::MAXIMUM_LEVEL` (50), but 40 of the 90 evolutions are above
+Lv 50, 558 of 2,181 learnset entries (26%) are above it, and opponents go up to Lv 157. That's left for its own change.
