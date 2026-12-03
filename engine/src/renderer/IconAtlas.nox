@@ -51,31 +51,40 @@ lantern:::renderer :: namespace {
         }
     }
 
+    /** Where each icon goes in a font's grown atlas, and how big that atlas is. */
+    IconLayout :: struct {
+        atlasWidth~ u32 = 0;
+        atlasHeight~ u32 = 0;
+    }
+
     /**
-     * Packs a sheet's icons into a font's atlas, below the glyphs, so overlay icons draw from the same texture as text
-     * and the overlay stays one draw call. The atlas grows (and widens to `ICON_ATLAS_MINIMUM_WIDTH`), so every uv the
-     * font already has is scaled to match. Each icon is blown up `ICON_ATLAS_UPSCALE` times with hard edges. The caller
-     * uploads the atlas again.
+     * The atlas size that holds a font's glyphs above every icon of `sheet`, each blown up `ICON_ATLAS_UPSCALE` times.
+     * The atlas widens to `ICON_ATLAS_MINIMUM_WIDTH`, and further when one icon is wider than that. `corners` gets each
+     * icon's top left corner, x then y.
      */
-    AddIcons :: (font: Font~*, sheet: IconSheet*) -> void {
+    IconLayoutFor :: (font: Font*, sheet: IconSheet*, corners: Array<u32>!~*) -> IconLayout {
         oldWidth: u32 = font->atlas->width;
         oldHeight: u32 = font->atlas->height;
-        atlasWidth: u32 = oldWidth < ICON_ATLAS_MINIMUM_WIDTH ? ICON_ATLAS_MINIMUM_WIDTH : oldWidth;
-        corners~ Array<u32>! = [];
-        defer delete corners;
+        atlasWidth~ u32 = oldWidth < ICON_ATLAS_MINIMUM_WIDTH ? ICON_ATLAS_MINIMUM_WIDTH : oldWidth;
+        for index~ usize = 0; index < sheet->rects.length(); index += 1 {
+            needed: u32 = sheet->rects[index].width * ICON_ATLAS_UPSCALE + ICON_ATLAS_PADDING * 2;
+            while atlasWidth < needed {
+                atlasWidth *= 2;
+            }
+        }
         cursorX~ u32 = ICON_ATLAS_PADDING;
         cursorY~ u32 = oldHeight + ICON_ATLAS_PADDING;
         rowHeight~ u32 = 0;
         for index~ usize = 0; index < sheet->rects.length(); index += 1 {
             width: u32 = sheet->rects[index].width * ICON_ATLAS_UPSCALE;
             height: u32 = sheet->rects[index].height * ICON_ATLAS_UPSCALE;
-            if cursorX + width + ICON_ATLAS_PADDING > atlasWidth {
+            if cursorX + width + ICON_ATLAS_PADDING > atlasWidth && cursorX > ICON_ATLAS_PADDING {
                 cursorX = ICON_ATLAS_PADDING;
                 cursorY += rowHeight + ICON_ATLAS_PADDING * 2;
                 rowHeight = 0;
             }
-            corners.push(cursorX);
-            corners.push(cursorY);
+            corners->push(cursorX);
+            corners->push(cursorY);
             cursorX += width + ICON_ATLAS_PADDING * 2;
             if height > rowHeight {
                 rowHeight = height;
@@ -85,10 +94,22 @@ lantern:::renderer :: namespace {
         while atlasHeight < cursorY + rowHeight + ICON_ATLAS_PADDING {
             atlasHeight *= 2;
         }
+        return IconLayout { atlasWidth: atlasWidth, atlasHeight: atlasHeight };
+    }
 
-        grown := new TextureData(atlasWidth, atlasHeight, font->atlas->filter, font->atlas->wrap);
-        for y~ u32 = 0; y < atlasHeight; y += 1 {
-            for x~ u32 = 0; x < atlasWidth; x += 1 {
+    /**
+     * A copy of a font's atlas grown to hold `sheet`'s icons below the glyphs (see `IconLayoutFor`). The font is left as
+     * it is, so a caller can upload the new atlas before committing to it with `UseIconAtlas`.
+     */
+    IconAtlasFor :: (font: Font*, sheet: IconSheet*) -> TextureData*! {
+        corners~ Array<u32>! = [];
+        defer delete corners;
+        layout: IconLayout = IconLayoutFor(font, sheet, corners);
+        oldWidth: u32 = font->atlas->width;
+        oldHeight: u32 = font->atlas->height;
+        grown := new TextureData(layout.atlasWidth, layout.atlasHeight, font->atlas->filter, font->atlas->wrap);
+        for y~ u32 = 0; y < layout.atlasHeight; y += 1 {
+            for x~ u32 = 0; x < layout.atlasWidth; x += 1 {
                 if x < oldWidth && y < oldHeight {
                     from: usize = font->atlas->PixelOffset(x, y);
                     grown->rgba8.push(font->atlas->rgba8[from]);
@@ -118,8 +139,20 @@ lantern:::renderer :: namespace {
                 }
             }
         }
+        return grown!;
+    }
 
-        stretch: Vec2 = Vec2 { x: f32(oldWidth) / f32(atlasWidth), y: f32(oldHeight) / f32(atlasHeight) };
+    /**
+     * Makes `grown`, which `IconAtlasFor(font, sheet)` made, the font's atlas: every uv the font already has is scaled
+     * to the bigger atlas, and the font learns where each of `sheet`'s icons is.
+     */
+    UseIconAtlas :: (font: Font~*, sheet: IconSheet*, grown: TextureData*!) -> void {
+        corners~ Array<u32>! = [];
+        defer delete corners;
+        layout: IconLayout = IconLayoutFor(font, sheet, corners);
+        oldWidth: u32 = font->atlas->width;
+        oldHeight: u32 = font->atlas->height;
+        stretch: Vec2 = Vec2 { x: f32(oldWidth) / f32(layout.atlasWidth), y: f32(oldHeight) / f32(layout.atlasHeight) };
         for index~ usize = 0; index < font->glyphs.length(); index += 1 {
             font->glyphs[index].uvMinimum = Stretched(font->glyphs[index].uvMinimum, stretch);
             font->glyphs[index].uvMaximum = Stretched(font->glyphs[index].uvMaximum, stretch);
@@ -130,7 +163,7 @@ lantern:::renderer :: namespace {
         }
         font->whiteUv = Stretched(font->whiteUv, stretch);
 
-        atlasSize: Vec2 = Vec2 { x: f32(atlasWidth), y: f32(atlasHeight) };
+        atlasSize: Vec2 = Vec2 { x: f32(layout.atlasWidth), y: f32(layout.atlasHeight) };
         for index~ usize = 0; index < sheet->rects.length(); index += 1 {
             corner: Vec2 = Vec2 { x: f32(corners[index * 2]), y: f32(corners[index * 2 + 1]) };
             size: Vec2 = Vec2 { x: f32(sheet->rects[index].width * ICON_ATLAS_UPSCALE), y: f32(sheet->rects[index].height * ICON_ATLAS_UPSCALE) };
@@ -144,6 +177,14 @@ lantern:::renderer :: namespace {
         replaced: TextureData*! = font->atlas!;
         font->atlas = grown!;
         delete replaced;
+    }
+
+    /**
+     * Packs a sheet's icons into a font's atlas, below the glyphs, so overlay icons draw from the same texture as text
+     * and the overlay stays one draw call (`IconAtlasFor`, then `UseIconAtlas`). The caller uploads the atlas again.
+     */
+    AddIcons :: (font: Font~*, sheet: IconSheet*) -> void {
+        UseIconAtlas(font, sheet, IconAtlasFor(font, sheet));
     }
 
     /** A uv scaled by `stretch` on each axis, for an atlas that grew. */
