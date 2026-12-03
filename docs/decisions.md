@@ -3227,3 +3227,17 @@ the ask.
   X (X) opens the filters, S (Y) searches, Esc (B) goes back. The gap is in `games/collector/docs/gap-list.md`.
 
 **Why:** a 10,000-word dictionary needs a search, and Dean plays on a gamepad too. Not reviewed by Dean.
+
+## D-356: The word sorter shows the English only after a pick
+
+Dean (2026-12-03) found that the English line under each word in a sort by meaning ("the grass: which one?", D-348)
+gives the answer away: the player reads the English instead of working out the German.
+
+- The question card shows only the word and "Which one?". The `showMeaning` sort parameter is gone.
+- The English comes after the pick: a right pick says "Richtig! das Gras: Natur. (the grass)", a wrong one "Not Tiere:
+  das Gras (the grass) goes in Natur." and then why.
+- The intros say the English comes after each pick instead of under each word.
+- No other minigame shows the answer's English before the pick: the article, plural and helper sorts show only the
+  word, and where a quiz or a Satzbau shows English first, the English is the question (translate it), not the answer.
+
+**Why:** a hint that answers the question teaches nothing. Not reviewed by Dean beyond the ask.

@@ -264,7 +264,7 @@ six, in a random order; a wrong pick costs a miss and places the right piece.
 
 `sort` puts items into bins. It reads `bins` (at most six names), `items` (each `text`, `bin`, `meaning`, `why` and
 `kind`), `count` (how many of the items one play uses, picked at random), `misses` [3], `coinsPerItem`, `rewardCoins`,
-`lessonPages`, `showMeaning` [false] (show each item's `meaning` under it while it waits) and `sortsByMeaning` [false].
+`lessonPages` and `sortsByMeaning` [false]. An item's `meaning` is shown only after the pick, right or wrong.
 A sort by meaning has bins for what the items mean, such as food or animals, so a player must be able to place every
 item from its meaning alone: the content check refuses an item with no `meaning`, one whose `kind` the pack's
 `meaningSortKinds` doesn't allow (unless `meaningSortAlsoAllowed` names it), one the pack lists in
