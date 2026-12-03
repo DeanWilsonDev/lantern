@@ -38,6 +38,9 @@ public:
     gateEntities~ Dictionary<string, i64> = {};
     pickupEntities~ Dictionary<string, Array<i64>> = {};
     look~ AreaLook = {};
+    // Tiles ("x,z") whose piece isn't drawn: a boulder that was moved, a dark passage that is lit. The game fills it
+    // before each Build (CollectorGame.HiddenPieces).
+    hiddenPieces~ Dictionary<string, bool> = {};
     terrain~ Terrain = new Terrain();
 
     static GROUP :: "area";
@@ -69,6 +72,10 @@ public:
 
     static TreeGreens :: () -> Array<string> {
         return ["3F7F35", "4F8F3A", "357035", "5A9640"];
+    }
+
+    static CoralColors :: () -> Array<string> {
+        return ["F06A8A", "F0A05A", "B88AF0", "F0D060"];
     }
 
     static FlowerColors :: () -> Array<string> {
@@ -123,10 +130,10 @@ public:
     }
 
     // The colour of the ground under a tile: the legend's own colour, else a darker green under tall grass, else the
-    // map's ground.
+    // map's ground. A zone tile that names a piece (cave floor, water, coral) isn't grass, so it keeps the map's ground.
     static GroundColor :: (map: TileMap, tile: LegendEntry) -> string {
         guard tile.color == "" return tile.color;
-        guard tile.kind == TileKind:::Zone return map.groundColor;
+        guard tile.kind == TileKind:::Zone && tile.piece == "" return map.groundColor;
         return map.look.grass == "" ? "5E9A48" : map.look.grass;
     }
 
@@ -167,6 +174,9 @@ private:
             BuildPiece(map.TileAt(x, z), x, z, progress, shapes, atmosphere);
             if terrain.IsStairs(x, z) {
                 Steps(map.TileAt(x, z), x, z, shapes);
+            }
+            if terrain.CornerAt(x, z) != 0 {
+                CornerSlope(map, x, z, shapes);
             }
             if terrain.SlopeAt(x, z) != 0 {
                 Slope(map, x, z, shapes);
@@ -240,7 +250,8 @@ private:
     BuildPiece~: (tile: LegendEntry, x: i32, z: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         centre := terrain.Centre(x, z);
         name := `${tile.piece} ${x:d},${z:d}`;
-        if tile.kind == TileKind:::Zone {
+        guard !hiddenPieces.containsKey(`${x:d},${z:d}`);
+        if tile.kind == TileKind:::Zone && tile.piece == "" {
             Tufts(shapes, x, z);
             return;
         }
@@ -371,6 +382,37 @@ private:
                 shapes.Part(GROUP, name, -1, shapes.sphere, At(centre, 0.0f, 0.5f, 0.0f), { x: 1.2f * grow, y: 1.0f * grow, z: 1.1f * grow }, tile.color == "" ? "8A847A" : tile.color);
                 shapes.Part(GROUP, name, -1, shapes.sphere, At(centre, 0.3f, 0.25f, 0.3f), { x: 0.6f, y: 0.45f, z: 0.5f }, "7A746A");
             },
+            "darkness" -> {
+                shade := shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 1.3f, 0.0f), { x: 1.02f, y: 2.6f, z: 1.02f }, tile.color == "" ? "06060A" : tile.color);
+                lantern:::world:::SetSurface(shade, 0.0f, 1.0f, "000000");
+            },
+            "thornbush" -> {
+                shapes.Part(GROUP, name, -1, shapes.sphere, At(centre, 0.0f, 0.45f, 0.0f), { x: 1.0f * grow, y: 0.9f * grow, z: 1.0f * grow }, tile.color == "" ? "3E5A2C" : tile.color);
+                for index~ i32 = 0; index < 4; index++ {
+                    offsetX := (Variation(x, z, 300 + index) - 0.5f) * 0.8f;
+                    offsetZ := (Variation(x, z, 310 + index) - 0.5f) * 0.8f;
+                    shapes.Part(GROUP, name, -1, shapes.cone, At(centre, offsetX, 0.5f, offsetZ), { x: 0.12f, y: 0.5f, z: 0.12f }, "8A3A4A");
+                }
+            },
+            "waterfall" -> {
+                fall := shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 0.04f, 0.0f), { x: 1.0f, y: 0.08f, z: 1.0f }, tile.color == "" ? Lighter(look.water) : tile.color);
+                lantern:::world:::SetSurface(fall, 0.0f, 0.05f, "000000");
+                for index~ i32 = 0; index < 4; index++ {
+                    offsetX := (f32(index) - 1.5f) * 0.25f;
+                    streak := shapes.Part(GROUP, name, -1, shapes.cube, At(centre, offsetX, 0.1f, (Variation(x, z, 320 + index) - 0.5f) * 0.5f), { x: 0.08f, y: 0.04f, z: 0.6f }, "F4FAFF");
+                    lantern:::world:::SetGlow(streak, "DDEEFF", 0.4f);
+                }
+                shapes.Part(GROUP, name, -1, shapes.sphere, At(centre, 0.3f, 0.12f, 0.4f), { x: 0.35f, y: 0.15f, z: 0.3f }, "F4FAFF");
+                shapes.Part(GROUP, name, -1, shapes.sphere, At(centre, -0.3f, 0.12f, -0.35f), { x: 0.3f, y: 0.12f, z: 0.3f }, "F4FAFF");
+            },
+            "divespot" -> {
+                deep := shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 0.0f, 0.0f), { x: 1.0f, y: 0.07f, z: 1.0f }, tile.color == "" ? "1C3A5A" : tile.color);
+                lantern:::world:::SetSurface(deep, 0.0f, 0.05f, "000000");
+                for index~ i32 = 0; index < 2; index++ {
+                    ring := 0.45f + 0.3f * f32(index);
+                    shapes.Part(GROUP, name, -1, shapes.sphere, At(centre, 0.0f, 0.04f, 0.0f), { x: ring, y: 0.02f, z: ring }, index == 0 ? "6AA8D8" : "3A6A98");
+                }
+            },
             "ruin" -> {
                 height := 0.8f + 1.6f * Variation(x, z, 250);
                 shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 0.1f, 0.0f), { x: 0.9f, y: 0.2f, z: 0.9f }, "A8A298");
@@ -398,6 +440,19 @@ private:
                 shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 1.85f, 0.0f), { x: 1.1f, y: 0.08f, z: 1.0f }, "D84A3A");
                 shapes.Part(GROUP, name, -1, shapes.capsule, At(centre, -0.45f, 1.4f, -0.3f), { x: 0.06f, y: 1.0f, z: 0.06f }, DARK_WOOD);
                 shapes.Part(GROUP, name, -1, shapes.capsule, At(centre, 0.45f, 1.4f, -0.3f), { x: 0.06f, y: 1.0f, z: 0.06f }, DARK_WOOD);
+            },
+            "booth" -> {
+                awning := tile.color == "" ? "D84A3A" : tile.color;
+                shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 0.95f, -0.38f), { x: 1.0f, y: 1.9f, z: 0.1f }, WOOD);
+                shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 0.55f, -0.18f), { x: 0.95f, y: 0.08f, z: 0.3f }, DARK_WOOD);
+                shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 1.15f, -0.18f), { x: 0.95f, y: 0.08f, z: 0.3f }, DARK_WOOD);
+                shapes.Part(GROUP, name, -1, shapes.sphere, At(centre, -0.25f, 0.7f, -0.18f), { x: 0.3f, y: 0.22f, z: 0.22f }, Pick(FlowerColors(), x, z, 260));
+                shapes.Part(GROUP, name, -1, shapes.sphere, At(centre, 0.2f, 0.7f, -0.18f), { x: 0.3f, y: 0.22f, z: 0.22f }, Pick(GrassGreens(), x, z, 261));
+                shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 1.3f, -0.18f), { x: 0.7f, y: 0.22f, z: 0.2f }, Pick(FlowerColors(), x, z, 262));
+                shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 2.05f, 0.05f), { x: 1.05f, y: 0.06f, z: 0.95f }, awning);
+                shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 1.93f, 0.52f), { x: 1.05f, y: 0.2f, z: 0.04f }, "F2EEE4");
+                shapes.Part(GROUP, name, -1, shapes.capsule, At(centre, -0.48f, 1.0f, 0.45f), { x: 0.06f, y: 2.0f, z: 0.06f }, DARK_WOOD);
+                shapes.Part(GROUP, name, -1, shapes.capsule, At(centre, 0.48f, 1.0f, 0.45f), { x: 0.06f, y: 2.0f, z: 0.06f }, DARK_WOOD);
             },
             "sign" -> {
                 shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 0.45f, 0.0f), { x: 0.08f, y: 0.9f, z: 0.08f }, DARK_WOOD);
@@ -436,6 +491,14 @@ private:
             "statue" -> {
                 shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 0.3f, 0.0f), { x: 0.8f, y: 0.6f, z: 0.8f }, "B8B4AC");
                 shapes.Part(GROUP, name, -1, shapes.sphere, At(centre, 0.0f, 1.0f, 0.0f), { x: 0.6f, y: 0.8f, z: 0.6f }, "C8C4BC");
+            },
+            "coral" -> {
+                for index~ i32 = 0; index < 3; index++ {
+                    offsetX := (Variation(x, z, 80 + index) - 0.5f) * 0.6f;
+                    offsetZ := (Variation(x, z, 90 + index) - 0.5f) * 0.6f;
+                    branch := shapes.Part(GROUP, name, -1, index == 1 ? shapes.sphere : shapes.capsule, At(centre, offsetX, 0.3f, offsetZ), { x: 0.32f, y: 0.7f + 0.6f * Variation(x, z, 100 + index), z: 0.32f }, tile.color == "" ? Pick(CoralColors(), x, z, 110 + index) : tile.color);
+                    lantern:::world:::SetGlow(branch, Pick(CoralColors(), x, z, 110 + index), 0.9f);
+                }
             },
             default -> { }
         }
@@ -553,6 +616,20 @@ private:
         downhill: lantern:::math:::Vec3 = { x: f32(-Terrain:::DirectionX(direction)), z: f32(-Terrain:::DirectionZ(direction)) };
         ramp := shapes.Part(GROUP, `slope ${x:d},${z:d}`, -1, shapes.wedge, { x: f32(x), y: terrain.GroundY(x, z) - 0.005f, z: f32(z) }, { x: 1.0f, y: Terrain:::LEVEL_HEIGHT + 0.005f, z: 1.0f }, GroundColor(map, map.TileAt(x, z)));
         lantern:::world:::SetYaw(ramp, downhill.Yaw());
+    }
+
+    // A corner piece where a hillside bends: the outside of the bend raises one corner a level, the inside three. The
+    // models raise their south-east corner, so each is turned to face the corner it climbs into.
+    CornerSlope~: (map: TileMap, x: i32, z: i32, shapes~ Shapes) -> void {
+        code := terrain.CornerAt(x, z);
+        inner := code > Terrain:::INNER_CORNER;
+        corner := inner ? code - Terrain:::INNER_CORNER : code - Terrain:::OUTER_CORNER;
+        cornerX := Terrain:::CornerX(corner);
+        cornerZ := Terrain:::CornerZ(corner);
+        facing: lantern:::math:::Vec3 = { x: f32(cornerZ - cornerX) * 0.5f, z: -f32(cornerX + cornerZ) * 0.5f };
+        model := inner ? shapes.cornerInner : shapes.cornerOuter;
+        piece := shapes.Part(GROUP, `corner ${x:d},${z:d}`, -1, model, { x: f32(x), y: terrain.GroundY(x, z) - 0.005f, z: f32(z) }, { x: 1.0f, y: Terrain:::LEVEL_HEIGHT + 0.005f, z: 1.0f }, GroundColor(map, map.TileAt(x, z)));
+        lantern:::world:::SetYaw(piece, facing.Yaw());
     }
 
     static Abs :: (value: i32) -> i32 {
