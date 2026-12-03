@@ -3241,3 +3241,35 @@ gives the answer away: the player reads the English instead of working out the G
   word, and where a quiz or a Satzbau shows English first, the English is the question (translate it), not the answer.
 
 **Why:** a hint that answers the question teaches nothing. Not reviewed by Dean beyond the ask.
+
+## D-357: Level cap 100, and a monster's words hold its level back
+
+Dean (2026-12-03) approved the plan from the learnset-list analysis (D-350, D-351): one level cap for every monster, with
+mastery holding levels back, rather than a cap per monster. Player monsters stopped at Lv 50 while the German pack went
+to Lv 157, so a quarter of the learnset words were never learned and almost half the evolution lines couldn't evolve.
+
+- `Growth:::MAXIMUM_LEVEL` is 100.
+- The German pack's levels are fitted under it by `german_levels.py`, the generator's step before the four-choices
+  pass. One rising curve maps every level it writes (learnsets, evolutions, trainers' opponents, wild encounters and
+  gifts): up to Lv 30 nothing changes (regions 1 to 3), and above it levels are squeezed in proportion so the old top,
+  157, lands on 98. Gym leaders now top out at 13, 26, 33, 39, 45, 51, 58, 63, 70, 76, 82 and 89 across the 12 regions,
+  and a monster caught in a region still learns that region's words at that region's levels. 2,014 levels moved.
+- A monster still earns experience, but it can't reach the level of its next learnset word until it has mastered
+  every learnset word it has (`Growth:::HeldAtLevel`, `Growth:::WordsToMaster`). Lexicon words don't count. Its
+  experience fills to the next level's and waits, so mastering the last word takes it to that level at once, where the
+  new word holds it again. Experience past that is lost, so a held monster can't bank its way past later words.
+- The battle says "Krümelix waits at Lv 7: master trinken, heiß, Brot and backen to reach Lv 8." the first time its
+  experience fills and after each knock-out. The team screen's experience line says "XP full: master 4 more words for
+  Lv 8", the next-word line names the words, the learn list's gated row says "master 4 more words", and while it can
+  still grow the next-word line adds ": master 4 more words first". A Goldbrezel isn't used on a held monster.
+- Saves keep their shape (format 3): a monster keeps its level and experience, and the gate applies from then on.
+- The content check reports any learnset level, evolve level, opponent or wild level above the cap.
+- Debug teams take a level of "7+90" (that much experience on top) and a third part of "*" for its learnset words,
+  so "kruemelix:7:*:8" has mastered them.
+- Tests: `a-monster-waits-at-its-next-word-until-its-words-are-mastered`,
+  `monsters-grow-to-level-100-and-evolve-above-the-old-cap` and
+  `a-save-from-before-the-word-gates-loads-with-its-level-and-experience`.
+
+**Why:** Dean's choice. A per-monster cap would feel random and leave small lines behind big ones for good; with
+gates every monster can reach 100 but none can skip its words. Not reviewed by Dean: keeping regions 1 to 3 as they
+were, the curve's shape, and capping the waiting experience at the next level.
