@@ -48,6 +48,7 @@ content/
     maps/<id>.calamus         @type TileMap
     challenges/<id>.calamus   @type Challenge
     gates/<id>.calamus        @type Gate
+    skills/<id>.calamus       @type FieldSkill
     dialogs/<id>.calamus      @type Dialog
 ```
 
@@ -184,10 +185,13 @@ can be caught), `collect` (the definition joins at once), `battle` (a Challenge 
 
 Legend kinds: `floor` (walkable), `wall`, `zone` (walkable, with `zoneId`), `gate` (blocks until `gateId` is opened) and
 `exit` (walkable; moves to `toAreaId` at `toX`, `toZ`). A symbol not in the legend, and anything off the map, is a wall.
+Any entry may also have `needs`: the id of a FieldSkill (below) the player must be able to use to walk on the tile,
+whatever its kind. Swimmable water is a `floor` with `piece` `water` that needs a swimming skill, water with encounters
+a `zone` with the same piece and need, and a dive spot an `exit` that needs a diving skill.
 A `piece` is one of `tree`, `pine`, `forest`, `bush`, `hedge`, `fence`, `water`, `wall`, `flowers`, `rock`, `lamp`,
 `bench`, `stall`, `sign`, `barrel`, `well`, `counter`, `shelf`, `table`, `bed`, `plant`, `rug`, `statue`, `snowpine`,
-`deadtree`, `autumntree`, `palm`, `boulder`, `cliff`, `ruin`, `torch`, `crystal`, `stalagmite`, `boat`, `reeds`, `wheat`
-and `mushroom`; `hedge`, `forest`, `wall`, `water`, `fence` and `cliff` are drawn as merged runs, so a long one costs a
+`deadtree`, `autumntree`, `palm`, `boulder`, `cliff`, `ruin`, `torch`, `crystal`, `stalagmite`, `boat`, `reeds`, `wheat`,
+`mushroom`, `darkness` (a pitch-black block over a passage), `thornbush`, `waterfall` and `divespot`; `hedge`, `forest`, `wall`, `water`, `fence` and `cliff` are drawn as merged runs, so a long one costs a
 few shapes.
 
 A `look` (`AreaLook`) holds, each optional with the default in brackets: `sky` ["9CC3E6"], `fogStart` [40] and `fogEnd`
@@ -237,6 +241,21 @@ six, in a random order; a wrong pick costs a miss and places the right piece.
 | `challengeId` | Challenge id | Winning it opens the gate. |
 | `unlocksAreaId` | Area id [""] | The area it opens the way to. |
 | `lockedDialogId` | Dialog id | Shown, followed by what is missing, while the requirement doesn't hold. |
+
+### FieldSkill
+
+Something the player can do out in the world once its requirement holds: cross water, light a dark passage, move a
+boulder, fly. Tiles name it in their legend's `needs`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName` | text | Its name, as the hints and messages show it. |
+| `use` | text ["cross"] | `cross`: tiles that need it can be walked on while the requirement holds. `clear`: they block until the player uses it on them with E, then they are gone for good (`cleared:<area>:<x>:<z>`). `travel`: no tiles; the field key (F) offers its `destinations`. |
+| `requirement` | Requirement | What must hold to use it; the missing lines show when the player can't. |
+| `blockedLine` | text | What the player is told on walking into, or looking at, a tile they can't pass yet. |
+| `usedLine` | text | The toast when it is used: on stepping onto its tiles, clearing one, or arriving somewhere. |
+| `removesPiece` | bool [false] | Once one of its tiles can be passed (cleared, or the requirement holds), its scenery piece isn't drawn. |
+| `destinations` | list | A travel skill's places: `areaId`, `displayName`, `x` and `z` (the map's spawn tile when below 0). Only areas the player has been to are offered. |
 
 ### Requirement
 

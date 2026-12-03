@@ -5,6 +5,8 @@ DialogEffect :: import DialogEffect;
 DialogMode :: import DialogMode;
 MapCharacter :: import MapCharacter;
 EncounterKind :: import EncounterKind;
+FieldSkill :: import FieldSkill;
+TravelMode :: import TravelMode;
 Encounters :: import Encounters;
 GateCheck :: import GateCheck;
 InputSettings :: import InputSettings;
@@ -65,6 +67,7 @@ public:
             game.walker.StartStep(step.x, step.z);
         } else {
             game.walker.Face(step.x, step.z);
+            TellBlocked(game.walker.tileX + step.x, game.walker.tileZ + step.z);
         }
     }
 
@@ -76,6 +79,10 @@ public:
         if lantern:::input:::IsPressed(InputSettings:::BACK) {
             game.Save();
             lantern:::engine:::Quit();
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::FIELD) && !game.walker.IsMoving() {
+            Travel();
             return;
         }
         if lantern:::input:::IsPressed(InputSettings:::INTERACT) && !game.walker.IsMoving() {
@@ -94,7 +101,7 @@ public:
 private:
     Show~: () -> void {
         game.ui.Show(Screen:::Exploring);
-        game.ui.SetControls([{ key: "WASD", action: "walk" }, { key: "E", action: "talk or read" }, { key: "Tab", action: "team" }, { key: "Esc", action: "save and quit" }]);
+        game.ui.SetControls([{ key: "WASD", action: "walk" }, { key: "E", action: "talk or read" }, { key: "Tab", action: "team" }, { key: "F", action: "travel" }, { key: "Esc", action: "save and quit" }]);
     }
 
     // The stick's direction as one grid step, the stronger axis winning. Up on the stick is north, -z.
@@ -123,6 +130,13 @@ private:
     Arrive~: () -> bool {
         game.RememberTile();
         tile := game.map.TileAt(game.walker.tileX, game.walker.tileZ);
+        if tile.needs != "" && game.map.TileAt(game.walker.fromX, game.walker.fromZ).needs != tile.needs {
+            if skill := game.library.FindFieldSkill(tile.needs) {
+                if skill.use == "cross" && skill.usedLine != "" {
+                    game.ShowToast(skill.usedLine);
+                }
+            }
+        }
         if tile.kind == TileKind:::Exit {
             game.EnterArea(tile.toAreaId, tile.toX, tile.toZ);
             return false;
@@ -202,6 +216,9 @@ private:
             return true;
         }
         tile := game.map.TileAt(x, z);
+        if tile.needs != "" && !game.CanPass(tile.needs, x, z) {
+            return UseSkillOn(tile.needs, x, z);
+        }
         guard tile.kind == TileKind:::Gate && !game.IsGateOpen(tile.gateId) return false;
         guard gate := game.library.FindGate(tile.gateId) return false;
         if GateCheck:::Met(gate.requirement, game.progress, game.library) {
@@ -210,6 +227,46 @@ private:
             OpenDialog(gate.lockedDialogId, GateCheck:::Missing(gate.requirement, game.progress, game.library), []);
         }
         return true;
+    }
+
+    // Uses a field skill on the tile at (x, z), which the player can't pass yet: a clearing skill whose requirement holds
+    // clears it; anything else says what is in the way and what is still missing. False when the pack has no such skill.
+    UseSkillOn~: (needs: string, x: i32, z: i32) -> bool {
+        guard skill := game.library.FindFieldSkill(needs) return false;
+        if skill.use == "clear" && game.Meets(needs) {
+            game.ClearTile(skill, x, z);
+            return true;
+        }
+        lines~ Array<string> = [skill.blockedLine != "" ? skill.blockedLine : `You need ${skill.displayName} here.`];
+        for line in GateCheck:::Missing(skill.requirement, game.progress, game.library) {
+            lines.add(line);
+        }
+        lantern:::modes:::Push(new DialogMode(game, { id: `skill:${skill.id}`, speaker: skill.displayName, lines: lines }, [], []));
+        return true;
+    }
+
+    // Walking into a tile that needs a skill the player can't use there yet says so, once until the toast fades.
+    TellBlocked~: (x: i32, z: i32) -> void {
+        tile := game.map.TileAt(x, z);
+        guard tile.needs != "" && !game.people.IsOccupied(x, z);
+        guard skill := game.library.FindFieldSkill(tile.needs);
+        line := skill.blockedLine != "" ? skill.blockedLine : `You need ${skill.displayName} here.`;
+        guard game.toast != line || game.toastSeconds <= 0.0f;
+        game.ShowToast(line);
+    }
+
+    // The field key: a travel skill whose requirement holds opens its list of places. Indoors there is nowhere to go.
+    Travel~: () -> void {
+        skills := game.TravelSkills();
+        if skills.length() == 0 {
+            game.ShowToast("You don't know a word that takes you places yet.");
+            return;
+        }
+        if game.map.indoors {
+            game.ShowToast(`${skills[0].displayName} only works outside.`);
+            return;
+        }
+        lantern:::modes:::Push(new TravelMode(game, skills[0]));
     }
 
     // A trainer says their piece and battles, once; after that they say their `afterDialogId`. Anyone else says their
@@ -253,6 +310,11 @@ private:
                 return "Read the sign";
             }
             tile := game.map.TileAt(x, z);
+            if tile.needs != "" && !game.CanPass(tile.needs, x, z) {
+                guard skill := game.library.FindFieldSkill(tile.needs) continue;
+                guard skill.use == "clear" continue;
+                return game.Meets(tile.needs) ? `Use ${skill.displayName}` : `${skill.displayName} (locked)`;
+            }
             if tile.kind == TileKind:::Gate && !game.IsGateOpen(tile.gateId) {
                 guard gate := game.library.FindGate(tile.gateId) continue;
                 ready := GateCheck:::Met(gate.requirement, game.progress, game.library);

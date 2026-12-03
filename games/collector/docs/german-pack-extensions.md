@@ -99,10 +99,25 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   monsters: adjective gaps and German for English nouns and verbs, then a topic sort (or an article sort where the area
   has one topic).
 - Items: Netz, Gutes Netz, Meisternetz, Tee, Kakao, Saft and Eintopf.
+- Field words (D-339): seven German verbs that open up the world, one per badge, each taught by a teacher standing
+  in that gym with a three-gap lesson on the verb's forms. A word works once its badge and its lesson are both won.
+  `schneiden` (badge 1, Gärtnerin Rosa) cuts the thorn bushes closing four hedged gardens; `leuchten` (badge 2,
+  Laternenmacher Kai) lights the dark passages into every cave's deep hall, where its master waits; `schieben` (badge
+  3, Steinmetz Bruno) pushes the boulders closing four rocky nooks; `schwimmen` (badge 4, Bademeisterin Flut) swims
+  lakes and the sea; `erklimmen` (badge 6, Bergführerin Gemse) climbs the waterfalls into four cliff hollows;
+  `fliegen` (badge 7, Ballonfahrer Wendelin) flies with F to any gym town already visited; `tauchen` (badge 8, Taucherin
+  Thea) dives at dive spots. Each garden, nook and hollow holds a gift and the rarer monsters of its area. Nothing the
+  story needs is behind a field word: the generator checks every map for that.
+- Water: the Herzsee's lake and the Uferweg's lake can be swum, with water encounters, and the Herzsee has an island
+  with a gift and a swimmer. Region 8, the coast, is the water region: the sea off the Dünenweg, the Salzmarsch's pools
+  and its tidal flats, and the Leuchtenburg harbour are swimmable water full of sea monsters; east of Leuchtenburg lies
+  the Inselmeer, a sea of four islands with three trainers, an inn-keeper who heals, and a pearl diver's gift; and the
+  Klippenhöhle is a flooded sea grotto lit by its water and crystals instead of torches. From its pool, `tauchen` dives
+  into the Unterwassergrotte, an underwater cave with three divers, a gift and the rarest sea monsters.
 
 All of it is written by `generate_german_pack.py`, `german_maps.py`, `german_regions.py`, `german_minigames.py`,
 `german_words.py`, `german_words_more.py`, `german_grammar.py`, `german_extras.py`, `german_caves.py`,
-`german_biomes.py`, `german_looks.py`, `german_ramp.py` and `german_density.py` in the project files (`collector/tools/`); edit those
+`german_biomes.py`, `german_looks.py`, `german_ramp.py`, `german_density.py` and `german_traversal.py` in the project files (`collector/tools/`); edit those
 and run them again rather than editing the files by hand. Then bake with the
 `the-committed-baked-content-matches-the-calamus-files` test and `LANTERN_UPDATE_BAKED_CONTENT=1`.
 
