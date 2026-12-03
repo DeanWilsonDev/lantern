@@ -27,12 +27,16 @@ lantern:::chaosui :: namespace {
     }
 
     /**
-     * What the player did to the UI this frame: step to the previous or next button, confirm the focused one, and the
-     * pointer if there is a mouse.
+     * What the player did to the UI this frame: step to the previous or next button, or to the nearest one up, down,
+     * left or right, confirm the focused one, and the pointer if there is a mouse.
      */
     Navigation :: struct {
         previous~ bool = false;
         next~ bool = false;
+        up~ bool = false;
+        down~ bool = false;
+        left~ bool = false;
+        right~ bool = false;
         confirm~ bool = false;
         pointer~ Pointer? = null;
     }
@@ -68,6 +72,10 @@ lantern:::chaosui :: namespace {
         rects~ Array<Rect>! = [];
         lastPointer~ Vec2? = null;
         pointerTarget~ u64? = null;
+        directionMoveFrom~ u64? = null;
+        directionMoveTo~ u64? = null;
+        directionMoveX~ f32 = 0.0f;
+        directionMoveY~ f32 = 0.0f;
 
         ChaosUi~: (made: raw ChaosUiC:::lantern_chaos_ui~*) {
             handle = made;
@@ -154,6 +162,50 @@ lantern:::chaosui :: namespace {
         }
 
         /**
+         * The nearest button from `from` in a direction (one of `stepX` and `stepY` is -1 or 1), or null when none lies
+         * that way or nothing is drawn yet. A button counts when its centre is past `from`'s centre that way; the one
+         * with the smallest distance that way plus twice its distance across wins, so Down in a grid goes to the button
+         * below rather than the next one along the row.
+         */
+        NearestButton :: (from: u64, stepX: f32, stepY: f32) -> u64? {
+            if rects.length() != nodes.length() {
+                return null;
+            }
+            fromCentre~ Vec2? = null;
+            for index~ usize = 0; index < nodes.length(); index++ {
+                if nodes[index].id == from {
+                    fromCentre = Centre(rects[index]);
+                }
+            }
+            guard origin := fromCentre return null;
+            best~ u64? = null;
+            bestScore~ f32 = 0.0f;
+            for index~ usize = 0; index < nodes.length(); index++ {
+                if !nodes[index].focusable || nodes[index].id == from {
+                    continue;
+                }
+                centre: Vec2 = Centre(rects[index]);
+                along: f32 = (centre.x - origin.x) * stepX + (centre.y - origin.y) * stepY;
+                if along < 1.0f {
+                    continue;
+                }
+                acrossX: f32 = (centre.x - origin.x) * (stepX == 0.0f ? 1.0f : 0.0f);
+                acrossY: f32 = (centre.y - origin.y) * (stepY == 0.0f ? 1.0f : 0.0f);
+                across: f32 = (acrossX < 0.0f ? -acrossX : acrossX) + (acrossY < 0.0f ? -acrossY : acrossY);
+                score: f32 = along + across * 2.0f;
+                if best == null || score < bestScore {
+                    best = nodes[index].id;
+                    bestScore = score;
+                }
+            }
+            return best;
+        }
+
+        static Centre :: (rect: Rect) -> Vec2 {
+            return Vec2 { x: (rect.min.x + rect.max.x) * 0.5f, y: (rect.min.y + rect.max.y) * 0.5f };
+        }
+
+        /**
          * The button under a point, preferring the one drawn last (on top). Null before the first draw.
          */
         ButtonAt :: (point: Vec2) -> u64? {
@@ -208,8 +260,10 @@ lantern:::chaosui :: namespace {
         }
 
         /**
-         * Handles a frame of input. The first focusable button gets focus if nothing has it. Previous and next move
-         * focus around the buttons, wrapping; the mouse follows FollowPointer; confirm presses and releases the focused
+         * Handles a frame of input. The first focusable button gets focus if nothing has it. A direction moves focus to
+         * the nearest button that way (NearestButton), or straight back where the last direction came from when it is
+         * the opposite one, and then previous and next are ignored for the frame; previous
+         * and next move focus around the buttons, wrapping; the mouse follows FollowPointer; confirm presses and releases the focused
          * button. All the events are then sent to Chaos together.
          */
         Navigate~: (uiNavigation: Navigation) -> void {
@@ -244,7 +298,29 @@ lantern:::chaosui :: namespace {
                 focused = buttons[0];
                 focusedPosition = 0;
             }
-            if uiNavigation.previous != uiNavigation.next {
+            stepX: f32 = (uiNavigation.right ? 1.0f : 0.0f) - (uiNavigation.left ? 1.0f : 0.0f);
+            stepY: f32 = (uiNavigation.down ? 1.0f : 0.0f) - (uiNavigation.up ? 1.0f : 0.0f);
+            if stepX != 0.0f || stepY != 0.0f {
+                current: u64 = focused ?? buttons[0];
+                reversing: bool = stepX == -directionMoveX && stepY == -directionMoveY && directionMoveTo == current;
+                target~ u64? = NearestButton(current, stepX, stepY);
+                if reversing {
+                    if back := directionMoveFrom {
+                        for button in buttons {
+                            if button == back {
+                                target = back;
+                            }
+                        }
+                    }
+                }
+                if chosen := target {
+                    Focus(chosen, events);
+                    directionMoveFrom = current;
+                    directionMoveTo = chosen;
+                    directionMoveX = stepX;
+                    directionMoveY = stepY;
+                }
+            } else if uiNavigation.previous != uiNavigation.next {
                 position: usize = focusedPosition ?? 0;
                 chosen~ usize = (position + buttons.length() - 1) % buttons.length();
                 if uiNavigation.next {
