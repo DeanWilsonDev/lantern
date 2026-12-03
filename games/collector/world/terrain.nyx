@@ -26,10 +26,13 @@ public:
     stairs~ Array<bool> = [];
     open~ Array<bool> = [];
     slopes~ Array<i32> = [];
+    corners~ Array<i32> = [];
 
     static LEVEL_HEIGHT :: 0.25f;
     static WALK_RISE :: 1;
     static STAIR_RISE :: 4;
+    static OUTER_CORNER :: 10;
+    static INNER_CORNER :: 20;
 
     // Reads the heights of a map, and which of its tiles are stairs.
     Load~: (map: TileMap) -> void {
@@ -39,6 +42,7 @@ public:
         stairs = [];
         open = [];
         slopes = [];
+        corners = [];
         stairSymbols~ Array<string> = [];
         for entry in map.legend {
             if entry.piece == "stairs" {
@@ -60,12 +64,20 @@ public:
                 slopes.add(UphillOf(x, z));
             }
         }
+        for z~ i32 = 0; z < depth; z++ {
+            for x~ i32 = 0; x < width; x++ {
+                inner := InnerCornerOf(x, z);
+                outer := slopes[z * width + x] == 0 ? OuterCornerOf(x, z) : 0;
+                corners.add(inner != 0 ? INNER_CORNER + inner : (outer != 0 ? OUTER_CORNER + outer : 0));
+            }
+        }
     }
 
     // Which way a tile's slope climbs: 1 north, 2 east, 3 south, 4 west, or 0 when it is flat. A tile slopes towards an
     // open neighbour one level up, unless the ground opposite is that high too (a dip, not a slope).
     UphillOf :: (x: i32, z: i32) -> i32 {
         guard IsOpen(x, z) return 0;
+        guard InnerCornerOf(x, z) == 0 return 0;
         level := LevelAt(x, z);
         for direction~ i32 = 1; direction <= 4; direction++ {
             stepX := DirectionX(direction);
@@ -75,6 +87,51 @@ public:
             }
         }
         return 0;
+    }
+
+    // Corners are numbered 1 north-east, 2 south-east, 3 south-west, 4 north-west.
+    static CornerX :: (corner: i32) -> i32 {
+        return corner == 1 || corner == 2 ? 1 : -1;
+    }
+
+    static CornerZ :: (corner: i32) -> i32 {
+        return corner == 2 || corner == 3 ? 1 : -1;
+    }
+
+    // The corner a tile climbs into where open ground a level up meets it on two sides at once, the inside of a bend
+    // in a hillside: three of its corners stand a level up. 0 when it isn't one.
+    InnerCornerOf :: (x: i32, z: i32) -> i32 {
+        guard IsOpen(x, z) return 0;
+        level := LevelAt(x, z);
+        for corner~ i32 = 1; corner <= 4; corner++ {
+            stepX := CornerX(corner);
+            stepZ := CornerZ(corner);
+            if IsOpen(x + stepX, z) && LevelAt(x + stepX, z) == level + 1 && IsOpen(x, z + stepZ) && LevelAt(x, z + stepZ) == level + 1 && LevelAt(x - stepX, z) <= level && LevelAt(x, z - stepZ) <= level {
+                return corner;
+            }
+        }
+        return 0;
+    }
+
+    // The corner of a flat tile that open ground a level up touches only diagonally, the outside of a bend in a
+    // hillside: that one corner stands a level up, so the slopes either side of it meet. 0 when it isn't one.
+    OuterCornerOf :: (x: i32, z: i32) -> i32 {
+        guard IsOpen(x, z) return 0;
+        level := LevelAt(x, z);
+        for corner~ i32 = 1; corner <= 4; corner++ {
+            stepX := CornerX(corner);
+            stepZ := CornerZ(corner);
+            if IsOpen(x + stepX, z + stepZ) && LevelAt(x + stepX, z + stepZ) == level + 1 && LevelAt(x + stepX, z) == level && LevelAt(x, z + stepZ) == level && LevelAt(x - stepX, z) <= level && LevelAt(x, z - stepZ) <= level {
+                return corner;
+            }
+        }
+        return 0;
+    }
+
+    // A tile's corner slope: OUTER_CORNER or INNER_CORNER plus the corner it climbs into, or 0.
+    CornerAt :: (x: i32, z: i32) -> i32 {
+        guard x >= 0 && z >= 0 && x < width && z < depth return 0;
+        return corners[z * width + x];
     }
 
     static DirectionX :: (direction: i32) -> i32 {
@@ -135,7 +192,8 @@ public:
 
     // The middle of tile (x, z), on its ground: halfway up, on a slope.
     Centre :: (x: i32, z: i32) -> lantern:::math:::Vec3 {
-        rise := SlopeAt(x, z) == 0 ? 0.0f : LEVEL_HEIGHT * 0.5f;
+        corner := CornerAt(x, z);
+        rise := SlopeAt(x, z) != 0 ? LEVEL_HEIGHT * 0.5f : (corner > INNER_CORNER ? LEVEL_HEIGHT : 0.0f);
         return { x: f32(x), y: GroundY(x, z) + rise, z: f32(z) };
     }
 

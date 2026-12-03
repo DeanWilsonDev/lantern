@@ -197,7 +197,9 @@ floor tile whose piece is `stairs` may climb or drop four, and a stairs tile is 
 higher neighbour, so it stands halfway up its flight. Anything steeper can't be walked, and a trainer can't see past it.
 Where open ground (floor, grass, an exit or a gate, not stairs or water) rises one level to open ground beside it, and
 the ground on its other side is no higher, the lower tile is drawn as a slope climbing to its neighbour, and someone
-standing on it stands halfway up.
+standing on it stands halfway up. Where a hillside bends, corner pieces fill the gap: a flat tile touched only
+diagonally by open ground a level up raises that one corner, and a tile with open ground a level up on two adjacent
+sides raises three corners.
 Heights are the same across the world: the content check warns when an exit between two outdoor maps and the tile it
 lands on are more than a level apart.
 
