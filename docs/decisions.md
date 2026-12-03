@@ -2844,3 +2844,25 @@ gap quiz, then a Satzbau exam of region 9's grammar with its three area Satzbau 
 
 **Why:** Dean (2026-12-03): one region per half CEFR level, with NPCs who "gradually talk more in german and get more
 difficult to understand" after region 5; from C1.2 on, nobody translates.
+
+## D-342: Running shoes, a bike and bags on the ground in the collector
+
+**Decision:** the collector gets two pieces of gear and items lying about the world.
+
+- Items gain an `effect`. Kind `gear` is never used up: `run` (Laufschuhe) lets Shift or L1 run, a step taking 0.12 s
+  instead of 0.2 s, and `ride` (Fahrrad) lets B or R1 get on and off a bike, 0.075 s a step. The bike stays outside:
+  entering a building gets off, and leaving gets back on.
+- A legend entry can say what a tile `needs`. `bike` is the only need the game knows itself; `CollectorGame.Meets` is
+  the hook other needs (field words) join. Ramps and ledges are floor that needs the bike, reaching spots a walker can't.
+- Kind `boost` makes one monster stronger for good: `attack` or `health` adds a share (kept in its numbers as
+  `boost:attack` and `boost:health`, a quarter at most each), and `level` gives one level. Boosts and heals are used on
+  the team screen (I), and battle lists only catch and heal items.
+- A map's `pickups` are bags on the ground, taken once by stepping on them (flag `picked:<map>:<id>`). Generated
+  content goes in `extras/<map>.calamus` (`MapExtras`: pickups, ramps, ledges and characters), which the library folds
+  into the map, so the pickup generator doesn't rewrite the maps other generators own.
+- German pack: Herr Leisten the shoemaker in Ahornbach gives the Laufschuhe; Rita in Möwenhafen (region 4) gives the
+  Fahrrad. Bags hold nets, food and boosts graded by the area's wild levels, with the best behind bike ramps from
+  region 4 on. `german_gear.py` writes them, last in `generate_german_pack.py`.
+
+**Why:** Dean (2026-12-03) asked for running shoes and later an unlockable bike that reaches spots you can't reach
+without it, and items scattered around the world, nets too, that buff the monsters.

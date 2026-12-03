@@ -24,6 +24,7 @@ StudyTable :: import StudyTable;
 TileKind :: import TileKind;
 TileMap :: import TileMap;
 TileSpace :: import TileSpace;
+Bike :: import Bike;
 
 // The state every mode shares: the content, the player's progress, the area on screen and the UI model. The modes
 // (modes/) decide what input does; this class holds what they change and the rules that don't belong to any one mode:
@@ -61,8 +62,15 @@ public:
     // set expects (-1 when it doesn't say).
     battlePhase~ string = "";
     battleExpectedChoice~ i32 = -1;
+    // Whether the player is on the bike. Not saved: a loaded game starts on foot.
+    riding~ bool = false;
+    bike~ Bike = new Bike();
 
     static TOAST_SECONDS :: 3.5f;
+    static WALK_STEP_SECONDS :: 0.2f;
+    static RUN_STEP_SECONDS :: 0.12f;
+    static RIDE_STEP_SECONDS :: 0.075f;
+    static PICKED_PREFIX :: "picked:";
     static WILD_PREFIX :: "wild:";
 
     // Loads a pack and the player's progress in it: the save in `slot` unless `startNew`, else a new game.
@@ -116,11 +124,17 @@ public:
         startZ := x < 0 ? map.spawnZ : z;
         progress.currentAreaId = areaId;
         progress.Unlock(areaId);
+        if riding && map.indoors {
+            GetOffBike();
+        }
         atmosphere.Apply(map.look);
         scene.Build(map, progress, shapes, atmosphere);
         people.Build(map, progress, library, shapes);
         walker.Place(startX, startZ);
         RememberTile();
+        if riding {
+            bike.Mount(shapes, walker.root);
+        }
         camera.Snap(TileSpace:::Centre(startX, startZ));
     }
 
@@ -129,15 +143,87 @@ public:
         progress.tileZ = walker.tileZ;
     }
 
-    // Walls and people block; a gate blocks until it is opened. Grass, floor and exits can be walked on.
+    // Walls and people block; a gate blocks until it is opened. Grass, floor and exits can be walked on, unless their
+    // legend entry needs something the player doesn't have right now.
     IsWalkable :: (x: i32, z: i32) -> bool {
         guard !people.IsOccupied(x, z) return false;
         tile := map.TileAt(x, z);
+        guard tile.needs == "" || Meets(tile.needs) return false;
         return when tile.kind <TileKind> {
             Wall -> false,
             Gate -> IsGateOpen(tile.gateId),
             default -> true
         };
+    }
+
+    // Whether the player has what a tile `needs` right now: "bike" holds only while riding.
+    Meets :: (needs: string) -> bool {
+        guard needs != "" return true;
+        guard needs != "bike" return riding;
+        return false;
+    }
+
+    // Whether the player carries gear whose effect is `effect` ("run" or "ride").
+    HasGear :: (effect: string) -> bool {
+        for itemId in progress.items.keys() {
+            guard progress.ItemCount(itemId) > 0 continue;
+            guard item := library.FindItem(itemId) continue;
+            if item.kind == "gear" && item.effect == effect {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // How long the next step takes: riding beats running, and running beats walking. Holding the run button only
+    // counts with running shoes.
+    StepSeconds :: (runHeld: bool) -> f32 {
+        guard !riding return RIDE_STEP_SECONDS;
+        guard !(runHeld && HasGear("run")) return RUN_STEP_SECONDS;
+        return WALK_STEP_SECONDS;
+    }
+
+    // Gets on the bike or off it. Says why not when there is no bike, or no room to ride, or the player stands on a
+    // ramp that needs one.
+    ToggleBike~: () -> void {
+        if riding {
+            if map.TileAt(walker.tileX, walker.tileZ).needs == "bike" {
+                ShowToast("Not on a ramp: ride off it first.");
+                return;
+            }
+            GetOffBike();
+            ShowToast("You get off the bike.");
+            return;
+        }
+        if !HasGear("ride") {
+            ShowToast("You don't have a bike yet.");
+            return;
+        }
+        if map.indoors {
+            ShowToast("There's no room to ride in here.");
+            return;
+        }
+        riding = true;
+        bike.Mount(shapes, walker.root);
+        ShowToast("You get on the bike.");
+    }
+
+    GetOffBike~: () -> void {
+        riding = false;
+        bike.Dismount(shapes);
+    }
+
+    // Picks up whatever lies on the player's tile, once: adds it to the bag, sets "picked:<id>" and takes it out of the
+    // scene. True when there was something.
+    TakePickupHere~: () -> bool {
+        guard pickup := map.PickupAt(walker.tileX, walker.tileZ) return false;
+        guard !progress.HasFlag(`${PICKED_PREFIX}${pickup.id}`) return false;
+        progress.SetFlag(`${PICKED_PREFIX}${pickup.id}`);
+        progress.ChangeItem(pickup.itemId, pickup.count);
+        scene.TakePickup(pickup.id);
+        name := library.FindItem(pickup.itemId)?.displayName ?? pickup.itemId;
+        ShowToast(pickup.count > 1 ? `Found ${pickup.count:d} × ${name}!` : `Found a ${name}!`);
+        return true;
     }
 
     IsGateOpen :: (gateId: string) -> bool {
@@ -299,6 +385,9 @@ public:
 
     StatusChips :: () -> Array<string> {
         chips~ Array<string> = [`Team ${progress.party.length():d}`, `Coins ${progress.coins:d}`, `Caught ${OwnedCount():d}`];
+        if riding {
+            chips.add("Bike");
+        }
         if badgeChallenges.length() > 0 {
             chips.add(`Badges ${BadgesWon().length():d}`);
         }

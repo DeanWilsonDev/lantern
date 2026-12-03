@@ -5,6 +5,7 @@ CollectorUiModel :: import CollectorUiModel;
 DateTime :: import standard:::DateTime;
 DialogMode :: import DialogMode;
 ExploreMode :: import ExploreMode;
+ItemUse :: import ItemUse;
 InputSettings :: import InputSettings;
 KeyHint :: import KeyHint;
 Screen :: import Screen;
@@ -30,7 +31,8 @@ TeamMode :: import TeamMode;
 // Settings, read from the environment: COLLECTOR_PACK picks the pack ("example" unless set). Flags, which the tests
 // can set too: COLLECTOR_GERMAN plays the German pack, COLLECTOR_NEW_GAME ignores the save, COLLECTOR_TEST plays with
 // fixed random numbers and its own save slot, and COLLECTOR_COLLECT_ALL starts owning every definition.
-// COLLECTOR_TEAM ("brotling:14,pfoetchen:5") adds those definitions at those levels first, for tests and screenshots.
+// COLLECTOR_TEAM ("brotling:14,pfoetchen:5") adds those definitions at those levels first, and COLLECTOR_ITEMS
+// ("laufschuhe:1,netz:3") those items, for tests and screenshots.
 Collector :: class : Application {
 public:
     // Public because the UI reads it: the engine passes this object to ui/game-screen.chaos, which reads `game.ui`.
@@ -48,6 +50,7 @@ public:
         slot := testing ? `test-${packId}` : `collector-${packId}`;
         game.Start(packId, slot, lantern:::engine:::Flag("COLLECTOR_NEW_GAME"), Seed(testing));
         AddTeam(lantern:::engine:::Setting("COLLECTOR_TEAM"));
+        AddItems(lantern:::engine:::Setting("COLLECTOR_ITEMS"));
         if lantern:::engine:::Flag("COLLECTOR_COLLECT_ALL") {
             for definitionId in game.library.IdsOf("Definition") {
                 if definition := game.library.FindDefinition(definitionId) {
@@ -106,6 +109,15 @@ private:
         }
     }
 
+    // "laufschuhe:1,netz:3": carries that many of each item (1 when the count is left out).
+    AddItems~: (items: string) -> void {
+        guard items != "";
+        for entry in items.split(",") {
+            parts := entry.split(":");
+            game.progress.ChangeItem(parts[0], parts.length() > 1 ? WholeNumber(parts[1]) : 1);
+        }
+    }
+
     // A showcase's third part, "1,2,1", as choice indexes from 0.
     static Picks :: (parts: Array<string>) -> Array<i32> {
         picks~ Array<i32> = [];
@@ -126,8 +138,9 @@ private:
         return value;
     }
 
-    // For screenshots: COLLECTOR_SHOWCASE=collection (the team screen; collection:words opens its word chooser), battle:<challengeId>, wild:<definitionId> or
-    // dialog:<dialogId> opens that screen at the start, as does shop:<dialogId> for a dialog with a shop effect; area:<areaId>[:x:z] starts in that area. A battle or wild showcase
+    // For screenshots: COLLECTOR_SHOWCASE=collection (the team screen; collection:words opens its word chooser and
+    // collection:items its items), battle:<challengeId>, wild:<definitionId> or
+    // dialog:<dialogId> opens that screen at the start, as does shop:<dialogId> for a dialog with a shop effect; area:<areaId>[:x:z] starts in that area, and ride:<areaId>[:x:z] there on the bike (with COLLECTOR_ITEMS=fahrrad). A battle or wild showcase
     // can add the choices to make first, counted from 1: battle:museum-saetze:1,2 or wild:brotling:1. A battle's picks ending in
     // "!" stop on the last pick's messages: battle:museum-saetze:1,2!.
     StageShowcase~: (showcase: string) -> void {
@@ -138,6 +151,7 @@ private:
             "collection" -> {
                 team ~= new TeamMode(game, true);
                 team.editing = target == "words";
+                team.usingItems = target == "items";
                 lantern:::modes:::Push(team);
             },
             "battle" -> {
@@ -153,11 +167,15 @@ private:
                 battle.rehearsedPicks = Picks(parts);
                 lantern:::modes:::Push(battle);
             },
-            "area" -> {
+            ("area" || "ride") -> {
                 if parts.length() > 3 {
                     game.EnterArea(target, WholeNumber(parts[2]), WholeNumber(parts[3]));
                 } else {
                     game.EnterArea(target, -1, -1);
+                }
+                if parts[0] == "ride" {
+                    game.ToggleBike();
+                    game.walker.Face(1, 0);
                 }
             },
             "shop" -> {
@@ -213,6 +231,8 @@ private:
         lantern:::debug:::SetValue("Collector/BattlesLost", `${game.battlesLost:d}`);
         lantern:::debug:::SetValue("Collector/Party", game.PartySummary());
         lantern:::debug:::SetValue("Collector/Coins", `${game.progress.coins:d}`);
+        lantern:::debug:::SetValue("Collector/Items", ItemsText());
+        lantern:::debug:::SetValue("Collector/Riding", game.riding ? "yes" : "no");
         lantern:::debug:::SetValue("Collector/Known", `${game.KnownCount():d}`);
         lantern:::debug:::SetValue("Collector/Seen", `${game.progress.seen.length():d}`);
         lantern:::debug:::SetValue("Collector/SceneEntities", `${game.shapes.Count("area"):d}`);
@@ -220,6 +240,7 @@ private:
         lantern:::debug:::SetValue("Collector/DialogWords", game.ui.ColouredWords());
         lantern:::debug:::SetValue("Collector/LeadWords", LeadWords());
         lantern:::debug:::SetValue("Collector/LeadPoolWords", LeadPoolWords());
+        lantern:::debug:::SetValue("Collector/LeadBoosts", LeadBoosts());
         lantern:::debug:::SetValue("Battle/Prompt", Joined(game.ui.battlePromptRows, " "));
         lantern:::debug:::SetValue("Battle/Text", Joined(game.ui.battleRows, " "));
         lantern:::debug:::SetValue("Battle/Choices", `${game.ui.choices.length():d}`);
@@ -230,11 +251,32 @@ private:
         lantern:::debug:::SetValue("Battle/ExpectedChoice", `${game.battleExpectedChoice + 1:d}`);
     }
 
+    // What the player carries, "netz:3 tee:2", in the pack's item order, for the tests.
+    ItemsText :: () -> string {
+        carried~ Array<string> = [];
+        for itemId in game.library.IdsOf("Item") {
+            count := game.progress.ItemCount(itemId);
+            if count > 0 {
+                carried.add(`${itemId}:${count:d}`);
+            }
+        }
+        return Joined(carried, " ");
+    }
+
     // The lead's words in battle, by id, for the tests.
     LeadWords :: () -> string {
         party := game.progress.PartyInstances();
         guard party.length() > 0 return "";
         return Joined(party[0].knownActionIds, " ");
+    }
+
+    // The lead's boosts, "attack +5% health +0%", for the tests.
+    LeadBoosts :: () -> string {
+        party := game.progress.PartyInstances();
+        guard party.length() > 0 return "";
+        attack := ItemUse:::BoostText(party[0], "attack");
+        health := ItemUse:::BoostText(party[0], "health");
+        return `attack ${attack == "" ? "+0%" : attack} health ${health == "" ? "+0%" : health}`;
     }
 
     LeadPoolWords :: () -> string {

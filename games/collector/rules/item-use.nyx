@@ -1,0 +1,63 @@
+Definition :: import Definition;
+Growth :: import Growth;
+Item :: import Item;
+Math :: import standard:::Math;
+OwnedInstance :: import OwnedInstance;
+
+// What using an item on a monster did: the instance as it now is, whether the item was spent, and what to tell the
+// player.
+ItemUseResult :: data {
+    instance: OwnedInstance = {};
+    used: bool = false;
+    message: string = "";
+}
+
+// Using an item on one of the player's monsters outside a battle (the team screen). A heal item gives back health; a
+// boost raises its attack or maximum health for good (up to Growth:::MAXIMUM_BOOST) or gives it a level. An item that
+// would do nothing isn't spent, and says why.
+ItemUse :: namespace {
+    // Whether the item can be used on a monster at all (nets and gear can't).
+    IsUsable :: (item: Item) -> bool {
+        return item.kind == "heal" || item.kind == "boost";
+    }
+
+    Apply :: (item: Item, instance: OwnedInstance, definition: Definition) -> ItemUseResult {
+        name := definition.displayName;
+        maximum := Growth:::MaximumHealthOf(definition, instance);
+        if item.kind == "heal" {
+            guard !instance.IsFainted() return { instance: instance, message: `${name} is out of the fight: rest at an inn first.` };
+            guard instance.health < maximum return { instance: instance, message: `${name} is already at full health.` };
+            healed~ OwnedInstance = instance;
+            healed.health = Math:::min(maximum, instance.health + item.strength);
+            return { instance: healed, used: true, message: `${name} feels better after the ${item.displayName}.` };
+        }
+        guard item.kind == "boost" return { instance: instance, message: `${item.displayName} can't be used on a monster.` };
+        guard item.effect != "level" return Level(item, instance, definition);
+        stat := item.effect;
+        before := Growth:::Boost(instance, stat);
+        guard before < Growth:::MAXIMUM_BOOST return { instance: instance, message: `${name}'s ${stat} can't go any higher.` };
+        boosted~ OwnedInstance = instance;
+        boosted.numbers[`${Growth:::BOOST_PREFIX}${stat}`] = Math:::min(Growth:::MAXIMUM_BOOST, before + item.strength);
+        if stat == "health" {
+            boosted.health = instance.health + Growth:::MaximumHealthOf(definition, boosted) - maximum;
+        }
+        return { instance: boosted, used: true, message: `${name}'s ${stat} went up! Now ${BoostText(boosted, stat)}.` };
+    }
+
+    // A level's worth of experience, with what the new level teaches.
+    Level :: (item: Item, instance: OwnedInstance, definition: Definition) -> ItemUseResult {
+        guard instance.level < Growth:::MAXIMUM_LEVEL return { instance: instance, message: `${definition.displayName} is already at the top level.` };
+        levels := Math:::max(1, i32(item.strength));
+        target := Math:::min(Growth:::MAXIMUM_LEVEL, instance.level + levels);
+        grown := Growth:::Gain(instance, definition, Growth:::ExperienceForLevel(target) - instance.experience);
+        learned := grown.learnedActionIds.length() > 0 ? " It learned something new." : "";
+        return { instance: grown.instance, used: true, message: `${definition.displayName} grew to level ${grown.instance.level:d}!${learned}` };
+    }
+
+    // "+10%" for a stat's boost, "" without one.
+    BoostText :: (instance: OwnedInstance, stat: string) -> string {
+        boost := Growth:::Boost(instance, stat);
+        guard boost > 0.0f return "";
+        return `+${i32(Math:::round(boost * 100.0f)):d}%`;
+    }
+}
