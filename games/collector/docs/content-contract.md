@@ -126,6 +126,22 @@ the order the lexicon lists them, that it hasn't learned and whose `level` is at
 evolution stage - 1 (at most 5), whenever it reaches a new level and whenever it masters a word. What it learned this
 way is kept on the instance (`poolActionIds`), on top of what its learnset teaches.
 
+### WordForms
+
+Optional, one per pack, at `content/packs/<pack>/word-forms`. With it a text box colours each word by how well the
+player's monsters know it (`game/word-colours.nyx`); a pack without it shows plain text.
+
+- `forms` maps each written form of each action, folded, to the action's id (`isst : "essen"`, `gegessen : "essen"`).
+  Folding takes off the punctuation around a word, lowers it, spells ä, ö, ü and ß as ae, oe, ue and ss, and writes a
+  hyphen as `_`, so every form is a plain Calamus key. The game folds a word the same way before looking it up.
+- `plain` holds the pack language's little words that aren't actions (`der : true`, `nicht : true`). They are never
+  coloured, but they count as the pack's language.
+
+A sentence is coloured only when at least half of its words are forms or little words, and never inside brackets, so
+English pages and glosses stay plain. A word is **learnt** when a monster the player owns has it at the top word level,
+**learning** when one knows it below that, **seen** when the player has read it in a text box before, and **unknown**
+otherwise. The pack's generator writes this file, so the game only looks words up.
+
 ### Item
 
 | Field | Type | Meaning |
@@ -305,6 +321,7 @@ value. A save from another version starts a new game. The value is:
 | `coins`, `items` | Money and the bag. |
 | `flags` | Every flag set. |
 | `seen` | Definitions met. |
+| `seenWords` | Actions the player has read in a text box. Missing in older saves, which read as none. |
 | `currentAreaId`, `tileX`, `tileZ` | Where the player stands. |
 | `healAreaId`, `healX`, `healZ` | Where the player wakes after losing. |
 | `unlockedAreaIds` | Areas opened by gates. |

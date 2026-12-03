@@ -1,0 +1,100 @@
+ContentLibrary :: import ContentLibrary;
+DialogWordView :: import DialogWordView;
+Growth :: import Growth;
+Progress :: import Progress;
+WordForms :: import WordForms;
+
+// How well the player knows each word of a sentence, so the text box can colour it (D-328).
+//
+// - "learnt": one of the player's monsters (in the party or at the inn) knows the word at the top word level.
+// - "learning": a monster knows it, below the top level.
+// - "seen": no monster knows it, but the player has read it in a text box before.
+// - "unknown": the first time the player meets it.
+// - "": not a word move (a name, an English word, a little word like "der"). These are left plain.
+//
+// Only sentences in the pack's language are coloured: at least half of their words must be word moves or the pack's
+// little words. English pages and the English glosses in brackets ("(Not so dark.)") stay plain, so an English "will"
+// or "die" is never taken for a German one.
+WordColours :: namespace {
+    LEARNT :: "learnt";
+    LEARNING :: "learning";
+    SEEN :: "seen";
+    UNKNOWN :: "unknown";
+
+    // The highest word level any of the player's monsters has each word at.
+    KnownLevels :: (progress: Progress, library: ContentLibrary) -> Dictionary<string, i32> {
+        levels~ Dictionary<string, i32> = {};
+        for instance in progress.instances {
+            guard definition := library.FindDefinition(instance.definitionId) continue;
+            for wordId in Growth:::Learned(instance, definition) {
+                level := Growth:::WordLevel(instance, wordId);
+                if !levels.containsKey(wordId) || levels[wordId] < level {
+                    levels[wordId] = level;
+                }
+            }
+        }
+        return levels;
+    }
+
+    // `text` split into words, each with its status. A word inside brackets, or in a sentence that isn't in the pack's
+    // language, has no status.
+    Words :: (text: string, library: ContentLibrary, levels: Dictionary<string, i32>, progress: Progress) -> Array<DialogWordView> {
+        words~ Array<DialogWordView> = [];
+        wordIds~ Array<string> = [];
+        counted~ i32 = 0;
+        inLanguage~ i32 = 0;
+        bracketDepth~ i32 = 0;
+        for written in text.split(" ") {
+            guard written != "" continue;
+            opens := written.contains("(");
+            if opens {
+                bracketDepth++;
+            }
+            form := WordForms:::Folded(written);
+            wordId := bracketDepth == 0 && form != "" ? library.WordOf(form) : "";
+            if bracketDepth == 0 && form != "" && HasLetter(form) {
+                counted++;
+                if wordId != "" || library.IsPlainWord(form) {
+                    inLanguage++;
+                }
+            }
+            if written.contains(")") && bracketDepth > 0 {
+                bracketDepth--;
+            }
+            words.add({ text: written });
+            wordIds.add(wordId);
+        }
+        guard counted > 0 && inLanguage * 2 >= counted return words;
+        for position~ i32 = 0; position < words.length(); position++ {
+            wordId := wordIds[position];
+            guard wordId != "" continue;
+            words[position] = { ...words[position], status: Status(wordId, levels, progress) };
+        }
+        return words;
+    }
+
+    // Marks every coloured word of `words` as seen, once the player has read them.
+    MarkSeen :: (words: Array<DialogWordView>, library: ContentLibrary, progress~ Progress) -> void {
+        for word in words {
+            guard word.status != "" continue;
+            progress.SeeWord(library.WordOf(WordForms:::Folded(word.text)));
+        }
+    }
+
+    Status :: (wordId: string, levels: Dictionary<string, i32>, progress: Progress) -> string {
+        if levels.containsKey(wordId) {
+            return levels[wordId] >= Growth:::MAXIMUM_WORD_LEVEL ? LEARNT : LEARNING;
+        }
+        return progress.HasSeenWord(wordId) ? SEEN : UNKNOWN;
+    }
+
+    NOT_LETTERS :: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "-", "/", "+", "=", "%", "&"];
+
+    HasLetter :: (form: string) -> bool {
+        stripped~ string = form;
+        for mark in NOT_LETTERS {
+            stripped = stripped.replace(mark, "");
+        }
+        return stripped != "";
+    }
+}

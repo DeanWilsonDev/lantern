@@ -2709,3 +2709,24 @@ tools installed, for a Steam Deck or any other x86-64 Linux.
 
 **Why:** Dean (2026-12-03), after controller support: "make the self contained linux build", to play the collector on
 his Steam Deck.
+
+## D-328: A text box colours each word by how well the player's monsters know it
+
+**Decision:** in the collector's dialog box, each word that is a word move is coloured by its status: unknown (coral),
+seen (amber), learning (blue) or learnt (green).
+
+- A pack opts in with one WordForms content file: every written form of every action, folded to a plain lower-case key,
+  mapped to the action's id, plus the pack language's little words. The German generator writes it
+  (`tools/german_word_forms.py`): 21,000 forms over the 11,000 words, from the nouns, plurals, infinitives,
+  conjugations, participles, comparatives and superlatives. The game only looks words up in the baked JSON, so building
+  it costs nothing at start. A one-word form of a word wins over a word inside a longer one, so "fährt" is fahren's, not
+  abfahren's.
+- Learnt: a monster the player owns (party or inn) knows the word at the top word level (3). Learning: one knows it below
+  that. Seen: no monster knows it but the player has read it in a text box before (`seenWords` in the save, added without
+  a new save version). Unknown: met for the first time.
+- Only sentences in the pack's language are coloured: at least half of their words must be word forms or little words.
+  Words in brackets (the English glosses) and English pages stay plain, so an English "will" or "die" isn't coloured.
+- Statuses are worked out when a page opens; then its words count as seen.
+
+**Why:** Dean (2026-12-03): "we should highlight, just with a color, in the text box to show which words are unknown,
+seen, learning and learnt, based on their level on your monsters".
