@@ -2770,3 +2770,22 @@ gap quiz, then a Satzbau exam of region 5's grammar with its three area Satzbau 
 
 **Why:** Dean (2026-12-03) asked for about twelve regions, one per half CEFR level, with more German and harder German
 after region 5, and earlier asked to stop adding words, so later regions reuse the lexicon's harder levels.
+
+## D-331: Region 7 (B2.1) teaches in German only, and its monsters learn level 4 and 5 lexicon words
+
+**Decision:** the German pack's region 7 lies north of Hammerstadt, behind Wächter Gerold's gate (Hammer-Abzeichen, a
+gap quiz, then a Satzbau exam of region 6's grammar with its three area Satzbau games and 220 words used right).
+
+- Areas: the Rebenhang (vineyard rows), the Auenwald (a river with one crossing), the wine town Kelterburg (inn, shop,
+  school, wine cellar, town hall, a house, gym 7) and the Tropfsteinhöhle off the Rebenhang. Levels go up by 18
+  (`REGION_BUMP`).
+- Grammar (B2.1): der Konjunktiv I for reported speech, the passive with modal verbs and the Zustandspassiv,
+  participles as adjectives, indem, sodass, ohne dass, anstatt zu, falls and sofern, and the genitive prepositions
+  with nouns made from verbs (beim Lesen, nach seiner Ankunft). Lessons and their hints are German only.
+- Speech: about 55% of the region's people speak only German, including two C1 wanderers.
+- Monsters: six new lines of the Natur and Gefühle types learn lexicon words of levels 4 and 5, hardest first.
+  `LATER_REGION_LINES` in the generator now lists every later region's lines, evolution levels and lexicon levels.
+- The cave generator no longer repeats the guide's name in their first line.
+
+**Why:** Dean (2026-12-03): one region per half CEFR level, with NPCs who "gradually talk more in german and get more
+difficult to understand" after region 5.
