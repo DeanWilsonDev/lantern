@@ -87,6 +87,9 @@ Defaults are in brackets. A field left out takes its default.
 | `duplicatesAllowed` | bool [true] | False: collecting a definition already owned adds nothing. |
 | `battleRuleSetId` | text ["monster-battle"] | The rule set wild battles use. |
 | `moveCheckId` | text [""] | The move check that asks a question before each action lands; none when empty. |
+| `meaningSortKinds` | list of text [] | The `kind`s an item in a sort by meaning may be; any when empty. |
+| `meaningSortAlsoAllowed` | list of text [] | Item texts a sort by meaning takes whatever their kind. |
+| `meaningSortAmbiguous` | list of text [] | Item texts that fit more than one meaning, which no sort by meaning may use. |
 
 ### Definition
 
@@ -256,9 +259,13 @@ library folds them into the map when it is looked up.
 `why`), `joiner` [" "], `misses` [3], `rewardCoins` and `lessonPages`. Each turn shows the pieces still to place, at most
 six, in a random order; a wrong pick costs a miss and places the right piece.
 
-`sort` puts items into bins. It reads `bins` (at most six names), `items` (each `text`, `bin`, `meaning` and `why`),
-`count` (how many of the items one play uses, picked at random), `misses` [3], `coinsPerItem`, `rewardCoins` and
-`lessonPages`.
+`sort` puts items into bins. It reads `bins` (at most six names), `items` (each `text`, `bin`, `meaning`, `why` and
+`kind`), `count` (how many of the items one play uses, picked at random), `misses` [3], `coinsPerItem`, `rewardCoins`,
+`lessonPages`, `showMeaning` [false] (show each item's `meaning` under it while it waits) and `sortsByMeaning` [false].
+A sort by meaning has bins for what the items mean, such as food or animals, so a player must be able to place every
+item from its meaning alone: the content check refuses an item with no `meaning`, one whose `kind` the pack's
+`meaningSortKinds` doesn't allow (unless `meaningSortAlsoAllowed` names it), one the pack lists in
+`meaningSortAmbiguous`, and one that goes in a different bin in another sort by meaning.
 
 ### Gate
 
