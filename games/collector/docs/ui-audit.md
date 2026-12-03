@@ -89,5 +89,5 @@ These aren't overflows, but the audit showed where the screens are cramped. They
 - The team screen's word, learnset and item rows now take two lines: the level, the word and its topic icon on top,
   the gloss and Pow below. At 1024x768 a long phrase ("Schmetterlinge im Bauch haben") is still cut on the top line.
 - Icons (D-371) now stand in for the topic chips' names in rows, cards and buttons, for the items list's kind chips,
-  and for the HUD's coins, caught and badges. Still text: word status (learning, learnt, review), the lead and master
-  tags, and Pow, which have icons drawn but not used yet.
+  and for the HUD's coins, caught and badges. The compendium's status chips, the lead's crown, Pow and Review use them
+  too. Still text: the master tag.
