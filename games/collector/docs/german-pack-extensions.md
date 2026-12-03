@@ -71,8 +71,20 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   with Konjunktiv II and würde as stand-ins, Partizipialsätze, gleichwohl, ungeachtet, wenngleich and insofern,
   da-words before a clause, and the order of the Mittelfeld. Gym 10 is Kurärztin Salvia (Quellen-Abzeichen). Six new
   monster lines of the Körper and Zuhause types learn lexicon words of levels 4 and 5.
+- Region 11 (C2.1, D-335), west of Heilbrunn through Wächter Leberecht's gate: the lake country. The Seenplatte with
+  its lakes and research station, the Wacholderheide at dusk, the court town Rechtsburg in the rain (with a bookshop
+  and a debating club) and the Silberstollen mine off the Seenplatte. Everyone speaks only German. Lessons: erweiterte
+  Partizipialattribute, Genitiv prepositions of official German, the double infinitive, separable or inseparable
+  prefixes, and idioms. Gym 11 is Oberrichterin Justa (Waage-Abzeichen). Six new monster lines of the Wissen and
+  Gesellschaft types learn lexicon words of levels 4 and 5.
+- Region 12 (C2.2, D-336), the last, west of Rechtsburg through Wächterin Irmentraud's gate: the old road to the
+  capital. The Zeitenweg under snow with its ruins, the Kanalviertel at night, the capital Sternheim under the stars
+  (with a theatre) and the Katakomben off the Zeitenweg. Everyone speaks only German. Lessons: register, the
+  Konjunktiv I of wishes and instructions, zu ... als dass and ohne dass, concessive clauses, and nominal style turned
+  back into verbs. Gym 12 is Astronomin Vesper (Stern-Abzeichen, the twelfth). Six new monster lines of the Stadt and
+  Zeit types learn lexicon words of levels 3 to 5.
 - From region 6 on, the minigame hosts' second line is German with an English gloss.
-- Wanderers (D-329): two people in each of regions 1 to 10 speak only German, a level or two above their region, so
+- Wanderers (D-329): two people in each of regions 1 to 12 speak only German, a level or two above their region, so
   they are hard to follow at first and easy when the player comes back. Their ids start `nur-deutsch-`.
 - Schools in Lindenstadt, Nadelstadt, Uhrenberg and Möwenhafen with twelve lessons (the last three: war and hatte,
   wo or wohin with the nine two-way prepositions, and reflexive verbs), and minigame hosts in every town: Satzbau
