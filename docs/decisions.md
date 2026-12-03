@@ -3322,3 +3322,25 @@ once, then masters the new form's words before the next. Lexicon words still don
 say "master ... to evolve" at an evolve level and "to reach Lv N" at a tenth level. This replaces D-357's gate at the
 level before each new learnset word. Not chosen for now: a level cap per badge (10 at first, Lv 100 from the tenth
 badge).
+
+## D-362: Towns are safe havens
+
+Dean (2026-12-03, playtest): trainer battles in towns kept him from resting his monsters. Towns and cities are safe
+havens; the battles belong on the routes and in the caves.
+
+- An Area may be a `haven`: a town, or a building in one. The content check reports any character in a haven whose
+  challenge uses the pack's battle rule set. Lessons, minigames and the inns' sparring partners (who only fight when
+  asked) are fine there, and gyms aren't havens.
+- The German generator (`german_havens.py` in the project files' `collector/tools`, run after every pass that adds
+  trainers) marks every town, the Sternheim quarters and every building in them except gyms as havens, and moves the 37
+  trainers that stood in Lindenstadt, Steinburg, Quellbad, Nadelstadt, Mühlental, Uhrenberg and Möwenhafen onto the
+  routes and into the caves of the same region, taken in turn. Regions 5 to 12 had none in town.
+- A moved trainer keeps its challenge and dialog ids, so a battle won before stays won (`won:<challengeId>`), and its
+  team and region level bump stay as they were. A cave trainer is placed outside the cave's dark tiles.
+- A town's plain tall grass becomes lawn, so no wild monster attacks there either. Hidden grass behind a field skill
+  (Mühlental's boulder garden) and swimming water stay: the player opts into both.
+- The routes that took the trainers are as they were; making them bigger and more varied, more so the further in, is
+  the epic's second feature.
+
+**Why:** Dean's call. Moving rather than deleting keeps each region's battle count and difficulty. Not reviewed by
+Dean: which route each town's trainers went to. Mowing the town grass was his choice on a decision card.
