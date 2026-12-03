@@ -39,19 +39,19 @@ The design is in `german-adventure-design.md`. This note lists every extension t
 - Region 5 (B1.1) is where German-only speech starts (D-320, D-329): most of its people speak German with the English
   after it in brackets, and its lessons (der Genitiv, das Passiv, der Konjunktiv II, Relativsätze, um ... zu) explain in
   English with German examples. A child in the Ratswiese, a child, the shopkeeper and the innkeeper in Weisenburg speak
-  only simple German. Its monsters (Wissen and Gesellschaft, six lines) learn lexicon words.
+  only simple German. Its monsters (Wissen and Gesellschaft, six lines) use the lexicon words the player collects.
 - Region 6 (B1.2, D-330), east of Weisenburg through Wächterin Frieda's gate: winter. The Frostweg, the Schneehain with
   its frozen pond, the factory town Hammerstadt and the Eisgrotte off the Frostweg. About four in ten of its people
   speak only German; the rest gloss their German in brackets. Hammerstadt's school and workshop teach das
   Plusquamperfekt, das Futur I, Verben mit Präpositionen, Konnektoren in zwei Teilen (sowohl ... als auch, weder ...
   noch, je ... desto) and Adjektivendungen, explained in simple German. Gym 6 is Meisterin Amboss (Hammer-Abzeichen).
-  Six new monster lines of the Arbeit and Menschen types learn lexicon words of levels 3 and 4, hardest first.
+  Six new monster lines of the Arbeit and Menschen types use collected lexicon words of levels 3 and 4.
 - Region 7 (B2.1, D-331), north of Hammerstadt through Wächter Gerold's gate: late summer. The Rebenhang with rows of
   vines, the Auenwald on both banks of a river, the wine town Kelterburg (market stalls for its wine festival) and the
   Tropfsteinhöhle off the Rebenhang. More than half of its people speak only German, and its lessons are in German
   only: der Konjunktiv I, das Passiv mit Modalverben and das Zustandspassiv, Partizipien als Adjektive, indem, sodass,
   ohne dass, anstatt zu, falls and sofern, and Genitivpräpositionen with nouns made from verbs. Gym 7 is
-  Kellermeisterin Traube (Trauben-Abzeichen). Six new monster lines of the Natur and Gefühle types learn lexicon words
+  Kellermeisterin Traube (Trauben-Abzeichen). Six new monster lines of the Natur and Gefühle types use collected lexicon words
   of levels 4 and 5.
 - Region 8 (B2.2, D-332), north of Kelterburg through Wächterin Helga's gate: the windy North Sea coast. The Dünenweg
   between the sea and the dunes, the Salzmarsch with its tidal channels, the lighthouse town Leuchtenburg at night in
@@ -65,25 +65,25 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   and a station) and the old Bahntunnel off the Bahndamm. About 85% of its people speak only German, and its route
   trainers and Satzbau hosts do too; the word quiz, sorting and inn sparring extras stay out of the region. Lessons:
   Funktionsverbgefüge, das Futur II, als ob, Modalpartikeln and Nominalisierung. Gym 9 is Meisterköchin Würze
-  (Löffel-Abzeichen). Six new monster lines of the Essen and Reisen types learn lexicon words of levels 4 and 5.
+  (Löffel-Abzeichen). Six new monster lines of the Essen and Reisen types use collected lexicon words of levels 4 and 5.
 - Region 10 (C1.2, D-334), west of Gastheim through Wächterin Brunhilde's gate: the spa country. The Kurpark with its
   fountain and flowerbeds, the allotments of the Gartenhang in soft rain, the spa town Heilbrunn in morning mist (with
   a pharmacy and a bathhouse) and the Quellgrotte off the Kurpark. Everyone speaks only German. Lessons: indirekte Rede
   with Konjunktiv II and würde as stand-ins, Partizipialsätze, gleichwohl, ungeachtet, wenngleich and insofern,
   da-words before a clause, and the order of the Mittelfeld. Gym 10 is Kurärztin Salvia (Quellen-Abzeichen). Six new
-  monster lines of the Körper and Zuhause types learn lexicon words of levels 4 and 5.
+  monster lines of the Körper and Zuhause types use collected lexicon words of levels 4 and 5.
 - Region 11 (C2.1, D-335), west of Heilbrunn through Wächter Leberecht's gate: the lake country. The Seenplatte with
   its lakes and research station, the Wacholderheide at dusk, the court town Rechtsburg in the rain (with a bookshop
   and a debating club) and the Silberstollen mine off the Seenplatte. Everyone speaks only German. Lessons: erweiterte
   Partizipialattribute, Genitiv prepositions of official German, the double infinitive, separable or inseparable
   prefixes, and idioms. Gym 11 is Oberrichterin Justa (Waage-Abzeichen). Six new monster lines of the Wissen and
-  Gesellschaft types learn lexicon words of levels 4 and 5.
+  Gesellschaft types use collected lexicon words of levels 4 and 5.
 - Region 12 (C2.2, D-336), the last, west of Rechtsburg through Wächterin Irmentraud's gate: the old road to the
   capital. The Zeitenweg under snow with its ruins, the Kanalviertel at night, the capital Sternheim under the stars
   (with a theatre) and the Katakomben off the Zeitenweg. Everyone speaks only German. Lessons: register, the
   Konjunktiv I of wishes and instructions, zu ... als dass and ohne dass, concessive clauses, and nominal style turned
   back into verbs. Gym 12 is Astronomin Vesper (Stern-Abzeichen, the twelfth). Six new monster lines of the Stadt and
-  Zeit types learn lexicon words of levels 3 to 5.
+  Zeit types use collected lexicon words of levels 3 to 5.
 - From region 6 on, the minigame hosts' second line is German with an English gloss.
 - Wanderers (D-329): two people in each of regions 1 to 12 speak only German, a level or two above their region, so
   they are hard to follow at first and easy when the player comes back. Their ids start `nur-deutsch-`.
