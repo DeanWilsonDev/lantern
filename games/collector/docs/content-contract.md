@@ -270,6 +270,11 @@ the opponent, `cardMeterLabel`, and `playerCardExperience`, 0 to 1 for the playe
 call `ShowTally` to count down what is left and the misses still allowed), `playerDefinitionId` and `opponentDefinitionId` (who stands in the arena), `prompt` and `promptDetail`,
 `expectedChoice` (the index of the best choice, or -1; only tests and the debug window read it), `finished` and `won`.
 
+A minigame with no fighting in it is played at the study table instead of the arena. `ShowTally` sets `scene` to
+"table" and fills the tally as numbers (`tallyDone`, `tallyTotal`, `tallyMissesLeft` and `tallyMissesAllowed`), which
+the table screen draws as pips. A rule set that builds something piece by piece fills `placedPieces` (the pieces put down
+this round) and `completedPieces` (a round just finished, shown in gold while its messages are read).
+
 An outcome lists `messages`, `updatedInstances` (the team's instances as the battle left them), `caught` (definitions to
 add at a level and health), `coinsDelta`, `itemChanges` (`itemId`, `delta`), `collectDefinitionIds`, `setFlags`,
 `finished`, `won` and `defeated` (the whole team fainted: the player wakes at the last place they healed). The game

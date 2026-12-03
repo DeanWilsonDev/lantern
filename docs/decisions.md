@@ -2650,3 +2650,23 @@ sentences in all.
 
 **Why:** Dean (2026-12-03) wants a lot to do in each region, so players have enough chances to learn before the next
 one.
+
+## D-325: Word games are played at a study table, not in the battle arena
+
+**Decision:** a rule set's session says where it is played (`BattleSession.scene`). `ShowTally`, which every minigame
+calls, sets it to "table". The battle mode then plays the game at the study table (`games/collector/world/study-table.nyx`)
+on the table screen (`ui/table-screen.chaos`, `table.cosmos`), and keeps the battle arena for monster battles.
+
+- The study is a small lamp-lit room away from every area. It has a chalkboard, a bookshelf, a window lit with the area's
+  sky colour, and the host standing behind a wooden table. `AreaAtmosphere.Visit` gives it its own warm light and no
+  weather, and `Return` puts the area's look back without dropping its glow lights.
+- The host is the map character who offers the challenge, or failing that one with the host's name.
+- Pieces put down so far (`BattleSession.placedPieces`) appear as wooden tiles on a paper board, with a gap for the next
+  one, and as tiles dropping onto the table in 3D. A finished round (`completedPieces`) turns gold and gives off sparks.
+  The host nods at a right pick and shakes their head at a wrong one.
+- Rounds and misses show as pips (`tallyDone`, `tallyTotal`, `tallyMissesLeft`, `tallyMissesAllowed`), not health bars.
+  The lesson pages are written on a chalkboard, and the host's lines appear in a speech box.
+- The debug screen name is "table". A showcase whose picks end in "!" stops on the last pick's messages.
+
+**Why:** Dean (2026-12-03), looking at a Satzbau screenshot: "it's kind of empty yet reads more like a test than a game.
+it needs a new vibe. there is not really any battling happening here so we shouldn't use the battle scene."
