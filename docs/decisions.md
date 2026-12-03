@@ -3210,3 +3210,17 @@ to Lv 157, so a quarter of the learnset words were never learned and almost half
 gates every monster can reach 100 but none can skip its words. Not reviewed by Dean: keeping regions 1 to 3 as they
 were, the curve's shape, and capping the waiting experience at the next level.
 
+
+## D-356: The word sorter shows the English only after a pick
+
+Dean (2026-12-03) found that the English line under each word in a sort by meaning ("the grass: which one?", D-348)
+gives the answer away: the player reads the English instead of working out the German.
+
+- The question card shows only the word and "Which one?". The `showMeaning` sort parameter is gone.
+- The English comes after the pick: a right pick says "Richtig! das Gras: Natur. (the grass)", a wrong one "Not Tiere:
+  das Gras (the grass) goes in Natur." and then why.
+- The intros say the English comes after each pick instead of under each word.
+- No other minigame shows the answer's English before the pick: the article, plural and helper sorts show only the
+  word, and where a quiz or a Satzbau shows English first, the English is the question (translate it), not the answer.
+
+**Why:** a hint that answers the question teaches nothing. Not reviewed by Dean beyond the ask.
