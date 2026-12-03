@@ -21,12 +21,21 @@ and stay there whichever monsters come and go. They come from playing:
 | Source | What it gives | Status |
 | --- | --- | --- |
 | Trainers | The first time a trainer is beaten, it teaches one or two words of its monsters' topics (a gym leader three). | Built |
-| Word scrolls | A Wortrolle, found in bags or bought from Netzhändler Olaf in Sternheim, teaches three words of one monster's topic. | Built |
+| Word scrolls | A Wortrolle, found in bags or bought from Netzhändler Olaf in Sternheim, teaches three words of one monster's topic. A new game starts with one. | Built |
 | Minigames | A word as a prize. | Next |
 | People | A person teaches a word once the player can read them. | Next |
 
 A source teaches the first words of the topic's list the player doesn't have yet, from the easiest band the source
 allows, so words come in a sensible order and never repeat.
+
+A save that beat trainers before they taught words learns their words when it loads, once, and says so.
+
+### Giving a monster its words
+
+Collected words fill a monster's free slots on their own. Once its four slots are full, the player picks: Tab opens the
+team screen, W the word chooser, Up and Down pick a word and Enter puts it in or takes it out (up to four). A collected
+word that isn't in use and has never been landed shows "New". On the team screen, I opens the items, where a Wortrolle is
+read to the selected monster. Every lesson and scroll says which keys to press.
 
 ### A monster uses the words of its topic
 
@@ -62,7 +71,7 @@ any monster had for it.
 
 ## Decisions
 
-D-358 (the collection), D-359 (topic ranks) and D-360 (reviews on real days) in `docs/decisions.md`.
+D-358 (the collection), D-359 (topic ranks), D-360 (reviews on real days) and D-370 (finding and using collected words) in `docs/decisions.md`.
 
 ## Not chosen
 

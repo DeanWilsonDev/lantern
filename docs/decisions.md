@@ -3322,3 +3322,14 @@ once, then masters the new form's words before the next. Lexicon words still don
 say "master ... to evolve" at an evolve level and "to reach Lv N" at a tenth level. This replaces D-357's gate at the
 level before each new learnset word. Not chosen for now: a level cap per badge (10 at first, Lv 100 from the tenth
 badge).
+
+## D-370: Collected words are easy to find and use
+
+Dean (2026-12-03) couldn't find a way to give his monsters lexicon words. His save beat trainers before D-358, and
+trainers teach only on a first win, so it had none; a new game had none until the first trainer; and nothing said where
+to equip them. Now a save that loads teaches the words of every challenge it has won and not yet been taught by (the
+`taught:<challengeId>` flag, set whenever a trainer teaches), and the arrival toast says how many and "Press Tab, then
+W, to give them to a monster." A new German game starts with a Wortrolle beside its two Tees. A trainer's lesson ends
+with the same hint, and reading a scroll on the team screen says to press W. In the word chooser a collected word that
+isn't in use and has never been landed shows "New" where its level would be. Keys in these hints follow the gamepad
+when one is in use.
