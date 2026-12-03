@@ -164,12 +164,23 @@ can be caught), `collect` (the definition joins at once), `battle` (a Challenge 
 | `buildings` | list | Houses raised over a rectangle of wall tiles: `x`, `z`, `width`, `depth`, `wallColor`, `roofColor`. A door is drawn wherever an exit tile is the doorstep just south of it. |
 | `groundColor` | hex RGB ["7FAF5F"] | The ground under tiles that don't colour their own. |
 | `indoors` | bool [false] | An interior. |
+| `look` | object | Optional. The area's light, sky and weather; below. Without it the area has the default daylight. |
 
 Legend kinds: `floor` (walkable), `wall`, `zone` (walkable, with `zoneId`), `gate` (blocks until `gateId` is opened) and
 `exit` (walkable; moves to `toAreaId` at `toX`, `toZ`). A symbol not in the legend, and anything off the map, is a wall.
 A `piece` is one of `tree`, `pine`, `forest`, `bush`, `hedge`, `fence`, `water`, `wall`, `flowers`, `rock`, `lamp`,
-`bench`, `stall`, `sign`, `barrel`, `well`, `counter`, `shelf`, `table`, `bed`, `plant`, `rug` and `statue`; `hedge`,
-`forest`, `wall`, `water` and `fence` are drawn as merged runs, so a long one costs a few shapes.
+`bench`, `stall`, `sign`, `barrel`, `well`, `counter`, `shelf`, `table`, `bed`, `plant`, `rug`, `statue`, `snowpine`,
+`deadtree`, `autumntree`, `palm`, `boulder`, `cliff`, `ruin`, `torch`, `crystal`, `stalagmite`, `boat`, `reeds`, `wheat`
+and `mushroom`; `hedge`, `forest`, `wall`, `water`, `fence` and `cliff` are drawn as merged runs, so a long one costs a
+few shapes.
+
+A `look` (`AreaLook`) holds, each optional with the default in brackets: `sky` ["9CC3E6"], `fogStart` [40] and `fogEnd`
+[110] (metres), `fogColor` [the sky], `heightFog` [0, off; up to about 1], `sunColor` ["FFE6BE"], `sunHeight` [1, high
+noon; 0.15 is a low evening sun], `skyAmbient` ["46566E"] and `groundAmbient` ["2A2418"], `exposure` [0.7],
+`saturation` [1.35], `tint` ["FFF6EC"], `vignette` [0.18], `weather` (`rain`, `snow`, `leaves`, `steam`, `dust`, `mist`
+or `motes`; none by default) with `weatherAmount` [0; 1 is a full shower], `wetness` [0], `dark` [false: a cave or a
+deep wood, with the sky's light turned down, no sun shadows and a point light at every torch, crystal and mushroom],
+`foliage` (leaf colours; the default greens if empty), `grass` (the tall grass's colour) and `water` ["3F7FC0"].
 
 A character is `id`, `displayName`, `x`, `z`, `color`, `accent`, `hair`, `facing` (`north`, `east`, `south`, `west`) and
 `dialogId`, plus any of:
