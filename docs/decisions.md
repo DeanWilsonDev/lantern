@@ -2565,3 +2565,16 @@ clock now runs only while exploring, so a toast set during a battle or dialog is
 
 **Why:** winning a gym was only said in the leader's dialog. The framework names no content, so the badge is data on the
 challenge, like everything else.
+
+## D-319: The German pack's words grow through a compact lexicon
+
+**Decision:** words beyond the hand-made 427 live in Lexicon files: lists of action values, a few lines each. The
+library reads every lexicon word as an Action, and each type's lexicon words are its pool: an instance learns the next
+one it's ready for (by the action's new `level` field) on each level it reaches and each word it masters, and keeps
+them in `poolActionIds`. The German move check builds a lexicon word's questions from its fields at run time instead of
+storing them. Lexicon words are written one line each in `collector/tools/lexicon/<topic>.txt` and expanded by
+`german_lexicon.py`.
+
+**Why:** Dean asked for 10,000 to 20,000 words (2026-12-03). An Action file with stored questions is 3 to 4 KB, so that
+many would be 40 MB of Calamus. Measured with 20,000 lexicon words: startup about 1 s longer (0.4 s to 1.0 s from the
+script loading to the first frame), the bake 0.4 s longer.

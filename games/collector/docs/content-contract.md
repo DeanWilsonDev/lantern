@@ -42,6 +42,7 @@ content/
     type-chart.calamus        at most one, @type TypeChart
     definitions/<id>.calamus  @type Definition
     actions/<id>.calamus      @type Action
+    lexicon/<name>.calamus    @type Lexicon: many actions in one file
     items/<id>.calamus        @type Item
     areas/<id>.calamus        @type Area
     maps/<id>.calamus         @type TileMap
@@ -111,9 +112,19 @@ Defaults are in brackets. A field left out takes its default.
 | `displayName` | text | The name on the move button. |
 | `type` | text [""] | Its type, for the type chart. |
 | `power` | number [4] | How hard it hits. |
+| `level` | whole number [1] | How advanced it is, from 1. A definition learns pool actions up to a level that grows with it. |
 | `effect` | text [""] | Instead of hitting: `boost` (the user's attack up a stage), `weaken` (the target's attack down), `guard` (the user takes less damage), `heal` (the user gets back a quarter of its health) or `daze` (the target loses its next move). Stages last the battle. |
 
 Anything else on an action (the German pack's word fields) is for the pack's move check.
+
+### Lexicon
+
+A lexicon file holds `words`: a list of actions, each the value an Action file would have plus its `id`. The library
+reads every one as an Action, so a pack with thousands of actions needs a few lines for each instead of a file. The
+lexicon's actions are also each type's **pool**: an instance learns the next pool action of its definition's type, in
+the order the lexicon lists them, that it hasn't learned and whose `level` is at most 1 + its level / 10 + its
+evolution stage - 1 (at most 5), whenever it reaches a new level and whenever it masters a word. What it learned this
+way is kept on the instance (`poolActionIds`), on top of what its learnset teaches.
 
 ### Item
 
