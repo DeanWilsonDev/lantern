@@ -2806,3 +2806,23 @@ gap quiz, then a Satzbau exam of region 7's grammar with its three area Satzbau 
 
 **Why:** Dean (2026-12-03): one region per half CEFR level, with NPCs who "gradually talk more in german and get more
 difficult to understand" after region 5.
+
+## D-333: Region 9 (C1.1) is inland along the railway, and nearly everyone there speaks only German
+
+**Decision:** the German pack's region 9 lies west of Leuchtenburg, behind Wächter Bertram's gate (Leuchtturm-Abzeichen,
+a gap quiz, then a Satzbau exam of region 8's grammar with its three area Satzbau games and 300 words used right).
+
+- Areas: the Bahndamm (a fenced railway along its north edge), the Kastanienhain (autumn chestnuts and a mushroom
+  ground with its own encounters), the food town Gastheim (inn, delicatessen, school, station, town hall, a house, gym
+  9) and the old Bahntunnel off the Bahndamm. Levels go up by 26 (`REGION_BUMP`).
+- Grammar (C1.1): Funktionsverbgefüge, das Futur II for the future and for guesses about the past, als ob and als with
+  the Konjunktiv II, Modalpartikeln (ja, doch, mal, halt, eben, wohl, denn) and Nominalisierung. Lessons, hints and the
+  cave are German only.
+- Speech: about 85% of the region's people speak only German (43 of 51), including two C2 wanderers. Region 9's maps are
+  marked German only, so the extras with English instructions (word quiz, sorting, inn sparring, extra route trainers)
+  stay out, and the density pass's Satzbau host speaks German there.
+- From region 6 on, the minigame hosts' plain-English second lines are German with an English gloss.
+- Monsters: six new lines of the Essen and Reisen types learn lexicon words of levels 4 and 5, hardest first.
+
+**Why:** Dean (2026-12-03): one region per half CEFR level, with NPCs who "gradually talk more in german and get more
+difficult to understand" after region 5. The reviewer asked for the hosts' English lines to become German.
