@@ -8,7 +8,9 @@ CollectorUiModel :: import CollectorUiModel;
 ContentCheck :: import ContentCheck;
 ContentLibrary :: import ContentLibrary;
 EncounterEntry :: import EncounterEntry;
+FieldSkill :: import FieldSkill;
 FollowCamera :: import FollowCamera;
+GateCheck :: import GateCheck;
 GridWalker :: import GridWalker;
 Growth :: import Growth;
 Json :: import standard:::Json;
@@ -121,12 +123,35 @@ public:
         progress.currentAreaId = areaId;
         progress.Unlock(areaId);
         atmosphere.Apply(map.look);
+        scene.hiddenPieces = HiddenPieces();
         terrain.Load(map);
         scene.Build(map, progress, shapes, atmosphere);
         people.Build(map, progress, library, shapes);
         walker.Place(startX, startZ);
+        UpdateRide();
         RememberTile();
         camera.Snap(terrain.Centre(startX, startZ));
+    }
+
+    // Sits the player on the first monster of their team while they stand on a tile whose skill is ridden (swimming,
+    // diving), and back on their feet anywhere else. Called whenever the player starts a step or arrives in an area.
+    UpdateRide~: () -> void {
+        if !IsRidden(map.TileAt(walker.tileX, walker.tileZ).needs) {
+            walker.Ride(shapes, "", "", "", "");
+            return;
+        }
+        for member in progress.PartyInstances() {
+            guard definition := library.FindDefinition(member.definitionId) continue;
+            walker.Ride(shapes, definition.id, definition.look, definition.color, definition.accent);
+            return;
+        }
+        walker.Ride(shapes, "", "", "", "");
+    }
+
+    IsRidden :: (needs: string) -> bool {
+        guard needs != "" return false;
+        guard skill := library.FindFieldSkill(needs) return false;
+        return skill.ride;
     }
 
     RememberTile~: () -> void {
@@ -136,11 +161,12 @@ public:
 
     // Whether the player can step onto (x, z) from the tile they stand on. Walls and people block; a gate blocks until it
     // is opened; ground more than a step above or below blocks unless there are stairs. Grass, floor and exits can be
-    // walked on.
+    // walked on, unless the tile needs something the player doesn't have yet (CanPass).
     IsWalkable :: (x: i32, z: i32) -> bool {
         guard !people.IsOccupied(x, z) return false;
         guard terrain.CanStep(walker.tileX, walker.tileZ, x, z) return false;
         tile := map.TileAt(x, z);
+        guard CanPass(tile.needs, x, z) return false;
         return when tile.kind <TileKind> {
             Wall -> false,
             Gate -> IsGateOpen(tile.gateId),
@@ -150,6 +176,80 @@ public:
 
     IsGateOpen :: (gateId: string) -> bool {
         return progress.HasFlag(`opened:${gateId}`);
+    }
+
+    // Whether the player has what a tile's `needs` asks for. A need is a field skill's id, and it is met while the
+    // skill's requirement holds. "" needs nothing; a need the pack has no skill for is never met.
+    Meets :: (needs: string) -> bool {
+        guard needs != "" return true;
+        guard skill := library.FindFieldSkill(needs) return false;
+        return GateCheck:::Met(skill.requirement, progress, library);
+    }
+
+    // Whether the tile at (x, z), which needs `needs`, can be walked on now. A tile that needs a clearing skill (a boulder,
+    // a thorn bush) can be walked on once it has been cleared, and not before, whatever the player has.
+    CanPass :: (needs: string, x: i32, z: i32) -> bool {
+        guard needs != "" return true;
+        guard skill := library.FindFieldSkill(needs) return Meets(needs);
+        guard skill.use == "clear" return Meets(needs);
+        return IsCleared(x, z);
+    }
+
+    IsCleared :: (x: i32, z: i32) -> bool {
+        return progress.HasFlag(ClearedFlag(x, z));
+    }
+
+    ClearedFlag :: (x: i32, z: i32) -> string {
+        return `cleared:${area.id}:${x:d}:${z:d}`;
+    }
+
+    // Uses a clearing skill on the tile at (x, z): it is gone for good, and the area is drawn again without it.
+    ClearTile~: (skill: FieldSkill, x: i32, z: i32) -> void {
+        progress.SetFlag(ClearedFlag(x, z));
+        RebuildScene();
+        ShowToast(skill.usedLine != "" ? skill.usedLine : `You used ${skill.displayName}.`);
+    }
+
+    // Builds the area's scenery again where the player stands, after something in it changed.
+    RebuildScene~: () -> void {
+        atmosphere.Apply(map.look);
+        scene.hiddenPieces = HiddenPieces();
+        scene.Build(map, progress, shapes, atmosphere);
+    }
+
+    // The tiles whose scenery piece isn't drawn: those that need a skill that removes its piece, once they can be passed
+    // (a cleared boulder, a dark passage that is lit). Keyed "x,z".
+    HiddenPieces :: () -> Dictionary<string, bool> {
+        hidden~ Dictionary<string, bool> = {};
+        for entry in map.legend {
+            guard entry.needs != "" continue;
+            guard skill := library.FindFieldSkill(entry.needs) continue;
+            guard skill.removesPiece continue;
+            clearing := skill.use == "clear";
+            met := Meets(entry.needs);
+            guard clearing || met continue;
+            for z~ i32 = 0; z < map.Height(); z++ {
+                row := map.rows[z];
+                for x~ i32 = 0; x < row.codePointCount(); x++ {
+                    if row.substring(x, 1) == entry.symbol && (!clearing || IsCleared(x, z)) {
+                        hidden[`${x:d},${z:d}`] = true;
+                    }
+                }
+            }
+        }
+        return hidden;
+    }
+
+    // The travel skills whose requirement holds: what the field key offers.
+    TravelSkills :: () -> Array<FieldSkill> {
+        found~ Array<FieldSkill> = [];
+        for skillId in library.IdsOf("FieldSkill") {
+            guard skill := library.FindFieldSkill(skillId) continue;
+            if skill.use == "travel" && GateCheck:::Met(skill.requirement, progress, library) {
+                found.add(skill);
+            }
+        }
+        return found;
     }
 
     // Adds a definition to what the player owns, at `level` (the pack's starting level when 0), and says where it went.

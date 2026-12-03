@@ -2931,6 +2931,31 @@ gym on a raised square. Dean, 2026-12-03: "redesign the market stalls a little s
 talk to. Maybe give them a booth" and "now that we have some vertically, it would be good to make sure that is
 represented in the main city too". `german_city.py` adds its road levels and quarter profiles to the terrain pass's
 tables itself.
+## D-339: Field words open the world, and region 8 is the water region
+
+**Decision:** The collector gets a content type for things the player can do out in the world, `FieldSkill`
+(`contract/field-skill.nyx`, `skills/` in a pack), and every legend entry a `needs` field naming one. A skill is
+`cross` (its tiles can be walked on while its requirement holds: water, dark passages, waterfalls, dive spots), `clear`
+(its tiles block until the player uses it with E, then are gone for good: thorn bushes, boulders) or `travel` (F lists
+places already visited). The requirement is an ordinary Requirement, so the pack decides what unlocks each.
+`CollectorGame.Meets(needs)` answers for a need; the bike from the speed-and-items work shares the same field and
+function. The German pack has seven, one per badge, each taught by a teacher in that gym with a short lesson on the
+verb's forms, and needing both the badge and the lesson: schneiden, leuchten, schieben, schwimmen, erklimmen, fliegen
+and tauchen. Region 8 (the coast) became the water region: swimmable sea, marsh and harbour, a new island sea east of
+Leuchtenburg, its cave a flooded sea grotto lit by water instead of torches, and an underwater cave below it.
+
+- Nothing required sits behind a field word. `german_traversal.py` checks every map it changes: without any field word
+  everything reachable before still is, and with all of them no exit past a gate becomes reachable.
+- Diving is an exit tile that needs the diving skill, so an underwater area is an ordinary area.
+- On water and underwater the player rides the first monster of their team (FieldSkill `ride`), sitting on its back.
+- Caves and water roll encounters on every open tile, not in grass patches: a zone tile that names a piece draws that
+  piece instead of grass (`bare` for a cave floor). The underwater cave has open water and coral, two zones with
+  different monsters, the rarer ones in the coral. Every area already has its own zones and tables.
+
+**Why:** Dean (2026-12-03): words that help traverse the world, like the moves a monster game teaches for getting
+around, and water that opens areas once the ability is unlocked; one existing region turned water-heavy, to break up
+the run of dark caves, maybe with an underwater cave. Then (16:31): ride a monster instead of walking on water, caves
+and water behave like grass without grass in them, coral underwater with its own monsters.
 
 ## D-341: Ground has heights, and the German world climbs gradually into its mountains
 
