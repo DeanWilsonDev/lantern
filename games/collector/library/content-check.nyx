@@ -3,15 +3,52 @@ EncounterKind :: import EncounterKind;
 Json :: import standard:::Json;
 JsonRead :: import JsonRead;
 MoveChecks :: import MoveChecks;
+Pack :: import Pack;
 RoutePoint :: import RoutePoint;
 RuleSets :: import RuleSets;
 TileKind :: import TileKind;
 
+// Holds the sorts by meaning (`sortsByMeaning` in a sort's parameters) to the pack's meaning-sort rules
+// (contract/pack.nyx): each item has a `meaning`, is a kind the pack allows or one it names, isn't one the pack lists as
+// fitting more than one bin, and goes in the same bin in every sort it is checked against. One check is kept across a
+// pack's sorts so that last rule can compare them.
+MeaningSortCheck :: class {
+public:
+    binsByText~ Dictionary<string, string> = {};
+
+    Check~: (owner: string, parameters: Json:::Value, pack: Pack) -> Array<string> {
+        problems~ Array<string> = [];
+        guard JsonRead:::Flag(parameters, "sortsByMeaning", false) return problems;
+        for item in JsonRead:::Objects(parameters, "items") {
+            text := JsonRead:::Text(item, "text", "");
+            bin := JsonRead:::Text(item, "bin", "");
+            kind := JsonRead:::Text(item, "kind", "");
+            itemOwner := `${owner}: '${text}'`;
+            if JsonRead:::Text(item, "meaning", "") == "" {
+                problems.add(`${itemOwner} has no meaning to sort it by`);
+            }
+            if pack.meaningSortKinds.length() > 0 && !pack.meaningSortKinds.contains(kind) && !pack.meaningSortAlsoAllowed.contains(text) {
+                problems.add(`${itemOwner} is a ${kind == "" ? "word of no kind" : kind}, which a sort by meaning can't place`);
+            }
+            if pack.meaningSortAmbiguous.contains(text) {
+                problems.add(`${itemOwner} fits more than one bin`);
+            }
+            if !binsByText.containsKey(text) {
+                binsByText[text] = bin;
+            } else if binsByText[text] != bin {
+                problems.add(`${itemOwner} goes in ${bin} here and in ${binsByText[text]} elsewhere`);
+            }
+        }
+        return problems;
+    }
+}
+
 // Checks that a pack's files point at each other correctly: every id a file names exists, every challenge's rule set is
 // one the game knows, and every map has a spawn tile it can stand on. It also checks that every multiple-choice list a
 // file writes (`choices` in a challenge's questions or an action's questions) offers at least FEWEST_CHOICES, so no
-// question can be won by guessing among one or two. The game warns about each problem once at start
-// and keeps going, so one broken reference doesn't stop a writer trying the rest of their content.
+// question can be won by guessing among one or two, and holds every sort by meaning to the pack's rules
+// (MeaningSortCheck). The game warns about each problem once at start and keeps going, so one broken reference doesn't
+// stop a writer trying the rest of their content.
 ContentCheck :: namespace {
     FEWEST_CHOICES :: 4;
 
@@ -130,6 +167,7 @@ ContentCheck :: namespace {
                 }
             }
         }
+        meaningSorts ~= new MeaningSortCheck();
         for challengeId in library.IdsOf("Challenge") {
             guard challenge := library.FindChallenge(challengeId) continue;
             if RuleSets:::Find(challenge.ruleSetId) == null {
@@ -140,6 +178,9 @@ ContentCheck :: namespace {
                 if problem := ChoicesProblem(`challenge ${challengeId}`, question) {
                     problems.add(problem);
                 }
+            }
+            for problem in meaningSorts.Check(`challenge ${challengeId}`, parameters, pack) {
+                problems.add(problem);
             }
             for opponent in JsonRead:::Objects(parameters, "opponents") {
                 opponentId := JsonRead:::Text(opponent, "definitionId", "");
@@ -213,6 +254,19 @@ ContentCheck :: namespace {
             }
         }
         return problems;
+    }
+
+    // What MeaningSortCheck says about one more sort's `parametersText` (JSON), checked after every sort in the pack, so
+    // a test can show the check refuses what it should without a broken sort in any pack.
+    MeaningSortProbe :: (library: ContentLibrary, parametersText: string) -> Array<string> {
+        pack := library.ReadPack();
+        meaningSorts ~= new MeaningSortCheck();
+        for challengeId in library.IdsOf("Challenge") {
+            guard challenge := library.FindChallenge(challengeId) continue;
+            guard parameters := challenge.parameters continue;
+            meaningSorts.Check(`challenge ${challengeId}`, parameters, pack);
+        }
+        return meaningSorts.Check("probe", Json:::parseString(parametersText), pack);
     }
 
     // A problem when `question` lists choices but fewer than FEWEST_CHOICES of them. A question without `choices` (a
