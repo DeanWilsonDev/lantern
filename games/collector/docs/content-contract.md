@@ -128,10 +128,11 @@ Anything else on an action (the German pack's word fields) is for the pack's mov
 
 A lexicon file holds `words`: a list of actions, each the value an Action file would have plus its `id`. The library
 reads every one as an Action, so a pack with thousands of actions needs a few lines for each instead of a file. The
-lexicon's actions are also each type's **pool**: an instance learns the next pool action of its definition's type, in
-the order the lexicon lists them, that it hasn't learned and whose `level` is at most 1 + its level / 10 + its
-evolution stage - 1 (at most 5), whenever it masters a word (reaching a level doesn't teach one). What it learned this
-way is kept on the instance (`poolActionIds`), on top of what its learnset teaches.
+lexicon's actions are also each type's **pool**: the player collects them (a trainer's first defeat, a `words` item),
+in the order the lexicon lists them, and an instance uses every collected action of its definition's type whose
+`level` is at most 1 + its level / 10 + its evolution stage - 1 (at most 5). Mastery of a pool action is the player's,
+shared by every instance that can use it. The instance's usable pool actions are kept on it (`poolActionIds`), on top of
+what its learnset teaches.
 
 ### WordForms
 
