@@ -3119,6 +3119,23 @@ Gesellschaft, der Trick as Wissen).
 **Why:** a minigame the player can't reason about is a guess, and a guess teaches nothing. Not reviewed by Dean beyond
 the ask.
 
+## D-349: Ground tops have no sides, so tile edges never show as lines
+
+**Decision:** the collector draws each run of ground as a flat quad at the ground's height (`models/tile-top.glb`, a
+square one unit across with no sides) over a box that stops 2 cm below it: a thin one under flat ground, the column of
+earth under raised ground. Before, the top was itself a box.
+
+**Why:** Dean (2026-12-03) saw black streaks run across the screen as he walked. A box's front side shares its top edge
+with the next row's top, at exactly the same depth. When that edge lands on a row of pixels, which happens at some
+camera positions and not others, the row drawn first wins the depth test and its side shows as a one-pixel line across
+the whole screen. It isn't a T-junction (splitting runs per tile changed nothing) and isn't shadows, ambient occlusion,
+FXAA or reflections. With no side on the top and the box tucked under, nothing meets a neighbour's top on its edge.
+`engine/tests/screenshots/ground-tiles-show-no-seams-as-the-camera-moves` renders ground drawn this way over 48 camera
+positions and fails on any such line; drawn as boxes, 10 of the 48 show one.
+
+**Provisional** (not reviewed by Dean): the 2 cm gap. A step's face starts 2 cm below the top's edge, which can't be seen
+at the collector's camera distance.
+
 ## D-350: The team screen lists every word a monster learns
 
 Dean (2026-12-03) asked for a list on the monster's summary page of every word it can learn and at what level, with
