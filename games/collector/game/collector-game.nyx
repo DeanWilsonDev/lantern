@@ -16,6 +16,8 @@ GridWalker :: import GridWalker;
 Growth :: import Growth;
 DateTime :: import standard:::DateTime;
 Json :: import standard:::Json;
+OwnedInstance :: import OwnedInstance;
+JsonRead :: import JsonRead;
 Math :: import standard:::Math;
 Pack :: import Pack;
 People :: import People;
@@ -30,6 +32,12 @@ TileMap :: import TileMap;
 Bike :: import Bike;
 Terrain :: import Terrain;
 WordColours :: import WordColours;
+
+// What reading a word scroll did: whether it taught anything (and so is spent), and what to tell the player.
+WordScrollResult :: data {
+    taught: bool = false;
+    message: string = "";
+}
 
 // The state every mode shares: the content, the player's progress, the area on screen and the UI model. The modes
 // (modes/) decide what input does; this class holds what they change and the rules that don't belong to any one mode:
@@ -88,6 +96,8 @@ public:
     static RIDE_STEP_SECONDS :: 0.075f;
     static BIKE_NEED :: "bike";
     static WILD_PREFIX :: "wild:";
+    static TRAINER_WORDS :: 2;
+    static GYM_WORDS :: 3;
 
     // Loads a pack and the player's progress in it: the save in `slot` unless `startNew`, else a new game.
     Start~: (packId: string, slot: string, startNew: bool, seed: i64) -> void {
@@ -473,11 +483,62 @@ public:
         progress.SetFlag(`won:${challengeId}`);
         OpenGatesWonBy(challengeId);
         badge := BadgeOf(challengeId);
+        if !wonBefore {
+            taught := TeachWordsOf(challengeId, badge != "" ? GYM_WORDS : TRAINER_WORDS);
+            if taught != "" {
+                notes.add(taught);
+            }
+        }
         if !wonBefore && badge != "" {
             notes.add(`You won the ${badge}! Badges: ${BadgesWon().length():d} of ${badgeChallenges.length():d}.`);
             ShowToast(`${badge} won!  Badges ${BadgesWon().length():d} of ${badgeChallenges.length():d}`);
         }
         return notes;
+    }
+
+    // Uses a word scroll on a monster: collects `count` lexicon words of its type, no harder than its band. Says what was
+    // learned; `taught` is false when there was nothing left to learn, so the scroll isn't spent.
+    ReadWordScroll~: (instance: OwnedInstance, count: i32) -> WordScrollResult {
+        guard definition := library.FindDefinition(instance.definitionId) return { message: "Nothing to learn." };
+        words := progress.CollectNext(library, definition.type, Growth:::PoolLevel(instance, definition), count, "scroll");
+        guard words.length() > 0 return { message: `You know every ${definition.type} word ${definition.displayName} can use for now.` };
+        progress.RecordWhatIsOwned(library);
+        names := words.reduce((all: string, wordId: string) -> {
+            name := library.FindAction(wordId)?.displayName ?? wordId;
+            return all == "" ? name : `${all}, ${name}`;
+        }, "");
+        return { taught: true, message: `You learned ${names}. ${definition.type} monsters can use them now.` };
+    }
+
+    // The words a trainer teaches the first time it is beaten: `count` lexicon words the player doesn't have yet, taken in
+    // turn from its monsters' types, no harder than the band its strongest monster would use. Says what was taught, or ""
+    // for nothing (a pack without lexicon words, or a topic the player has all of).
+    TeachWordsOf~: (challengeId: string, count: i32) -> string {
+        guard challenge := library.FindChallenge(challengeId) return "";
+        guard parameters := challenge.parameters return "";
+        types~ Array<string> = [];
+        band~ i32 = 1;
+        for opponent in JsonRead:::Objects(parameters, "opponents") {
+            guard definition := library.FindDefinition(JsonRead:::Text(opponent, "definitionId", "")) continue;
+            if !types.contains(definition.type) {
+                types.add(definition.type);
+            }
+            probe: OwnedInstance = { level: JsonRead:::Whole(opponent, "level", 1) };
+            band = Math:::max(band, Growth:::PoolLevel(probe, definition));
+        }
+        taught~ Array<string> = [];
+        for step~ i32 = 0; step < count * Math:::max(types.length(), 1) && taught.length() < count && types.length() > 0; step++ {
+            for wordId in progress.CollectNext(library, types[step % types.length()], band, 1, `trainer:${challengeId}`) {
+                taught.add(library.FindAction(wordId)?.displayName ?? wordId);
+            }
+        }
+        guard taught.length() > 0 return "";
+        progress.RecordWhatIsOwned(library);
+        teacher := challenge.opponentName != "" ? challenge.opponentName : "The trainer";
+        listed := taught.reduce((all: string, word: string) -> all == "" ? word : `${all}, ${word}`, "");
+        return taught.length() == 1
+            ? `${teacher} taught you a word: ${listed}. Your monsters of its topic can use it now.`
+            : `${teacher} taught you ${taught.length():d} words: ${listed}. Your monsters of their topics can use them now.`;
     }
 
     // Marks the word moves in the texts on screen as met: a battle's prompt, its buttons and its pages, a word game's

@@ -3273,3 +3273,52 @@ to Lv 157, so a quarter of the learnset words were never learned and almost half
 **Why:** Dean's choice. A per-monster cap would feel random and leave small lines behind big ones for good; with
 gates every monster can reach 100 but none can skip its words. Not reviewed by Dean: keeping regions 1 to 3 as they
 were, the curve's shape, and capping the waiting experience at the next level.
+
+## D-358: Lexicon words are the player's collection
+
+Dean (2026-12-03) agreed to stop lexicon words coming to a monster on their own (D-351 gave one per level, then one per
+mastered word). Every monster ended up with a long list it could never work through, and nothing made a word worth
+mastering beyond the next one arriving.
+
+- The player collects lexicon words into one collection, kept whichever monsters come and go. A trainer beaten for the
+  first time teaches 2 words of its monsters' topics (a gym leader 3), from the easiest band its monsters use. A
+  Wortrolle (an item of kind `words`, found in bags from the first region and sold by Netzhändler Olaf in Sternheim)
+  teaches 3 words of the chosen monster's topic, up to its band, and is spent only when it teaches one. Minigames and
+  people come later.
+- A monster uses every collected word of its own topic up to its band (`Growth:::PoolLevel`), so its list holds tens of
+  words, not thousands. The list puts words due for review first, then words not yet mastered, then mastered ones.
+- Mastery of a lexicon word is the player's: landings count once, whichever monster lands it, and every monster that
+  can use the word shares them (`Progress.ShareLexicon`). Learnset words stay each monster's own and keep holding its
+  level back (D-357); only learnset words make a word master.
+- Save format 5 keeps `collectedWords` (each with where it came from) and `wordLandings`. A version 4 save's monsters'
+  lexicon words join the collection, each with the most landings any monster had.
+- Rejected: making every lexicon word a learnset word. About 10,500 words at about 12 per monster would need around 875
+  monsters, and a learnset works best as a monster's identity.
+
+## D-359: Topic ranks reward mastered lexicon words
+
+Every 25 mastered lexicon words of a topic raise the player's rank in it, up to 10, and each rank makes the player's
+monsters of that type hit 2% harder (`Growth:::AttackOf`). The team screen's lexicon row shows the rank. A word due for
+review doesn't count until it is landed again. Gates that ask for a number of mastered words of a topic come later.
+
+## D-360: Mastered lexicon words come back for review on real days
+
+Dean (2026-12-03) liked the spaced repetition idea and chose real days over play time. A lexicon word's first review
+is set the day it is mastered, one day later; each review passed (landing the word again once it is due) sets the next
+after 3, 7, 14 and then every 30 days (`Growth:::ReviewGapDays`). A word due for review shows "Review" on the team
+screen, comes first in its monster's list, and doesn't count towards a topic rank until it is landed. Days are counted
+from the local date (`Calendar`); `COLLECTOR_TODAY` stands in for it in tests. Save format 5 keeps `wordReviewDue` and
+`wordReviewStep`. Real days were chosen because reviews are about the player's memory, which fades while the game is
+closed; play time would let a word stay "fresh" for months between sessions.
+
+## D-361: Words hold evolution, not levels
+
+Dean (2026-12-03, after playing D-357): a monster held at Lv 4 until it mastered 3 words couldn't keep up with the
+first area's Lv 7s. He chose, on a card, to move the gate: a monster now levels freely up to its evolve level whatever
+its words, and waits there, neither growing nor evolving, until every learnset word it has is mastered
+(`Growth:::GateLevel`, `Growth:::ReadyToEvolve`). A form that doesn't evolve (or is already past its evolve level) waits
+at each tenth level (10, 20, ...) the same way. One evolution happens per win: a monster past two evolve levels evolves
+once, then masters the new form's words before the next. Lexicon words still don't count. The battle and team screen
+say "master ... to evolve" at an evolve level and "to reach Lv N" at a tenth level. This replaces D-357's gate at the
+level before each new learnset word. Not chosen for now: a level cap per badge (10 at first, Lv 100 from the tenth
+badge).
