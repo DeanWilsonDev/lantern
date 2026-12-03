@@ -1,5 +1,4 @@
 Action :: import Action;
-ChoiceView :: import ChoiceView;
 CollectorGame :: import CollectorGame;
 Growth :: import Growth;
 InputSettings :: import InputSettings;
@@ -12,6 +11,8 @@ TeamCardView :: import TeamCardView;
 TeamDetailView :: import TeamDetailView;
 TextWrap :: import TextWrap;
 UiLook :: import UiLook;
+WordEffects :: import WordEffects;
+WordRowView :: import WordRowView;
 
 // The team screen (Tab): a page of cards on the left and the selected one in full on the right. The first page is the
 // party; at the inn, the pages after it are everyone waiting there, six to a page. Up and down move the cursor (onto the
@@ -19,14 +20,21 @@ UiLook :: import UiLook;
 // (they fight first); at the inn, Enter on someone waiting swaps them with the last party member, or brings them along
 // when there is room.
 //
+// W chooses the selected member's words: a monster fights with up to four of every word it has learned. Up and down
+// move through them, Enter puts one in or takes it out, and W or Esc is done.
+//
 // The subtitle counts what the player has seen and caught, out of everything in the pack.
 TeamMode :: class : lantern:::modes:::Mode {
 public:
     game~ CollectorGame;
     atInn~ bool = false;
     cursor~ i32 = 0;
+    editing~ bool = false;
+    wordCursor~ i32 = 0;
+    notice~ string = "";
 
     static PAGE_SIZE :: 6;
+    static WORD_WINDOW :: 6;
     static DESCRIPTION_CHARACTERS :: 48;
 
     TeamMode~: (owner~ CollectorGame, inn: bool) {
@@ -39,12 +47,28 @@ public:
     }
 
     OnUpdate~: (frameSeconds: f32) -> void {
-        if lantern:::input:::IsPressed(InputSettings:::COLLECTION) || lantern:::input:::IsPressed(InputSettings:::BACK) {
+        if lantern:::input:::IsPressed(InputSettings:::COLLECTION) {
+            lantern:::modes:::Pop();
+            return;
+        }
+        if editing {
+            UpdateWords();
+            Show();
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
             lantern:::modes:::Pop();
             return;
         }
         listed := Listed();
         guard listed.length() > 0;
+        if lantern:::input:::IsPressed(InputSettings:::WORDS) {
+            editing = true;
+            wordCursor = 0;
+            notice = "";
+            Show();
+            return;
+        }
         if lantern:::input:::IsPressed(InputSettings:::MENU_PREVIOUS) {
             cursor = (cursor + listed.length() - 1) % listed.length();
         }
@@ -64,13 +88,86 @@ public:
     }
 
 private:
-    static GLOSS_CHARACTERS :: 26;
+    static ROW_GLOSS_CHARACTERS :: 27;
+    static LABEL_WIDTH_IN_GLOSS_CHARACTERS :: 1.45f;
+    static SHORTEST_GLOSS :: 6;
 
+    UpdateWords~: () -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) || lantern:::input:::IsPressed(InputSettings:::WORDS) {
+            editing = false;
+            notice = "";
+            return;
+        }
+        listed := Listed();
+        guard listed.length() > 0;
+        instance := listed[Math:::clamp(cursor, 0, listed.length() - 1)];
+        guard definition := game.library.FindDefinition(instance.definitionId);
+        learned := definition.LearnedUpTo(instance.level);
+        guard learned.length() > 0;
+        if lantern:::input:::IsPressed(InputSettings:::MENU_PREVIOUS) {
+            wordCursor = (wordCursor + learned.length() - 1) % learned.length();
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_NEXT) {
+            wordCursor = (wordCursor + 1) % learned.length();
+        }
+        if lantern:::input:::IsPressed(InputSettings:::CONTINUE) {
+            Toggle(instance, learned[Math:::clamp(wordCursor, 0, learned.length() - 1)]);
+        }
+    }
+
+    // Puts a word in, or takes it out: a monster keeps at least one and uses at most four.
+    Toggle~: (instance: OwnedInstance, actionId: string) -> void {
+        name := game.library.FindAction(actionId)?.displayName ?? actionId;
+        moves~ Array<string> = instance.knownActionIds;
+        if moves.contains(actionId) {
+            if moves.length() <= 1 {
+                notice = "It needs at least one word to fight with.";
+                return;
+            }
+            moves.remove(actionId);
+            notice = `${name} is out.`;
+        } else {
+            if moves.length() >= Growth:::MOVE_SLOTS {
+                notice = "It already uses four words: take one out first.";
+                return;
+            }
+            moves.add(actionId);
+            notice = `${name} is in.`;
+        }
+        game.progress.SetMoves(instance.id, moves);
+    }
+
+    // What a word does in a fight, for its row: its effect or its power, and its word level ("Max" once mastered).
+    static Use :: (action: Action, wordLevel: i32) -> string {
+        what := action.effect != "" ? WordEffects:::Label(action.effect) : `Pow ${i32(action.power):d}`;
+        return when wordLevel {
+            1 -> what,
+            Growth:::MAXIMUM_WORD_LEVEL -> `${what}  Max`,
+            default -> `${what}  Lv ${wordLevel:d}`
+        };
+    }
+
+    Row :: (instance: OwnedInstance, actionId: string, equipped: bool, selected: bool) -> WordRowView {
+        guard action := game.library.FindAction(actionId) return { label: actionId, equipped: equipped, selected: selected };
+        return {
+            label: action.displayName,
+            gloss: Gloss(action),
+            use: Use(action, Growth:::WordLevel(instance, actionId)),
+            tag: action.type,
+            tagTone: UiLook:::TagTone(action.type),
+            equipped: equipped,
+            selected: selected
+        };
+    }
+
+    // The word's English, cut to what fits on its row beside the word itself, or "" when too little would.
     static Gloss :: (action: Action) -> string {
         guard word := action.source return "";
         english := JsonRead:::Text(word, "english", "");
-        guard english.codePointCount() > GLOSS_CHARACTERS return english;
-        return `${english.substring(0, GLOSS_CHARACTERS - 1).trimEnd()}…`;
+        room := ROW_GLOSS_CHARACTERS - i32(Math:::ceil(f32(action.displayName.codePointCount()) * LABEL_WIDTH_IN_GLOSS_CHARACTERS));
+        guard room >= SHORTEST_GLOSS return "";
+        guard english.codePointCount() > room return english;
+        return `${english.substring(0, room - 1).trimEnd()}…`;
     }
 
     // The party first, then (at the inn) everyone else.
@@ -126,12 +223,18 @@ private:
         subtitle := `Seen ${game.progress.seen.length():d}   Caught ${game.OwnedCount():d} of ${total:d}   Words known ${game.KnownCount():d}`;
         title := page == 0 ? "Your team" : "Waiting at the inn";
         pageText := pages > 1 ? `Page ${page + 1:d} / ${pages:d}` : "";
-        hints~ Array<KeyHint> = [{ key: "Up/Down", action: "choose" }];
-        if pages > 1 {
-            hints.add({ key: "A/D", action: "page" });
+        hints~ Array<KeyHint> = [];
+        if editing {
+            hints = [{ key: "Up/Down", action: "choose" }, { key: "Enter", action: "in or out" }, { key: "W", action: "done" }];
+        } else {
+            hints.add({ key: "Up/Down", action: "choose" });
+            if pages > 1 {
+                hints.add({ key: "A/D", action: "page" });
+            }
+            hints.add({ key: "Enter", action: page == 0 ? "lead" : "swap in" });
+            hints.add({ key: "W", action: "words" });
+            hints.add({ key: "Tab", action: "close" });
         }
-        hints.add({ key: "Enter", action: page == 0 ? "lead" : "swap in" });
-        hints.add({ key: "Tab", action: "close" });
         game.ui.SetCollection(title, subtitle, pageText, cards, detail, hints);
     }
 
@@ -149,6 +252,7 @@ private:
             bar: UiLook:::Segments(fraction, 16),
             selected: selected,
             lead: lead && game.progress.party.contains(instance.id),
+            master: Growth:::IsWordMaster(instance, definition),
             fainted: instance.health <= 0.0f
         };
     }
@@ -157,10 +261,22 @@ private:
         guard definition := game.library.FindDefinition(instance.definitionId) return { name: instance.definitionId };
         maximum := Growth:::MaximumHealth(definition, instance.level);
         fraction := maximum > 0.0f ? Math:::clamp(instance.health / maximum, 0.0f, 1.0f) : 0.0f;
-        moves~ Array<ChoiceView> = [];
-        for actionId in instance.knownActionIds {
-            guard action := game.library.FindAction(actionId) continue;
-            moves.add({ label: action.displayName, tag: action.type, tagTone: UiLook:::TagTone(action.type), note: Gloss(action) });
+        learned := definition.LearnedUpTo(instance.level);
+        moves~ Array<WordRowView> = [];
+        mastered := Growth:::MasteredCount(instance, definition);
+        movesHeading~ string = `Words in use ${instance.knownActionIds.length():d} of ${Growth:::MOVE_SLOTS:d}   Mastered ${mastered:d} of ${learned.length():d}`;
+        if editing {
+            at := Math:::clamp(wordCursor, 0, Math:::max(learned.length() - 1, 0));
+            first := Math:::clamp(at - WORD_WINDOW / 2, 0, Math:::max(learned.length() - WORD_WINDOW, 0));
+            last := Math:::min(first + WORD_WINDOW, learned.length());
+            for index~ i32 = first; index < last; index++ {
+                moves.add(Row(instance, learned[index], instance.knownActionIds.contains(learned[index]), index == at));
+            }
+            movesHeading = notice != "" ? notice : `Choose up to four   ${instance.knownActionIds.length():d} of ${Growth:::MOVE_SLOTS:d} in use   ${at + 1:d} / ${learned.length():d}`;
+        } else {
+            for actionId in instance.knownActionIds {
+                moves.add(Row(instance, actionId, true, false));
+            }
         }
         levelStart := Growth:::ExperienceForLevel(instance.level);
         levelEnd := Growth:::ExperienceForLevel(instance.level + 1);
@@ -182,6 +298,8 @@ private:
             experienceText: experienceText,
             experienceBar: UiLook:::Segments(progress, UiLook:::BAR_SEGMENTS),
             moves: moves,
+            movesHeading: movesHeading,
+            editing: editing,
             evolution: evolution
         };
     }

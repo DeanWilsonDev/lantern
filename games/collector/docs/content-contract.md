@@ -97,12 +97,12 @@ Defaults are in brackets. A field left out takes its default.
 | `meshPath` | asset path [""] | A model to draw it with instead of shapes. |
 | `tags` | list of text | Words a requirement or a rule set can select it by. The game gives no tag a meaning. |
 | `attributes` | map of text to number | `health`, `attack` and `speed` at level 1, which grow with the level. |
-| `learnset` | list of `level`, `actionId` | The actions it learns as it levels up. An instance knows the last four it has learned. |
+| `learnset` | list of `level`, `actionId` | The actions it learns as it levels up. An instance fights with up to four of everything it has learned: a new one takes a free slot, and the player chooses the four on the team screen. |
 | `catchRate` | number [0.5] | How easily a weakened one is caught. |
 | `experience` | whole number [40] | Experience it gives when beaten at level 5; more at higher levels and from a trainer. |
 | `stage` | whole number [1] | Its place in its evolution line, from 1. A move check may ask more of a later stage. |
 | `evolvesTo` | Definition id [""] | What it becomes on reaching `evolveLevel`; none when empty. |
-| `evolveLevel` | whole number [0] | The level it evolves at. It keeps its level, experience and numbers, and knows the last four moves the new definition's learnset has taught by then. |
+| `evolveLevel` | whole number [0] | The level it evolves at. It keeps its level, experience, numbers and chosen moves; moves the new definition teaches by then take any free slots. |
 
 ### Action
 
@@ -111,6 +111,7 @@ Defaults are in brackets. A field left out takes its default.
 | `displayName` | text | The name on the move button. |
 | `type` | text [""] | Its type, for the type chart. |
 | `power` | number [4] | How hard it hits. |
+| `effect` | text [""] | Instead of hitting: `boost` (the user's attack up a stage), `weaken` (the target's attack down), `guard` (the user takes less damage), `heal` (the user gets back a quarter of its health) or `daze` (the target loses its next move). Stages last the battle. |
 
 Anything else on an action (the German pack's word fields) is for the pack's move check.
 
@@ -271,7 +272,7 @@ value. A save from another version starts a new game. The value is:
 | --- | --- |
 | `saveFormatVersion` | The same number as the file's `formatVersion`, kept in the value too. |
 | `packId` | The pack it belongs to. A save is never loaded into another pack. |
-| `instances` | Each owned instance: `id`, `definitionId`, `level`, `experience`, `health`, `knownActionIds`, `acquiredBy` and `numbers`. |
+| `instances` | Each owned instance: `id`, `definitionId`, `level`, `experience`, `health`, `knownActionIds` (the up to four moves it fights with), `acquiredBy` and `numbers`. |
 | `party` | The instance ids that travel with the player, at most six. |
 | `coins`, `items` | Money and the bag. |
 | `flags` | Every flag set. |

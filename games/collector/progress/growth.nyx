@@ -19,6 +19,12 @@ GrowthResult :: data {
 // - Beating an opponent is worth its definition's `experience` × its level ÷ 5, half as much again from a trainer.
 Growth :: namespace {
     MAXIMUM_LEVEL :: 50;
+    MOVE_SLOTS :: 4;
+    MASTERY :: "mastery";
+    LEVEL_TWO_MASTERY :: 3.0f;
+    LEVEL_THREE_MASTERY :: 8.0f;
+    MAXIMUM_WORD_LEVEL :: 3;
+    WORD_MASTER_BONUS :: 1.2f;
     PARTY_SIZE :: 6;
 
     MaximumHealth :: (definition: Definition, level: i32) -> f32 {
@@ -37,6 +43,50 @@ Growth :: namespace {
     ExperienceForLevel :: (level: i32) -> i32 {
         steps := level - 1;
         return 7 * steps * steps;
+    }
+
+    // A word's own level on a monster, from how many times the monster has landed it right: 1, then 2 at 3 landings and
+    // 3 (the most) at 8. A word at the top level is mastered: it earns no more word experience.
+    WordLevel :: (instance: OwnedInstance, actionId: string) -> i32 {
+        landed := instance.Number(`${MASTERY}:${actionId}`);
+        return when (landed >= LEVEL_THREE_MASTERY) {
+            true -> MAXIMUM_WORD_LEVEL,
+            false -> landed >= LEVEL_TWO_MASTERY ? 2 : 1
+        };
+    }
+
+    // How many of the words `definition` has taught by the instance's level it has mastered.
+    MasteredCount :: (instance: OwnedInstance, definition: Definition) -> i32 {
+        mastered~ i32 = 0;
+        for actionId in definition.LearnedUpTo(instance.level) {
+            if WordLevel(instance, actionId) >= MAXIMUM_WORD_LEVEL {
+                mastered++;
+            }
+        }
+        return mastered;
+    }
+
+    // A word master has mastered every word it has learned so far, and hits harder for it. Learning a new word ends
+    // that until the new word is mastered too.
+    IsWordMaster :: (instance: OwnedInstance, definition: Definition) -> bool {
+        learned := definition.LearnedUpTo(instance.level);
+        return learned.length() > 0 && MasteredCount(instance, definition) == learned.length();
+    }
+
+    // Experience for landing a word that isn't mastered yet: practice pays, more at higher levels.
+    WordExperience :: (level: i32) -> i32 {
+        return Math:::max(2, i32(Math:::round(f32(level) * 0.6f)));
+    }
+
+    // `moves` with each of `learned` it doesn't have added while a slot is free.
+    WithLearned :: (moves: Array<string>, learned: Array<string>) -> Array<string> {
+        equipped~ Array<string> = moves;
+        for actionId in learned {
+            if equipped.length() < MOVE_SLOTS && !equipped.contains(actionId) {
+                equipped.add(actionId);
+            }
+        }
+        return equipped;
     }
 
     // How far `experience` has come from the start of `level` to the next, from 0 to 1. 1 at the top level.
@@ -62,7 +112,8 @@ Growth :: namespace {
     }
 
     // Adds experience. Each level reached raises the maximum health (and the health with it, so a level-up heals by the
-    // difference) and teaches the actions the learnset lists for it; the instance knows its last four.
+    // difference) and teaches the actions the learnset lists for it. A new word takes a free move slot; with all four
+    // full the player keeps the words they chose and can swap the new one in from the team screen.
     Gain :: (instance: OwnedInstance, definition: Definition, amount: i32) -> GrowthResult {
         grown~ OwnedInstance = instance;
         levels~ Array<i32> = [];
@@ -78,7 +129,7 @@ Growth :: namespace {
                 learned.add(actionId);
             }
         }
-        grown.knownActionIds = definition.ActionsAt(grown.level);
+        grown.knownActionIds = WithLearned(grown.knownActionIds, learned);
         return { instance: grown, levelsReached: levels, learnedActionIds: learned };
     }
 }
