@@ -1,3 +1,4 @@
+TileKind :: import TileKind;
 TileMap :: import TileMap;
 
 // How high the ground is on every tile of the area on screen, read from the map's `heights` rows. A map without them is
@@ -12,6 +13,10 @@ TileMap :: import TileMap;
 //   flight of stairs is a row of them, each a metre above the last, and a stairs tile stands halfway up its own flight.
 // - Anything steeper is a ledge or a mountainside: it can't be climbed or dropped from.
 //
+// Where open ground (floor, grass, an exit or a gate) rises one level to open ground beside it, the lower tile is a
+// slope: its top climbs from its own level at the far side to the next level at the near side, so a hill reads as a
+// gentle ramp rather than a stair. Someone standing on a slope stands halfway up it.
+//
 // The walker, the people and the scene all ask this one object, so a map's heights are read once per area.
 Terrain :: class {
 public:
@@ -19,6 +24,8 @@ public:
     depth~ i32 = 0;
     levels~ Array<i32> = [];
     stairs~ Array<bool> = [];
+    open~ Array<bool> = [];
+    slopes~ Array<i32> = [];
 
     static LEVEL_HEIGHT :: 0.25f;
     static WALK_RISE :: 1;
@@ -30,6 +37,8 @@ public:
         depth = map.Height();
         levels = [];
         stairs = [];
+        open = [];
+        slopes = [];
         stairSymbols~ Array<string> = [];
         for entry in map.legend {
             if entry.piece == "stairs" {
@@ -40,9 +49,51 @@ public:
             symbols := map.rows[z];
             for x~ i32 = 0; x < width; x++ {
                 levels.add(map.LevelAt(x, z));
-                stairs.add(x < symbols.length() && stairSymbols.contains(symbols.substring(x, 1)));
+                isStairs := x < symbols.length() && stairSymbols.contains(symbols.substring(x, 1));
+                stairs.add(isStairs);
+                tile := map.TileAt(x, z);
+                open.add(!isStairs && tile.piece != "water" && (tile.kind == TileKind:::Floor || tile.kind == TileKind:::Zone || tile.kind == TileKind:::Exit || tile.kind == TileKind:::Gate));
             }
         }
+        for z~ i32 = 0; z < depth; z++ {
+            for x~ i32 = 0; x < width; x++ {
+                slopes.add(UphillOf(x, z));
+            }
+        }
+    }
+
+    // Which way a tile's slope climbs: 1 north, 2 east, 3 south, 4 west, or 0 when it is flat. A tile slopes towards an
+    // open neighbour one level up, unless the ground opposite is that high too (a dip, not a slope).
+    UphillOf :: (x: i32, z: i32) -> i32 {
+        guard IsOpen(x, z) return 0;
+        level := LevelAt(x, z);
+        for direction~ i32 = 1; direction <= 4; direction++ {
+            stepX := DirectionX(direction);
+            stepZ := DirectionZ(direction);
+            if IsOpen(x + stepX, z + stepZ) && LevelAt(x + stepX, z + stepZ) == level + 1 && LevelAt(x - stepX, z - stepZ) <= level {
+                return direction;
+            }
+        }
+        return 0;
+    }
+
+    static DirectionX :: (direction: i32) -> i32 {
+        return direction == 2 ? 1 : (direction == 4 ? -1 : 0);
+    }
+
+    static DirectionZ :: (direction: i32) -> i32 {
+        return direction == 3 ? 1 : (direction == 1 ? -1 : 0);
+    }
+
+    IsOpen :: (x: i32, z: i32) -> bool {
+        guard x >= 0 && z >= 0 && x < width && z < depth return false;
+        return open[z * width + x];
+    }
+
+    // The direction a tile's slope climbs (1 north, 2 east, 3 south, 4 west), or 0 for flat ground.
+    SlopeAt :: (x: i32, z: i32) -> i32 {
+        guard x >= 0 && z >= 0 && x < width && z < depth return 0;
+        return slopes[z * width + x];
     }
 
     // The level of tile (x, z). Off the map is the nearest edge tile's level, so nothing drops away at the border.
@@ -63,9 +114,10 @@ public:
         return f32(LevelAt(x, z)) * LEVEL_HEIGHT;
     }
 
-    // The middle of tile (x, z), on its ground.
+    // The middle of tile (x, z), on its ground: halfway up, on a slope.
     Centre :: (x: i32, z: i32) -> lantern:::math:::Vec3 {
-        return { x: f32(x), y: GroundY(x, z), z: f32(z) };
+        rise := SlopeAt(x, z) == 0 ? 0.0f : LEVEL_HEIGHT * 0.5f;
+        return { x: f32(x), y: GroundY(x, z) + rise, z: f32(z) };
     }
 
     // Whether someone can step from one tile to its neighbour as far as the ground goes: one level up or down, or up to
