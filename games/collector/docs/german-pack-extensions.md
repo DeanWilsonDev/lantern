@@ -59,7 +59,14 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   Passiversatz (sein zu, sich lassen, -bar) and zumal, es sei denn, wohingegen and je nachdem. Gym 8 is
   Leuchtturmwärterin Lumen (Leuchtturm-Abzeichen). Six new monster lines of the Tiere and Freizeit types learn lexicon
   words of levels 4 and 5.
-- Wanderers (D-329): two people in each of regions 1 to 8 speak only German, a level or two above their region, so
+- Region 9 (C1.1, D-333), west of Leuchtenburg through Wächter Bertram's gate: inland along the railway. The Bahndamm
+  beside the tracks, the Kastanienhain in autumn with its mushroom ground, the food town Gastheim at dusk (market stalls
+  and a station) and the old Bahntunnel off the Bahndamm. About 85% of its people speak only German, and its route
+  trainers and Satzbau hosts do too; the word quiz, sorting and inn sparring extras stay out of the region. Lessons:
+  Funktionsverbgefüge, das Futur II, als ob, Modalpartikeln and Nominalisierung. Gym 9 is Meisterköchin Würze
+  (Löffel-Abzeichen). Six new monster lines of the Essen and Reisen types learn lexicon words of levels 4 and 5.
+- From region 6 on, the minigame hosts' second line is German with an English gloss.
+- Wanderers (D-329): two people in each of regions 1 to 9 speak only German, a level or two above their region, so
   they are hard to follow at first and easy when the player comes back. Their ids start `nur-deutsch-`.
 - Schools in Lindenstadt, Nadelstadt, Uhrenberg and Möwenhafen with twelve lessons (the last three: war and hatte,
   wo or wohin with the nine two-way prepositions, and reflexive verbs), and minigame hosts in every town: Satzbau
