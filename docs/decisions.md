@@ -2593,3 +2593,22 @@ Every lexicon word stays hand-written: the CC BY-SA word lists are used only to 
 
 **Why:** Dean (2026-12-03): later gym areas should have NPCs speaking German, since by then the player knows enough, and
 high-level German should be explained in simpler, lower-level German.
+
+## D-321: Every area has its own look, weather and scenery, and four caves
+
+**Decision:** a collector map may carry a `look` (`AreaLook` in `contract/tile-map.nyx`): its sky, fog, height fog,
+sun, ambient light, exposure, colour grade, wetness, weather and the colours of its leaves, tall grass and water. A
+map without one keeps the old default look. `AreaAtmosphere` (`world/area-atmosphere.nyx`) applies it on entering an
+area and keeps the weather going around the player as engine particles (rain, snow, leaves, steam, dust, mist and
+motes), emitted per second so it doesn't depend on the frame rate, from its own random numbers so it never changes an
+encounter roll. A `dark` look turns the sky's light down, turns sun shadows off and gives each torch, crystal and
+glowing mushroom a point light (at most 20). The scene gains biome pieces: snow pines, dead trees, autumn trees,
+palms, boulders, cliffs, ruins, torches, crystals, stalagmites, boats, reeds, wheat and mushrooms. In the German pack,
+`collector/tools/german_biomes.py` gives each outdoor area its look and swaps or adds scenery deterministically (by
+tile position, never next to a person, sign or exit), and `german_caves.py` adds four dark caves, one per later region
+(Kristallhöhle off Bergpass, Moorgrotte off Nebelmoor, Windhöhle off Wolkenhang, Runengewölbe off Gelehrtenpfad), each
+with tougher wild monsters, two trainers, a cave master, a gift and a sentence-building game for the region's hardest
+grammar.
+
+**Why:** Dean (2026-12-03) asked for each region to feel different, with caves, biomes and weather, so the game
+doesn't look the same everywhere.

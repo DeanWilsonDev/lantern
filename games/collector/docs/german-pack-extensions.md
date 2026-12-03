@@ -21,11 +21,17 @@ The design is in `german-adventure-design.md`. This note lists every extension t
 - A type chart: Essen beats Tiere beats Natur beats Stadt beats Zuhause beats Essen, and Kleidung beats Körper beats
   Freizeit beats Arbeit beats Kleidung (x2 one way, x0.5 the other), with a few cross matches. Reisen beats Zeit and Stadt, Gefühle beats Reisen and Menschen, and Arbeit, Natur and Menschen
   beat Gefühle or Reisen.
-- Five regions, 70 maps: Ahornbach to Steinburg (gym 1, Frau Steiner); the Bergpass, Quellbad, the Uferweg and
+- Five regions and four caves, 74 maps: Ahornbach to Steinburg (gym 1, Frau Steiner); the Bergpass, Quellbad, the Uferweg and
   Nadelstadt (gym 2, Herr Faden); Sonnenfeld, Mühlental, Nebelmoor and Uhrenberg (gym 3, Frau Glocke); the Fernweg, the
   Herzsee, the Wolkenhang and the harbour town Möwenhafen (gym 4, Kapitänin Welle); the Gelehrtenpfad, the Ratswiese and the
   university town Weisenburg (gym 5, Professorin Weise, Feder-Abzeichen). A guard's gate and quiz stands between regions,
   and each wants the last gym won.
+- Every outdoor area has its own look and weather (D-321): spring meadows in region 1 and a dark wood, a snowy
+  Bergpass, steam over the Quellbad, rain on the Uferweg and in the harbour, golden wheat in Sonnenfeld, mist and dead
+  trees in the Nebelmoor, dusk in Uhrenberg, a dusty heath, a pink evening lake, a cloudy slope, and autumn in region
+  5. Four dark caves, one per later region (Kristallhöhle, Moorgrotte, Windhöhle, Runengewölbe), each hold tougher wild
+  monsters, two trainers, a cave master, a gift and a Satzbau for the region's hardest grammar (the verb bracket,
+  side clauses, relative clauses and zu, then Konjunktiv II, Passiv and Genitiv).
 - Region 5 speaks only German (D-320): its people, trainers and teachers say nothing in English, and its lessons (der
   Genitiv, das Passiv, der Konjunktiv II, Relativsätze, um ... zu) explain grammar in simpler German, each hint a simpler
   sentence with the same meaning. Its monsters (Wissen and Gesellschaft, six lines) learn lexicon words.
@@ -43,7 +49,8 @@ The design is in `german-adventure-design.md`. This note lists every extension t
 - Items: Netz, Gutes Netz, Meisternetz, Tee, Kakao, Saft and Eintopf.
 
 All of it is written by `generate_german_pack.py`, `german_maps.py`, `german_regions.py`, `german_minigames.py`,
-`german_words.py`, `german_words_more.py`, `german_grammar.py` and `german_extras.py` in the project files (`collector/tools/`); edit those
+`german_words.py`, `german_words_more.py`, `german_grammar.py`, `german_extras.py`, `german_caves.py` and
+`german_biomes.py` in the project files (`collector/tools/`); edit those
 and run them again rather than editing the files by hand. Then bake with the
 `the-committed-baked-content-matches-the-calamus-files` test and `LANTERN_UPDATE_BAKED_CONTENT=1`.
 
