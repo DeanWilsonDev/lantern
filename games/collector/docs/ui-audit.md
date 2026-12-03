@@ -86,8 +86,8 @@ These aren't overflows, but the audit showed where the screens are cramped. They
 - Long lists (learnset, items, compendium) show a fixed window of rows with a counter; a scroll bar would show where
   you are. Chaos's `<scroll>` covers it, once the engine clips a frame's children and draws it.
 - The battle buttons switch to 16 px for labels over 16 characters; now that they wrap they could keep one size.
-- At 1024x768 the learnset and item lists fit, but cut most words and glosses: a row there holds a level, a word, a
-  gloss, Pow and a topic. A narrower row component (word and gloss on two lines, an icon for the topic) would fix it.
+- The team screen's word, learnset and item rows now take two lines: the level, the word and its topic icon on top,
+  the gloss and Pow below. At 1024x768 a long phrase ("Schmetterlinge im Bauch haben") is still cut on the top line.
 - Icons (D-371) now stand in for the topic chips' names in rows, cards and buttons, for the items list's kind chips,
   and for the HUD's coins, caught and badges. Still text: word status (learning, learnt, review), the lead and master
   tags, and Pow, which have icons drawn but not used yet.
