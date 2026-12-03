@@ -65,8 +65,14 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   trainers and Satzbau hosts do too; the word quiz, sorting and inn sparring extras stay out of the region. Lessons:
   Funktionsverbgefüge, das Futur II, als ob, Modalpartikeln and Nominalisierung. Gym 9 is Meisterköchin Würze
   (Löffel-Abzeichen). Six new monster lines of the Essen and Reisen types learn lexicon words of levels 4 and 5.
+- Region 10 (C1.2, D-334), west of Gastheim through Wächterin Brunhilde's gate: the spa country. The Kurpark with its
+  fountain and flowerbeds, the allotments of the Gartenhang in soft rain, the spa town Heilbrunn in morning mist (with
+  a pharmacy and a bathhouse) and the Quellgrotte off the Kurpark. Everyone speaks only German. Lessons: indirekte Rede
+  with Konjunktiv II and würde as stand-ins, Partizipialsätze, gleichwohl, ungeachtet, wenngleich and insofern,
+  da-words before a clause, and the order of the Mittelfeld. Gym 10 is Kurärztin Salvia (Quellen-Abzeichen). Six new
+  monster lines of the Körper and Zuhause types learn lexicon words of levels 4 and 5.
 - From region 6 on, the minigame hosts' second line is German with an English gloss.
-- Wanderers (D-329): two people in each of regions 1 to 9 speak only German, a level or two above their region, so
+- Wanderers (D-329): two people in each of regions 1 to 10 speak only German, a level or two above their region, so
   they are hard to follow at first and easy when the player comes back. Their ids start `nur-deutsch-`.
 - Schools in Lindenstadt, Nadelstadt, Uhrenberg and Möwenhafen with twelve lessons (the last three: war and hatte,
   wo or wohin with the nine two-way prepositions, and reflexive verbs), and minigame hosts in every town: Satzbau
