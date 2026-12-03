@@ -2844,3 +2844,52 @@ gap quiz, then a Satzbau exam of region 9's grammar with its three area Satzbau 
 
 **Why:** Dean (2026-12-03): one region per half CEFR level, with NPCs who "gradually talk more in german and get more
 difficult to understand" after region 5; from C1.2 on, nobody translates.
+
+## D-335: Region 11 (C2.1) is the lake country and the court town, and everyone there speaks only German
+
+**Decision:** the German pack's region 11 lies west of Heilbrunn, behind Wächter Leberecht's gate on Heilbrunn's west
+road (Quellen-Abzeichen, a gap quiz, then a Satzbau exam of region 10's grammar with its three area Satzbau games and
+380 words used right).
+
+- Areas: the Seenplatte (two lakes with reeds, a research station and benches), the Wacholderheide (a juniper heath at
+  dusk with boulders that have their own encounters), the court town Rechtsburg in the rain (inn, bookshop, school,
+  debating club, town hall, a house, gym 11) and the Silberstollen, an old silver mine south of the Seenplatte. Levels
+  go up by 34 (`REGION_BUMP`).
+- Grammar (C2.1): erweiterte Partizipialattribute, the Genitiv prepositions of official German (seitens, zwecks,
+  mittels, angesichts, hinsichtlich, bezüglich, infolge, kraft, anlässlich, zugunsten), the double infinitive (hätte
+  kommen müssen, dass er hätte kommen müssen, habe reparieren lassen), separable or inseparable prefixes (umfahren,
+  übersetzen, durchschauen, wiederholen, übertreten) and idioms.
+- Speech: everyone speaks only German, including two wanderers whose German is literary.
+- Monsters: six new lines of the Wissen and Gesellschaft types learn lexicon words of levels 4 and 5, hardest first.
+  Gym 11 is Oberrichterin Justa (Waage-Abzeichen); it also asks for 400 words used right.
+
+**Why:** Dean (2026-12-03): one region per half CEFR level, about twelve in all, with the German getting steadily harder.
+
+## D-336: Region 12 (C2.2), the last, is the old road and the capital
+
+**Decision:** region 12 lies west of Rechtsburg, behind Wächterin Irmentraud's gate on Rechtsburg's west road
+(Waage-Abzeichen, a gap quiz, then a Satzbau exam of region 11's grammar with its three area Satzbau games and 420 words
+used right).
+
+- Areas: the Zeitenweg (an old road under snow, with ruins and milestones), the Kanalviertel at night (canals and
+  cobbled streets), the capital Sternheim under a starry sky (hotel, department store, school, theatre, town hall, a
+  house, gym 12 in the observatory) and the Katakomben south of the Zeitenweg. Levels go up by 38.
+- Grammar (C2.2): register (salopp, alltäglich, gehoben, Genitiv verbs such as bedürfen and gedenken, old words such
+  as alsbald and mitnichten), the Konjunktiv I of wishes and instructions (Man nehme, Es lebe, Möge), zu ... als dass,
+  ohne dass and anstatt dass, concessive clauses (so ... auch, wer auch immer, wie dem auch sei) and turning nominal
+  style back into verbs.
+- Monsters: six new lines of the Stadt and Zeit types learn lexicon words of levels 3 to 5 (Stadt and Zeit have too
+  few words of levels 4 and 5 for three lines each). Gym 12 is Astronomin Vesper (Stern-Abzeichen, the twelfth badge,
+  five monsters); it asks for 440 words used right.
+- Sternheim has no road further on: region 12 is the end of the pack's ramp.
+
+**Why:** Dean (2026-12-03): twelve regions, A1.1 to C2.2.
+
+## D-337: Gym leaders' teams go up with their region too
+
+**Decision:** `REGION_BUMP` now also raises the team of each gym leader, found through the gym's gate. The leaders'
+hand-set rewards stay. Before, only opponents who stand on a map were raised, so from region 2 on each leader was
+weaker than the trainers in their own gym (Kurärztin Salvia's team was level 84 to 86 behind trainers of level 110).
+
+**Why:** D-323's ramp meant every opponent in a region to be harder; the leaders were missed because their battle
+hangs off a gate, not a character.
