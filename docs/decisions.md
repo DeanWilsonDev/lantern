@@ -2555,3 +2555,13 @@ A monster used to know the last four words its learnset had taught, so a new wor
 Frau Linde's opening pages explain all of it, the move buttons say what each word does ("Pow 9", "Attack up"), and the
 team screen shows each word's level and how many are mastered. Provisional (2026-12-03): the numbers (stage sizes, heal
 share, practice experience, the master bonus) are first guesses, not reviewed by Dean.
+
+## D-318: A challenge can award a badge
+
+**Decision:** a Challenge has an optional `badge` (its display name). The first win of such a challenge adds a line to
+the battle's messages and a toast, the world HUD counts badges once the pack has any, and the team screen's subtitle says
+how many of the pack's badges are won. A badge is won when `won:<challenge>` is set, so old saves keep theirs. The toast
+clock now runs only while exploring, so a toast set during a battle or dialog is still seen afterwards.
+
+**Why:** winning a gym was only said in the leader's dialog. The framework names no content, so the badge is data on the
+challenge, like everything else.
