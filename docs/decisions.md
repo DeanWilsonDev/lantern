@@ -2578,3 +2578,18 @@ storing them. Lexicon words are written one line each in `collector/tools/lexico
 **Why:** Dean asked for 10,000 to 20,000 words (2026-12-03). An Action file with stored questions is 3 to 4 KB, so that
 many would be 40 MB of Calamus. Measured with 20,000 lexicon words: startup about 1 s longer (0.4 s to 1.0 s from the
 script loading to the first frame), the bake 0.4 s longer.
+
+## D-320: Region 5 speaks only German, and its monsters learn from the lexicon
+
+Past the Möwenhafen gate (Wächter Konrad, who needs Kapitänin Welle's badge) the German pack's fifth region,
+Gelehrtenpfad, Ratswiese and the town Weisenburg, has no English in what people say. Its lessons (der Genitiv, das
+Passiv, der Konjunktiv II, Relativsätze, um ... zu) explain the grammar in simpler German, and each question's hint is a
+simpler German sentence with the same meaning instead of a translation. Word glosses and the game's own interface stay
+English. The generator marks these maps `german_only`, so the shared extras (route trainers, word quizzes, sparring
+partners), whose text is English, leave them alone. The new topics Wissen and Gesellschaft have six monster lines whose
+learnsets come straight from lexicon words of levels 1 to 3. Gym 5 is Professorin Weise, with the Feder-Abzeichen.
+Every lexicon word stays hand-written: the CC BY-SA word lists are used only to check genders and plurals (Dean,
+2026-12-03).
+
+**Why:** Dean (2026-12-03): later gym areas should have NPCs speaking German, since by then the player knows enough, and
+high-level German should be explained in simpler, lower-level German.
