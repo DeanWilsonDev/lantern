@@ -303,6 +303,12 @@ Keep class names unique across the folder.
 - **Overflow check**: `ChaosUi.TextOverflows` (reached from tests through `ScriptSession.UiTextOverflows`) lists every
   text and every box with a background or border drawn past the panel around it, so a test can fail on overflow
   (D-365).
+- **Icons**: `<icon icon="coin" />` draws a picture from the game's icons as a square the size of its `font-size`, so
+  an icon beside text matches it. The pictures are the PNG files under the game's `icons/` folder, named by their path
+  without `.png` (`icons/german/essen.png` is `german/essen`). Running the game bakes them into `assets/icons.png` and
+  `assets/icons.json`, which is all the game reads; the engine packs them, blown up four times with hard edges, into
+  the overlay's font atlas, so icons draw with the text in one draw call and pixel art stays sharp. An unknown name
+  draws nothing. The overflow check covers icons too (D-371).
 - Errors in a component or a handler are reported as `UI: ...` like a failed hook. Stylesheet
   problems are logged as warnings.
 

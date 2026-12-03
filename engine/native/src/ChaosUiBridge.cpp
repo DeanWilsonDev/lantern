@@ -104,6 +104,7 @@ public:
     void ApplyPropDiff(const Equinox::ChaosPropDiff& Diff) override {
         if (Diff.ClassName) ClassName_ = *Diff.ClassName;
         if (Diff.Text) Text_ = *Diff.Text;
+        if (Diff.Icon) Icon_ = *Diff.Icon;
         if (Diff.OnPress) OnPress = *Diff.OnPress;
         if (Diff.OnRelease) OnRelease = *Diff.OnRelease;
         if (Diff.OnFocus) OnFocus = *Diff.OnFocus;
@@ -148,6 +149,8 @@ public:
     std::uint64_t            Id() const { return Id_; }
     Chaos::ChaosElementTag   Tag() const { return Tag_; }
     const std::string&       Text() const { return Text_; }
+    const std::string&       Icon() const { return Icon_; }
+    void                     SetIcon(std::string Name) { Icon_ = std::move(Name); }
     void                     SetClassName(std::string Name) { ClassName_ = std::move(Name); }
     void                     SetText(std::string Text) { Text_ = std::move(Text); }
 
@@ -166,6 +169,7 @@ private:
     UiNode*                                      Parent_{nullptr};
     std::string                                  ClassName_;
     std::string                                  Text_;
+    std::string                                  Icon_;
     std::vector<std::unique_ptr<Equinox::IWidget>> Children_;
 };
 
@@ -181,6 +185,7 @@ std::unique_ptr<UiNode> BuildNode(NodeRegistry& Registry, const Chaos::Component
     auto Built = std::make_unique<UiNode>(Registry, Node.Tag, ComponentRoot);
     if (const auto* Class = PropAs<std::string>(Node.Props, "class")) Built->SetClassName(*Class);
     if (const auto* Text = PropAs<std::string>(Node.Props, "text")) Built->SetText(*Text);
+    if (const auto* Icon = PropAs<std::string>(Node.Props, "icon")) Built->SetIcon(*Icon);
     if (const auto* Handler = PropAs<std::function<void()>>(Node.Props, "onPress")) Built->OnPress = *Handler;
     if (const auto* Handler = PropAs<std::function<void()>>(Node.Props, "onRelease")) Built->OnRelease = *Handler;
     if (const auto* Handler = PropAs<std::function<void()>>(Node.Props, "onFocus")) Built->OnFocus = *Handler;
@@ -511,11 +516,16 @@ struct lantern_chaos_ui {
         switch (Node->Tag()) {
             case Chaos::ChaosElementTag::Frame: Out.kind = LANTERN_CHAOS_UI_FRAME; break;
             case Chaos::ChaosElementTag::Text: Out.kind = LANTERN_CHAOS_UI_TEXT; break;
+            case Chaos::ChaosElementTag::Icon: Out.kind = LANTERN_CHAOS_UI_ICON; break;
             default: Out.kind = LANTERN_CHAOS_UI_UNSUPPORTED; break;
         }
         if (Out.kind == LANTERN_CHAOS_UI_TEXT) {
             Out.text        = Node->Text().data();
             Out.text_length = Node->Text().size();
+        }
+        if (Out.kind == LANTERN_CHAOS_UI_ICON) {
+            Out.text        = Node->Icon().data();
+            Out.text_length = Node->Icon().size();
         }
         if (Node->OnPress) Out.events |= LANTERN_CHAOS_UI_HAS_PRESS;
         if (Node->OnRelease) Out.events |= LANTERN_CHAOS_UI_HAS_RELEASE;

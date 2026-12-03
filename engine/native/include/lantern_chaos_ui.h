@@ -34,7 +34,9 @@ typedef enum lantern_chaos_ui_kind {
     LANTERN_CHAOS_UI_TEXT = 1,  /* <text>: one run of text, no children */
     /* Any other Core primitive. Lantern doesn't draw these yet; they lay out as empty frames
      * so the rest of the tree still works. */
-    LANTERN_CHAOS_UI_UNSUPPORTED = 2
+    LANTERN_CHAOS_UI_UNSUPPORTED = 2,
+    /* <icon icon="name">: a picture from the game's baked icon atlas. Its name is in `text`. */
+    LANTERN_CHAOS_UI_ICON = 3
 } lantern_chaos_ui_kind;
 
 /* Which event props a node has, as bits of lantern_chaos_ui_node.events. */
@@ -173,7 +175,7 @@ typedef struct lantern_chaos_ui_node {
     /* The parent's index in the same snapshot, or -1 for a mount's root. */
     int32_t parent;
     int32_t kind; /* lantern_chaos_ui_kind */
-    /* <text>'s text, UTF-8, not NUL-terminated. Empty for other kinds. */
+    /* <text>'s text, or <icon>'s icon name, UTF-8, not NUL-terminated. Empty for other kinds. */
     const char* text;
     size_t text_length;
     uint32_t events; /* lantern_chaos_ui_event_bits */

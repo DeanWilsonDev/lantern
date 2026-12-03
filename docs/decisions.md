@@ -3496,3 +3496,28 @@ stream bridge, with a campsite; Herzsee (48 by 44) rings a heart-shaped lake wit
 the hut below the lake's tip. Feldweg stays as it is: it is the first route, and tests walk its tiles.
 
 **Why:** Dean asked for routes that grow more interesting further into the game. Not reviewed by Dean: every layout.
+
+## D-371: UI icons are pixel-art PNGs in the game project, baked into one picture and drawn from the font atlas
+
+Dean (2026-12-03) asked for icons to carry information the text chips spelled out, and chose little pixel-art PNGs for
+them. The engine now draws Chaos's `<icon icon="name" />`:
+
+- **Where they live.** A game's icons are the PNG files under its `icons/` folder, named by their path without `.png`
+  (`icons/coin.png` is `coin`, `icons/german/essen.png` is `german/essen`). The collector's are 16 by 16, drawn by hand
+  in a script kept in the project files (`collector-ui/icons/tools/`).
+- **The bake.** Running a game bakes them, as it bakes Calamus content, into `assets/icons.png` (every icon side by side)
+  and `assets/icons.json` (each name and place), writing only what changed (`lantern:::icons:::BakeGameIcons`). The game
+  reads only the bake, per the asset rule. The committed bake is checked by
+  `the-committed-baked-icons-match-the-icon-files`.
+- **Drawing.** At start the engine packs the baked icons into the overlay font's atlas, below the glyphs, each blown up
+  four times with hard edges (`lantern:::renderer:::AddIcons`), and keeps them for any font chosen later. The overlay
+  stays one texture and one draw call, and the linear filtering the font needs doesn't blur the pixel art at the sizes
+  the UI uses. An icon is a square the size of its `font-size`. An unknown name draws nothing. The overflow check
+  (D-365) covers icons.
+- **The collector.** A pack names each topic's icon (`topicIcons`); a topic chip in a row, card, button or health card
+  shows just the icon in the topic's colour, and a detail pane the icon with the name (the team screen's short name,
+  the compendium's whole one). The items list shows an icon for heal, words and boost items, and the HUD shows coins,
+  caught and badges as icons with their numbers.
+
+Not chosen: a second overlay texture with nearest sampling for icons, which would need a second draw call and pipeline
+state; and `<image src>` with a file path, which would read PNGs at run time.

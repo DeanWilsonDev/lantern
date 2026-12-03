@@ -1,0 +1,68 @@
+// The collector's assets/icons.png and icons.json are what the engine bakes from its icons/ folder right now: every
+// PNG side by side, named by its path without `.png`. The game reads only the bake, so a stale one would show old or
+// missing icons. LANTERN_UPDATE_BAKED_CONTENT=1 rewrites the committed files.
+lantern :: import lantern;
+
+COLLECTOR_GAME: string : "../games/collector";
+COLLECTOR_ASSETS: string : "../games/collector/assets";
+COMMITTED_INDEX: string : "../games/collector/assets/icons.json";
+
+main :: () -> i32 {
+    updateRequested: string!? = environmentVariable("LANTERN_UPDATE_BAKED_CONTENT");
+    defer delete updateRequested;
+    if request := updateRequested {
+        if request == "1" {
+            when lantern:::icons:::BakeGameIcons(COLLECTOR_GAME, COLLECTOR_ASSETS) {
+                Result:::Ok(changed) -> { },
+                Result:::Err(message) -> {
+                    print(`could not rebake the icons: ${message}`);
+                    delete message;
+                    return 1;
+                }
+            }
+        }
+    }
+    when lantern:::icons:::GameIconSheet(COLLECTOR_GAME) {
+        Result:::Err(message) -> {
+            print(`the collector's icons don't bake: ${message}`);
+            delete message;
+            return 1;
+        },
+        Result:::Ok(sheet) -> {
+            defer delete sheet;
+            index: string! = lantern:::icons:::IconIndexText(sheet);
+            defer delete index;
+            assert(index.contains("\"name\": \"coin\""), "a game icon is named by its file");
+            assert(index.contains("\"name\": \"german/essen\""), "an icon in a folder is named by its path");
+            committedIndex: string!? = tryReadTextFile(COMMITTED_INDEX);
+            defer delete committedIndex;
+            assert(committedIndex != null, "the committed index is readable");
+            guard committedText := committedIndex return 1;
+            if index != committedText {
+                print("games/collector/assets/icons.json is stale: run this test with LANTERN_UPDATE_BAKED_CONTENT=1");
+            }
+            assert(index == committedText, "the committed index matches the icon files");
+            when lantern:::icons:::LoadBakedIcons(COLLECTOR_ASSETS) {
+                Result:::Err(message) -> {
+                    print(`the committed icons don't load: ${message}`);
+                    delete message;
+                    return 1;
+                },
+                Result:::Ok(loaded) -> {
+                    assert(loaded->names.length() == sheet->names.length(), "every icon loads back from the bake");
+                    samePixels~ bool = loaded->pixels->rgba8.length() == sheet->pixels->rgba8.length();
+                    for byteIndex~ usize = 0; samePixels && byteIndex < sheet->pixels->rgba8.length(); byteIndex += 1 {
+                        samePixels = loaded->pixels->rgba8[byteIndex] == sheet->pixels->rgba8[byteIndex];
+                    }
+                    if !samePixels {
+                        print("games/collector/assets/icons.png is stale: run this test with LANTERN_UPDATE_BAKED_CONTENT=1");
+                    }
+                    assert(samePixels, "the committed picture matches the icon files");
+                    delete loaded;
+                }
+            }
+        }
+    }
+    print("the committed baked icons match the icon files");
+    return 0;
+}

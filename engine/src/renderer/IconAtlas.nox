@@ -1,0 +1,153 @@
+lantern:::renderer :: namespace {
+    /**
+     * How many atlas pixels each icon pixel becomes. Icons are pixel art, and the overlay atlas is sampled linearly; a
+     * picture blown up 4 times with hard edges stays sharp when it is drawn at its own size, twice it, or anywhere between.
+     */
+    ICON_ATLAS_UPSCALE: u32 : 4;
+
+    /** Empty pixels around every icon in the atlas, so smaller mip levels never blend one icon into its neighbour. */
+    ICON_ATLAS_PADDING: u32 : 4;
+
+    /** The narrowest an atlas becomes once it holds icons, so the 8x8 font's small atlas takes several in a row. */
+    ICON_ATLAS_MINIMUM_WIDTH: u32 : 512;
+
+    /** Where one icon is in an icon sheet, in the sheet's pixels. */
+    IconRect :: struct {
+        x~ u32 = 0;
+        y~ u32 = 0;
+        width~ u32 = 0;
+        height~ u32 = 0;
+    }
+
+    /**
+     * The game's icons as the build bakes them (`lantern:::gamecontent:::BakeGameIcons`): one sheet of pictures and the
+     * name and place of each.
+     */
+    IconSheet :: class {
+    public:
+        /** Every icon's pixels, side by side. Owned. */
+        pixels~ TextureData*!;
+        /** Each icon's name, such as `coin` or `topics/essen`, in the order of `rects`. */
+        names~ Array<string!>! = [];
+        /** Where each icon is in `pixels`. */
+        rects~ Array<IconRect>! = [];
+
+        /** A sheet around these pixels; add the icons with `Add`. */
+        IconSheet~: (sheetPixels: TextureData*!) {
+            pixels = sheetPixels!;
+        }
+
+        /** Frees the pixels and the names. */
+        !IconSheet~: () {
+            delete pixels;
+            names.freeAll();
+            delete rects;
+        }
+
+        /** Names an icon and where it is. */
+        Add~: (iconName: string, rect: IconRect) -> void {
+            names.push(`${iconName}`);
+            rects.push(rect);
+        }
+    }
+
+    /**
+     * Packs a sheet's icons into a font's atlas, below the glyphs, so overlay icons draw from the same texture as text
+     * and the overlay stays one draw call. The atlas grows (and widens to `ICON_ATLAS_MINIMUM_WIDTH`), so every uv the
+     * font already has is scaled to match. Each icon is blown up `ICON_ATLAS_UPSCALE` times with hard edges. The caller
+     * uploads the atlas again.
+     */
+    AddIcons :: (font: Font~*, sheet: IconSheet*) -> void {
+        oldWidth: u32 = font->atlas->width;
+        oldHeight: u32 = font->atlas->height;
+        atlasWidth: u32 = oldWidth < ICON_ATLAS_MINIMUM_WIDTH ? ICON_ATLAS_MINIMUM_WIDTH : oldWidth;
+        corners~ Array<u32>! = [];
+        defer delete corners;
+        cursorX~ u32 = ICON_ATLAS_PADDING;
+        cursorY~ u32 = oldHeight + ICON_ATLAS_PADDING;
+        rowHeight~ u32 = 0;
+        for index~ usize = 0; index < sheet->rects.length(); index += 1 {
+            width: u32 = sheet->rects[index].width * ICON_ATLAS_UPSCALE;
+            height: u32 = sheet->rects[index].height * ICON_ATLAS_UPSCALE;
+            if cursorX + width + ICON_ATLAS_PADDING > atlasWidth {
+                cursorX = ICON_ATLAS_PADDING;
+                cursorY += rowHeight + ICON_ATLAS_PADDING * 2;
+                rowHeight = 0;
+            }
+            corners.push(cursorX);
+            corners.push(cursorY);
+            cursorX += width + ICON_ATLAS_PADDING * 2;
+            if height > rowHeight {
+                rowHeight = height;
+            }
+        }
+        atlasHeight~ u32 = oldHeight;
+        while atlasHeight < cursorY + rowHeight + ICON_ATLAS_PADDING {
+            atlasHeight *= 2;
+        }
+
+        grown := new TextureData(atlasWidth, atlasHeight, font->atlas->filter, font->atlas->wrap);
+        for y~ u32 = 0; y < atlasHeight; y += 1 {
+            for x~ u32 = 0; x < atlasWidth; x += 1 {
+                if x < oldWidth && y < oldHeight {
+                    from: usize = font->atlas->PixelOffset(x, y);
+                    grown->rgba8.push(font->atlas->rgba8[from]);
+                    grown->rgba8.push(font->atlas->rgba8[from + 1]);
+                    grown->rgba8.push(font->atlas->rgba8[from + 2]);
+                    grown->rgba8.push(font->atlas->rgba8[from + 3]);
+                } else {
+                    grown->rgba8.push(255);
+                    grown->rgba8.push(255);
+                    grown->rgba8.push(255);
+                    grown->rgba8.push(0);
+                }
+            }
+        }
+        for index~ usize = 0; index < sheet->rects.length(); index += 1 {
+            rect: IconRect = sheet->rects[index];
+            originX: u32 = corners[index * 2];
+            originY: u32 = corners[index * 2 + 1];
+            for y~ u32 = 0; y < rect.height * ICON_ATLAS_UPSCALE; y += 1 {
+                for x~ u32 = 0; x < rect.width * ICON_ATLAS_UPSCALE; x += 1 {
+                    from: usize = sheet->pixels->PixelOffset(rect.x + x / ICON_ATLAS_UPSCALE, rect.y + y / ICON_ATLAS_UPSCALE);
+                    to: usize = grown->PixelOffset(originX + x, originY + y);
+                    grown->rgba8[to] = sheet->pixels->rgba8[from];
+                    grown->rgba8[to + 1] = sheet->pixels->rgba8[from + 1];
+                    grown->rgba8[to + 2] = sheet->pixels->rgba8[from + 2];
+                    grown->rgba8[to + 3] = sheet->pixels->rgba8[from + 3];
+                }
+            }
+        }
+
+        stretch: Vec2 = Vec2 { x: f32(oldWidth) / f32(atlasWidth), y: f32(oldHeight) / f32(atlasHeight) };
+        for index~ usize = 0; index < font->glyphs.length(); index += 1 {
+            font->glyphs[index].uvMinimum = Stretched(font->glyphs[index].uvMinimum, stretch);
+            font->glyphs[index].uvMaximum = Stretched(font->glyphs[index].uvMaximum, stretch);
+        }
+        for index~ usize = 0; index < font->iconCells.length(); index += 1 {
+            font->iconCells[index].uvMinimum = Stretched(font->iconCells[index].uvMinimum, stretch);
+            font->iconCells[index].uvMaximum = Stretched(font->iconCells[index].uvMaximum, stretch);
+        }
+        font->whiteUv = Stretched(font->whiteUv, stretch);
+
+        atlasSize: Vec2 = Vec2 { x: f32(atlasWidth), y: f32(atlasHeight) };
+        for index~ usize = 0; index < sheet->rects.length(); index += 1 {
+            corner: Vec2 = Vec2 { x: f32(corners[index * 2]), y: f32(corners[index * 2 + 1]) };
+            size: Vec2 = Vec2 { x: f32(sheet->rects[index].width * ICON_ATLAS_UPSCALE), y: f32(sheet->rects[index].height * ICON_ATLAS_UPSCALE) };
+            font->iconNames.push(`${sheet->names[index]}`);
+            font->iconCells.push(IconCell {
+                uvMinimum: Vec2 { x: corner.x / atlasSize.x, y: corner.y / atlasSize.y },
+                uvMaximum: Vec2 { x: (corner.x + size.x) / atlasSize.x, y: (corner.y + size.y) / atlasSize.y }
+            });
+        }
+
+        replaced: TextureData*! = font->atlas!;
+        font->atlas = grown!;
+        delete replaced;
+    }
+
+    /** A uv scaled by `stretch` on each axis, for an atlas that grew. */
+    Stretched :: (uv: Vec2, stretch: Vec2) -> Vec2 {
+        return Vec2 { x: uv.x * stretch.x, y: uv.y * stretch.y };
+    }
+}

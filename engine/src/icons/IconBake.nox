@@ -1,0 +1,337 @@
+lantern:::icons :: namespace {
+    /** The folder, inside a game's folder, that holds its icons as PNG files. */
+    ICONS_FOLDER: string : "icons";
+
+    /** The picture of every icon side by side, which the bake writes into a game's assets folder. */
+    BAKED_ICONS_PICTURE_FILE: string : "icons.png";
+
+    /** The name and place of each icon in `icons.png`, which the bake writes beside it. */
+    BAKED_ICONS_INDEX_FILE: string : "icons.json";
+
+    /** The version of the index's own layout, written as its `format`. */
+    BAKED_ICONS_FORMAT: i32 : 1;
+
+    /** How wide the baked picture is. Icons fill it in rows, left to right. */
+    BAKED_ICONS_WIDTH: u32 : 256;
+
+    /** Empty pixels between icons in the baked picture. */
+    BAKED_ICONS_PADDING: u32 : 1;
+
+    PNG_FILE_EXTENSION: string : ".png";
+
+    /** Names in byte order, so a bake lays icons out the same way on every machine. */
+    Sorted :: (names: Array<string!>!) -> Array<string!>! {
+        sorted~ Array<string!>! = names!;
+        sortOwners<string!, string>(sorted, (first: string, second: string) -> bool { return first < second; });
+        return sorted!;
+    }
+
+    /**
+     * Every PNG under `<iconsFolder>/<relativeFolder>`, as paths relative to the icons folder, in name order with each
+     * folder's files where the folder is.
+     */
+    IconFiles :: (iconsFolder: string, relativeFolder: string) -> Result<Array<string!>!, string!> {
+        folder: string! = when (relativeFolder.length() == 0) {
+            true -> `${iconsFolder}`,
+            false -> `${iconsFolder}/${relativeFolder}`
+        };
+        defer delete folder;
+        found~ Array<string!>! = [];
+        when listDirectory(folder) {
+            Result:::Err(error) -> {
+                message: string! = `${folder}: ${error.message()}`;
+                delete error;
+                found.freeAll();
+                return Result<Array<string!>!, string!>:::Err(message!);
+            },
+            Result:::Ok(listed) -> {
+                entries~ Array<string!>! = Sorted(listed!);
+                for entry in entries {
+                    relative: string! = when (relativeFolder.length() == 0) {
+                        true -> `${entry}`,
+                        false -> `${relativeFolder}/${entry}`
+                    };
+                    child: string! = `${iconsFolder}/${relative}`;
+                    if directoryExists(child) {
+                        when IconFiles(iconsFolder, relative) {
+                            Result:::Err(message) -> {
+                                delete child;
+                                delete relative;
+                                entries.freeAll();
+                                found.freeAll();
+                                return Result<Array<string!>!, string!>:::Err(message!);
+                            },
+                            Result:::Ok(inner) -> {
+                                nested~ Array<string!>! = inner!;
+                                for path in nested {
+                                    found.push(path.copy());
+                                }
+                                nested.freeAll();
+                            }
+                        }
+                    } else if entry.endsWith(PNG_FILE_EXTENSION) {
+                        found.push(relative.copy());
+                    }
+                    delete child;
+                    delete relative;
+                }
+                entries.freeAll();
+            }
+        }
+        return Result<Array<string!>!, string!>:::Ok(found!);
+    }
+
+    /**
+     * Reads every PNG under `<gameDirectory>/icons` and lays them side by side in one picture. Each icon is named by its
+     * path under the icons folder without `.png`: `icons/coin.png` is `coin`, `icons/topics/essen.png` is
+     * `topics/essen`. Only for a game that has an icons folder (`HasGameIcons`).
+     */
+    GameIconSheet :: (gameDirectory: string) -> Result<lantern:::renderer:::IconSheet*!, string!> {
+        iconsFolder: string! = `${gameDirectory}/${ICONS_FOLDER}`;
+        defer delete iconsFolder;
+        files~ Array<string!>! = [];
+        when IconFiles(iconsFolder, "") {
+            Result:::Err(message) -> {
+                files.freeAll();
+                return Result<lantern:::renderer:::IconSheet*!, string!>:::Err(message!);
+            },
+            Result:::Ok(listed) -> {
+                files.freeAll();
+                files = listed!;
+            }
+        }
+        defer files.freeAll();
+        pictures~ Array<lantern:::renderer:::TextureData*!>! = [];
+        defer pictures.freeAll();
+        for file in files {
+            path: string! = `${iconsFolder}/${file}`;
+            loaded := lantern:::renderer:::TextureData:::LoadPng(path);
+            delete path;
+            when loaded! {
+                Result:::Err(message) -> {
+                    return Result<lantern:::renderer:::IconSheet*!, string!>:::Err(message!);
+                },
+                Result:::Ok(picture) -> {
+                    pictures.push(picture!);
+                }
+            }
+        }
+        rects~ Array<lantern:::renderer:::IconRect>! = [];
+        defer delete rects;
+        cursorX~ u32 = BAKED_ICONS_PADDING;
+        cursorY~ u32 = BAKED_ICONS_PADDING;
+        rowHeight~ u32 = 0;
+        for index~ usize = 0; index < pictures.length(); index += 1 {
+            width: u32 = pictures[index]->width;
+            height: u32 = pictures[index]->height;
+            if cursorX + width + BAKED_ICONS_PADDING > BAKED_ICONS_WIDTH && cursorX > BAKED_ICONS_PADDING {
+                cursorX = BAKED_ICONS_PADDING;
+                cursorY += rowHeight + BAKED_ICONS_PADDING;
+                rowHeight = 0;
+            }
+            rects.push(lantern:::renderer:::IconRect { x: cursorX, y: cursorY, width: width, height: height });
+            cursorX += width + BAKED_ICONS_PADDING;
+            if height > rowHeight {
+                rowHeight = height;
+            }
+        }
+        sheetHeight: u32 = cursorY + rowHeight + BAKED_ICONS_PADDING;
+        sheetPixels := new lantern:::renderer:::TextureData(BAKED_ICONS_WIDTH, sheetHeight, lantern:::renderer:::TextureFilter:::Nearest, lantern:::renderer:::TextureWrap:::Clamp);
+        for byteIndex~ u32 = 0; byteIndex < BAKED_ICONS_WIDTH * sheetHeight * 4; byteIndex += 1 {
+            sheetPixels->rgba8.push(0);
+        }
+        for index~ usize = 0; index < pictures.length(); index += 1 {
+            rect: lantern:::renderer:::IconRect = rects[index];
+            for y~ u32 = 0; y < rect.height; y += 1 {
+                for x~ u32 = 0; x < rect.width; x += 1 {
+                    from: usize = pictures[index]->PixelOffset(x, y);
+                    to: usize = sheetPixels->PixelOffset(rect.x + x, rect.y + y);
+                    sheetPixels->rgba8[to] = pictures[index]->rgba8[from];
+                    sheetPixels->rgba8[to + 1] = pictures[index]->rgba8[from + 1];
+                    sheetPixels->rgba8[to + 2] = pictures[index]->rgba8[from + 2];
+                    sheetPixels->rgba8[to + 3] = pictures[index]->rgba8[from + 3];
+                }
+            }
+        }
+        sheet := new lantern:::renderer:::IconSheet(sheetPixels!);
+        for index~ usize = 0; index < files.length(); index += 1 {
+            iconName: string = files[index].substring(0, files[index].length() - PNG_FILE_EXTENSION.length());
+            sheet->Add(iconName, rects[index]);
+        }
+        return Result<lantern:::renderer:::IconSheet*!, string!>:::Ok(sheet!);
+    }
+
+    /** True when a game has an icons folder for the bake to read. */
+    HasGameIcons :: (gameDirectory: string) -> bool {
+        iconsFolder: string! = `${gameDirectory}/${ICONS_FOLDER}`;
+        defer delete iconsFolder;
+        return directoryExists(iconsFolder);
+    }
+
+    /** True when a bake has written icons into an assets folder. */
+    HasBakedIcons :: (assetsDirectory: string) -> bool {
+        indexPath: string! = `${assetsDirectory}/${BAKED_ICONS_INDEX_FILE}`;
+        defer delete indexPath;
+        picturePath: string! = `${assetsDirectory}/${BAKED_ICONS_PICTURE_FILE}`;
+        defer delete picturePath;
+        return pathExists(indexPath) && pathExists(picturePath);
+    }
+
+    /** The index the bake writes beside the picture: its `format`, and each icon's name and place. */
+    IconIndexText :: (sheet: lantern:::renderer:::IconSheet*) -> string! {
+        document := Json:::makeObject();
+        defer delete document;
+        Json:::insert(document, "format", Json:::fromInt(i64(BAKED_ICONS_FORMAT)));
+        iconEntries := Json:::makeArray();
+        for index~ usize = 0; index < sheet->names.length(); index += 1 {
+            rect: lantern:::renderer:::IconRect = sheet->rects[index];
+            entry := Json:::makeObject();
+            Json:::insert(entry, "name", Json:::fromString(sheet->names[index]));
+            Json:::insert(entry, "x", Json:::fromInt(i64(rect.x)));
+            Json:::insert(entry, "y", Json:::fromInt(i64(rect.y)));
+            Json:::insert(entry, "width", Json:::fromInt(i64(rect.width)));
+            Json:::insert(entry, "height", Json:::fromInt(i64(rect.height)));
+            Json:::pushBack(iconEntries, entry!);
+        }
+        Json:::insert(document, "icons", iconEntries!);
+        text~ string! = Json:::toPrettyString(document);
+        text += "\n";
+        return text!;
+    }
+
+    /**
+     * Writes `bytes` to `<folder>/<fileName>` when they differ from what is there. The Ok value is whether the file was
+     * out of date.
+     */
+    SyncBytes :: (folder: string, fileName: string, bytes: Array<u8>) -> Result<bool, string!> {
+        path: string! = `${folder}/${fileName}`;
+        defer delete path;
+        when readFileBytes(path) {
+            Result:::Err(error) -> {
+                delete error;
+            },
+            Result:::Ok(existing) -> {
+                same~ bool = existing.length() == bytes.length();
+                for byteIndex~ usize = 0; same && byteIndex < bytes.length(); byteIndex += 1 {
+                    same = existing[byteIndex] == bytes[byteIndex];
+                }
+                delete existing;
+                if same {
+                    return Result<bool, string!>:::Ok(false);
+                }
+            }
+        }
+        if !lantern:::core:::WriteBytes(path, bytes) {
+            return Result<bool, string!>:::Err(`writing ${path} failed`);
+        }
+        return Result<bool, string!>:::Ok(true);
+    }
+
+    /**
+     * Bakes every PNG in `<gameDirectory>/icons` into `<assetsDirectory>/icons.png` and `icons.json`, which is what the
+     * game reads (`LoadBakedIcons`): the icons' own files stay in the game project. Writes only what changed. The Ok
+     * value is whether it was out of date; a game with no icons folder is never out of date.
+     */
+    BakeGameIcons :: (gameDirectory: string, assetsDirectory: string) -> Result<bool, string!> {
+        if !HasGameIcons(gameDirectory) {
+            return Result<bool, string!>:::Ok(false);
+        }
+        when GameIconSheet(gameDirectory) {
+            Result:::Err(message) -> {
+                return Result<bool, string!>:::Err(message!);
+            },
+            Result:::Ok(sheet) -> {
+                bytes: Array<u8>! = sheet->pixels->ToPngBytes();
+                index: string! = IconIndexText(sheet);
+                delete sheet;
+                pictureSynced := SyncBytes(assetsDirectory, BAKED_ICONS_PICTURE_FILE, bytes);
+                delete bytes;
+                indexBytes~ Array<u8>! = [];
+                for byteIndex~ usize = 0; byteIndex < index.length(); byteIndex += 1 {
+                    indexBytes.push(index.byteAt(byteIndex));
+                }
+                delete index;
+                indexSynced := SyncBytes(assetsDirectory, BAKED_ICONS_INDEX_FILE, indexBytes);
+                delete indexBytes;
+                when pictureSynced! {
+                    Result:::Err(message) -> {
+                        delete indexSynced;
+                        return Result<bool, string!>:::Err(message!);
+                    },
+                    Result:::Ok(pictureChanged) -> {
+                        when indexSynced! {
+                            Result:::Err(message) -> {
+                                return Result<bool, string!>:::Err(message!);
+                            },
+                            Result:::Ok(indexChanged) -> {
+                                return Result<bool, string!>:::Ok(pictureChanged || indexChanged);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Reads the icons a bake wrote into `assetsDirectory` (check `HasBakedIcons` first).
+     */
+    LoadBakedIcons :: (assetsDirectory: string) -> Result<lantern:::renderer:::IconSheet*!, string!> {
+        indexPath: string! = `${assetsDirectory}/${BAKED_ICONS_INDEX_FILE}`;
+        defer delete indexPath;
+        picturePath: string! = `${assetsDirectory}/${BAKED_ICONS_PICTURE_FILE}`;
+        defer delete picturePath;
+        indexText~ string! = "".copy();
+        defer delete indexText;
+        when readTextFile(indexPath) {
+            Result:::Err(error) -> {
+                message: string! = `${indexPath}: ${error.message()}`;
+                delete error;
+                return Result<lantern:::renderer:::IconSheet*!, string!>:::Err(message!);
+            },
+            Result:::Ok(text) -> {
+                delete indexText;
+                indexText = text!;
+            }
+        }
+        loaded := lantern:::renderer:::TextureData:::LoadPng(picturePath);
+        when loaded! {
+            Result:::Err(message) -> {
+                return Result<lantern:::renderer:::IconSheet*!, string!>:::Err(message!);
+            },
+            Result:::Ok(pixels) -> {
+                when Json:::parse(indexText) {
+                    Result:::Err(failure) -> {
+                        delete pixels;
+                        return Result<lantern:::renderer:::IconSheet*!, string!>:::Err(`${indexPath}: ${failure.message}`);
+                    },
+                    Result:::Ok(document) -> {
+                        sheet := new lantern:::renderer:::IconSheet(pixels!);
+                        if iconEntries := Json:::get(document, "icons") {
+                            for index~ usize = 0; index < Json:::size(iconEntries); index += 1 {
+                                entry: JsonValue* = Json:::at(iconEntries, index);
+                                if nameValue := Json:::get(entry, "name") {
+                                    sheet->Add(Json:::asString(nameValue), lantern:::renderer:::IconRect {
+                                        x: WholeField(entry, "x"),
+                                        y: WholeField(entry, "y"),
+                                        width: WholeField(entry, "width"),
+                                        height: WholeField(entry, "height")
+                                    });
+                                }
+                            }
+                        }
+                        delete document;
+                        return Result<lantern:::renderer:::IconSheet*!, string!>:::Ok(sheet!);
+                    }
+                }
+            }
+        }
+    }
+
+    /** A whole-number field of a JSON object, or 0 when it is missing or not a number. */
+    WholeField :: (entry: JsonValue*, key: string) -> u32 {
+        guard value := Json:::get(entry, key) return 0;
+        guard Json:::isInt(value) return 0;
+        return u32(Json:::asInt(value));
+    }
+}
