@@ -295,6 +295,14 @@ Keep class names unique across the folder.
   `align-items`, `justify-content`, `width`, `height`, `min-width`, `max-width`, `flex-grow`,
   `position: absolute | fixed` with `top`, `right`, `bottom`, `left`, and `z-index`. Lengths are
   px, %, vw or vh. A frame stacks its children in a column unless it says otherwise.
+- **Text that fits**: text stays on one line as written unless its rule says otherwise. `white-space: normal` wraps it at
+  spaces to the width it has, measured in the game's font; `text-overflow: ellipsis` cuts a line that is still too wide
+  and ends it with `…`. A row that is too wide for its frame gives less room to the children that hold such text, in
+  proportion to their widths, so a long name wraps or is cut instead of pushing its neighbours out. A single word wider
+  than its room stays whole unless the rule also cuts it.
+- **Overflow check**: `ChaosUi.TextOverflows` (reached from tests through `ScriptSession.UiTextOverflows`) lists every
+  text and every box with a background or border drawn past the panel around it, so a test can fail on overflow
+  (D-365).
 - Errors in a component or a handler are reported as `UI: ...` like a failed hook. Stylesheet
   problems are logged as warnings.
 

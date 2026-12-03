@@ -59,6 +59,8 @@ Run it from this directory, since the asset paths are relative to it. The compil
 - `LANTERN_LOG` sets the log level (`error`, `warn`, `info`, `debug`, `trace` or `off`; `info` by default).
 - `LANTERN_MAX_FRAMES=N` stops after N frames.
 - `LANTERN_CAPTURE_PATH=out.png` saves the last frame as a PNG when it stops.
+- `LANTERN_WINDOW_SIZE=1024x768` opens the window at that size in points (1280x720 when unset), to check a layout at
+  another size.
 - `LANTERN_GPU_DEBUG=1` turns on SDL GPU's debug mode, `LANTERN_GPU_DRIVER` picks a driver (`vulkan`, `metal`), and
   `LANTERN_VSYNC=0` turns vertical sync off.
 - `LANTERN_SHADER_DIRECTORY` loads the compiled shaders from another directory.
@@ -161,8 +163,9 @@ renderer one frame at a time, and `../docs/application-and-game-loop.md` the sta
 - `src/chaosui/` is the Rust `chaos-ui` crate, `lantern:::chaosui`: `ChaosUi` (starting Chaos on a `Runtime`, mounting
   components, keyboard, gamepad and mouse navigation that sends focus, press and release to the nodes, and Chaos's
   messages), `Node.nox` and `Style.nox` (the bridge's snapshot as `UiNode`s with their resolved Cosmos `Style`s),
-  `Layout.nox` (stacks in rows and columns with padding, margins, gaps, alignment, flex-grow and positioned boxes) and
-  `Draw.nox` (rounded and gradient boxes, borders, shadows and text into the overlay). Only one `ChaosUi` runs at a time.
+  `Layout.nox` (stacks in rows and columns with padding, margins, gaps, alignment, flex-grow and positioned boxes),
+  `TextFit.nox` (text wrapped or cut with `…` to its room) and `Draw.nox` (rounded and gradient boxes, borders, shadows
+  and text into the overlay). Only one `ChaosUi` runs at a time.
 - `src/physics/` is the Rust `physics` crate: `Geometry.nox` (triangles and closest points between points, segments
   and triangles), `World.nox` (`CollisionWorld`: static triangles in a uniform grid, kinematic bodies, capsule casts,
   contacts and raycasts) and `Controller.nox` (`CharacterController`: walking, jumping with coyote time and a jump

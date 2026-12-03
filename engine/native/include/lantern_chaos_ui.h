@@ -100,7 +100,9 @@ typedef enum lantern_chaos_ui_style_bits {
     LANTERN_CHAOS_UI_SET_BOTTOM = 1ull << 23,
     LANTERN_CHAOS_UI_SET_LEFT = 1ull << 24,
     LANTERN_CHAOS_UI_SET_Z_INDEX = 1ull << 25,
-    LANTERN_CHAOS_UI_SET_SHADOW = 1ull << 26 /* shadow_color and shadow_blur (box-shadow) */
+    LANTERN_CHAOS_UI_SET_SHADOW = 1ull << 26, /* shadow_color and shadow_blur (box-shadow) */
+    LANTERN_CHAOS_UI_SET_WHITE_SPACE = 1ull << 27,
+    LANTERN_CHAOS_UI_SET_TEXT_OVERFLOW = 1ull << 28
 } lantern_chaos_ui_style_bits;
 
 /* The values below are Cosmos's own enums, in Cosmos's order. */
@@ -125,6 +127,8 @@ typedef enum lantern_chaos_ui_position {
     LANTERN_CHAOS_UI_FIXED = 3,
     LANTERN_CHAOS_UI_STICKY = 4
 } lantern_chaos_ui_position;
+typedef enum lantern_chaos_ui_white_space { LANTERN_CHAOS_UI_NOWRAP = 0, LANTERN_CHAOS_UI_WRAP = 1 } lantern_chaos_ui_white_space;
+typedef enum lantern_chaos_ui_text_overflow { LANTERN_CHAOS_UI_CLIP = 0, LANTERN_CHAOS_UI_ELLIPSIS = 1 } lantern_chaos_ui_text_overflow;
 
 /* One element's resolved Cosmos style. Lengths are logical pixels unless a length says
  * otherwise; padding and margin are left, top, right, bottom. */
@@ -159,6 +163,8 @@ typedef struct lantern_chaos_ui_style {
     lantern_chaos_ui_length right;
     lantern_chaos_ui_length bottom;
     lantern_chaos_ui_length left;
+    int32_t white_space;   /* lantern_chaos_ui_white_space */
+    int32_t text_overflow; /* lantern_chaos_ui_text_overflow */
 } lantern_chaos_ui_style;
 
 typedef struct lantern_chaos_ui_node {

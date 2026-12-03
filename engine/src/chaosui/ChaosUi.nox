@@ -394,6 +394,79 @@ lantern:::chaosui :: namespace {
         }
 
         /**
+         * Every text and every visible box (one with a background or border) that was last drawn past the edge of the
+         * panel it sits in (the nearest box around it, else the screen), one line each saying which, which way and by how
+         * many pixels. A box is named by the first text inside it. Empty when everything fits. `font` and `scale` are the ones the UI was drawn with.
+         */
+        TextOverflows :: (font: lantern:::renderer:::Font*, scale: f32, screen: Vec2) -> Array<string!>! {
+            found~ Array<string!>! = [];
+            if rects.length() != nodes.length() {
+                return found!;
+            }
+            styles: Array<Style>! = ChosenStyles();
+            defer delete styles;
+            shown~ Array<bool>! = [];
+            defer delete shown;
+            for index~ usize = 0; index < nodes.length(); index++ {
+                visible~ bool = styles[index].opacity > 0.0f;
+                if parent := nodes[index].parent {
+                    visible = visible && shown[parent];
+                }
+                shown.push(visible);
+                if !visible {
+                    continue;
+                }
+                isText: bool = nodes[index].kind == NodeKind:::Text && nodes[index].text.length() > 0;
+                if !isText && !DrawsBox(styles[index]) {
+                    continue;
+                }
+                drawn~ Rect = rects[index];
+                if isText {
+                    drawn = DrawnTextRect(font, nodes[index].text, styles[index], rects[index], scale);
+                }
+                panel~ Rect = Rect:::FromSize(Vec2 { x: 0.0f, y: 0.0f }, screen);
+                panelName~ string = "the screen";
+                ancestor~ usize? = nodes[index].parent;
+                searching~ bool = true;
+                while searching {
+                    if current := ancestor {
+                        if DrawsBox(styles[current]) {
+                            border: f32 = styles[current].borderWidth * scale;
+                            panel = rects[current].Inset(border, border, border, border);
+                            panelName = "its panel";
+                            searching = false;
+                        } else {
+                            ancestor = nodes[current].parent;
+                        }
+                    } else {
+                        searching = false;
+                    }
+                }
+                right: f32 = drawn.max.x - panel.max.x;
+                left: f32 = panel.min.x - drawn.min.x;
+                bottom: f32 = drawn.max.y - panel.max.y;
+                top: f32 = panel.min.y - drawn.min.y;
+                worst: f32 = Math:::max(Math:::max(right, left), Math:::max(bottom, top));
+                if worst > OVERFLOW_TOLERANCE {
+                    side~ string = "top";
+                    if worst == right {
+                        side = "right";
+                    } else if worst == left {
+                        side = "left";
+                    } else if worst == bottom {
+                        side = "bottom";
+                    }
+                    if isText {
+                        found.push(`"${nodes[index].text}" passes ${panelName} on the ${side} by ${i32(Math:::ceil(worst))} px`);
+                    } else {
+                        found.push(`the box of "${FirstText(nodes, index)}" passes ${panelName} on the ${side} by ${i32(Math:::ceil(worst))} px`);
+                    }
+                }
+            }
+            return found!;
+        }
+
+        /**
          * The id of the focused button, if any.
          */
         Focused :: () -> u64? {
@@ -503,5 +576,56 @@ lantern:::chaosui :: namespace {
      */
     OwnedUiText :: (text: string) -> string! {
         return `${text}`;
+    }
+
+    /**
+     * How many pixels text may pass its panel before TextOverflows reports it: a pixel, for rounding.
+     */
+    OVERFLOW_TOLERANCE: f32 : 1.0f;
+
+    /**
+     * True when a style draws a box people see: a background, a gradient or a border.
+     */
+    DrawsBox :: (style: Style) -> bool {
+        if background := style.background {
+            if background.a > 0.0f {
+                return true;
+            }
+        }
+        if style.gradient != null {
+            return true;
+        }
+        return style.borderColor != null && style.borderWidth > 0.0f;
+    }
+
+    /**
+     * Where a text node's text lands on screen: from the corner inside its padding, as wide and tall as the text drawn
+     * there after it is wrapped or cut to fit (FittedText).
+     */
+    DrawnTextRect :: (font: lantern:::renderer:::Font*, text: string, style: Style, rect: Rect, scale: f32) -> Rect {
+        border: f32 = style.borderWidth * scale;
+        padding: Insets = style.padding.Scaled(scale);
+        origin: Vec2 = rect.min + Vec2 { x: padding.left + border, y: padding.top + border };
+        textScale: f32 = TextScale(font, style, scale);
+        width: f32 = rect.Size().x - padding.Horizontal() - border * 2.0f;
+        fitted: string! = FittedText(font, text, style, textScale, width);
+        defer delete fitted;
+        return Rect:::FromSize(origin, lantern:::renderer:::MeasureText(font, fitted, textScale));
+    }
+
+    /**
+     * The first non-empty text at or under a node, in tree order, to name a box by; empty when it holds none.
+     */
+    FirstText :: (nodes: Array<UiNode>, index: usize) -> string {
+        if nodes[index].kind == NodeKind:::Text && nodes[index].text.length() > 0 {
+            return nodes[index].text;
+        }
+        for child in nodes[index].children {
+            found: string = FirstText(nodes, child);
+            if found.length() > 0 {
+                return found;
+            }
+        }
+        return "";
     }
 }

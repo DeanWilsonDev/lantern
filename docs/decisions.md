@@ -3323,6 +3323,52 @@ say "master ... to evolve" at an evolve level and "to reach Lv N" at a tenth lev
 level before each new learnset word. Not chosen for now: a level cap per badge (10 at first, Lv 100 from the tenth
 badge).
 
+## D-365: UI text fits its box, and a check fails when it doesn't
+
+Dean (2026-12-03): text was spilling out of the collector's panels. Until now `lantern:::chaosui` drew every `<text>` on one
+line and a game wrapped long text into rows itself, by counting characters, which a proportional font (Fira Sans) and
+long German compounds kept getting wrong. The engine now does it with the font's real widths, driven by two Cosmos
+properties Cosmos already parsed: `white-space: normal` wraps text at spaces to its room, and `text-overflow: ellipsis`
+cuts a line that is still too wide with `…` (`TextFit.nox`). Both are opt-in per rule, so text without them (key caps,
+chips, badges) and the platformer's UI lay out as before. A row too wide for its frame shrinks the children holding such
+text in proportion to their widths, as CSS's `flex-shrink` does, measured the same way in layout and drawing so the two
+agree. A frame's children are measured against its width after `max-width`, which a fixed `width` used to skip.
+
+`ChaosUi.TextOverflows` lists every text, and every box with a background or border, drawn past the nearest box around
+it (or the screen). The tests `collector-text-stays-inside-its-panels` and `collector-menus-keep-their-text-inside-their-panels`
+open 20 screens with the pack's longest names, words, glosses and lines, in the game's own font, at 1280x720 and at
+1024x768 (the narrowest window the collector supports), and fail on any. 1280x800 (Steam Deck) and 1920x1080 were
+checked too but found nothing those two don't, so they were left out to keep the run short. `LANTERN_WINDOW_SIZE=WxH`
+opens the window at another size for screenshots.
+
+Text sizes no longer snap to multiples of 8 points with a TrueType font. The snapping was for the 8x8 bitmap font, whose
+pixels smear between whole scales; Fira Sans is rasterised at 4 times its drawn size, so it now scales in quarter steps
+(`Font.scaleStep`) and a 20 px rule draws at 20, where it used to draw at 24. The bitmap font still snaps. A row never
+shrinks a child below its `min-width`, so a short label beside a long one ("Pow 22" beside a long word) stays whole and
+the long one is cut instead; and a line cut down to a lone `…` is left out, since it says nothing.
+
+Not chosen: shrinking the font to fit, which makes one screen's text sizes disagree; and clipping text at its frame's
+edge, which hides text without saying so. Paging and scrolling of long lists stay with the components card.
+
+## D-366: How the collector's screens fit their text
+
+The fixes to the overflows the D-365 audit found (`games/collector/docs/ui-audit.md`):
+
+- Names in rows and cards (team cards, word rows, compendium rows, battle buttons, health cards) end with `…` when there
+  is no room. The detail pane beside them shows the whole name, wrapped, and cut only when one word is wider than the
+  pane.
+- Descriptions, the next-word line, compendium detail lines, a word game host's title and the area plate wrap. The modes
+  no longer wrap text into rows by character count; they hand the UI the whole text.
+- "Master ... to evolve" names up to 8 words. With more it says how many and that L lists them, so the stats don't run
+  off the panel (a monster at Lv 60 had 20).
+- After Dean looked at the screenshots (2026-12-03: "make some of the text smaller, especially the text in the topic
+  chip, we might need to abbreviate some"): topic chips are 14 px, battle word buttons 20 px and wrap to two lines so
+  the whole word shows, and a pack can give a topic a short name for chips in rows, cards and buttons
+  (`topicShortNames`; the German pack shows "Gesell." for "Gesellschaft"). Detail panes keep the whole name. Names and
+  Pow labels in rows keep a minimum width, so the gloss beside them is cut first.
+- The team and compendium lists take a share of the panel (49% and 53%) instead of a fixed 560 and 600 points, so the
+  detail pane keeps its room in a narrow window.
+
 ## D-362: Towns are safe havens
 
 Dean (2026-12-03, playtest): trainer battles in towns kept him from resting his monsters. Towns and cities are safe
