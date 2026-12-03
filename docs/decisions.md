@@ -3178,6 +3178,56 @@ as it was.
 Found while counting: player monsters stop at `Growth:::MAXIMUM_LEVEL` (50), but 40 of the 90 evolutions are above
 Lv 50, 558 of 2,181 learnset entries (26%) are above it, and opponents go up to Lv 157. That's left for its own change.
 
+## D-352: The collector's compendium: every monster, and a dictionary of the words met
+
+- A compendium (`games/collector/modes/compendium-mode.nyx`, `ui/compendium-*.chaos`, `ui/compendium.cosmos`) opens
+  with C (R3, a click of the right stick, on a gamepad, since View opens the team screen's learnset list) from the walk
+  and from the team screen. It has two books: **Monsters**, every definition
+  in pack order and numbered ("No. 013"), "???" until seen, with seen and caught counts; and **Words**, every action
+  from A to Z, listing by default only the words met. A word is unknown until met, then seen, learning or learnt, with
+  the colours the text boxes use (D-328). The detail gives a monster's description, evolution line (later forms "???"
+  until seen), where it lives (places not visited yet counted, not named) and, once caught, its base numbers and words;
+  a word's English, kind, level, other forms, example sentence, which monsters know it at what word level, and where
+  it was first met.
+- Save format 4: `caught` lists every definition ever owned (an evolved monster keeps its earlier form), and
+  `seenWords` maps each word to the area it was first met in. Versions 2 and 3 still load. After every load and every
+  battle outcome, every owned monster is seen and caught and every word it has learned is met
+  (`Progress.RecordWhatIsOwned`), so a save from before the compendium starts with what the player clearly knows.
+- Words are met in text boxes (as before), and now also in a battle's prompt, buttons and pages, a word game's tiles and
+  a shop's lines, with the text box's rule (only sentences mostly in the pack's language), and by being learned.
+- What the compendium reads is indexed once per pack, the first time it opens (`game/compendium-index.nyx`): about
+  a second for the German pack's 10,989 words in a cloud session. Filtering then runs on the index's arrays by
+  position, without copying them.
+
+**Why:** Dean asked for a Pokédex-like list of the monsters seen and caught, and the same for words: "like a dictionary
+but only for words you have already seen, everything else is unknown until you see it." Not reviewed by Dean beyond
+the ask.
+
+## D-353: A pack names its regions and word levels for the compendium
+
+- `pack.calamus` may list `regions` (`name`, `label`, `areaIds`) and `wordLevelNames`. An area belongs to the region
+  listing its id, or the longest listed id it starts with plus `-`, as the German generator's `german_ramp.region_of`
+  does. The German pack's twelve regions are labelled with their CEFR half-level (A1.1 to C2.2), from
+  `german_ramp.REGION_AREAS`.
+- The compendium's region filter is where a word was first met, or where a monster lives in the wild. The level filter
+  is the word's lexicon `level`, which the German pack names A1, A2, B1, B2 and C1. Provisional: the lexicon's five
+  levels were written as "first words" to "hardest", not against a CEFR list, so a word's label is a guide.
+
+**Why:** the compendium was asked to filter by region and CEFR level; the regions already are half a CEFR level each
+(collector-cefr-regions), but nothing in the content said so. Not reviewed by Dean.
+
+## D-354: The compendium searches without text input
+
+- The engine has no text input, so `InputSettings` binds each letter key to an action (`letter_a` to `letter_z`) and
+  the compendium's search reads them while it has focus; Backspace takes a letter off. On a gamepad, Up and Down pick a
+  letter, A adds it and X takes one off.
+- A search matches a word's German (with its article) or its English, folded to lower case with ä, ö, ü and ß as a, o,
+  u and ss, so "schon" finds "schön". Words not met never match, so a search can't reveal them.
+- Keys in the compendium: Up and Down choose, Left and Right or A and D (L1 and R1) turn a page, C (R3) switches book,
+  X (X) opens the filters, S (Y) searches, Esc (B) goes back. The gap is in `games/collector/docs/gap-list.md`.
+
+**Why:** a 10,000-word dictionary needs a search, and Dean plays on a gamepad too. Not reviewed by Dean.
+
 ## D-356: The word sorter shows the English only after a pick
 
 Dean (2026-12-03) found that the English line under each word in a sort by meaning ("the grass: which one?", D-348)
