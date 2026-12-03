@@ -5,10 +5,13 @@ Challenge :: import Challenge;
 ChoiceView :: import ChoiceView;
 CollectorGame :: import CollectorGame;
 InputSettings :: import InputSettings;
+Math :: import standard:::Math;
 KeyHint :: import KeyHint;
+MapCharacter :: import MapCharacter;
 RuleSet :: import RuleSet;
 RuleSets :: import RuleSets;
 Screen :: import Screen;
+StudyTable :: import StudyTable;
 UiLook :: import UiLook;
 
 // The stages of the battle screen: the rule set's intro pages, the player choosing, the messages one choice produced,
@@ -26,7 +29,8 @@ BattlePhase :: enum {
 // which changes the progress. When the session is finished it shows the result, then pops itself and saves.
 //
 // While it is on top, the camera looks at the battle arena (world/battle-arena.nyx), where the two monsters the session
-// names stand facing each other.
+// names stand facing each other. A word game with no fighting in it (a session whose `scene` is "table") is played at
+// the study table instead (world/study-table.nyx), with the host behind it, on the table screen (ui/table-screen.chaos).
 BattleMode :: class : lantern:::modes:::Mode {
 public:
     game~ CollectorGame;
@@ -41,6 +45,9 @@ public:
     defeated~ bool = false;
     stopReason~ string = "";
     rehearsedPicks~ Array<i32> = [];
+    rehearsalEndsOnMessages~ bool = false;
+    atTable~ bool = false;
+    host~ MapCharacter = {};
 
     BattleMode~: (owner~ CollectorGame, played: Challenge) {
         game = owner;
@@ -88,7 +95,11 @@ public:
 
     OnRender~: (alpha: f32, frameSeconds: f32) -> void {
         guard !leaving;
-        game.arena.Frame(frameSeconds);
+        if atTable {
+            game.study.Frame(frameSeconds);
+        } else {
+            game.arena.Frame(frameSeconds);
+        }
     }
 
     PhaseName :: () -> string {
@@ -109,6 +120,11 @@ private:
         }
         guard rules := ruleSet;
         session = rules.Begin(challenge, game.progress, game.library);
+        atTable = session.scene == "table";
+        if atTable {
+            host = HostOf();
+            game.atmosphere.Visit(StudyTable:::Look());
+        }
         if session.opponentDefinitionId != "" {
             game.progress.See(session.opponentDefinitionId);
         }
@@ -126,14 +142,16 @@ private:
     }
 
     // For screenshots: skips the intro and makes `rehearsedPicks` (choice indexes) one after another, skipping their
-    // messages, so the screen opens partway into a battle.
+    // messages, so the screen opens partway into a battle. With `rehearsalEndsOnMessages` the last pick's messages stay.
     Rehearse~: () -> void {
         guard rehearsedPicks.length() > 0;
         StartChoosing();
-        for pick in rehearsedPicks {
+        for index~ i32 = 0; index < rehearsedPicks.length(); index++ {
+            pick := rehearsedPicks[index];
             guard phase == BattlePhase:::Choosing && pick >= 0 && pick < choices.length();
             Choose(choices[pick]);
-            if phase == BattlePhase:::Messages {
+            last := index == rehearsedPicks.length() - 1;
+            if phase == BattlePhase:::Messages && !(last && rehearsalEndsOnMessages) {
                 StartChoosing();
             }
         }
@@ -156,7 +174,11 @@ private:
 
     Choose~: (choice: BattleChoice) -> void {
         guard rules := ruleSet;
+        missesBefore := session.tallyMissesLeft;
         outcome := rules.Apply(session, choice, game.library);
+        if atTable {
+            game.study.React(session.tallyMissesLeft >= missesBefore);
+        }
         notes := game.ApplyOutcome(outcome, challenge.id);
         defeated = defeated || outcome.defeated;
         if session.opponentDefinitionId != "" {
@@ -176,7 +198,12 @@ private:
 
     Leave~: () -> void {
         leaving = true;
-        game.arena.Hide(game.shapes);
+        if atTable {
+            game.study.Hide(game.shapes);
+            game.atmosphere.Return();
+        } else {
+            game.arena.Hide(game.shapes);
+        }
         lantern:::modes:::Pop();
         game.battlePhase = "";
         if defeated {
@@ -195,6 +222,10 @@ private:
     }
 
     Show~: () -> void {
+        if atTable {
+            ShowTable();
+            return;
+        }
         game.ui.Show(Screen:::Battle);
         game.ui.SetControls([]);
         game.arena.Show(game.shapes, game.library, session.playerDefinitionId, session.opponentDefinitionId);
@@ -241,6 +272,69 @@ private:
             bar: UiLook:::Bar(health),
             experienceBar: UiLook:::Bar(experience)
         };
+    }
+
+    // The table screen and the study table: the host, the tally as pips, the pieces put down as tiles (the finished
+    // round all in gold while its messages are read), and the choices as tiles to pick.
+    ShowTable~: () -> void {
+        game.ui.Show(Screen:::Table);
+        game.ui.SetControls([]);
+        game.battlePhase = PhaseName();
+        game.battleExpectedChoice = phase == BattlePhase:::Choosing ? session.expectedChoice : -1;
+        building := challenge.ruleSetId == "sequence";
+        done := phase == BattlePhase:::Messages && session.completedPieces.length() > 0;
+        nothing: Array<string> = [];
+        tiles := done ? session.completedPieces : (building ? session.placedPieces : nothing);
+        game.study.Show(game.shapes, game.library, host, game.map.look.sky);
+        game.study.Lay(game.shapes, building ? tiles.length() : session.tallyDone, done, phase == BattlePhase:::Choosing ? choices.length() : 0);
+        rounds~ Array<string> = [];
+        for index~ i32 = 0; index < session.tallyTotal; index++ {
+            rounds.add(index < session.tallyDone ? "done" : (index == session.tallyDone && !session.finished ? "current" : "todo"));
+        }
+        misses~ Array<string> = [];
+        for index~ i32 = 0; index < session.tallyMissesAllowed; index++ {
+            misses.add(index < session.tallyMissesLeft ? "left" : "lost");
+        }
+        options~ Array<ChoiceView> = [];
+        if phase == BattlePhase:::Choosing {
+            for index~ i32 = 0; index < choices.length(); index++ {
+                label := choices[index].label;
+                options.add({ index: index, label: label, kind: choices[index].kind, size: label.codePointCount() > 16 ? "small" : "" });
+            }
+        }
+        roundText := `Round ${Math:::min(session.tallyDone + 1, Math:::max(1, session.tallyTotal)):d} of ${session.tallyTotal:d}`;
+        gap := building && phase == BattlePhase:::Choosing;
+        game.ui.SetTable(challenge.opponentName, challenge.displayName, PhaseName() == "won" || PhaseName() == "lost" ? "over" : PhaseName(), roundText, rounds, misses, tiles, gap, done, options);
+        when phase <BattlePhase> {
+            Intro -> {
+                game.ui.SetBattleBody("", "", CurrentPage(), [], `${page + 1:d} / ${pages.length():d}`, [{ key: "Enter", action: "continue" }]);
+            },
+            Choosing -> {
+                hints: Array<KeyHint> = [{ key: choices.length() > 1 ? `1-${choices.length():d}` : "1", action: "pick a tile" }, { key: "Arrows", action: "move" }, { key: "Enter", action: "pick" }];
+                game.ui.SetBattleBody(building ? "" : session.prompt, session.promptDetail, "", [], "", hints);
+            },
+            Messages -> {
+                game.ui.SetBattleBody("", done ? "" : session.promptDetail, CurrentPage(), [], pages.length() > 1 ? `${page + 1:d} / ${pages.length():d}` : "", [{ key: "Enter", action: "continue" }]);
+            },
+            Over -> {
+                game.ui.SetBattleBody(session.won ? "Well done!" : "Not this time.", "", stopReason != "" ? stopReason : (session.won ? "Every round done. Come back any time to practise." : "Have another go when you're ready."), [], "", [{ key: "Enter", action: "back to the map" }]);
+            }
+        }
+    }
+
+    // Who hosts this word game: the person on the map who offers it, or who has its host's name, or someone plain.
+    HostOf :: () -> MapCharacter {
+        for character in game.map.characters {
+            if character.challengeId == challenge.id {
+                return character;
+            }
+        }
+        for character in game.map.characters {
+            if character.displayName == challenge.opponentName && challenge.opponentName != "" {
+                return character;
+            }
+        }
+        return { id: challenge.id, displayName: challenge.opponentName, color: "5A7FA8", accent: "3C3C46", hair: "6A4A2A" };
     }
 
     CurrentPage :: () -> string {
