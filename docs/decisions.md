@@ -2943,7 +2943,7 @@ summits, a raised gym square), and smooths the ground so a walkable step never c
 Quellbad, Wolkenhang, Frostweg, Schneehain, Hammerstadt, Rebenhang, Gartenhang, Heilbrunn and Zeitenweg are the
 mountains; the coast and the moor stay low. Gyms stand on a square a metre above the town; inns, libraries and town halls have a raised floor or gallery inside,
 and gym leaders a podium. One-level rises on open ground are drawn as slopes, so a hillside reads as a gentle ramp rather
-than a staircase. Hills follow long, blurred noise, so the ground forms broad terraces rather than
+than a staircase, with corner pieces (one corner raised outside a bend, three inside) where it turns. Hills follow long, blurred noise, so the ground forms broad terraces rather than
 tile-sized bumps. Stairs are always a single straight flight, one tile deep, climbing one way, and go only where a
 path leads in, as wide as the path, with two clear tiles in front of the foot
 and a clear landing at the top; a square's edges are moved off any path that runs alongside them, and a square is
