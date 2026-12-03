@@ -3478,3 +3478,27 @@ The third step of D-363, on Dean's "keep going" (2026-12-03). The eight routes o
 **Why:** Dean asked for routes that grow more interesting further into the game. Every route keeps its trainers,
 hosts, wild monsters, signs and gates; only where they stand changed. Not reviewed by Dean: every layout and the
 moved cave doors. Feldweg, Fernweg, Herzsee and varied cave layouts come next.
+
+## D-369: A collector area's look sets its colour-grade contrast, and its shade must not crush to black
+
+The reviewer found Kanalviertel's arrival (the east edge, beside a wall of trees) nearly black, with a big shadow over the
+player, before and after #305. Two things made it:
+
+- The colour grade's contrast scales each channel away from 0.5 in linear light, after tone mapping and before the
+  sRGB encoding, so contrast `c` turns everything darker than `0.5 - 0.5 / c` to pure black. The collector graded every
+  area at 1.12, a black point of 0.054 linear (about a quarter of the way up the screen's brightness). Out of the sun an
+  outdoor area is lit by its sky alone, and Kanalviertel's sky (`1A1E2A`) lights mid-grey ground to about 0.005: every
+  shadow there was exactly (0, 0, 0).
+- Its moon sat at `sunHeight` 0.12 (the floor of 0.15 in `AreaAtmosphere`), east of the arrival, so the tree wall cast
+  a shadow about 20 tiles long across it.
+
+So `AreaLook` has a `contrast` (default 1.12, what every area had), and the content check (`ShadeProblem` in
+`library/content-check.nyx`) reports any outdoor, non-dark area whose sky-lit shade of mid-grey ground (albedo 0.4,
+times the exposure) falls under its contrast's black point. Six German areas failed it: Kanalviertel, Sternheim,
+Leuchtenburg, Dunkelwald, Hammerstadt and Weisenburg. They now grade at contrast 1.0, and Kanalviertel's moon is at
+0.25. The generator's `german_biomes.py` (project files, `collector/tools`) carries the same values. Test:
+`engine/tests/collector/the-kanalviertel-arrival-is-not-pure-black`.
+
+**Why:** a game-side fix leaves the engine's grade, and the platformer's night look Dean approved, untouched. Not
+reviewed by Dean: whether the engine's contrast should pivot in display space instead (the card
+`grade-contrast-in-display-space` in `engine-follow-ups` asks), and the six areas' new contrast.
