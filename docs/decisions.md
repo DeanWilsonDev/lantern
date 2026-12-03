@@ -2922,6 +2922,16 @@ intact: the city is a crossroads, never a shortcut past a region's gate.
 the ramp, to copy the gates). It replaces region 12's small `sternheim` map and `sternheim-shop`, and carves each road
 into its region's area from the side nearest the city.
 
+Stallholders stand in booths: a new `booth` scenery piece (a back wall with shelves of wares under an awning on two
+poles) fills the row behind them, and a counter stands either side of them, so they face the square from a gap with
+nothing in front and the player talks to them face to face. The Marktviertel has five booths, the Hafen's fish market
+two. The city has its own heights: the market and harbour lie low and flat by the river (about two metres up), the
+station quarter a little higher, and Mitte is the upper town on a hill that climbs from every quarter's road to its
+gym on a raised square. Dean, 2026-12-03: "redesign the market stalls a little so the people are visible and easy to
+talk to. Maybe give them a booth" and "now that we have some vertically, it would be good to make sure that is
+represented in the main city too". `german_city.py` adds its road levels and quarter profiles to the terrain pass's
+tables itself.
+
 ## D-341: Ground has heights, and the German world climbs gradually into its mountains
 
 **Decision:** A collector tile map can carry `heights`, one character per tile, in quarter-metre levels
