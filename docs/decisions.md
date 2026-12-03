@@ -3177,3 +3177,17 @@ as it was.
 
 Found while counting: player monsters stop at `Growth:::MAXIMUM_LEVEL` (50), but 40 of the 90 evolutions are above
 Lv 50, 558 of 2,181 learnset entries (26%) are above it, and opponents go up to Lv 157. That's left for its own change.
+
+## D-356: The word sorter shows the English only after a pick
+
+Dean (2026-12-03) found that the English line under each word in a sort by meaning ("the grass: which one?", D-348)
+gives the answer away: the player reads the English instead of working out the German.
+
+- The question card shows only the word and "Which one?". The `showMeaning` sort parameter is gone.
+- The English comes after the pick: a right pick says "Richtig! das Gras: Natur. (the grass)", a wrong one "Not Tiere:
+  das Gras (the grass) goes in Natur." and then why.
+- The intros say the English comes after each pick instead of under each word.
+- No other minigame shows the answer's English before the pick: the article, plural and helper sorts show only the
+  word, and where a quiz or a Satzbau shows English first, the English is the question (translate it), not the answer.
+
+**Why:** a hint that answers the question teaches nothing. Not reviewed by Dean beyond the ask.
