@@ -3368,3 +3368,36 @@ The fixes to the overflows the D-365 audit found (`games/collector/docs/ui-audit
   Pow labels in rows keep a minimum width, so the gloss beside them is cut first.
 - The team and compendium lists take a share of the panel (49% and 53%) instead of a fixed 560 and 600 points, so the
   detail pane keeps its room in a narrow window.
+
+## D-362: Towns are safe havens
+
+Dean (2026-12-03, playtest): trainer battles in towns kept him from resting his monsters. Towns and cities are safe
+havens; the battles belong on the routes and in the caves.
+
+- An Area may be a `haven`: a town, or a building in one. The content check reports any character in a haven whose
+  challenge uses the pack's battle rule set. Lessons, minigames and the inns' sparring partners (who only fight when
+  asked) are fine there, and gyms aren't havens.
+- The German generator (`german_havens.py` in the project files' `collector/tools`, run after every pass that adds
+  trainers) marks every town, the Sternheim quarters and every building in them except gyms as havens, and moves the 37
+  trainers that stood in Lindenstadt, Steinburg, Quellbad, Nadelstadt, Mühlental, Uhrenberg and Möwenhafen onto the
+  routes and into the caves of the same region, taken in turn. Regions 5 to 12 had none in town.
+- A moved trainer keeps its challenge and dialog ids, so a battle won before stays won (`won:<challengeId>`), and its
+  team and region level bump stay as they were. A cave trainer is placed outside the cave's dark tiles.
+- A town's plain tall grass becomes lawn, so no wild monster attacks there either. Hidden grass behind a field skill
+  (Mühlental's boulder garden) and swimming water stay: the player opts into both.
+- The routes that took the trainers are as they were; making them bigger and more varied, more so the further in, is
+  the epic's second feature.
+
+**Why:** Dean's call. Moving rather than deleting keeps each region's battle count and difficulty. Not reviewed by
+Dean: which route each town's trainers went to. Mowing the town grass was his choice on a decision card.
+
+## D-370: Collected words are easy to find and use
+
+Dean (2026-12-03) couldn't find a way to give his monsters lexicon words. His save beat trainers before D-358, and
+trainers teach only on a first win, so it had none; a new game had none until the first trainer; and nothing said where
+to equip them. Now a save that loads teaches the words of every challenge it has won and not yet been taught by (the
+`taught:<challengeId>` flag, set whenever a trainer teaches), and the arrival toast says how many and "Press Tab, then
+W, to give them to a monster." A new German game starts with a Wortrolle beside its two Tees. A trainer's lesson ends
+with the same hint, and reading a scroll on the team screen says to press W. In the word chooser a collected word that
+isn't in use and has never been landed shows "New" where its level would be. Keys in these hints follow the gamepad
+when one is in use.
