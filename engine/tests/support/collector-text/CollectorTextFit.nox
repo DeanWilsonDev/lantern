@@ -1,0 +1,135 @@
+// Helpers for checking that the collector's text fits its panels: draw the UI in the game's own font, at a chosen window
+// size, and read back every text the engine drew past its panel's edge.
+lantern:::testing :: namespace {
+    COLLECTOR_FONT_PATH: string : "../games/collector/assets/fonts/FiraSans-Regular.ttf";
+
+    /**
+     * One screen to check: the team, items, flags and showcase the game starts with, and the keys to press after it
+     * starts (as KeyCode names: "Down", "Enter", "L"), so a test can reach a later page of the screen.
+     */
+    TextFitScene :: struct {
+        name~ string = "";
+        team~ string = "";
+        items~ string = "";
+        flags~ string = "";
+        showcase~ string = "";
+        keys~ string = "";
+    }
+
+    /**
+     * A window size to check, in pixels at a pixel density of 1.
+     */
+    WindowSize :: struct {
+        width~ u32 = 1280;
+        height~ u32 = 720;
+    }
+
+    /**
+     * Starts a new German game for a scene, as the other collector helpers do.
+     */
+    StartCollectorScene :: (manifest: lantern:::host:::GameManifest*, scene: TextFitScene) -> lantern:::host:::GameHost*! {
+        state := CollectorState(manifest);
+        state->SetFlag("COLLECTOR_TEST", true);
+        state->SetFlag("COLLECTOR_GERMAN", true);
+        state->SetFlag("COLLECTOR_NEW_GAME", true);
+        state->SetFlag("COLLECTOR_COLLECT_ALL", false);
+        state->SetSetting("COLLECTOR_TEAM", scene.team);
+        state->SetSetting("COLLECTOR_ITEMS", scene.items);
+        state->SetSetting("COLLECTOR_FLAGS", scene.flags);
+        state->SetSetting("COLLECTOR_SHOWCASE", scene.showcase);
+        return new lantern:::host:::GameHost(state!, manifest->ScriptSourceFor(COLLECTOR_DIRECTORY));
+    }
+
+    /**
+     * Draws the game's text in the collector's TrueType font, as the real game does, so text is measured as players see
+     * it rather than in the built-in 8x8 font.
+     */
+    UseCollectorFont :: (gameHost: lantern:::host:::GameHost~*) -> void {
+        when lantern:::sdl:::LoadTrueTypeFont(COLLECTOR_FONT_PATH) {
+            Result:::Ok(font) -> {
+                failure: string!? = gameHost->state->UseFont(font!);
+                if reason := failure {
+                    print(`the collector's font didn't take: ${reason}`);
+                    assert(false, "the collector's font is used");
+                }
+                delete failure;
+            },
+            Result:::Err(message) -> {
+                print(`the collector's font failed to load: ${message}`);
+                delete message;
+                assert(false, "the collector's font loads");
+            }
+        }
+    }
+
+    /**
+     * Every text the UI last drew past its panel's edge.
+     */
+    CollectorTextOverflows :: (gameHost: lantern:::host:::GameHost*) -> Array<string!>! {
+        if session := gameHost->session {
+            return session->UiTextOverflows(gameHost->state->renderWorld->overlay->font, gameHost->state->uiScale * 0.5f, gameHost->state->screenSize);
+        }
+        return [];
+    }
+
+    /**
+     * The key a name in a scene's `keys` stands for.
+     */
+    KeyNamed :: (name: string) -> lantern:::core:::KeyCode {
+        if name == "Down" {
+            return lantern:::core:::KeyCode:::Down;
+        }
+        if name == "Up" {
+            return lantern:::core:::KeyCode:::Up;
+        }
+        if name == "Left" {
+            return lantern:::core:::KeyCode:::Left;
+        }
+        if name == "Right" {
+            return lantern:::core:::KeyCode:::Right;
+        }
+        if name == "L" {
+            return lantern:::core:::KeyCode:::L;
+        }
+        if name == "Digit1" {
+            return lantern:::core:::KeyCode:::Digit1;
+        }
+        if name == "Digit2" {
+            return lantern:::core:::KeyCode:::Digit2;
+        }
+        return lantern:::core:::KeyCode:::Enter;
+    }
+
+    /**
+     * Plays a scene at each window size and returns one line per text that passed its panel, naming the scene and the
+     * size. Each size is drawn for a few frames after the window changes, so the layout has settled.
+     */
+    SceneTextOverflows :: (manifest: lantern:::host:::GameManifest*, scene: TextFitScene, sizes: Array<WindowSize>) -> Array<string!>! {
+        found~ Array<string!>! = [];
+        gameHost := StartCollectorScene(manifest, scene);
+        scriptedPlatform := NewPlatformerPlatform();
+        frameLoop := NewFrameLoop();
+        UseCollectorFont(gameHost);
+        RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+        if scene.keys != "" {
+            for keyName in scene.keys.split(",") {
+                TapCollectorKey(gameHost, scriptedPlatform, frameLoop, KeyNamed(keyName));
+            }
+        }
+        AssertNoScriptError(gameHost, scene.name);
+        for size in sizes {
+            scriptedPlatform->width = size.width;
+            scriptedPlatform->height = size.height;
+            RunFrames(frameLoop, scriptedPlatform, gameHost, 3);
+            overflows~ Array<string!>! = CollectorTextOverflows(gameHost);
+            for overflow in overflows {
+                found.push(`${scene.name} at ${size.width}x${size.height}: ${overflow}`);
+            }
+            overflows.freeAll();
+        }
+        delete frameLoop;
+        delete scriptedPlatform;
+        delete gameHost;
+        return found!;
+    }
+}

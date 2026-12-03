@@ -356,6 +356,14 @@ lantern_chaos_ui_style ExportStyle(const Cosmos::ResolvedStyle& Style) {
         Out.shadow_blur  = Style.ShadowBlurRadiusLogical.value_or(0.0F);
         Mark(LANTERN_CHAOS_UI_SET_SHADOW);
     }
+    if (Style.WhiteSpaceMode) {
+        Out.white_space = *Style.WhiteSpaceMode == Cosmos::WhiteSpace::Normal ? LANTERN_CHAOS_UI_WRAP : LANTERN_CHAOS_UI_NOWRAP;
+        Mark(LANTERN_CHAOS_UI_SET_WHITE_SPACE);
+    }
+    if (Style.TextOverflowMode) {
+        Out.text_overflow = *Style.TextOverflowMode == Cosmos::TextOverflow::Ellipsis ? LANTERN_CHAOS_UI_ELLIPSIS : LANTERN_CHAOS_UI_CLIP;
+        Mark(LANTERN_CHAOS_UI_SET_TEXT_OVERFLOW);
+    }
     return Out;
 }
 
@@ -394,6 +402,8 @@ lantern_chaos_ui_style MergeStyle(lantern_chaos_ui_style Base, const lantern_cha
         Base.shadow_color = Over.shadow_color;
         Base.shadow_blur  = Over.shadow_blur;
     }
+    if (Has(LANTERN_CHAOS_UI_SET_WHITE_SPACE)) Base.white_space = Over.white_space;
+    if (Has(LANTERN_CHAOS_UI_SET_TEXT_OVERFLOW)) Base.text_overflow = Over.text_overflow;
     Base.set |= Over.set;
     return Base;
 }

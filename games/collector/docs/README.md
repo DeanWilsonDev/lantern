@@ -59,5 +59,6 @@ choice, key hints, and the team screen's cards. The tests are `engine/tests/coll
 | [seam-notes.md](seam-notes.md) | How the Nox engine hosts Nyx and Chaos: the seed of a guide. |
 | [german-adventure-design.md](german-adventure-design.md) | The German pack's design: words as moves, topics as types, the road to the first gym. |
 | [german-pack-extensions.md](german-pack-extensions.md) | Every extension the German pack needed. |
+| [ui-audit.md](ui-audit.md) | Which screens let text leave its box, how the overflow check works, and what changed. |
 
 The engine pieces it added are recorded in `docs/decisions.md` as D-297 to D-300, and D-301 to D-305 for monsters, words as moves and the larger world.
