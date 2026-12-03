@@ -3006,3 +3006,19 @@ player more than they must from the fixed camera.
 
 **Why:** Dean (2026-12-03) asked for running shoes and later an unlockable bike that reaches spots you can't reach
 without it, and items scattered around the world, nets too, that buff the monsters.
+
+## D-343: The content watcher looks at file sizes and write times, a few files a frame
+
+D-220's watcher read and hashed every byte it watched every half second, on the main thread. Once the collector's
+content was watched too (about 3000 files and a 7 MB `content.json`), that took about 80 ms in a cloud session, so every
+2 or 3 tile steps the game stalled for several frames and then caught up, which jolted the player, the people and the
+camera together. Dean saw it on his Mac, and `LANTERN_HOT_RELOAD=0` made it go away.
+
+The watcher now folds each file's path, size and last write time into its stamp, one stat each
+(`lantern_files_stamp` in `lantern-native`, since Nox's standard library has no modification time yet), and looks at
+`CONTENT_ENTRIES_PER_FRAME` (96) files and folders a frame. Entries' hashes are added together, so listing order doesn't
+matter and no folder is sorted. A pass over the collector takes 32 frames, the worst under 1.2 ms (listing the
+1333-file dialog folder), against 80 ms before; it then rests `CONTENT_POLL_SECONDS` before the next, so an edit reloads
+within about a second. An edit that keeps a file's size and lands within the file system's time resolution of the last
+write isn't seen, which neither APFS nor ext4 (nanoseconds) makes likely. Whether a game run directly should leave hot
+reload off by default is a separate card. Not reviewed by Dean.
