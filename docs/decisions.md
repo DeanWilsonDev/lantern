@@ -3425,3 +3425,30 @@ interesting the further into the game. The seven routes the trainers moved to ar
 **Why:** Dean's ask. Hand-drawn pictures make each route's shape a choice rather than a few rectangles, and keep the
 regions' looks and weather. Not reviewed by Dean: every layout, where the cave doors went, and that Feldweg, Fernweg and
 Herzsee (which took no town trainers) wait for the later stories along with regions 5 to 12.
+
+## D-364: Regions 5 to 8 get hand-drawn routes too
+
+The second step of D-363, on Dean's "keep going" (2026-12-03). The eight routes of regions 5 to 8 are drawn by hand,
+each bigger than before (60 to 64 tiles wide) and each with its own idea:
+
+- Region 5: Gelehrtenpfad (a hedge maze with a gardener's prize at its heart, a river with two bridges, an observatory
+  on two terraces; the cave door moved) and Ratswiese (a lime avenue, a council mound stepped in three terraces with
+  statues, a duck pond with an islet and a footbridge).
+- Region 6: Frostweg (a frozen river with a bridge, two cliff terraces climbed by stairs to a mountain hut, the stuck
+  lorry by the road; the Eisgrotte door moved to the west end of the cliff path) and Schneehain (a frozen lake whose
+  ice is a wild zone drawn as pale blue ground around an open hole, a winter market with stalls and lamps, and a
+  sledging hill on two terraces with Frau Holle at the top).
+- Region 7: Rebenhang (three vineyard terraces with rows of vines, a switchback path up to the Tropfsteinhöhle, whose
+  door moved, and a winery by the low road) and Auenwald (a winding river, a bridge on the main path and a boardwalk
+  loop through the reeds past an oxbow lake, a beaver clearing up a side path, and the Sternheim road leaving from the
+  boardwalk).
+- Region 8: Dünenweg (the sea along the north with a pier and a sandbank only swimmers reach, a cliff headland up to
+  the Klippenhöhle, and dunes raised as terraces) and Salzmarsch (a dyke with the main path on top, tidal creeks with a
+  bridge, a mudflat walk to a wreck whose grass floods at high tide, and a polder road below the dyke). The flooding
+  box in `german_traversal.coast` moved to the new mudflat.
+- A zone can name a piece the scene doesn't build (the lake's `ice`), which leaves it as plain ground in the legend's
+  colour instead of tall grass.
+
+**Why:** Dean asked for routes that grow more interesting further into the game. Every route keeps its trainers,
+hosts, wild monsters, signs and gates; only where they stand changed. Not reviewed by Dean: every layout and the
+moved cave doors. Regions 9 to 12, Feldweg, Fernweg, Herzsee and varied cave layouts come next.
