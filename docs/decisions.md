@@ -2750,3 +2750,23 @@ C2.2). Region 5 (B1.1) is no longer entirely German.
 regions. this also means that region 5 is probably a bit too early being entirely german but we should still have a
 couple npc's speaking entirely in simple german", "random NPC's spread throughout each region that only speak german",
 and "after region 5, the npc's should gradually talk more in german and get more difficult to understand".
+
+## D-330: Region 6 (B1.2) is a winter region whose monsters learn level 3 and 4 lexicon words
+
+**Decision:** the German pack's region 6 lies east of Weisenburg, behind Wächterin Frieda's gate (Feder-Abzeichen, a
+gap quiz, then a Satzbau exam of region 5's grammar with its three area Satzbau games and 180 words used right).
+
+- Areas: the Frostweg, the Schneehain, the town Hammerstadt (inn, shop, school, workshop, smithy, a house, gym 6) and
+  the Eisgrotte cave off the Frostweg. Snow, pines and a frozen lake give it its own look. Levels go up by 14 on top
+  of the hand-written ones (`REGION_BUMP`).
+- Grammar (B1.2): das Plusquamperfekt with nachdem, das Futur I and guesses with wohl, verbs with fixed prepositions
+  (worauf, darauf), two-part connectors and adjective endings. Lessons explain in simple German with English in
+  brackets, one step on from region 5's English explanations.
+- Speech: about 40% of the region's people speak only German (two more wanderers among them, at B2); the rest put the
+  English after their German.
+- Monsters: six new lines of existing types (Arbeit and Menschen), not new types, so the type chart doesn't change.
+  They learn hand-written lexicon words of levels 3 and 4, hardest first, so no new words were added.
+- Gym 6, Meisterin Amboss, wants five lessons, the Frostweg and Eisgrotte Satzbau games, and 200 words used right.
+
+**Why:** Dean (2026-12-03) asked for about twelve regions, one per half CEFR level, with more German and harder German
+after region 5, and earlier asked to stop adding words, so later regions reuse the lexicon's harder levels.

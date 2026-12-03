@@ -39,7 +39,13 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   after it in brackets, and its lessons (der Genitiv, das Passiv, der Konjunktiv II, Relativsätze, um ... zu) explain in
   English with German examples. A child in the Ratswiese, a child, the shopkeeper and the innkeeper in Weisenburg speak
   only simple German. Its monsters (Wissen and Gesellschaft, six lines) learn lexicon words.
-- Wanderers (D-329): two people in each of regions 1 to 5 speak only German, a level or two above their region, so
+- Region 6 (B1.2, D-330), east of Weisenburg through Wächterin Frieda's gate: winter. The Frostweg, the Schneehain with
+  its frozen pond, the factory town Hammerstadt and the Eisgrotte off the Frostweg. About four in ten of its people
+  speak only German; the rest gloss their German in brackets. Hammerstadt's school and workshop teach das
+  Plusquamperfekt, das Futur I, Verben mit Präpositionen, Konnektoren in zwei Teilen (sowohl ... als auch, weder ...
+  noch, je ... desto) and Adjektivendungen, explained in simple German. Gym 6 is Meisterin Amboss (Hammer-Abzeichen).
+  Six new monster lines of the Arbeit and Menschen types learn lexicon words of levels 3 and 4, hardest first.
+- Wanderers (D-329): two people in each of regions 1 to 6 speak only German, a level or two above their region, so
   they are hard to follow at first and easy when the player comes back. Their ids start `nur-deutsch-`.
 - Schools in Lindenstadt, Nadelstadt, Uhrenberg and Möwenhafen with twelve lessons (the last three: war and hatte,
   wo or wohin with the nine two-way prepositions, and reflexive verbs), and minigame hosts in every town: Satzbau
