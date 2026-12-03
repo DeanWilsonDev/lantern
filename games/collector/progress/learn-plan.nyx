@@ -1,0 +1,152 @@
+ContentLibrary :: import ContentLibrary;
+Definition :: import Definition;
+Growth :: import Growth;
+Math :: import standard:::Math;
+OwnedInstance :: import OwnedInstance;
+
+// One word on a monster's learn plan: the level it comes at, whether the monster has it yet, and where it comes from.
+// `afterEvolving` marks a word a later form teaches (its level is when the monster gets it, never before it evolves),
+// and `fromPool` a word it picked up from its type's pool (the pack's lexicon), which has no level of its own.
+LearnStep :: data {
+    level: i32 = 1;
+    actionId: string = "";
+    learned: bool = false;
+    afterEvolving: bool = false;
+    fromPool: bool = false;
+}
+
+// Everything a monster will learn, for the team screen.
+//
+// - `steps` is its learnset as a timeline, words it has and words to come in level order, then the pool words it has.
+// - `nextLevel` is the level of the next learnset word, 0 when no more are coming.
+// - `poolType`, `poolLearned` and `poolSize` count its pool words; `poolNextLevel` is from when the next one can come
+//   (with the next word it masters): its own level while one is in reach, a later level when a harder band opens, 0
+//   when the pool has nothing left for it.
+LearnPlan :: data {
+    steps: Array<LearnStep> = [];
+    nextLevel: i32 = 0;
+    poolType: string = "";
+    poolLearned: i32 = 0;
+    poolSize: i32 = 0;
+    poolNextLevel: i32 = 0;
+
+    LockedCount :: () -> i32 {
+        return steps.reduce((count: i32, step: LearnStep) -> step.learned ? count : count + 1, 0);
+    }
+
+    LearnedCount :: () -> i32 {
+        return steps.reduce((count: i32, step: LearnStep) -> step.learned ? count + 1 : count, 0);
+    }
+
+    // Where the first word still to come sits in `steps`, or just past them when none is.
+    FirstLockedIndex :: () -> i32 {
+        for index~ i32 = 0; index < steps.length(); index++ {
+            if !steps[index].learned {
+                return index;
+            }
+        }
+        return steps.length();
+    }
+
+    // Whether the monster has any word left to learn, from its learnset or its pool.
+    LearnsMore :: () -> bool {
+        return nextLevel > 0 || poolNextLevel > 0;
+    }
+}
+
+// Works out a monster's learn plan from the same rules Growth and the battle use, so the plan never promises a word the
+// monster won't get:
+//
+// - A learnset word comes at its level, and an evolution at its level, only if the monster can reach that level
+//   (Growth:::MAXIMUM_LEVEL). When the monster evolves first, the new form's learnset takes over: words the
+//   old form would teach later are dropped unless the new form teaches them too, and the new form's words up to the
+//   evolve level all come when it evolves.
+// - A pool word comes with each word mastered, while the pool holds a word in the monster's band
+//   (Growth:::PoolLevel), which rises every ten levels and with each evolution.
+//
+// Locked pool words are only counted, never listed, so a pack with thousands of words in a pool costs a handful of
+// lookups, not one per word.
+LearnPlans :: namespace {
+    Of :: (instance: OwnedInstance, definition: Definition, library: ContentLibrary) -> LearnPlan {
+        steps~ Array<LearnStep> = [];
+        seen~ Array<string> = [];
+        form~ Definition = definition;
+        formIndex~ i32 = 0;
+        startLevel~ i32 = instance.level;
+        while formIndex < 8 {
+            evolveLevel := EvolveLevelOf(form, startLevel);
+            for entry in form.learnset.sort((before, after) -> before.level < after.level) {
+                guard !seen.contains(entry.actionId) continue;
+                learned := formIndex == 0 && entry.level <= instance.level;
+                guard learned || evolveLevel == 0 || entry.level <= evolveLevel continue;
+                guard learned || entry.level <= Growth:::MAXIMUM_LEVEL continue;
+                seen.add(entry.actionId);
+                steps.add({
+                    level: formIndex == 0 ? entry.level : Math:::max(entry.level, startLevel),
+                    actionId: entry.actionId,
+                    learned: learned,
+                    afterEvolving: formIndex > 0
+                });
+            }
+            guard evolveLevel > 0 break;
+            guard next := library.FindDefinition(form.evolvesTo) break;
+            form = next;
+            startLevel = evolveLevel;
+            formIndex++;
+        }
+        ordered~ Array<LearnStep> = steps.sort((before, after) -> before.level < after.level);
+        for actionId in instance.poolActionIds {
+            if !seen.contains(actionId) {
+                ordered.add({ level: 0, actionId: actionId, learned: true, fromPool: true });
+            }
+        }
+        nextLevel~ i32 = 0;
+        for step in ordered {
+            if !step.learned && nextLevel == 0 {
+                nextLevel = step.level;
+            }
+        }
+        return {
+            steps: ordered,
+            nextLevel: nextLevel,
+            poolType: definition.type,
+            poolLearned: instance.poolActionIds.length(),
+            poolSize: library.PoolSize(definition.type),
+            poolNextLevel: PoolNextLevel(instance, definition, library)
+        };
+    }
+
+    // When the monster leaves `form`: its evolve level, or the level it is at when it is already due to evolve after its
+    // next win. 0 when the form doesn't evolve.
+    EvolveLevelOf :: (form: Definition, level: i32) -> i32 {
+        guard form.evolvesTo != "" && form.evolveLevel > 0 && form.evolveLevel <= Growth:::MAXIMUM_LEVEL return 0;
+        return Math:::max(form.evolveLevel, level);
+    }
+
+    // The first level, from the monster's own, at which the pool has a word for it, checked once per band and form rather
+    // than once per level.
+    PoolNextLevel :: (instance: OwnedInstance, definition: Definition, library: ContentLibrary) -> i32 {
+        known := Growth:::Learned(instance, definition);
+        guard library.PoolSize(definition.type) > 0 return 0;
+        checkedType~ string = "";
+        checkedBand~ i32 = -1;
+        form~ Definition = definition;
+        for level~ i32 = instance.level; level <= Growth:::MAXIMUM_LEVEL; level++ {
+            if form.EvolvesAt(level) {
+                if next := library.FindDefinition(form.evolvesTo) {
+                    form = next;
+                }
+            }
+            probe: OwnedInstance = { level: level };
+            band := Growth:::PoolLevel(probe, form);
+            if form.type != checkedType || band != checkedBand {
+                checkedType = form.type;
+                checkedBand = band;
+                if library.NextPoolWord(form.type, band, known) != "" {
+                    return level;
+                }
+            }
+        }
+        return 0;
+    }
+}
