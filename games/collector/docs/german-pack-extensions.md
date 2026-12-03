@@ -21,10 +21,14 @@ The design is in `german-adventure-design.md`. This note lists every extension t
 - A type chart: Essen beats Tiere beats Natur beats Stadt beats Zuhause beats Essen, and Kleidung beats Körper beats
   Freizeit beats Arbeit beats Kleidung (x2 one way, x0.5 the other), with a few cross matches. Reisen beats Zeit and Stadt, Gefühle beats Reisen and Menschen, and Arbeit, Natur and Menschen
   beat Gefühle or Reisen.
-- Four regions, 60 maps: Ahornbach to Steinburg (gym 1, Frau Steiner); the Bergpass, Quellbad, the Uferweg and
+- Five regions, 70 maps: Ahornbach to Steinburg (gym 1, Frau Steiner); the Bergpass, Quellbad, the Uferweg and
   Nadelstadt (gym 2, Herr Faden); Sonnenfeld, Mühlental, Nebelmoor and Uhrenberg (gym 3, Frau Glocke); the Fernweg, the
-  Herzsee, the Wolkenhang and the harbour town Möwenhafen (gym 4, Kapitänin Welle). A guard's gate
-  and quiz stands between regions, and each wants the last gym won.
+  Herzsee, the Wolkenhang and the harbour town Möwenhafen (gym 4, Kapitänin Welle); the Gelehrtenpfad, the Ratswiese and the
+  university town Weisenburg (gym 5, Professorin Weise, Feder-Abzeichen). A guard's gate and quiz stands between regions,
+  and each wants the last gym won.
+- Region 5 speaks only German (D-320): its people, trainers and teachers say nothing in English, and its lessons (der
+  Genitiv, das Passiv, der Konjunktiv II, Relativsätze, um ... zu) explain grammar in simpler German, each hint a simpler
+  sentence with the same meaning. Its monsters (Wissen and Gesellschaft, six lines) learn lexicon words.
 - Schools in Lindenstadt, Nadelstadt, Uhrenberg and Möwenhafen with twelve lessons (the last three: war and hatte,
   wo or wohin with the nine two-way prepositions, and reflexive verbs), and minigame hosts in every town: Satzbau
   (word order, questions, directions, the doctor, the café, modal verbs, Perfekt, the station, weil and dass, travel, wenn-clauses, wo and wohin) and
