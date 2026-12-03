@@ -2893,3 +2893,25 @@ weaker than the trainers in their own gym (Kurärztin Salvia's team was level 84
 
 **Why:** D-323's ramp meant every opponent in a region to be harder; the leaders were missed because their battle
 hangs off a gate, not a character.
+
+## D-341: Ground has heights, and the German world climbs gradually into its mountains
+
+**Decision:** A collector tile map can carry `heights`, one character per tile, in quarter-metre levels
+(`games/collector/world/terrain.nyx`). A step climbs or drops one level; stairs tiles take four; anything steeper is a
+ledge. Raised ground is drawn as columns of earth under the ground colour, stairs as four steps, and buildings get
+`floors`. The German generator (`tools/german_terrain.py` in the project's collector tools) gives every road between two
+outdoor areas one altitude, gives each area a profile (base altitude, hills, how steeply its natural sides rise,
+summits, a raised gym square), and smooths the ground so a walkable step never climbs more than a level. Bergpass,
+Quellbad, Wolkenhang, Frostweg, Schneehain, Hammerstadt, Rebenhang, Gartenhang, Heilbrunn and Zeitenweg are the
+mountains; the coast and the moor stay low. Gyms stand on a square a metre (Uhrenberg, Hammerstadt and Sternheim: two)
+above the town with stairs where the paths lead in; inns, libraries and town halls have a raised floor or gallery inside,
+and gym leaders a podium. Areas the table doesn't know (caves, new maps from other passes) take their roads' levels from
+the neighbour they connect to.
+
+**Why:** Dean asked for hills, mountains, stairs and buildings with floors, climbing gradually rather than from plains
+straight to a peak. Absolute heights make "gradual" checkable: the content check warns when an exit and its landing
+differ, and the generator's smoothing can't produce a walkable step over a quarter metre.
+
+**Provisional** (not reviewed by Dean): a quarter-metre level, a one-level step and a one-metre stairs rise; one-tile
+stairs flights placed where paths cross a square's edge; storeys of 2.4 m then 1.6 m, so taller buildings don't hide the
+player more than they must from the fixed camera.
