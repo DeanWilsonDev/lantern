@@ -81,9 +81,11 @@ for fixed steps: a press is seen by exactly one fixed step even if a frame runs 
 | `lantern:::input:::BindGamepadAxis(action, axis, scale)` | `LeftX`, `LeftY`, `RightX`, `RightY`, `LeftTrigger`, `RightTrigger` |
 | `lantern:::input:::BindKeys(action, up, down, left, right)` | four keys to a vector |
 | `lantern:::input:::BindStick(action, stick, scale)` | `Left` or `Right` stick to a vector |
+| `lantern:::input:::BindGamepadButtons(action, up, down, left, right)` | four gamepad buttons (the D-pad) to a vector |
 | `lantern:::input:::BindMouseMotion(action, scale)` | mouse motion to a vector |
 | `lantern:::input:::IsPressed(action) / IsReleased(action) / IsHeld(action) -> bool` | button state |
 | `lantern:::input:::Axis(action) -> f32`, `lantern:::input:::Vector(action) -> Vec2` | analogue state |
+| `lantern:::input:::UsingGamepad() -> bool` | whether the last button pressed or stick pushed was on a gamepad, for showing gamepad buttons in hints |
 
 Defining an action twice is a script error (`the action 'jump' is defined twice`), and so is a key, button or axis name the engine doesn't know. Keys are `A`..`Z`, `Digit0`..`Digit9`, `Up`, `Down`, `Left`, `Right`, `Space`, `Enter`,
 `Escape`, `Tab`, `Backspace`, `LeftShift`, `LeftControl`, `F1`..`F12` and so on: the names
@@ -267,6 +269,7 @@ Keep class names unique across the folder.
 | `lantern:::ui:::Mount(file, component) -> i32` | mounts `component` from `file` (relative to the game directory), passing the game's `Application` object as its one argument: `GameScreen :: (game~ Platformer) -> lantern:::ui:::Element`. Call it from `OnStart` or later |
 | `lantern:::ui:::Unmount(mount)` | |
 | `lantern:::ui:::SetNavigation(previous, next, confirm)` | the input actions (by name) that move focus and press the focused button |
+| `lantern:::ui:::FocusedButton() -> i32` | where the focused button comes among the buttons, from 0, or -1 |
 
 - **State**: a field marked `@signal` on a game object re-renders every `<slot>` that read it
   when the game writes it. Write only when the value changes, or the slot re-renders every
@@ -551,6 +554,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `BindKeyAxis` | `(action: string, negative: string, positive: string) -> void` |
 | `BindGamepadAxis` | `(action: string, axis: string, scale: f32) -> void` |
 | `BindKeys` | `(action: string, up: string, down: string, left: string, right: string) -> void` |
+| `BindGamepadButtons` | `(action: string, up: string, down: string, left: string, right: string) -> void` |
 | `BindStick` | `(action: string, stick: string, scale: f32) -> void` |
 | `BindMouseMotion` | `(action: string, scale: f32) -> void` |
 | `IsPressed` | `(action: string) -> bool` |
@@ -558,6 +562,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `IsHeld` | `(action: string) -> bool` |
 | `Axis` | `(action: string) -> f32` |
 | `Vector` | `(action: string) -> lantern:::math:::Vec2` |
+| `UsingGamepad` | `() -> bool` |
 
 ### `lantern:::world`
 
@@ -759,6 +764,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `Mount` | `(file: string, component: string) -> i32` |
 | `Unmount` | `(mount: i32) -> void` |
 | `SetNavigation` | `(previous: string, next: string, confirm: string) -> void` |
+| `FocusedButton` | `() -> i32` |
 
 ### `lantern:::files`
 

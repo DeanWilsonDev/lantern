@@ -7,6 +7,10 @@ lantern:::engine :: namespace {
      * The same for a single axis such as a trigger.
      */
     AXIS_DEAD_ZONE: f32 : 0.15f;
+    /**
+     * How far a stick or trigger must move before the player counts as using the gamepad, so drift at rest doesn't.
+     */
+    GAMEPAD_IN_USE_THRESHOLD: f32 : 0.5f;
 
     /**
      * A set held in an array, for a few members (the keys down at once). It checks every member, which is faster than a hash
@@ -198,6 +202,8 @@ lantern:::engine :: namespace {
         latchedPressed~ Array<bool>! = [];
         /** Per action, whether it was released at any point since the last fixed step took a snapshot. */
         latchedReleased~ Array<bool>! = [];
+        /** Whether the last button pressed or stick pushed was on a gamepad; a key or a mouse button sets it back. */
+        usingGamepad~ bool = false;
 
         InputRouter~: (newActions: lantern:::core:::ActionSet*!, newBindings: lantern:::core:::Bindings*!) {
             actions = newActions!;
@@ -250,6 +256,7 @@ lantern:::engine :: namespace {
         HandleEvent~: (event: lantern:::platform:::PlatformEvent) -> void {
             when event <lantern:::platform:::PlatformEvent> {
                 KeyDown(key, _) -> {
+                    usingGamepad = false;
                     devices->keysDown->Insert(key);
                     devices->keysTapped->Insert(key);
                 },
@@ -257,6 +264,7 @@ lantern:::engine :: namespace {
                     devices->keysDown->Remove(key);
                 },
                 MouseButtonDown(button, _, _) -> {
+                    usingGamepad = false;
                     devices->mouseDown->Insert(button);
                     devices->mouseTapped->Insert(button);
                 },
@@ -267,6 +275,7 @@ lantern:::engine :: namespace {
                     devices->mouseDelta = devices->mouseDelta + Vec2 { x: deltaX, y: deltaY };
                 },
                 GamepadButtonDown(button) -> {
+                    usingGamepad = true;
                     devices->gamepadDown->Insert(button);
                     devices->gamepadTapped->Insert(button);
                 },
@@ -274,6 +283,9 @@ lantern:::engine :: namespace {
                     devices->gamepadDown->Remove(button);
                 },
                 GamepadAxisMoved(axis, value) -> {
+                    if Math:::abs(value) >= GAMEPAD_IN_USE_THRESHOLD {
+                        usingGamepad = true;
+                    }
                     devices->SetAxis(axis, value);
                 },
                 FocusLost -> {
@@ -310,6 +322,7 @@ lantern:::engine :: namespace {
                 latchedReleased[index] = latchedReleased[index] || released;
                 heldLastFrame[index] = result.held;
             }
+            frameSnapshot->usingGamepad = usingGamepad;
             devices->ClearFrameData();
         }
 
@@ -324,6 +337,7 @@ lantern:::engine :: namespace {
          */
         TakeFixedStepSnapshot~: () -> lantern:::core:::InputSnapshot*! {
             snapshot := new lantern:::core:::InputSnapshot();
+            snapshot->usingGamepad = frameSnapshot->usingGamepad;
             for index~ usize = 0; index < frameSnapshot->states.length(); index++ {
                 frameState := frameSnapshot->states[index];
                 snapshot->states.push(lantern:::core:::ActionState {
@@ -419,9 +433,23 @@ lantern:::engine :: namespace {
                 x: KeyValue(devices, right) - KeyValue(devices, left),
                 y: KeyValue(devices, up) - KeyValue(devices, down)
             })),
+            GamepadVector(up, down, left, right) -> ValueResult(lantern:::core:::NormalizeOrZero2(Vec2 {
+                x: GamepadButtonValue(devices, right) - GamepadButtonValue(devices, left),
+                y: GamepadButtonValue(devices, up) - GamepadButtonValue(devices, down)
+            })),
             Stick(stick, scale) -> ValueResult(lantern:::core:::ApplyRadialDeadZone(StickAxes(devices, stick), STICK_DEAD_ZONE) * scale),
             MouseMotion(scale) -> ValueResult(Vec2 { x: devices->mouseDelta.x, y: -devices->mouseDelta.y } * scale)
         };
+    }
+
+    /**
+     * 1 while a gamepad button is held or was tapped this frame, else 0.
+     */
+    GamepadButtonValue :: (devices: DeviceState*, button: lantern:::core:::GamepadButton) -> f32 {
+        if devices->gamepadDown->Contains(button) || devices->gamepadTapped->Contains(button) {
+            return 1.0f;
+        }
+        return 0.0f;
     }
 
     /**

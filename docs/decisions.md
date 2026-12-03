@@ -2670,3 +2670,24 @@ on the table screen (`ui/table-screen.chaos`, `table.cosmos`), and keeps the bat
 
 **Why:** Dean (2026-12-03), looking at a Satzbau screenshot: "it's kind of empty yet reads more like a test than a game.
 it needs a new vibe. there is not really any battling happening here so we shouldn't use the battle scene."
+
+## D-326: The collector plays on a gamepad, with gamepad buttons in its hints
+
+**Decision:** the collector can be played with a gamepad alone, such as a Steam Deck's controls.
+
+- The engine has a new binding, `Binding:::GamepadVector`, set from a game with
+  `lantern:::input:::BindGamepadButtons(action, up, down, left, right)`. It lets four buttons drive a move vector, so the
+  D-pad walks as well as the left stick.
+- The input router remembers whether the last button pressed or stick pushed was on a gamepad. A stick only counts past
+  half its travel, so drift at rest doesn't switch it. A key or a mouse button switches it back. Games read it with
+  `lantern:::input:::UsingGamepad()`.
+- `lantern:::ui:::FocusedButton()` gives the focused button's position among the buttons, so tests can steer with the
+  D-pad.
+- In the collector, the D-pad and a flick of the left stick move through every menu, in all four directions. South (A)
+  picks and continues, East (B) goes back, North (Y) opens the team, West (X) chooses words, and L1/R1 turn pages.
+- The modes still write their hints with keyboard keys. `InputSettings:::ShownKey` swaps each key for the gamepad button
+  bound to the same action while a gamepad is in use. The UI model keeps both sets of hints and switches between them
+  when the device changes. Number-key hints have no button, so they are hidden then.
+
+**Why:** Dean (2026-12-03): "can we add controller support? i would like to chuck this on my steam deck and just play
+it on there".
