@@ -45,7 +45,14 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   Plusquamperfekt, das Futur I, Verben mit Präpositionen, Konnektoren in zwei Teilen (sowohl ... als auch, weder ...
   noch, je ... desto) and Adjektivendungen, explained in simple German. Gym 6 is Meisterin Amboss (Hammer-Abzeichen).
   Six new monster lines of the Arbeit and Menschen types learn lexicon words of levels 3 and 4, hardest first.
-- Wanderers (D-329): two people in each of regions 1 to 6 speak only German, a level or two above their region, so
+- Region 7 (B2.1, D-331), north of Hammerstadt through Wächter Gerold's gate: late summer. The Rebenhang with rows of
+  vines, the Auenwald on both banks of a river, the wine town Kelterburg (market stalls for its wine festival) and the
+  Tropfsteinhöhle off the Rebenhang. More than half of its people speak only German, and its lessons are in German
+  only: der Konjunktiv I, das Passiv mit Modalverben and das Zustandspassiv, Partizipien als Adjektive, indem, sodass,
+  ohne dass, anstatt zu, falls and sofern, and Genitivpräpositionen with nouns made from verbs. Gym 7 is
+  Kellermeisterin Traube (Trauben-Abzeichen). Six new monster lines of the Natur and Gefühle types learn lexicon words
+  of levels 4 and 5.
+- Wanderers (D-329): two people in each of regions 1 to 7 speak only German, a level or two above their region, so
   they are hard to follow at first and easy when the player comes back. Their ids start `nur-deutsch-`.
 - Schools in Lindenstadt, Nadelstadt, Uhrenberg and Möwenhafen with twelve lessons (the last three: war and hatte,
   wo or wohin with the nine two-way prepositions, and reflexive verbs), and minigame hosts in every town: Satzbau
