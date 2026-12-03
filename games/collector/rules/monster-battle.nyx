@@ -5,6 +5,7 @@ BattleSession :: import BattleSession;
 Challenge :: import Challenge;
 ContentLibrary :: import ContentLibrary;
 Definition :: import Definition;
+Fighter :: import Fighter;
 Growth :: import Growth;
 Item :: import Item;
 JsonRead :: import JsonRead;
@@ -17,6 +18,7 @@ Progress :: import Progress;
 RandomNumbers :: import RandomNumbers;
 RuleSet :: import RuleSet;
 TypeChart :: import TypeChart;
+WordEffects :: import WordEffects;
 
 // The monster battle: the player's team against a wild definition or a trainer's team, one at a time, until one side
 // has nobody left standing. It is the rule set every pack's wild and trainer battles use (`battleRuleSetId` in the pack),
@@ -42,34 +44,6 @@ TypeChart :: import TypeChart;
 // `reward` (coins for winning) and `lessonPages` (shown before the first turn).
 //
 // A catch item works more often the weaker the opponent is, and every failed throw makes the next one likelier.
-Fighter :: class {
-public:
-    definition~ Definition = {};
-    instance~ OwnedInstance = {};
-    maximumHealth~ f32 = 1.0f;
-
-    Name :: () -> string {
-        return definition.displayName;
-    }
-
-    IsOut :: () -> bool {
-        return instance.health <= 0.0f;
-    }
-
-    Line :: () -> string {
-        return `${definition.displayName}  Lv ${instance.level:d}  HP ${i32(Math:::ceil(instance.health)):d}/${i32(maximumHealth):d}`;
-    }
-
-    HealthText :: () -> string {
-        return `${i32(Math:::ceil(instance.health)):d} / ${i32(maximumHealth):d}`;
-    }
-
-    HealthFraction :: () -> f32 {
-        guard maximumHealth > 0.0f return 0.0f;
-        return Math:::clamp(instance.health / maximumHealth, 0.0f, 1.0f);
-    }
-}
-
 // Where the player is in a turn.
 BattleStage :: enum {
     Menu,
@@ -111,9 +85,6 @@ implements:
 
 public:
     static BACK :: "back";
-    static MASTERY :: "mastery";
-    static LEVEL_TWO_MASTERY :: 3.0f;
-    static LEVEL_THREE_MASTERY :: 8.0f;
     static TIER_BONUS :: 0.3f;
     static FEATURED_BONUS :: 1.5f;
     static REPEAT_PENALTY :: 0.6f;
@@ -290,7 +261,7 @@ private:
         action := FindAction(actionId, library);
         if check := battle.moveCheck {
             fighter := battle.team[battle.active];
-            opened := Math:::max(fighter.definition.stage, WordLevel(fighter.instance, actionId));
+            opened := Math:::max(fighter.definition.stage, Growth:::WordLevel(fighter.instance, actionId));
             if question := check.Attack(action, opened, actionId == battle.featuredActionId, library, battle.random) {
                 battle.question = question;
                 battle.pendingActionId = actionId;
@@ -313,15 +284,6 @@ private:
             candidates.add(actionId);
         }
         battle.featuredActionId = candidates.length() > 0 ? candidates[battle.random.Below(candidates.length())] : "";
-    }
-
-    // A move's own level on a monster, from how many times the monster has landed it right.
-    static WordLevel :: (instance: OwnedInstance, actionId: string) -> i32 {
-        landed := instance.Number(`${MASTERY}:${actionId}`);
-        return when (landed >= LEVEL_THREE_MASTERY) {
-            true -> 3,
-            false -> landed >= LEVEL_TWO_MASTERY ? 2 : 1
-        };
     }
 
     // After the player's move the opponent has its turn, unless the battle is over or a fresh opponent just came out.
@@ -362,17 +324,32 @@ private:
         battle.lastActionId = action.id;
         battle.featuredActionId = "";
         battle.question = {};
+        if player.dazed {
+            player.dazed = false;
+            result.messages.add(`${player.Name()} is dazed: ${action.displayName} comes out wrong and does nothing.`);
+            return result;
+        }
         if !landed {
             result.messages.add(`${player.Name()} used ${action.displayName}, but it missed.`);
             return result;
         }
         if battle.moveCheck != null {
-            name := `${MASTERY}:${action.id}`;
-            before := WordLevel(player.instance, action.id);
+            name := `${Growth:::MASTERY}:${action.id}`;
+            before := Growth:::WordLevel(player.instance, action.id);
             player.instance.numbers[name] = player.instance.Number(name) + 1.0f;
-            after := WordLevel(player.instance, action.id);
+            after := Growth:::WordLevel(player.instance, action.id);
             if after > before {
-                result.messages.add(`${action.displayName} reached word level ${after:d}! Harder sentences open up for it, and they hit harder.`);
+                result.messages.add(after >= Growth:::MAXIMUM_WORD_LEVEL
+                    ? `${action.displayName} is mastered! It earns no more word experience: swap in a new word from the team screen to keep growing.`
+                    : `${action.displayName} reached word level ${after:d}! Harder sentences open up for it, and they hit harder.`);
+                if after >= Growth:::MAXIMUM_WORD_LEVEL && Growth:::IsWordMaster(player.instance, player.definition) {
+                    result.messages.add(`${player.Name()} has mastered every word it knows: it's a word master and hits harder!`);
+                }
+            }
+            if before < Growth:::MAXIMUM_WORD_LEVEL {
+                practice := Growth:::WordExperience(player.instance.level);
+                result.messages.add(`Practising ${action.displayName}: +${practice:d} experience.`);
+                result = GainExperience(battle, player, practice, library, result);
             }
         }
         multiplier := battle.typeChart.Multiplier(action.type, opponent.definition.type);
@@ -383,7 +360,16 @@ private:
         if repeated {
             bonus *= REPEAT_PENALTY;
         }
-        damage := Damage(player, action, multiplier * bonus);
+        if action.effect != "" {
+            for line in WordEffects:::Apply(player, opponent, action, featured || tier > 1 ? 2 : 1, bonus) {
+                result.messages.add(line);
+            }
+            if repeated {
+                result.messages.add(`${action.displayName} again? The same word twice works less well. Try another one!`);
+            }
+            return result;
+        }
+        damage := Damage(player, opponent, action, multiplier * bonus);
         opponent.instance.health = Math:::max(0.0f, opponent.instance.health - damage);
         result.messages.add(`${player.Name()} used ${action.displayName}: ${i32(damage):d} damage.${Effectiveness(multiplier)}`);
         if featured {
@@ -416,6 +402,12 @@ private:
         result~ BattleOutcome = outcome;
         earned := Growth:::ExperienceFor(opponent.definition, opponent.instance.level, !battle.wild);
         result.messages.add(`${player.Name()} gained ${earned:d} experience.`);
+        return GainExperience(battle, player, earned, library, result);
+    }
+
+    // Adds experience to the player's fighter, with the levels it reaches, the words they teach and any evolution.
+    static GainExperience :: (battle~ MonsterBattleSession, player~ Fighter, earned: i32, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
         grown := Growth:::Gain(player.instance, player.definition, earned);
         player.instance = grown.instance;
         player.maximumHealth = Growth:::MaximumHealth(player.definition, player.instance.level);
@@ -431,7 +423,9 @@ private:
     static Learned :: (battle: MonsterBattleSession, player: Fighter, actionId: string, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
         result~ BattleOutcome = outcome;
         action := FindAction(actionId, library);
-        result.messages.add(`${player.Name()} learned ${action.displayName}!`);
+        result.messages.add(player.instance.knownActionIds.contains(actionId)
+            ? `${player.Name()} learned ${action.displayName}!`
+            : `${player.Name()} learned ${action.displayName}! It already uses four words: swap it in from the team screen.`);
         if check := battle.moveCheck {
             lesson := check.Lesson(action, library);
             if lesson != "" {
@@ -448,13 +442,19 @@ private:
         guard player.definition.EvolvesAt(player.instance.level) return result;
         guard next := library.FindDefinition(player.definition.evolvesTo) return result;
         before := player.Name();
-        known := player.instance.knownActionIds;
+        learnedBefore := player.definition.LearnedUpTo(player.instance.level);
         missing := player.maximumHealth - player.instance.health;
         player.definition = next;
         player.instance.definitionId = next.id;
         player.maximumHealth = Growth:::MaximumHealth(next, player.instance.level);
         player.instance.health = Math:::max(1.0f, player.maximumHealth - missing);
-        player.instance.knownActionIds = next.ActionsAt(player.instance.level);
+        fresh~ Array<string> = [];
+        for actionId in next.LearnedUpTo(player.instance.level) {
+            if !learnedBefore.contains(actionId) {
+                fresh.add(actionId);
+            }
+        }
+        player.instance.knownActionIds = Growth:::WithLearned(player.instance.knownActionIds, fresh);
         result.messages.add(`What? ${before} is evolving!`);
         result.messages.add(`${before} became ${next.displayName}!`);
         if check := battle.moveCheck {
@@ -463,17 +463,19 @@ private:
                 result.messages.add(page);
             }
         }
-        for actionId in player.instance.knownActionIds {
-            if !known.contains(actionId) {
-                result = Learned(battle, player, actionId, library, result);
-            }
+        for actionId in fresh {
+            result = Learned(battle, player, actionId, library, result);
         }
         return Evolve(battle, player, library, result);
     }
 
     // The opponent uses one of its moves, in turn. With a move check, the player first answers its question.
     static OpponentTurn :: (battle~ MonsterBattleSession, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
-        opponent := battle.opponents[battle.opponentIndex];
+        opponent ~= battle.opponents[battle.opponentIndex];
+        if opponent.dazed {
+            opponent.dazed = false;
+            return WithLine(outcome, `${opponent.Name()} is dazed and loses its turn.`);
+        }
         known := opponent.instance.knownActionIds;
         guard known.length() > 0 return outcome;
         actionId := known[battle.opponentTurns % known.length()];
@@ -495,10 +497,17 @@ private:
     static OpponentStrikes :: (battle~ MonsterBattleSession, action: Action, understood: bool, outcome: BattleOutcome) -> BattleOutcome {
         result~ BattleOutcome = outcome;
         player ~= battle.team[battle.active];
-        opponent := battle.opponents[battle.opponentIndex];
+        opponent ~= battle.opponents[battle.opponentIndex];
         battle.stage = BattleStage:::Menu;
+        if action.effect != "" {
+            guard !understood return WithLine(result, `You understood ${action.displayName}, so it does nothing to ${player.Name()}.`);
+            for line in WordEffects:::Apply(opponent, player, action, 1, 1.0f) {
+                result.messages.add(line);
+            }
+            return result;
+        }
         multiplier := battle.typeChart.Multiplier(action.type, player.definition.type);
-        damage~ f32 = Damage(opponent, action, multiplier);
+        damage~ f32 = Damage(opponent, player, action, multiplier);
         if understood {
             damage = Math:::max(1.0f, Math:::round(damage * 0.5f));
         }
@@ -572,10 +581,12 @@ private:
         return OpponentTurn(battle, library, result);
     }
 
-    // A move's damage: its power times the attacker's attack at its level, over 5, times the type chart's multiplier.
-    static Damage :: (attacker: Fighter, action: Action, multiplier: f32) -> f32 {
-        attack := Growth:::Attack(attacker.definition, attacker.instance.level);
-        return Math:::max(1.0f, Math:::round(action.power * attack / 5.0f * multiplier));
+    // A move's damage: its power times the attacker's attack at its level, over 5, times the type chart's multiplier,
+    // raised or lowered by the attacker's attack stage and the defender's guard.
+    static Damage :: (attacker: Fighter, defender: Fighter, action: Action, multiplier: f32) -> f32 {
+        master := Growth:::IsWordMaster(attacker.instance, attacker.definition) ? Growth:::WORD_MASTER_BONUS : 1.0f;
+        attack := Growth:::Attack(attacker.definition, attacker.instance.level) * WordEffects:::AttackMultiplier(attacker) * master;
+        return Math:::max(1.0f, Math:::round(action.power * attack / 5.0f * multiplier * WordEffects:::GuardMultiplier(defender)));
     }
 
     static Effectiveness :: (multiplier: f32) -> string {
@@ -661,8 +672,10 @@ private:
         for actionId in instance.knownActionIds {
             action := FindAction(actionId, library);
             featured := actionId == battle.featuredActionId;
-            level := battle.moveCheck != null && WordLevel(instance, actionId) > 1 ? `Lv ${WordLevel(instance, actionId):d}` : "";
-            note := featured ? (level == "" ? "Bonus" : `Bonus  ${level}`) : level;
+            wordLevel := Growth:::WordLevel(instance, actionId);
+            level := battle.moveCheck == null || wordLevel <= 1 ? "" : (wordLevel >= Growth:::MAXIMUM_WORD_LEVEL ? "  Max" : `  Lv ${wordLevel:d}`);
+            what := action.effect != "" ? WordEffects:::Label(action.effect) : `Pow ${i32(action.power):d}`;
+            note := featured ? `Bonus  ${what}${level}` : `${what}${level}`;
             battle.moveChoices[actionId] = { id: `move:${actionId}`, label: action.displayName, tag: action.type, note: note, kind: featured ? "bonus" : "" };
         }
     }
@@ -682,7 +695,7 @@ private:
         known := battle.team[battle.active].instance.knownActionIds;
         for index~ i32 = 0; index < known.length(); index++ {
             action := FindAction(known[index], library);
-            score~ f32 = action.power * battle.typeChart.Multiplier(action.type, battle.opponents[battle.opponentIndex].definition.type);
+            score~ f32 = action.effect != "" ? 0.0f : action.power * battle.typeChart.Multiplier(action.type, battle.opponents[battle.opponentIndex].definition.type);
             if known[index] == battle.featuredActionId {
                 score *= FEATURED_BONUS;
             }

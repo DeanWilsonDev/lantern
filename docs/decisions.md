@@ -2534,3 +2534,24 @@ Cosmos colour was encoded twice and came out pale (a dark `#1C2638` panel showed
 `engine/src/chaosui/Style.nox` now decodes each channel from sRGB first, so a colour in a `.cosmos` file is the colour on
 screen. Alpha is unchanged. This darkens and saturates every Chaos UI, the platformer's included, to what its
 stylesheets say. Provisional (2026-12-03): not reviewed by Dean.
+
+## D-317: Four chosen words, power from difficulty, word effects and mastery
+
+A monster used to know the last four words its learnset had taught, so a new word silently replaced the oldest. Now:
+
+- An instance fights with up to four words (`knownActionIds`) out of everything it has learned
+  (`Definition.LearnedUpTo`). A new word takes a free slot; with four in use the player keeps their choice and swaps
+  words on the team screen (W). Evolving keeps the choice the same way. Saves need no change.
+- A German word's power comes from how hard it is, not from when a monster learns it: its kind's base, plus a third of
+  its length, plus 3 for the advanced words monsters learn after evolving (`generate_german_pack.py`).
+- An action's optional `effect` replaces its damage: `boost`, `weaken`, `guard`, `heal` or `daze`
+  (`rules/word-effects.nyx`). 41 German adjectives carry one, chosen by meaning (stark boosts, müde weakens, sicher
+  guards, gesund heals, überrascht dazes). The bonus word or a harder sentence doubles the stages. Opponents use them
+  too, and understanding their word in the defence question stops it.
+- Word levels stop at 3 (Max, mastered). Landing a word that isn't mastered earns practice experience
+  (`Growth:::WordExperience`), so mastered words pay less than new ones. A monster that has mastered every word it has
+  learned is a word master and hits 20% harder, until it learns a new word.
+
+Frau Linde's opening pages explain all of it, the move buttons say what each word does ("Pow 9", "Attack up"), and the
+team screen shows each word's level and how many are mastered. Provisional (2026-12-03): the numbers (stage sizes, heal
+share, practice experience, the master bonus) are first guesses, not reviewed by Dean.
