@@ -51,7 +51,7 @@ public:
                 pool.add(question);
             }
         }
-        if first := FirstQuestion(word, random) {
+        if first := FirstQuestion(word, library, random) {
             pool.add(first);
         }
         guard pool.length() > 0 return null;
@@ -83,13 +83,7 @@ public:
         german := germans[chosen];
         meaning := meanings[chosen];
         guard german != "" && meaning != "" return null;
-        options~ Array<string> = [meaning];
-        for attempt~ i32 = 0; attempt < 12 && options.length() < 3; attempt++ {
-            other := OtherMeaning(library, random);
-            if other != "" && !options.contains(other) {
-                options.add(other);
-            }
-        }
+        options := WordQuestions:::OtherExampleMeanings(meaning, library, random);
         return Shuffled({ prompt: german, detail: "What does it mean?", why: `"${german}" means "${meaning}"` }, options, meaning, random);
     }
 
@@ -123,11 +117,11 @@ public:
     }
 
 private:
-    static FirstQuestion :: (word: Json:::Value, random~ RandomNumbers) -> MoveQuestion? {
+    static FirstQuestion :: (word: Json:::Value, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
         return when JsonRead:::Text(word, "kind", "") {
             "noun" -> NounQuestion(word),
             "verb" -> VerbQuestion(word, random),
-            "adjective" -> AdjectiveQuestion(word, random),
+            "adjective" -> AdjectiveQuestion(word, library, random),
             default -> null
         };
     }
@@ -175,7 +169,7 @@ private:
         article := JsonRead:::Text(word, "article", "");
         noun := JsonRead:::Text(word, "noun", "");
         guard article != "" && noun != "" return null;
-        articles: Array<string> = ["der", "die", "das"];
+        articles: Array<string> = ["der", "die", "das", "den"];
         answer~ i32 = 0;
         for index~ i32 = 0; index < articles.length(); index++ {
             if articles[index] == article {
@@ -198,7 +192,7 @@ private:
         };
     }
 
-    // "du ___ (spielen)": the right form among two others from the same verb's table.
+    // "du ___ (spielen)": the right form among three others from the same verb's table, or its infinitive.
     static VerbQuestion :: (word: Json:::Value, random~ RandomNumbers) -> MoveQuestion? {
         guard forms := Json:::get(word, "forms") return null;
         infinitive := JsonRead:::Text(word, "infinitive", "");
@@ -209,12 +203,15 @@ private:
         options~ Array<string> = [form];
         for other in random.Shuffled(subjects) {
             candidate := JsonRead:::Text(forms, other, "");
-            if candidate != "" && !options.contains(candidate) && options.length() < 3 {
+            if candidate != "" && !options.contains(candidate) && options.length() < WordQuestions:::CHOICES {
                 options.add(candidate);
             }
         }
-        if !options.contains(infinitive) && options.length() < 3 {
-            options.add(infinitive);
+        stem := infinitive.endsWith("en") ? infinitive.substring(0, infinitive.length() - 2) : infinitive;
+        for candidate in [infinitive, `${stem}st`, `${stem}et`, `ge${stem}t`] {
+            if candidate != "" && !options.contains(candidate) && options.length() < WordQuestions:::CHOICES {
+                options.add(candidate);
+            }
         }
         shown := subject == "er" ? "er / sie / es" : (subject == "sie" ? "sie (they) / Sie" : subject);
         return Shuffled({
@@ -235,7 +232,7 @@ private:
     }
 
     // A sentence with a gap that only this adjective fits.
-    static AdjectiveQuestion :: (word: Json:::Value, random~ RandomNumbers) -> MoveQuestion? {
+    static AdjectiveQuestion :: (word: Json:::Value, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
         gaps := JsonRead:::Objects(word, "gaps");
         guard gaps.length() > 0 return null;
         gap := gaps[random.Below(gaps.length())];
@@ -243,8 +240,15 @@ private:
         guard adjective != "" return null;
         options~ Array<string> = [adjective];
         for distractor in JsonRead:::TextList(word, "distractors") {
-            if options.length() < 3 && !options.contains(distractor) {
+            if options.length() < WordQuestions:::CHOICES && !options.contains(distractor) {
                 options.add(distractor);
+            }
+        }
+        if options.length() < WordQuestions:::CHOICES {
+            for other in WordQuestions:::Others("adjective", "displayName", adjective, JsonRead:::Text(word, "english", ""), library, random) {
+                if options.length() < WordQuestions:::CHOICES && !options.contains(other) {
+                    options.add(other);
+                }
             }
         }
         sentence := JsonRead:::Text(gap, "sentence", "");
@@ -253,15 +257,6 @@ private:
             detail: JsonRead:::Text(gap, "english", ""),
             why: `${sentence.replace(GAP, adjective)} (${adjective}: ${JsonRead:::Text(word, "english", "")})`
         }, options, adjective, random);
-    }
-
-    // Another word's example meaning, for a wrong choice. "" when the try found none.
-    static OtherMeaning :: (library: ContentLibrary, random~ RandomNumbers) -> string {
-        count := library.CountOf("Action");
-        guard count > 0 return "";
-        guard word := library.Raw("Action", library.IdOfAt("Action", random.Below(count))) return "";
-        guard example := Json:::get(word, "example") return "";
-        return JsonRead:::Text(example, "en", "");
     }
 
     // The question with its options in a random order, and the answer's place among them.

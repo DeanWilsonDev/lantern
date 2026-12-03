@@ -3051,3 +3051,27 @@ ones and overwrite old ones safely.
 
 **Why:** Dean (2026-12-03): in the two by two battle menu, Down moved to the next button along, which on the top right
 one is the bottom left. Down should go down.
+
+## D-346: Every question offers four answers
+
+Dean (2026-12-03) found battle questions with a single answer, which the player can't get wrong. The opponent's
+sentence ("Die Katze springt. What does it mean?") took its wrong answers from 12 random words' example sentences, and
+since the lexicon grew to 10,000 words without examples almost every try missed. About 3,900 written questions (lessons,
+quizzes, word pools) also had only two or three choices.
+
+- Every multiple-choice question offers four choices, one right. `WordQuestions:::CHOICES` is the target for questions
+  built while the game runs; wrong words and sentences are tried at random and then searched in order, so a short list
+  is never left short.
+- The generator gives written questions their fourth choice (`german_choices.py`, run last by
+  `generate_german_pack.py`): a hand-picked one where meanings overlap (modal particles), then the closed family the
+  choices come from (articles, haben and sein, prepositions), another ending on the same stem, the answer's stem with
+  another ending when the prompt names the word, and other answers on the same grammar point that look like the answer.
+  A synonym (by English gloss) is never a wrong choice, and picks that turned out to be right are listed in `REJECTED`.
+  The English line under every gap sentence settles the rest.
+- `ContentCheck` reports a written question with fewer than four choices, and the test
+  `every-german-question-offers-four-answers` asks the word check for attacks and defences over 400 words with
+  `COLLECTOR_QUESTION_AUDIT`. Sort bins and sentence building aren't multiple choice and keep their counts.
+- The audit found that tier 2 plural questions for lexicon nouns failed (a `substring` length past the end), fixed here.
+
+**Why:** a question with one or two choices is won by guessing, which Dean called game-breaking. Not reviewed by Dean
+beyond the ask.
