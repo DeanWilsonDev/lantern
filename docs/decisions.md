@@ -3355,3 +3355,27 @@ W, to give them to a monster." A new German game starts with a Wortrolle beside 
 with the same hint, and reading a scroll on the team screen says to press W. In the word chooser a collected word that
 isn't in use and has never been landed shows "New" where its level would be. Keys in these hints follow the gamepad
 when one is in use.
+
+## D-363: The routes are drawn by hand, and grow more varied further in
+
+After D-362 moved the town trainers out, Dean (2026-12-03) asked for bigger routes that aren't simple plains, and more
+interesting the further into the game. The seven routes the trainers moved to are now drawn by hand:
+
+- A route's picture is one string per row in the map's own legend, plus `Z` for a plank bridge (walkable, drawn over
+  water with rails on its water sides) and `I` for a cliff, with exits drawn as digits. `german_routes.py` in the
+  project files' `collector/tools` lays it down, and the route function names the exits and places its people.
+- A route can list terraces: rectangles raised a level after the hills are laid, with stairs wherever a path crosses
+  the edge. Nested terraces climb in steps, and a cliff line along an edge leaves the stairs as the only way up.
+- A route can list spots for the trainers D-362 moves in, so they stand somewhere chosen rather than wherever fits.
+- Region 1: Wiesenpfad (a stream with two bridges, a fenced garden, a terrace) and Dunkelwald (bigger, a river with a
+  bridge and a boardwalk, clearings and a hedged nook). Region 2: Bergpass (switchbacks between rock ridges, a stream
+  bridge, two terraces; the Kristallhöhle door moved to its east side) and Uferweg (a lake jetty, a brook with two
+  bridges, a lookout terrace and a raised meadow). Region 3: Sonnenfeld (a canal with two bridges, fenced fields, an
+  orchard terrace and a hay meadow) and Nebelmoor (bog pools crossed by boardwalks, an island, a stone circle on a
+  mound; the Moorgrotte door moved). Region 4: Wolkenhang (a cliffside climbed in three steps, a tarn, a stream with two
+  bridges and a lookout; the Windhöhle door moved low on the west side).
+- The bridge is a new floor piece in `world/area-scene.nyx`.
+
+**Why:** Dean's ask. Hand-drawn pictures make each route's shape a choice rather than a few rectangles, and keep the
+regions' looks and weather. Not reviewed by Dean: every layout, where the cave doors went, and that Feldweg, Fernweg and
+Herzsee (which took no town trainers) wait for the later stories along with regions 5 to 12.
