@@ -3006,3 +3006,82 @@ player more than they must from the fixed camera.
 
 **Why:** Dean (2026-12-03) asked for running shoes and later an unlockable bike that reaches spots you can't reach
 without it, and items scattered around the world, nets too, that buff the monsters.
+
+## D-343: The content watcher looks at file sizes and write times, a few files a frame
+
+D-220's watcher read and hashed every byte it watched every half second, on the main thread. Once the collector's
+content was watched too (about 3000 files and a 7 MB `content.json`), that took about 80 ms in a cloud session, so every
+2 or 3 tile steps the game stalled for several frames and then caught up, which jolted the player, the people and the
+camera together. Dean saw it on his Mac, and `LANTERN_HOT_RELOAD=0` made it go away.
+
+The watcher now folds each file's path, size and last write time into its stamp, one stat each
+(`lantern_files_stamp` in `lantern-native`, since Nox's standard library has no modification time yet), and looks at
+`CONTENT_ENTRIES_PER_FRAME` (96) files and folders a frame. Entries' hashes are added together, so listing order doesn't
+matter and no folder is sorted. A pass over the collector takes 32 frames, the worst under 1.2 ms (listing the
+1333-file dialog folder), against 80 ms before; it then rests `CONTENT_POLL_SECONDS` before the next, so an edit reloads
+within about a second. An edit that keeps a file's size and lands within the file system's time resolution of the last
+write isn't seen, which neither APFS nor ext4 (nanoseconds) makes likely. Whether a game run directly should leave hot
+reload off by default is a separate card. Not reviewed by Dean.
+
+## D-344: Collector: a title menu with three save slots
+
+- The collector opens on a title menu (`modes/title-mode.nyx`, `ui/title-screen.chaos`) over the area of the newest
+  saved game. Each pack has three slots, saved as `collector-<pack>-<n>`; the tests keep `test-<pack>` and play it
+  without the menu, and `COLLECTOR_MENU` gives a test the menu with its own `menutest-<pack>-<n>` slots.
+- A slot card shows the area, the team's lead, badges, how many were caught, the play time and when it was saved. The
+  save format goes to version 3 for the play time (`playSeconds`) and the time it was saved (`savedAt`); version 2
+  saves still load, with neither.
+- An empty slot starts a new game at once and saves it. Start over and Delete ask a second time with Keep it focused,
+  and copy the save to `<slot>-replaced` first, so the last game replaced in a slot can be brought back by hand.
+- The one save from before the slots moves into slot 1 when slot 1 is empty, so a running game carries on.
+- Esc while walking saves and goes back to the title menu instead of quitting; Quit is on the menu.
+  `COLLECTOR_SLOT=<n>` skips the menu.
+
+**Why:** Dean (2026-12-03) wanted a main menu with about three save slots, to keep a few games going and to start new
+ones and overwrite old ones safely.
+
+## D-345: Menu focus moves by direction
+
+- `lantern:::ui:::SetDirections(up, down, left, right)` names the actions that move focus to the nearest button that
+  way (`ChaosUi.NearestButton`: past the focused button's centre that way, scored by the distance that way plus twice
+  the distance across). The opposite direction goes straight back to where the last one came from, so Down then Up
+  always undoes, even between rows of different widths. A direction wins over previous and next in the same frame.
+- The collector binds the arrows, the D-pad and the left stick to the four directions and keeps previous and next for
+  the screens that move their own cursor (the team screen).
+
+**Why:** Dean (2026-12-03): in the two by two battle menu, Down moved to the next button along, which on the top right
+one is the bottom left. Down should go down.
+
+## D-346: Every question offers four answers
+
+Dean (2026-12-03) found battle questions with a single answer, which the player can't get wrong. The opponent's
+sentence ("Die Katze springt. What does it mean?") took its wrong answers from 12 random words' example sentences, and
+since the lexicon grew to 10,000 words without examples almost every try missed. About 3,900 written questions (lessons,
+quizzes, word pools) also had only two or three choices.
+
+- Every multiple-choice question offers four choices, one right. `WordQuestions:::CHOICES` is the target for questions
+  built while the game runs; wrong words and sentences are tried at random and then searched in order, so a short list
+  is never left short.
+- The generator gives written questions their fourth choice (`german_choices.py`, run last by
+  `generate_german_pack.py`): a hand-picked one where meanings overlap (modal particles), then the closed family the
+  choices come from (articles, haben and sein, prepositions), another ending on the same stem, the answer's stem with
+  another ending when the prompt names the word, and other answers on the same grammar point that look like the answer.
+  A synonym (by English gloss) is never a wrong choice, and picks that turned out to be right are listed in `REJECTED`.
+  The English line under every gap sentence settles the rest.
+- `ContentCheck` reports a written question with fewer than four choices, and the test
+  `every-german-question-offers-four-answers` asks the word check for attacks and defences over 400 words with
+  `COLLECTOR_QUESTION_AUDIT`. Sort bins and sentence building aren't multiple choice and keep their counts.
+- The audit found that tier 2 plural questions for lexicon nouns failed (a `substring` length past the end), fixed here.
+
+**Why:** a question with one or two choices is won by guessing, which Dean called game-breaking. Not reviewed by Dean
+beyond the ask.
+
+## D-347: The bonus word is purple, apart from the amber selection
+
+- The battle's bonus word button (`.kind-bonus` in `games/collector/ui/panel.cosmos`) is tinted purple (`--bonus`,
+  `--bonus-soft` and `--bonus-strong` in `global.cosmos`), not amber. When it has focus it keeps a stronger purple with
+  the white focus border, rather than turning amber like every other focused button.
+- Purple, because green is the Team button and the health bar and blue is the Run button and the XP bar, so neither
+  would stand out as "bonus".
+
+**Why:** the bonus word and the focused answer were both amber, which Dean said looked like two words were selected.

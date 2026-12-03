@@ -1,5 +1,6 @@
 ContentLibrary :: import ContentLibrary;
 EncounterKind :: import EncounterKind;
+Json :: import standard:::Json;
 JsonRead :: import JsonRead;
 MoveChecks :: import MoveChecks;
 RoutePoint :: import RoutePoint;
@@ -7,9 +8,13 @@ RuleSets :: import RuleSets;
 TileKind :: import TileKind;
 
 // Checks that a pack's files point at each other correctly: every id a file names exists, every challenge's rule set is
-// one the game knows, and every map has a spawn tile it can stand on. The game warns about each problem once at start
+// one the game knows, and every map has a spawn tile it can stand on. It also checks that every multiple-choice list a
+// file writes (`choices` in a challenge's questions or an action's questions) offers at least FEWEST_CHOICES, so no
+// question can be won by guessing among one or two. The game warns about each problem once at start
 // and keeps going, so one broken reference doesn't stop a writer trying the rest of their content.
 ContentCheck :: namespace {
+    FEWEST_CHOICES :: 4;
+
     Problems :: (library: ContentLibrary) -> Array<string> {
         problems~ Array<string> = [];
         pack := library.ReadPack();
@@ -131,6 +136,11 @@ ContentCheck :: namespace {
                 problems.add(`challenge ${challengeId}: rule set '${challenge.ruleSetId}' isn't one this game knows`);
             }
             guard parameters := challenge.parameters continue;
+            for question in JsonRead:::Objects(parameters, "questions") {
+                if problem := ChoicesProblem(`challenge ${challengeId}`, question) {
+                    problems.add(problem);
+                }
+            }
             for opponent in JsonRead:::Objects(parameters, "opponents") {
                 opponentId := JsonRead:::Text(opponent, "definitionId", "");
                 if !library.Has("Definition", opponentId) {
@@ -185,6 +195,16 @@ ContentCheck :: namespace {
                 }
             }
         }
+        actionCount := library.CountOf("Action");
+        for index~ i32 = 0; index < actionCount; index++ {
+            actionId := library.IdOfAt("Action", index);
+            guard action := library.Raw("Action", actionId) continue;
+            for question in JsonRead:::Objects(action, "questions") {
+                if problem := ChoicesProblem(`action ${actionId}`, question) {
+                    problems.add(problem);
+                }
+            }
+        }
         for extrasId in library.IdsOf("MapExtras") {
             guard value := library.Raw("MapExtras", extrasId) continue;
             mapPath := JsonRead:::Text(value, "mapPath", "");
@@ -193,5 +213,14 @@ ContentCheck :: namespace {
             }
         }
         return problems;
+    }
+
+    // A problem when `question` lists choices but fewer than FEWEST_CHOICES of them. A question without `choices` (a
+    // sort bin, a sentence to build) isn't multiple choice and has nothing to check.
+    ChoicesProblem :: (owner: string, question: Json:::Value) -> string? {
+        choices := JsonRead:::TextList(question, "choices");
+        guard choices.length() > 0 && choices.length() < FEWEST_CHOICES return null;
+        prompt := JsonRead:::Text(question, "sentence", JsonRead:::Text(question, "prompt", ""));
+        return `${owner}: "${prompt}" offers ${choices.length():d} choices, not ${FEWEST_CHOICES:d}`;
     }
 }

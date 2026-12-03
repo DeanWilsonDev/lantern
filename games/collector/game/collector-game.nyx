@@ -13,6 +13,7 @@ FollowCamera :: import FollowCamera;
 GateCheck :: import GateCheck;
 GridWalker :: import GridWalker;
 Growth :: import Growth;
+DateTime :: import standard:::DateTime;
 Json :: import standard:::Json;
 Math :: import standard:::Math;
 Pack :: import Pack;
@@ -54,8 +55,14 @@ public:
     map~ TileMap = {};
     contentProblems~ Array<string> = [];
     badgeChallenges~ Array<Challenge> = [];
+    // The slot the game on screen is saved to; "" behind the title menu, where nothing is saved.
     saveSlot~ string = "";
     savesProgress~ bool = true;
+    walkerSpawned~ bool = false;
+    // Whether this run has the title menu (the tests play one slot without it), and whether the player asked for it
+    // while walking (Esc), which the Collector answers by saving and putting it up.
+    hasTitleMenu~ bool = false;
+    wantsTitleMenu~ bool = false;
     toast~ string = "";
     toastSeconds~ f32 = 0.0f;
     lastEncounter~ string = "";
@@ -79,6 +86,12 @@ public:
 
     // Loads a pack and the player's progress in it: the save in `slot` unless `startNew`, else a new game.
     Start~: (packId: string, slot: string, startNew: bool, seed: i64) -> void {
+        LoadPack(packId, seed);
+        Play(slot, startNew, false);
+    }
+
+    // Loads a pack's content, with no progress in it yet.
+    LoadPack~: (packId: string, seed: i64) -> void {
         random = new RandomNumbers(seed);
         walker.terrain = terrain;
         people.terrain = terrain;
@@ -91,18 +104,59 @@ public:
         for problem in contentProblems {
             lantern:::engine:::Warn(`content: ${problem}`);
         }
+    }
+
+    // Plays the game in `slot`: its save unless `startNew` or it has none, else a new game, saved at once when
+    // `saveNewAtOnce` so the slot holds it from the start.
+    Play~: (slot: string, startNew: bool, saveNewAtOnce: bool) -> void {
         saveSlot = slot;
         saved~ Progress? = null;
         if !startNew {
-            saved = SaveFile:::Load(saveSlot, packId);
+            saved = SaveFile:::Load(saveSlot, pack.id);
         }
+        LeaveBike();
         if loaded ~= saved {
             progress = loaded;
         } else {
             NewProgress();
+            if saveNewAtOnce {
+                Save();
+            }
         }
-        walker.Spawn(shapes);
+        ShowWorld();
+    }
+
+    // Shows an area behind the title menu, with nothing saved: `backdrop`'s area, or the start area when it is null.
+    ShowBackdrop~: (backdrop~ Progress?) -> void {
+        saveSlot = "";
+        LeaveBike();
+        if shown ~= backdrop {
+            progress = shown;
+        } else {
+            NewProgress();
+        }
+        ShowWorld();
+    }
+
+    // Stops playing the slot's game, after saving it, so the title menu can show.
+    LeaveSlot~: () -> void {
+        Save();
+        saveSlot = "";
+    }
+
+    ShowWorld~: () -> void {
+        if !walkerSpawned {
+            walker.Spawn(shapes);
+            walkerSpawned = true;
+        }
         EnterArea(progress.currentAreaId, progress.tileX, progress.tileZ);
+    }
+
+    LeaveBike~: () -> void {
+        if riding {
+            GetOffBike();
+        }
+        ridesOutdoors = false;
     }
 
     // A new game: the pack's start area, starting team, coins and items.
@@ -440,10 +494,11 @@ public:
         ShowToast("You hurried back and rested. Your team is well again.");
     }
 
-    // Writes the progress to the save slot, unless this run doesn't save (the tests).
+    // Writes the progress to the save slot, unless this run doesn't save (the tests) or no slot is being played.
     Save~: () -> void {
-        guard savesProgress;
+        guard savesProgress && saveSlot != "";
         RememberTile();
+        progress.savedAt = DateTime:::nowIso8601();
         SaveFile:::Save(saveSlot, progress);
     }
 
@@ -468,9 +523,14 @@ public:
     }
 
     BadgesWon :: () -> Array<string> {
+        return BadgesWonIn(progress);
+    }
+
+    // The badges a game has won, in the pack's order.
+    BadgesWonIn :: (played: Progress) -> Array<string> {
         won~ Array<string> = [];
         for challenge in badgeChallenges {
-            if progress.HasFlag(`won:${challenge.id}`) {
+            if played.HasFlag(`won:${challenge.id}`) {
                 won.add(challenge.badge);
             }
         }
@@ -486,6 +546,9 @@ public:
     // or gamepad buttons. Both only show over the world,
     // so they never cover a dialog, a battle or the team screen.
     Tick~: (frameSeconds: f32) -> void {
+        if saveSlot != "" {
+            progress.playSeconds += frameSeconds;
+        }
         exploring := ui.screen == Screen:::Exploring;
         if exploring {
             toastSeconds = Math:::max(toastSeconds - frameSeconds, 0.0f);
