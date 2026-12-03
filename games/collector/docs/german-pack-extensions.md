@@ -98,7 +98,11 @@ The design is in `german-adventure-design.md`. This note lists every extension t
 - In every outdoor area past Ahornbach, a word quiz and a word sort built from the topics of that area's wild
   monsters: adjective gaps and German for English nouns and verbs, then a topic sort (or an article sort where the area
   has one topic).
-- Items: Netz, Gutes Netz, Meisternetz, Tee, Kakao, Saft and Eintopf.
+- Items: Netz, Gutes Netz, Meisternetz, Tee, Kakao, Saft and Eintopf; the boosts Kraftmüsli (attack), Waldhonig
+  (health) and Goldbrezel (a level); and the gear Laufschuhe (from Herr Leisten, the shoemaker in Ahornbach) and the
+  Fahrrad (from Rita in Möwenhafen, the fourth region's port).
+- Extras (`extras/<map>.calamus`): bags on the ground in every outdoor map, better ones the further the area is from
+  the start, with the best behind bike ramps and ledges from the bike's region on.
 - Field words (D-339): seven German verbs that open up the world, one per badge, each taught by a teacher standing
   in that gym with a three-gap lesson on the verb's forms. A word works once its badge and its lesson are both won.
   `schneiden` (badge 1, Gärtnerin Rosa) cuts the thorn bushes closing four hedged gardens; `leuchten` (badge 2,
@@ -117,7 +121,7 @@ The design is in `german-adventure-design.md`. This note lists every extension t
 
 All of it is written by `generate_german_pack.py`, `german_maps.py`, `german_regions.py`, `german_minigames.py`,
 `german_words.py`, `german_words_more.py`, `german_grammar.py`, `german_extras.py`, `german_caves.py`,
-`german_biomes.py`, `german_looks.py`, `german_ramp.py`, `german_density.py` and `german_traversal.py` in the project files (`collector/tools/`); edit those
+`german_biomes.py`, `german_looks.py`, `german_ramp.py`, `german_density.py`, `german_traversal.py` and `german_gear.py` in the project files (`collector/tools/`); edit those
 and run them again rather than editing the files by hand. Then bake with the
 `the-committed-baked-content-matches-the-calamus-files` test and `LANTERN_UPDATE_BAKED_CONTENT=1`.
 

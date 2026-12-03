@@ -2,6 +2,8 @@ Action :: import Action;
 CollectorGame :: import CollectorGame;
 Growth :: import Growth;
 InputSettings :: import InputSettings;
+Item :: import Item;
+ItemUse :: import ItemUse;
 JsonRead :: import JsonRead;
 KeyHint :: import KeyHint;
 Math :: import standard:::Math;
@@ -23,6 +25,9 @@ WordRowView :: import WordRowView;
 // W chooses the selected member's words: a monster fights with up to four of every word it has learned. Up and down
 // move through them, Enter puts one in or takes it out, and W or Esc is done.
 //
+// I uses an item on the selected member: up and down choose among the heal and boost items carried, Enter uses one,
+// and I or Esc is done.
+//
 // The subtitle counts what the player has seen and caught, out of everything in the pack, and the badges won.
 TeamMode :: class : lantern:::modes:::Mode {
 public:
@@ -31,6 +36,8 @@ public:
     cursor~ i32 = 0;
     editing~ bool = false;
     wordCursor~ i32 = 0;
+    usingItems~ bool = false;
+    itemCursor~ i32 = 0;
     notice~ string = "";
 
     static PAGE_SIZE :: 6;
@@ -56,12 +63,24 @@ public:
             Show();
             return;
         }
+        if usingItems {
+            UpdateItems();
+            Show();
+            return;
+        }
         if lantern:::input:::IsPressed(InputSettings:::BACK) {
             lantern:::modes:::Pop();
             return;
         }
         listed := Listed();
         guard listed.length() > 0;
+        if lantern:::input:::IsPressed(InputSettings:::ITEMS) {
+            usingItems = true;
+            itemCursor = 0;
+            notice = "";
+            Show();
+            return;
+        }
         if lantern:::input:::IsPressed(InputSettings:::WORDS) {
             editing = true;
             wordCursor = 0;
@@ -115,6 +134,66 @@ private:
         }
     }
 
+    UpdateItems~: () -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) || lantern:::input:::IsPressed(InputSettings:::ITEMS) {
+            usingItems = false;
+            notice = "";
+            return;
+        }
+        items := UsableItems();
+        guard items.length() > 0;
+        itemCursor = Math:::clamp(itemCursor, 0, items.length() - 1);
+        if lantern:::input:::IsPressed(InputSettings:::MENU_PREVIOUS) {
+            itemCursor = (itemCursor + items.length() - 1) % items.length();
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_NEXT) {
+            itemCursor = (itemCursor + 1) % items.length();
+        }
+        if lantern:::input:::IsPressed(InputSettings:::CONTINUE) {
+            listed := Listed();
+            guard listed.length() > 0;
+            UseItem(listed[Math:::clamp(cursor, 0, listed.length() - 1)], items[Math:::clamp(itemCursor, 0, items.length() - 1)]);
+        }
+    }
+
+    // The heal and boost items the player carries, in the pack's order.
+    UsableItems :: () -> Array<Item> {
+        usable~ Array<Item> = [];
+        for itemId in game.library.IdsOf("Item") {
+            guard game.progress.ItemCount(itemId) > 0 continue;
+            guard item := game.library.FindItem(itemId) continue;
+            if ItemUse:::IsUsable(item) {
+                usable.add(item);
+            }
+        }
+        return usable;
+    }
+
+    UseItem~: (instance: OwnedInstance, item: Item) -> void {
+        guard definition := game.library.FindDefinition(instance.definitionId);
+        result := ItemUse:::Apply(item, instance, definition);
+        notice = result.message;
+        guard result.used;
+        game.progress.Store(result.instance);
+        game.progress.ChangeItem(item.id, -1);
+    }
+
+    ItemRow :: (item: Item, selected: bool) -> WordRowView {
+        return {
+            label: item.displayName,
+            gloss: Shortened(item.description, RoomBeside(item.displayName)),
+            use: `x${game.progress.ItemCount(item.id):d}`,
+            tag: item.kind == "heal" ? "Heal" : "Boost",
+            selected: selected
+        };
+    }
+
+    static Shortened :: (text: string, room: i32) -> string {
+        guard room >= SHORTEST_GLOSS return "";
+        guard text.codePointCount() > room return text;
+        return `${text.substring(0, room - 1).trimEnd()}…`;
+    }
+
     // Puts a word in, or takes it out: a monster keeps at least one and uses at most four.
     Toggle~: (instance: OwnedInstance, actionId: string) -> void {
         name := game.library.FindAction(actionId)?.displayName ?? actionId;
@@ -163,11 +242,12 @@ private:
     // The word's English, cut to what fits on its row beside the word itself, or "" when too little would.
     static Gloss :: (action: Action) -> string {
         guard word := action.source return "";
-        english := JsonRead:::Text(word, "english", "");
-        room := ROW_GLOSS_CHARACTERS - i32(Math:::ceil(f32(action.displayName.codePointCount()) * LABEL_WIDTH_IN_GLOSS_CHARACTERS));
-        guard room >= SHORTEST_GLOSS return "";
-        guard english.codePointCount() > room return english;
-        return `${english.substring(0, room - 1).trimEnd()}…`;
+        return Shortened(JsonRead:::Text(word, "english", ""), RoomBeside(action.displayName));
+    }
+
+    // How many gloss characters fit on a row beside `label`.
+    static RoomBeside :: (label: string) -> i32 {
+        return ROW_GLOSS_CHARACTERS - i32(Math:::ceil(f32(label.codePointCount()) * LABEL_WIDTH_IN_GLOSS_CHARACTERS));
     }
 
     // The party first, then (at the inn) everyone else.
@@ -229,6 +309,8 @@ private:
         hints~ Array<KeyHint> = [];
         if editing {
             hints = [{ key: "Up/Down", action: "choose" }, { key: "Enter", action: "in or out" }, { key: "W", action: "done" }];
+        } else if usingItems {
+            hints = [{ key: "Up/Down", action: "choose" }, { key: "Enter", action: "use" }, { key: "I", action: "done" }];
         } else {
             hints.add({ key: "Up/Down", action: "choose" });
             if pages > 1 {
@@ -236,6 +318,7 @@ private:
             }
             hints.add({ key: "Enter", action: page == 0 ? "lead" : "swap in" });
             hints.add({ key: "W", action: "words" });
+            hints.add({ key: "I", action: "items" });
             hints.add({ key: "Tab", action: "close" });
         }
         game.ui.SetCollection(title, subtitle, pageText, cards, detail, hints);
@@ -243,7 +326,7 @@ private:
 
     Card :: (instance: OwnedInstance, selected: bool, lead: bool) -> TeamCardView {
         guard definition := game.library.FindDefinition(instance.definitionId) return { name: instance.definitionId, selected: selected };
-        maximum := Growth:::MaximumHealth(definition, instance.level);
+        maximum := Growth:::MaximumHealthOf(definition, instance);
         fraction := maximum > 0.0f ? Math:::clamp(instance.health / maximum, 0.0f, 1.0f) : 0.0f;
         return {
             name: definition.displayName,
@@ -262,7 +345,7 @@ private:
 
     Detail :: (instance: OwnedInstance) -> TeamDetailView {
         guard definition := game.library.FindDefinition(instance.definitionId) return { name: instance.definitionId };
-        maximum := Growth:::MaximumHealth(definition, instance.level);
+        maximum := Growth:::MaximumHealthOf(definition, instance);
         fraction := maximum > 0.0f ? Math:::clamp(instance.health / maximum, 0.0f, 1.0f) : 0.0f;
         learned := Growth:::Learned(instance, definition);
         moves~ Array<WordRowView> = [];
@@ -276,6 +359,15 @@ private:
                 moves.add(Row(instance, learned[index], instance.knownActionIds.contains(learned[index]), index == at));
             }
             movesHeading = notice != "" ? notice : `Choose up to four   ${instance.knownActionIds.length():d} of ${Growth:::MOVE_SLOTS:d} in use   ${at + 1:d} / ${learned.length():d}`;
+        } else if usingItems {
+            items := UsableItems();
+            at := Math:::clamp(itemCursor, 0, Math:::max(items.length() - 1, 0));
+            first := Math:::clamp(at - WORD_WINDOW / 2, 0, Math:::max(items.length() - WORD_WINDOW, 0));
+            last := Math:::min(first + WORD_WINDOW, items.length());
+            for index~ i32 = first; index < last; index++ {
+                moves.add(ItemRow(items[index], index == at));
+            }
+            movesHeading = notice != "" ? notice : (items.length() == 0 ? "No items to use: look around, or buy some." : `Use an item on ${definition.displayName}   ${at + 1:d} / ${items.length():d}`);
         } else {
             for actionId in instance.knownActionIds {
                 moves.add(Row(instance, actionId, true, false));
@@ -289,6 +381,7 @@ private:
         evolution := definition.evolvesTo != "" && definition.evolveLevel > 0
             ? (instance.level >= definition.evolveLevel ? "Ready to evolve after its next win" : `Evolves at Lv ${definition.evolveLevel:d}`)
             : (definition.stage > 1 ? `Evolved form, stage ${definition.stage:d}` : "Does not evolve");
+        boosts := Boosts(instance);
         return {
             name: definition.displayName,
             badge: `Lv ${instance.level:d}`,
@@ -303,7 +396,21 @@ private:
             moves: moves,
             movesHeading: movesHeading,
             editing: editing,
-            evolution: evolution
+            evolution: boosts == "" ? evolution : `${evolution}   ${boosts}`
         };
+    }
+
+    // "Attack +10%  Health +5%" for what boost items did to it, "" for nothing.
+    static Boosts :: (instance: OwnedInstance) -> string {
+        parts~ Array<string> = [];
+        attack := ItemUse:::BoostText(instance, "attack");
+        if attack != "" {
+            parts.add(`Attack ${attack}`);
+        }
+        health := ItemUse:::BoostText(instance, "health");
+        if health != "" {
+            parts.add(`Health ${health}`);
+        }
+        return parts.reduce((all: string, part: string) -> all == "" ? part : `${all}  ${part}`, "");
     }
 }

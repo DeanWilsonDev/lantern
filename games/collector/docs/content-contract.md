@@ -15,7 +15,7 @@ reads them. It never needs a change to the code outside its rule set.
 | Definition | Something a player can own: a monster, in the packs so far. The pack's catalogue. |
 | Instance | One owned copy of a definition, with its own level, experience, health, known actions and numbers. |
 | Action | A move a definition can learn. |
-| Item | Something in the player's bag: a way to catch, or a way to heal. |
+| Item | Something in the player's bag: a way to catch, to heal, to make a monster stronger for good, or gear that changes how the player gets about. |
 | Type chart | How much one type's actions hurt another type. |
 | Area | A place to walk: a tile map and the zones in it. |
 | Tile map | Rows of symbols, a legend saying what each symbol is, and the people, signs and buildings on it. |
@@ -46,6 +46,7 @@ content/
     items/<id>.calamus        @type Item
     areas/<id>.calamus        @type Area
     maps/<id>.calamus         @type TileMap
+    extras/<id>.calamus       @type MapExtras: bags, bike ramps and people added to one tile map
     challenges/<id>.calamus   @type Challenge
     gates/<id>.calamus        @type Gate
     skills/<id>.calamus       @type FieldSkill
@@ -148,8 +149,9 @@ otherwise. The pack's generator writes this file, so the game only looks words u
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `displayName`, `description` | text | Shown in the bag and the shop. |
-| `kind` | `catch` or `heal` | What it does in battle. |
-| `strength` | number | A catch item's multiplier on the catch chance; a heal item's health given back. |
+| `kind` | `catch`, `heal`, `boost` or `gear` | Catch and heal items are used in battle; heal and boost items on the team screen (I); gear is never used up. |
+| `effect` | text [""] | A boost's stat: `attack` or `health` (adds `strength` as a share, kept on the monster for good, at most a quarter each), or `level` (one level up). Gear's: `run` (holding Shift or X walks faster) or `ride` (B or R1 gets on and off the bike, which is faster again and goes up ramps). |
+| `strength` | number | A catch item's multiplier on the catch chance; a heal item's health given back; a boost's share. |
 | `price` | whole number | Its price in a shop. |
 
 ### TypeChart
@@ -191,6 +193,7 @@ whatever its kind. Swimmable water is a `floor` with `piece` `water` that needs 
 a `zone` with the same piece and need, and a dive spot an `exit` that needs a diving skill.
 A `zone` tile is drawn as tall grass unless it names a `piece`: then that piece is drawn instead, on the map's ground,
 so a cave floor (`bare`, nothing drawn), water or coral can roll encounters on every tile without grass in it.
+A `needs` of `bike` is one the game knows itself, not a FieldSkill: the tile can be walked only while riding the bike.
 A `piece` is one of `tree`, `pine`, `forest`, `bush`, `hedge`, `fence`, `water`, `wall`, `flowers`, `rock`, `lamp`,
 `bench`, `stall`, `sign`, `barrel`, `well`, `counter`, `shelf`, `table`, `bed`, `plant`, `rug`, `statue`, `snowpine`,
 `deadtree`, `autumntree`, `palm`, `boulder`, `cliff`, `ruin`, `torch`, `crystal`, `stalagmite`, `boat`, `reeds`, `wheat`,
@@ -226,6 +229,16 @@ A character is `id`, `displayName`, `x`, `z`, `color`, `accent`, `hair`, `facing
 - `route`: a loop of tiles they walk, waiting when someone is in the way.
 - `definitionId`: drawn as that definition instead of a person.
 - `hideFlag`: gone once the progress has this flag.
+
+A tile map may also have `pickups`: bags lying on the ground, each `id` (unique in the map), `x`, `z`, `itemId` and
+`count` [1]. Stepping onto one puts the items in the bag once and sets the flag `picked:<map>:<id>`.
+
+### MapExtras
+
+Things added to one tile map by a file of their own, so a generator can place them without rewriting the map:
+`mapPath` (the map), `pickups` (as above), `characters` (as above), and `ramps` and `ledges`, each a list of `x`, `z`.
+A ramp or a ledge turns that tile into floor that needs the bike, drawn as a ramp of boards or a raised ledge. The
+library folds them into the map when it is looked up.
 
 ### Challenge
 

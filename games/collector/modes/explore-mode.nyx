@@ -27,7 +27,9 @@ TileStep :: data {
 // engine only calls the top mode's update hooks) but is still drawn (every mode's OnRender is called, bottom up).
 //
 // - Holding a direction steps one tile at a time. A step onto a grass tile rolls that zone's encounter table; a step
-//   onto an exit moves to another area.
+//   onto an exit moves to another area; a step onto something lying there picks it up.
+// - With running shoes, holding Shift runs. With a bike, B gets on or off it: riding is fastest, and only a rider gets
+//   up a ramp. Each step's length is set as it starts (CollectorGame.StepSeconds).
 // - People walk their routes meanwhile (world/people.nyx). A trainer who hasn't been beaten and sees you along their
 //   line walks you into their battle.
 // - E talks to the person, reads the sign or tries the gate next to you (the one you face first). A gate whose
@@ -64,6 +66,7 @@ public:
         step := StickStep();
         guard step.x != 0 || step.z != 0;
         if game.IsWalkable(game.walker.tileX + step.x, game.walker.tileZ + step.z) {
+            game.walker.stepSeconds = game.StepSeconds(lantern:::input:::IsHeld(InputSettings:::RUN));
             game.walker.StartStep(step.x, step.z);
             game.UpdateRide();
         } else {
@@ -90,7 +93,17 @@ public:
             Interact();
             return;
         }
-        game.ui.SetHint("E", Hint());
+        if lantern:::input:::IsPressed(InputSettings:::RIDE) && !game.walker.IsMoving() {
+            game.ToggleBike();
+            Show();
+            return;
+        }
+        hint := Hint();
+        if hint == "" {
+            ShowRampHint();
+            return;
+        }
+        game.ui.SetHint("E", hint);
     }
 
     OnRender~: (alpha: f32, frameSeconds: f32) -> void {
@@ -102,7 +115,32 @@ public:
 private:
     Show~: () -> void {
         game.ui.Show(Screen:::Exploring);
-        game.ui.SetControls([{ key: "WASD", action: "walk" }, { key: "E", action: "talk or read" }, { key: "Tab", action: "team" }, { key: "F", action: "travel" }, { key: "Esc", action: "save and quit" }]);
+        controls~ Array<KeyHint> = [{ key: "WASD", action: game.riding ? "ride" : "walk" }];
+        if game.HasGear("run") && !game.riding {
+            controls.add({ key: "Shift", action: "run" });
+        }
+        if game.HasGear("ride") {
+            controls.add({ key: "B", action: game.riding ? "get off" : "bike" });
+        }
+        controls.add({ key: "E", action: "talk or read" });
+        controls.add({ key: "Tab", action: "team" });
+        controls.add({ key: "F", action: "travel" });
+        controls.add({ key: "Esc", action: "save and quit" });
+        game.ui.SetControls(controls);
+    }
+
+    // Facing a ramp on foot: what it takes.
+    ShowRampHint~: () -> void {
+        ahead := game.map.TileAt(game.walker.AheadX(), game.walker.AheadZ());
+        if ahead.needs != "bike" || game.riding {
+            game.ui.SetHint("E", "");
+            return;
+        }
+        if game.HasGear("ride") {
+            game.ui.SetHint("B", "Get on the bike to ride up the ramp");
+            return;
+        }
+        game.ui.SetHint("", "Too steep on foot. A bike would get up it.");
     }
 
     // The stick's direction as one grid step, the stronger axis winning. Up on the stick is north, -z.
@@ -130,6 +168,7 @@ private:
     // step on the same fixed update instead of standing still for one, which made walking stutter at every tile.
     Arrive~: () -> bool {
         game.RememberTile();
+        game.TakePickupHere();
         tile := game.map.TileAt(game.walker.tileX, game.walker.tileZ);
         if tile.needs != "" && game.map.TileAt(game.walker.fromX, game.walker.fromZ).needs != tile.needs {
             if skill := game.library.FindFieldSkill(tile.needs) {
@@ -140,6 +179,7 @@ private:
         }
         if tile.kind == TileKind:::Exit {
             game.EnterArea(tile.toAreaId, tile.toX, tile.toZ);
+            Show();
             return false;
         }
         if tile.kind == TileKind:::Zone && RollEncounter(tile.zoneId) {

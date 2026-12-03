@@ -18,6 +18,8 @@ LearnedAction :: import LearnedAction;
 LegendEntry :: import LegendEntry;
 MapBuilding :: import MapBuilding;
 MapCharacter :: import MapCharacter;
+MapExtras :: import MapExtras;
+MapPickup :: import MapPickup;
 MapSign :: import MapSign;
 Pack :: import Pack;
 Requirement :: import Requirement;
@@ -58,9 +60,12 @@ public:
     indexByKey~ Dictionary<string, i32> = {};
     idsByType~ Dictionary<string, ContentIdList> = {};
     poolsByType~ Dictionary<string, ContentIdList> = {};
+    extrasByMapPath~ Dictionary<string, ContentIdList> = {};
 
     static BAKED_CONTENT_FILE :: "content.json";
     static LEXICON_TYPE :: "Lexicon";
+    static BIKE_NEED :: "bike";
+    static RAMP_GROUND :: "9A7A55";
 
     // Reads the baked content and keeps the pack's files. Throws NotFound when the pack doesn't exist.
     Load~: (pack: string) -> void {
@@ -69,6 +74,7 @@ public:
         indexByKey = {};
         idsByType = {};
         poolsByType = {};
+        extrasByMapPath = {};
         document := Json:::parseString(lantern:::files:::ReadText(BAKED_CONTENT_FILE));
         prefix := `packs/${pack}/`;
         for file in JsonRead:::Objects(document, "files") {
@@ -86,6 +92,20 @@ public:
             AddEntry({ path: path, typeName: typeName, id: parts[parts.length() - 1], value: value });
         }
         guard Has("Pack", "pack") throw Error:::NotFound(`content/packs/${pack}/pack.calamus is missing`);
+        IndexExtras();
+    }
+
+    // Which MapExtras files lay over each map, so reading a map doesn't look through them all.
+    IndexExtras~: () -> void {
+        for id in IdsOf("MapExtras") {
+            guard value := Raw("MapExtras", id) continue;
+            mapPath := JsonRead:::Text(value, "mapPath", "");
+            if !extrasByMapPath.containsKey(mapPath) {
+                extrasByMapPath[mapPath] = new ContentIdList();
+            }
+            list ~= extrasByMapPath[mapPath];
+            list.ids.add(id);
+        }
     }
 
     Has :: (typeName: string, id: string) -> bool {
@@ -259,6 +279,7 @@ public:
             description: JsonRead:::Text(value, "description", ""),
             kind: JsonRead:::Text(value, "kind", ""),
             strength: JsonRead:::Number(value, "strength", 1.0f),
+            effect: JsonRead:::Text(value, "effect", ""),
             price: JsonRead:::Whole(value, "price", 0)
         };
     }
@@ -356,23 +377,7 @@ public:
         }
         characters~ Array<MapCharacter> = [];
         for characterValue in JsonRead:::Objects(value, "characters") {
-            characters.add(MapCharacter {
-                id: JsonRead:::Text(characterValue, "id", ""),
-                displayName: JsonRead:::Text(characterValue, "displayName", ""),
-                x: JsonRead:::Whole(characterValue, "x", 0),
-                z: JsonRead:::Whole(characterValue, "z", 0),
-                color: JsonRead:::Text(characterValue, "color", "FFFFFF"),
-                accent: JsonRead:::Text(characterValue, "accent", "3C3C46"),
-                hair: JsonRead:::Text(characterValue, "hair", "4A3020"),
-                facing: JsonRead:::Text(characterValue, "facing", "south"),
-                dialogId: JsonRead:::Text(characterValue, "dialogId", ""),
-                challengeId: JsonRead:::Text(characterValue, "challengeId", ""),
-                sightRange: JsonRead:::Whole(characterValue, "sightRange", 0),
-                afterDialogId: JsonRead:::Text(characterValue, "afterDialogId", ""),
-                route: ReadRoute(characterValue),
-                definitionId: JsonRead:::Text(characterValue, "definitionId", ""),
-                hideFlag: JsonRead:::Text(characterValue, "hideFlag", "")
-            });
+            characters.add(ReadCharacter(characterValue));
         }
         signs~ Array<MapSign> = [];
         for signValue in JsonRead:::Objects(value, "signs") {
@@ -400,8 +405,13 @@ public:
             spawnX = JsonRead:::Whole(spawn, "x", 1);
             spawnZ = JsonRead:::Whole(spawn, "z", 1);
         }
-        return TileMap {
+        pickups~ Array<MapPickup> = [];
+        for pickupValue in JsonRead:::Objects(value, "pickups") {
+            pickups.add(ReadPickup(pickupValue));
+        }
+        map: TileMap = {
             path: path,
+            pickups: pickups,
             rows: JsonRead:::TextList(value, "rows"),
             heights: JsonRead:::TextList(value, "heights"),
             legend: legend,
@@ -413,6 +423,117 @@ public:
             groundColor: JsonRead:::Text(value, "groundColor", "7FAF5F"),
             indoors: JsonRead:::Flag(value, "indoors", false),
             look: ReadLook(value)
+        };
+        return WithExtras(map, ExtrasFor(path));
+    }
+
+    // Every MapExtras file laid over the map at `path`, merged into one.
+    ExtrasFor :: (path: string) -> MapExtras {
+        guard extrasByMapPath.containsKey(path) return { mapPath: path };
+        pickups~ Array<MapPickup> = [];
+        ramps~ Array<RoutePoint> = [];
+        ledges~ Array<RoutePoint> = [];
+        characters~ Array<MapCharacter> = [];
+        for id in extrasByMapPath[path].ids {
+            guard value := Raw("MapExtras", id) continue;
+            for pickupValue in JsonRead:::Objects(value, "pickups") {
+                pickups.add(ReadPickup(pickupValue));
+            }
+            for rampValue in JsonRead:::Objects(value, "ramps") {
+                ramps.add({ x: JsonRead:::Whole(rampValue, "x", 0), z: JsonRead:::Whole(rampValue, "z", 0) });
+            }
+            for ledgeValue in JsonRead:::Objects(value, "ledges") {
+                ledges.add({ x: JsonRead:::Whole(ledgeValue, "x", 0), z: JsonRead:::Whole(ledgeValue, "z", 0) });
+            }
+            for characterValue in JsonRead:::Objects(value, "characters") {
+                characters.add(ReadCharacter(characterValue));
+            }
+        }
+        return { mapPath: path, pickups: pickups, ramps: ramps, ledges: ledges, characters: characters };
+    }
+
+    // A map with its extras laid over it: pickups and people added, and each ramp's and ledge's tile given a symbol of its
+    // own whose legend entry is floor that needs a bike.
+    static WithExtras :: (map: TileMap, extras: MapExtras) -> TileMap {
+        pickups~ Array<MapPickup> = map.pickups;
+        for pickup in extras.pickups {
+            pickups.add(pickup);
+        }
+        characters~ Array<MapCharacter> = map.characters;
+        for character in extras.characters {
+            characters.add(character);
+        }
+        merged: TileMap = { ...map, pickups: pickups, characters: characters };
+        return WithBikeTiles(WithBikeTiles(merged, extras.ramps, "ramp"), extras.ledges, "ledge");
+    }
+
+    // Turns `tiles` into floor that needs a bike, drawn as `piece`, under a symbol of their own.
+    static WithBikeTiles :: (map: TileMap, tiles: Array<RoutePoint>, piece: string) -> TileMap {
+        guard tiles.length() > 0 return map;
+        symbol := UnusedSymbol(map);
+        guard symbol != "" return map;
+        legend~ Array<LegendEntry> = map.legend;
+        legend.add({ symbol: symbol, kind: TileKind:::Floor, piece: piece, color: RAMP_GROUND, needs: BIKE_NEED });
+        rows~ Array<string> = map.rows;
+        for tile in tiles {
+            guard tile.z >= 0 && tile.z < rows.length() continue;
+            row := rows[tile.z];
+            guard tile.x >= 0 && tile.x < row.length() continue;
+            rows[tile.z] = `${row.substring(0, tile.x)}${symbol}${row.substring(tile.x + 1, row.length() - tile.x - 1)}`;
+        }
+        return { ...map, legend: legend, rows: rows };
+    }
+
+    // A symbol neither the map's legend nor its rows use yet, for the tiles the extras change.
+    static UnusedSymbol :: (map: TileMap) -> string {
+        candidates := "^%&$!?;";
+        for index~ i32 = 0; index < candidates.length(); index++ {
+            symbol := candidates.substring(index, 1);
+            taken~ bool = false;
+            for entry in map.legend {
+                if entry.symbol == symbol {
+                    taken = true;
+                }
+            }
+            for row in map.rows {
+                if row.contains(symbol) {
+                    taken = true;
+                }
+            }
+            if !taken {
+                return symbol;
+            }
+        }
+        return "";
+    }
+
+    static ReadPickup :: (pickupValue: Json:::Value) -> MapPickup {
+        return {
+            id: JsonRead:::Text(pickupValue, "id", ""),
+            x: JsonRead:::Whole(pickupValue, "x", 0),
+            z: JsonRead:::Whole(pickupValue, "z", 0),
+            itemId: JsonRead:::Text(pickupValue, "itemId", ""),
+            count: JsonRead:::Whole(pickupValue, "count", 1)
+        };
+    }
+
+    static ReadCharacter :: (characterValue: Json:::Value) -> MapCharacter {
+        return MapCharacter {
+            id: JsonRead:::Text(characterValue, "id", ""),
+            displayName: JsonRead:::Text(characterValue, "displayName", ""),
+            x: JsonRead:::Whole(characterValue, "x", 0),
+            z: JsonRead:::Whole(characterValue, "z", 0),
+            color: JsonRead:::Text(characterValue, "color", "FFFFFF"),
+            accent: JsonRead:::Text(characterValue, "accent", "3C3C46"),
+            hair: JsonRead:::Text(characterValue, "hair", "4A3020"),
+            facing: JsonRead:::Text(characterValue, "facing", "south"),
+            dialogId: JsonRead:::Text(characterValue, "dialogId", ""),
+            challengeId: JsonRead:::Text(characterValue, "challengeId", ""),
+            sightRange: JsonRead:::Whole(characterValue, "sightRange", 0),
+            afterDialogId: JsonRead:::Text(characterValue, "afterDialogId", ""),
+            route: ReadRoute(characterValue),
+            definitionId: JsonRead:::Text(characterValue, "definitionId", ""),
+            hideFlag: JsonRead:::Text(characterValue, "hideFlag", "")
         };
     }
 
