@@ -3521,3 +3521,24 @@ them. The engine now draws Chaos's `<icon icon="name" />`:
 
 Not chosen: a second overlay texture with nearest sampling for icons, which would need a second draw call and pipeline
 state; and `<image src>` with a file path, which would read PNGs at run time.
+
+## D-372: Long lists scroll inside a `<scroll>` that keeps the chosen row in view
+
+Dean (2026-12-03) asked for menus that hold more. The engine now draws Chaos's `<scroll>`:
+
+- **Layout.** A scroll is a column whose children keep their own heights; it takes the height its style gives it
+  (`height`, or `flex-grow` in a column), or at most the room around it, and keeps room at its right for its bar.
+- **Clipping.** The overlay clips what it draws to a rectangle (`Overlay.PushClip`), cutting triangles on the CPU, so it
+  stays one draw call. Everything inside a scroll is clipped to it, nested scrolls to their overlap. Rows scrolled out
+  of sight don't count as overflowing (D-365), and the mouse can't click them.
+- **The bar.** When the children are taller than the scroll, a track and a thumb are drawn at its right, coloured by
+  Cosmos's `scrollbar-color` and sized by `scrollbar-width`.
+- **What it shows.** The mouse wheel scrolls the innermost scroll under the pointer. `keepInView={index}`, a prop added
+  to Chaos's `<scroll>` for this (Dean's choice), scrolls that child into view whenever the number changes, and focus
+  moving to a button inside a scroll brings that button into view. In between the wheel moves it freely.
+- **The collector.** The team screen's words, learnset and items lists hold every row in a scroll that keeps the cursor
+  in view, instead of a window of six or eight rows. The team panel now takes 92% of the window's height so the list
+  has room.
+
+Not chosen: following a Cosmos class such as `team-move-selected`, which would tie the engine to a game's class names;
+and scrolling only with the mouse and focus, which would leave the keyboard-driven lists paged.

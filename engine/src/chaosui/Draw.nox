@@ -148,6 +148,96 @@ lantern:::chaosui :: namespace {
         }
     }
 
+    /** The shortest a scroll bar's thumb is drawn, in logical pixels, however long the list. */
+    SCROLL_THUMB_MINIMUM: f32 : 18.0f;
+
+    /** Where a node may draw: inside `rect` when `clipped` (it sits in a scroll), anywhere otherwise. */
+    NodeClip :: struct {
+        clipped~ bool = false;
+        rect~ Rect = Rect { };
+    }
+
+    /**
+     * Each node's clip: the overlap of the content rectangles of every scroll around it. A scroll's own box and bar
+     * are clipped by the scrolls around it, not by itself.
+     */
+    NodeClips :: (nodes: Array<UiNode>, styles: Array<Style>, rects: Array<Rect>, scale: f32) -> Array<NodeClip>! {
+        clips~ Array<NodeClip>! = [];
+        for index~ usize = 0; index < nodes.length(); index++ {
+            clip~ NodeClip = NodeClip { };
+            if parent := nodes[index].parent {
+                clip = clips[parent];
+                if nodes[parent].kind == NodeKind:::Scroll {
+                    shown: Rect = ContentRect(nodes[parent].kind == NodeKind:::Scroll, styles[parent], rects[parent], scale);
+                    if clip.clipped {
+                        overlapMinimum: Vec2 = Vec2 { x: Math:::max(shown.min.x, clip.rect.min.x), y: Math:::max(shown.min.y, clip.rect.min.y) };
+                        overlapMaximum: Vec2 = Vec2 { x: Math:::min(shown.max.x, clip.rect.max.x), y: Math:::min(shown.max.y, clip.rect.max.y) };
+                        clip.rect = Rect { min: overlapMinimum, max: Vec2 { x: Math:::max(overlapMaximum.x, overlapMinimum.x), y: Math:::max(overlapMaximum.y, overlapMinimum.y) } };
+                    } else {
+                        clip = NodeClip { clipped: true, rect: shown };
+                    }
+                }
+            }
+            clips.push(clip);
+        }
+        return clips!;
+    }
+
+    /**
+     * How tall a scroll's children are together, from the top of its content rectangle with nothing scrolled: the
+     * bottom of the lowest child, margin included.
+     */
+    ScrollExtent :: (nodes: Array<UiNode>, styles: Array<Style>, rects: Array<Rect>, index: usize, scale: f32) -> f32 {
+        shown: Rect = ContentRect(nodes[index].kind == NodeKind:::Scroll, styles[index], rects[index], scale);
+        bottom~ f32 = shown.min.y;
+        for child in nodes[index].children {
+            if !styles[child].IsOutOfFlow() {
+                bottom = Math:::max(bottom, rects[child].max.y + styles[child].margin.bottom * scale);
+            }
+        }
+        return bottom - shown.min.y + nodes[index].scrollOffset;
+    }
+
+    /**
+     * A scroll's bar, at the right of its box, when its children are taller than it shows: a track the height of the
+     * content rectangle and a thumb as tall as the part shown, as far down as the part scrolled past. The colours are
+     * `scrollbar-color`'s, or a faint white track and a brighter thumb.
+     */
+    DrawScrollBar :: (overlay: lantern:::renderer:::Overlay~*, scrollOffset: f32, style: Style, rect: Rect, extent: f32, scale: f32, opacity: f32) -> void {
+        shown: Rect = ContentRect(true, style, rect, scale);
+        viewport: f32 = shown.Size().y;
+        if extent <= viewport + 0.5f || viewport <= 0.0f {
+            return;
+        }
+        barWidth: f32 = (style.scrollbarWidth ?? DEFAULT_SCROLL_BAR_WIDTH) * scale;
+        left: f32 = shown.max.x + SCROLL_BAR_GAP * scale;
+        track: Rect = Rect { min: Vec2 { x: left, y: shown.min.y }, max: Vec2 { x: left + barWidth, y: shown.max.y } };
+        trackColor: lantern:::core:::Color = style.scrollbarTrack ?? lantern:::core:::Color { r: 1.0f, g: 1.0f, b: 1.0f, a: 0.08f };
+        thumbColor: lantern:::core:::Color = style.scrollbarThumb ?? lantern:::core:::Color { r: 1.0f, g: 1.0f, b: 1.0f, a: 0.45f };
+        radius: f32 = barWidth / 2.0f;
+        FillRounded(overlay, track, radius, Faded(trackColor, opacity), Faded(trackColor, opacity));
+        thumbHeight: f32 = Math:::min(Math:::max(viewport * viewport / extent, SCROLL_THUMB_MINIMUM * scale), viewport);
+        travel: f32 = viewport - thumbHeight;
+        scrolledShare: f32 = Math:::clamp(scrollOffset / (extent - viewport), 0.0f, 1.0f);
+        thumbTop: f32 = shown.min.y + travel * scrolledShare;
+        thumb: Rect = Rect { min: Vec2 { x: left, y: thumbTop }, max: Vec2 { x: left + barWidth, y: thumbTop + thumbHeight } };
+        FillRounded(overlay, thumb, radius, Faded(thumbColor, opacity), Faded(thumbColor, opacity));
+    }
+
+    /** The last node in `index`'s subtree, in tree order (parents come before their children). */
+    LastInSubtree :: (nodes: Array<UiNode>, index: usize) -> usize {
+        last~ usize = index;
+        searching~ bool = true;
+        while searching {
+            if nodes[last].children.length() == 0 {
+                searching = false;
+            } else {
+                last = nodes[last].children[nodes[last].children.length() - 1];
+            }
+        }
+        return last;
+    }
+
     /**
      * Draws a whole UI. A node's opacity is its own times its parent's, and its layer (`z-index`) is its own or its
      * parent's. Nodes are then drawn in increasing layer, with the tree order breaking ties, which puts a popup above
@@ -177,31 +267,65 @@ lantern:::chaosui :: namespace {
             }
             order.insert(insertAt, index);
         }
+        clips: Array<NodeClip>! = NodeClips(nodes, styles, rects, scale);
+        defer delete clips;
+        scrolls~ Array<usize>! = [];
+        defer delete scrolls;
+        barAfter~ Array<usize>! = [];
+        defer delete barAfter;
+        for index~ usize = 0; index < nodes.length(); index++ {
+            if nodes[index].kind == NodeKind:::Scroll {
+                scrolls.push(index);
+                barAfter.push(LastInSubtree(nodes, index));
+            }
+        }
         for index in order {
-            if opacity[index] <= 0.0f {
-                continue;
+            if opacity[index] > 0.0f {
+                if clips[index].clipped {
+                    overlay->PushClip(clips[index].rect.min, clips[index].rect.max);
+                }
+                DrawNode(nodes, styles, rects, overlay, scale, opacity[index], index);
+                if clips[index].clipped {
+                    overlay->PopClip();
+                }
             }
-            style: Style = styles[index];
-            rect: Rect = rects[index];
-            DrawBox(overlay, rect, style, scale, opacity[index]);
-            if nodes[index].kind == NodeKind:::Text && nodes[index].text.length() > 0 {
-                border: f32 = style.borderWidth * scale;
-                padding: Insets = style.padding.Scaled(scale);
-                origin: Vec2 = rect.min + Vec2 { x: padding.left + border, y: padding.top + border };
-                color: lantern:::core:::Color = Faded(style.textColor ?? lantern:::core:::Color:::White(), opacity[index]);
-                textScale: f32 = TextScale(overlay->font, style, scale);
-                width: f32 = rect.Size().x - padding.Horizontal() - border * 2.0f;
-                shown: string! = FittedText(overlay->font, nodes[index].text, style, textScale, width);
-                overlay->Text(shown, origin, textScale, color);
-                delete shown;
+            for position~ usize = 0; position < scrolls.length(); position++ {
+                scroll: usize = scrolls[position];
+                if barAfter[position] == index && opacity[scroll] > 0.0f {
+                    if clips[scroll].clipped {
+                        overlay->PushClip(clips[scroll].rect.min, clips[scroll].rect.max);
+                    }
+                    DrawScrollBar(overlay, nodes[scroll].scrollOffset, styles[scroll], rects[scroll], ScrollExtent(nodes, styles, rects, scroll, scale), scale, opacity[scroll]);
+                    if clips[scroll].clipped {
+                        overlay->PopClip();
+                    }
+                }
             }
-            if nodes[index].kind == NodeKind:::Icon && nodes[index].text.length() > 0 {
-                border: f32 = style.borderWidth * scale;
-                padding: Insets = style.padding.Scaled(scale);
-                origin: Vec2 = rect.min + Vec2 { x: padding.left + border, y: padding.top + border };
-                side: f32 = IconSide(style, scale);
-                overlay->Icon(nodes[index].text, origin, origin + Vec2 { x: side, y: side }, Faded(lantern:::core:::Color:::White(), opacity[index]));
-            }
+        }
+    }
+
+    /** Draws one node: its box, and its text or icon inside its padding. */
+    DrawNode :: (nodes: Array<UiNode>, styles: Array<Style>, rects: Array<Rect>, overlay: lantern:::renderer:::Overlay~*, scale: f32, nodeOpacity: f32, index: usize) -> void {
+        style: Style = styles[index];
+        rect: Rect = rects[index];
+        DrawBox(overlay, rect, style, scale, nodeOpacity);
+        if nodes[index].kind == NodeKind:::Text && nodes[index].text.length() > 0 {
+            border: f32 = style.borderWidth * scale;
+            padding: Insets = style.padding.Scaled(scale);
+            origin: Vec2 = rect.min + Vec2 { x: padding.left + border, y: padding.top + border };
+            color: lantern:::core:::Color = Faded(style.textColor ?? lantern:::core:::Color:::White(), nodeOpacity);
+            textScale: f32 = TextScale(overlay->font, style, scale);
+            width: f32 = rect.Size().x - padding.Horizontal() - border * 2.0f;
+            shown: string! = FittedText(overlay->font, nodes[index].text, style, textScale, width);
+            overlay->Text(shown, origin, textScale, color);
+            delete shown;
+        }
+        if nodes[index].kind == NodeKind:::Icon && nodes[index].text.length() > 0 {
+            border: f32 = style.borderWidth * scale;
+            padding: Insets = style.padding.Scaled(scale);
+            origin: Vec2 = rect.min + Vec2 { x: padding.left + border, y: padding.top + border };
+            side: f32 = IconSide(style, scale);
+            overlay->Icon(nodes[index].text, origin, origin + Vec2 { x: side, y: side }, Faded(lantern:::core:::Color:::White(), nodeOpacity));
         }
     }
 }

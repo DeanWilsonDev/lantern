@@ -591,6 +591,12 @@ lantern:::renderer :: namespace {
          * `RenderWorld.overlayTexture`.
          */
         font~ Font*!;
+        /**
+         * The rectangles drawing is clipped to, innermost last (`PushClip`, `PopClip`). Each entry is already the
+         * overlap with the one before it, so only the last one clips.
+         */
+        clipMinimums~ Array<Vec2>! = [];
+        clipMaximums~ Array<Vec2>! = [];
 
         /** An empty overlay drawing in the built-in 8x8 font. */
         Overlay~: () {
@@ -600,6 +606,8 @@ lantern:::renderer :: namespace {
         /** Frees the vertex list and the font. */
         !Overlay~: () {
             delete vertices;
+            delete clipMinimums;
+            delete clipMaximums;
             delete font;
         }
 
@@ -621,12 +629,8 @@ lantern:::renderer :: namespace {
             topRight: OverlayVertex = OverlayVertex:::Create(Vec2 { x: maximum.x, y: minimum.y }, Vec2 { x: uvMaximum.x, y: uvMinimum.y }, color);
             bottomRight: OverlayVertex = OverlayVertex:::Create(maximum, uvMaximum, color);
             bottomLeft: OverlayVertex = OverlayVertex:::Create(Vec2 { x: minimum.x, y: maximum.y }, Vec2 { x: uvMinimum.x, y: uvMaximum.y }, color);
-            vertices.push(topLeft);
-            vertices.push(bottomLeft);
-            vertices.push(bottomRight);
-            vertices.push(topLeft);
-            vertices.push(bottomRight);
-            vertices.push(topRight);
+            PushTriangle(topLeft, bottomLeft, bottomRight);
+            PushTriangle(topLeft, bottomRight, topRight);
         }
 
         /**
@@ -648,9 +652,65 @@ lantern:::renderer :: namespace {
         /** A solid triangle with a colour per corner, blended across it by the GPU. */
         Triangle~: (first: Vec2, second: Vec2, third: Vec2, firstColor: lantern:::core:::Color, secondColor: lantern:::core:::Color, thirdColor: lantern:::core:::Color) -> void {
             white: Vec2 = font->whiteUv;
-            vertices.push(OverlayVertex:::Create(first, white, firstColor));
-            vertices.push(OverlayVertex:::Create(second, white, secondColor));
-            vertices.push(OverlayVertex:::Create(third, white, thirdColor));
+            PushTriangle(OverlayVertex:::Create(first, white, firstColor), OverlayVertex:::Create(second, white, secondColor), OverlayVertex:::Create(third, white, thirdColor));
+        }
+
+        /**
+         * Clips everything drawn from now until the matching `PopClip` to the rectangle, and to any clip already
+         * pushed. Triangles are cut on the CPU, so the overlay stays one draw call.
+         */
+        PushClip~: (minimum: Vec2, maximum: Vec2) -> void {
+            clippedMinimum~ Vec2 = minimum;
+            clippedMaximum~ Vec2 = maximum;
+            if clipMinimums.length() > 0 {
+                outerMinimum: Vec2 = clipMinimums[clipMinimums.length() - 1];
+                outerMaximum: Vec2 = clipMaximums[clipMaximums.length() - 1];
+                clippedMinimum = Vec2 { x: Math:::max(minimum.x, outerMinimum.x), y: Math:::max(minimum.y, outerMinimum.y) };
+                clippedMaximum = Vec2 { x: Math:::min(maximum.x, outerMaximum.x), y: Math:::min(maximum.y, outerMaximum.y) };
+            }
+            clipMinimums.push(clippedMinimum);
+            clipMaximums.push(Vec2 { x: Math:::max(clippedMaximum.x, clippedMinimum.x), y: Math:::max(clippedMaximum.y, clippedMinimum.y) });
+        }
+
+        /** Ends the innermost `PushClip`. */
+        PopClip~: () -> void {
+            if clipMinimums.length() > 0 {
+                clipMinimums.pop();
+                clipMaximums.pop();
+            }
+        }
+
+        /** Adds a triangle, cut to the innermost clip when there is one; a triangle wholly outside it adds nothing. */
+        PushTriangle~: (first: OverlayVertex, second: OverlayVertex, third: OverlayVertex) -> void {
+            if clipMinimums.length() == 0 {
+                vertices.push(first);
+                vertices.push(second);
+                vertices.push(third);
+                return;
+            }
+            minimum: Vec2 = clipMinimums[clipMinimums.length() - 1];
+            maximum: Vec2 = clipMaximums[clipMaximums.length() - 1];
+            if InsideClip(first, minimum, maximum) && InsideClip(second, minimum, maximum) && InsideClip(third, minimum, maximum) {
+                vertices.push(first);
+                vertices.push(second);
+                vertices.push(third);
+                return;
+            }
+            polygon~ Array<OverlayVertex>! = [first, second, third];
+            defer delete polygon;
+            for edge~ i32 = 0; edge < 4; edge++ {
+                clipped: Array<OverlayVertex>! = ClipPolygonToEdge(polygon, edge, minimum, maximum);
+                delete polygon;
+                polygon = clipped!;
+                if polygon.length() < 3 {
+                    return;
+                }
+            }
+            for corner~ usize = 1; corner + 1 < polygon.length(); corner++ {
+                vertices.push(polygon[0]);
+                vertices.push(polygon[corner]);
+                vertices.push(polygon[corner + 1]);
+            }
         }
 
         /** Text in the overlay's font, `scale` pixels per font pixel, with `\n` starting a new line; see `PushText`. */
@@ -661,7 +721,55 @@ lantern:::renderer :: namespace {
         /** Empties the overlay for the next frame, keeping its memory. */
         Clear~: () -> void {
             vertices.clear();
+            clipMinimums.clear();
+            clipMaximums.clear();
         }
+    }
+
+    /** True when the vertex is inside the clip rectangle, edges included. */
+    InsideClip :: (vertex: OverlayVertex, minimum: Vec2, maximum: Vec2) -> bool {
+        return vertex.position[0] >= minimum.x && vertex.position[0] <= maximum.x && vertex.position[1] >= minimum.y && vertex.position[1] <= maximum.y;
+    }
+
+    /** How far inside one edge of the clip rectangle a vertex is (negative outside): 0 left, 1 top, 2 right, 3 bottom. */
+    InsideDistance :: (vertex: OverlayVertex, edge: i32, minimum: Vec2, maximum: Vec2) -> f32 {
+        return when edge {
+            0 -> vertex.position[0] - minimum.x,
+            1 -> vertex.position[1] - minimum.y,
+            2 -> maximum.x - vertex.position[0],
+            default -> maximum.y - vertex.position[1]
+        };
+    }
+
+    /** The vertex `amount` of the way from `from` to `to`, its position, uv and colour all blended. */
+    BlendVertex :: (from: OverlayVertex, to: OverlayVertex, amount: f32) -> OverlayVertex {
+        blended~ OverlayVertex = from;
+        for component~ usize = 0; component < 2; component++ {
+            blended.position[component] = from.position[component] + (to.position[component] - from.position[component]) * amount;
+            blended.uv[component] = from.uv[component] + (to.uv[component] - from.uv[component]) * amount;
+        }
+        for channel~ usize = 0; channel < 4; channel++ {
+            blended.color[channel] = from.color[channel] + (to.color[channel] - from.color[channel]) * amount;
+        }
+        return blended;
+    }
+
+    /** A convex polygon cut by one edge of the clip rectangle (Sutherland-Hodgman), keeping what is inside it. */
+    ClipPolygonToEdge :: (polygon: Array<OverlayVertex>, edge: i32, minimum: Vec2, maximum: Vec2) -> Array<OverlayVertex>! {
+        kept~ Array<OverlayVertex>! = [];
+        for index~ usize = 0; index < polygon.length(); index++ {
+            current: OverlayVertex = polygon[index];
+            next: OverlayVertex = polygon[(index + 1) % polygon.length()];
+            currentDistance: f32 = InsideDistance(current, edge, minimum, maximum);
+            nextDistance: f32 = InsideDistance(next, edge, minimum, maximum);
+            if currentDistance >= 0.0f {
+                kept.push(current);
+            }
+            if (currentDistance >= 0.0f) != (nextDistance >= 0.0f) {
+                kept.push(BlendVertex(current, next, currentDistance / (currentDistance - nextDistance)));
+            }
+        }
+        return kept!;
     }
 
     /**

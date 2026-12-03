@@ -36,7 +36,10 @@ typedef enum lantern_chaos_ui_kind {
      * so the rest of the tree still works. */
     LANTERN_CHAOS_UI_UNSUPPORTED = 2,
     /* <icon icon="name">: a picture from the game's baked icon atlas. Its name is in `text`. */
-    LANTERN_CHAOS_UI_ICON = 3
+    LANTERN_CHAOS_UI_ICON = 3,
+    /* <scroll>: a column of children clipped to its box, which the engine scrolls and draws a
+     * scroll bar beside. */
+    LANTERN_CHAOS_UI_SCROLL = 4
 } lantern_chaos_ui_kind;
 
 /* Which event props a node has, as bits of lantern_chaos_ui_node.events. */
@@ -104,7 +107,10 @@ typedef enum lantern_chaos_ui_style_bits {
     LANTERN_CHAOS_UI_SET_Z_INDEX = 1ull << 25,
     LANTERN_CHAOS_UI_SET_SHADOW = 1ull << 26, /* shadow_color and shadow_blur (box-shadow) */
     LANTERN_CHAOS_UI_SET_WHITE_SPACE = 1ull << 27,
-    LANTERN_CHAOS_UI_SET_TEXT_OVERFLOW = 1ull << 28
+    LANTERN_CHAOS_UI_SET_TEXT_OVERFLOW = 1ull << 28,
+    LANTERN_CHAOS_UI_SET_SCROLLBAR_THUMB = 1ull << 29,
+    LANTERN_CHAOS_UI_SET_SCROLLBAR_TRACK = 1ull << 30,
+    LANTERN_CHAOS_UI_SET_SCROLLBAR_WIDTH = 1ull << 31
 } lantern_chaos_ui_style_bits;
 
 /* The values below are Cosmos's own enums, in Cosmos's order. */
@@ -167,6 +173,9 @@ typedef struct lantern_chaos_ui_style {
     lantern_chaos_ui_length left;
     int32_t white_space;   /* lantern_chaos_ui_white_space */
     int32_t text_overflow; /* lantern_chaos_ui_text_overflow */
+    lantern_chaos_ui_color scrollbar_thumb;
+    lantern_chaos_ui_color scrollbar_track;
+    float scrollbar_width;
 } lantern_chaos_ui_style;
 
 typedef struct lantern_chaos_ui_node {
@@ -186,6 +195,9 @@ typedef struct lantern_chaos_ui_node {
     lantern_chaos_ui_style style;
     lantern_chaos_ui_style hover;
     lantern_chaos_ui_style active;
+    /* <scroll keepInView={n}>: the index of the element child to keep scrolled into view, or
+     * -1 when it has none. */
+    int32_t keep_in_view;
 } lantern_chaos_ui_node;
 
 /* Starts Chaos on `runtime`: registers the `Component` base class, the `@signal` decorator,

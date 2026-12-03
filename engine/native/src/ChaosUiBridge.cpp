@@ -369,6 +369,18 @@ lantern_chaos_ui_style ExportStyle(const Cosmos::ResolvedStyle& Style) {
         Out.text_overflow = *Style.TextOverflowMode == Cosmos::TextOverflow::Ellipsis ? LANTERN_CHAOS_UI_ELLIPSIS : LANTERN_CHAOS_UI_CLIP;
         Mark(LANTERN_CHAOS_UI_SET_TEXT_OVERFLOW);
     }
+    if (Style.ScrollbarThumbColor) {
+        Out.scrollbar_thumb = ToColor(*Style.ScrollbarThumbColor);
+        Mark(LANTERN_CHAOS_UI_SET_SCROLLBAR_THUMB);
+    }
+    if (Style.ScrollbarTrackColor) {
+        Out.scrollbar_track = ToColor(*Style.ScrollbarTrackColor);
+        Mark(LANTERN_CHAOS_UI_SET_SCROLLBAR_TRACK);
+    }
+    if (Style.ScrollbarWidthLogical) {
+        Out.scrollbar_width = *Style.ScrollbarWidthLogical;
+        Mark(LANTERN_CHAOS_UI_SET_SCROLLBAR_WIDTH);
+    }
     return Out;
 }
 
@@ -409,6 +421,9 @@ lantern_chaos_ui_style MergeStyle(lantern_chaos_ui_style Base, const lantern_cha
     }
     if (Has(LANTERN_CHAOS_UI_SET_WHITE_SPACE)) Base.white_space = Over.white_space;
     if (Has(LANTERN_CHAOS_UI_SET_TEXT_OVERFLOW)) Base.text_overflow = Over.text_overflow;
+    if (Has(LANTERN_CHAOS_UI_SET_SCROLLBAR_THUMB)) Base.scrollbar_thumb = Over.scrollbar_thumb;
+    if (Has(LANTERN_CHAOS_UI_SET_SCROLLBAR_TRACK)) Base.scrollbar_track = Over.scrollbar_track;
+    if (Has(LANTERN_CHAOS_UI_SET_SCROLLBAR_WIDTH)) Base.scrollbar_width = Over.scrollbar_width;
     Base.set |= Over.set;
     return Base;
 }
@@ -517,7 +532,15 @@ struct lantern_chaos_ui {
             case Chaos::ChaosElementTag::Frame: Out.kind = LANTERN_CHAOS_UI_FRAME; break;
             case Chaos::ChaosElementTag::Text: Out.kind = LANTERN_CHAOS_UI_TEXT; break;
             case Chaos::ChaosElementTag::Icon: Out.kind = LANTERN_CHAOS_UI_ICON; break;
+            case Chaos::ChaosElementTag::Scroll: Out.kind = LANTERN_CHAOS_UI_SCROLL; break;
             default: Out.kind = LANTERN_CHAOS_UI_UNSUPPORTED; break;
+        }
+        Out.keep_in_view = -1;
+        if (Out.kind == LANTERN_CHAOS_UI_SCROLL) {
+            const auto KeepInView = Node->Numbers.find("keepInView");
+            if (KeepInView != Node->Numbers.end() && KeepInView->second >= 0.0F) {
+                Out.keep_in_view = static_cast<int32_t>(KeepInView->second);
+            }
         }
         if (Out.kind == LANTERN_CHAOS_UI_TEXT) {
             Out.text        = Node->Text().data();

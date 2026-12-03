@@ -309,6 +309,10 @@ Keep class names unique across the folder.
   `assets/icons.json`, which is all the game reads; the engine packs them, blown up four times with hard edges, into
   the overlay's font atlas, so icons draw with the text in one draw call and pixel art stays sharp. An unknown name
   draws nothing. The overflow check covers icons too (D-371).
+- **Scrolling**: `<scroll keepInView={cursor}>` holds a column taller than itself and shows only the part inside its box,
+  with a scroll bar at its right (`scrollbar-color`, `scrollbar-width`). Give it a height or `flex-grow`. The mouse wheel
+  scrolls it; `keepInView` scrolls a child into view whenever the number changes, and a focused button inside it is
+  brought into view too. Put the scroll inside a `<slot>` so `keepInView` follows a signal (D-372).
 - Errors in a component or a handler are reported as `UI: ...` like a failed hook. Stylesheet
   problems are logged as warnings.
 

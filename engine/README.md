@@ -165,7 +165,7 @@ renderer one frame at a time, and `../docs/application-and-game-loop.md` the sta
   messages), `Node.nox` and `Style.nox` (the bridge's snapshot as `UiNode`s with their resolved Cosmos `Style`s),
   `Layout.nox` (stacks in rows and columns with padding, margins, gaps, alignment, flex-grow and positioned boxes),
   `TextFit.nox` (text wrapped or cut with `…` to its room), `<icon>` drawn from the icons in the overlay atlas
-  (`renderer/IconAtlas.nox`, baked by `icons/IconBake.nox`) and `Draw.nox` (rounded and gradient boxes, borders, shadows
+  (`renderer/IconAtlas.nox`, baked by `icons/IconBake.nox`), `<scroll>` clipped with a scroll bar (`Overlay.PushClip`) and `Draw.nox` (rounded and gradient boxes, borders, shadows
   and text into the overlay). Only one `ChaosUi` runs at a time.
 - `src/physics/` is the Rust `physics` crate: `Geometry.nox` (triangles and closest points between points, segments
   and triangles), `World.nox` (`CollisionWorld`: static triangles in a uniform grid, kinematic bodies, capsule casts,
