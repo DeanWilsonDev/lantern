@@ -3452,3 +3452,29 @@ each bigger than before (60 to 64 tiles wide) and each with its own idea:
 **Why:** Dean asked for routes that grow more interesting further into the game. Every route keeps its trainers,
 hosts, wild monsters, signs and gates; only where they stand changed. Not reviewed by Dean: every layout and the
 moved cave doors. Regions 9 to 12, Feldweg, Fernweg, Herzsee and varied cave layouts come next.
+
+## D-367: Regions 9 to 12 get hand-drawn routes too
+
+The third step of D-363, on Dean's "keep going" (2026-12-03). The eight routes of regions 9 to 12 are drawn by hand at
+64 by 40 tiles:
+
+- Region 9: Bahndamm (the railway on a raised embankment, fenced off but for one level crossing, a halt, old sidings
+  with wagons, allotments and a stream bridge; the Bahntunnel door moved) and Kastanienhain (a gorge lined with cliffs
+  and crossed by two bridges, a chestnut hill on two terraces with a hut, and a mushroom glade).
+- Region 10: Kurpark (the Kurhaus behind a fountain pond with statues, hedged flower beds, a promenade, the
+  Gradierwerk, and a spa trail up two terraces to the Quellgrotte, whose door moved) and Gartenhang (an allotment club
+  climbing three terraces: fenced plots along the lower lanes, compost heaps and a pond in the middle, the clubhouse
+  on top).
+- Region 11: Seenplatte (an isthmus between two lakes, a jetty out to the fisher, the research station on an island
+  reached by boardwalks, and the Silberstollen behind a southern rise, whose door moved) and Wacholderheide (a juniper
+  heath with a dolmen on a raised hill, a field of erratic boulders with a trainer at the end of its path, a pond and a
+  shepherd's pen).
+- Region 12: Zeitenweg (a cobbled Roman road past a raised villa ruin, a temple ruin, an aqueduct and a stream bridge
+  to the wayside inn, with the Katakomben under a southern rise, whose door moved) and Kanalviertel (canals crossed by
+  bridges and a lock, the north bank raised above the water with houses along it, and back courtyards to the south).
+- A route with no walled-off pocket gets one (a ring of rocks or hedges), so the bike ramp's prize sits in it rather
+  than on a ledge at the map's edge.
+
+**Why:** Dean asked for routes that grow more interesting further into the game. Every route keeps its trainers,
+hosts, wild monsters, signs and gates; only where they stand changed. Not reviewed by Dean: every layout and the
+moved cave doors. Feldweg, Fernweg, Herzsee and varied cave layouts come next.
