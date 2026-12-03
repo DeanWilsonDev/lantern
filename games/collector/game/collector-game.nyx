@@ -18,6 +18,7 @@ DateTime :: import standard:::DateTime;
 Json :: import standard:::Json;
 OwnedInstance :: import OwnedInstance;
 JsonRead :: import JsonRead;
+InputSettings :: import InputSettings;
 Math :: import standard:::Math;
 Pack :: import Pack;
 People :: import People;
@@ -75,6 +76,7 @@ public:
     wantsTitleMenu~ bool = false;
     toast~ string = "";
     toastSeconds~ f32 = 0.0f;
+    loadNote~ string = "";
     lastEncounter~ string = "";
     battlesWon~ i32 = 0;
     battlesLost~ i32 = 0;
@@ -126,6 +128,7 @@ public:
     // `saveNewAtOnce` so the slot holds it from the start.
     Play~: (slot: string, startNew: bool, saveNewAtOnce: bool) -> void {
         saveSlot = slot;
+        loadNote = "";
         saved~ Progress? = null;
         if !startNew {
             saved = SaveFile:::Load(saveSlot, pack.id);
@@ -134,6 +137,12 @@ public:
         if loaded ~= saved {
             progress = loaded;
             progress.RecordWhatIsOwned(library);
+            missed := TeachMissedWords();
+            if missed > 0 {
+                loadNote = missed == 1
+                    ? `Trainers you beat taught you a word. ${WordHint()}`
+                    : `Trainers you beat taught you ${missed:d} words. ${WordHint()}`;
+            }
         } else {
             NewProgress();
             if saveNewAtOnce {
@@ -507,13 +516,14 @@ public:
             name := library.FindAction(wordId)?.displayName ?? wordId;
             return all == "" ? name : `${all}, ${name}`;
         }, "");
-        return { taught: true, message: `You learned ${names}. ${definition.type} monsters can use them now.` };
+        return { taught: true, message: `You learned ${names}. ${definition.type} monsters can use them now. Press ${InputSettings:::ShownKey("W", lantern:::input:::UsingGamepad())} to choose which words it fights with.` };
     }
 
     // The words a trainer teaches the first time it is beaten: `count` lexicon words the player doesn't have yet, taken in
     // turn from its monsters' types, no harder than the band its strongest monster would use. Says what was taught, or ""
     // for nothing (a pack without lexicon words, or a topic the player has all of).
     TeachWordsOf~: (challengeId: string, count: i32) -> string {
+        progress.SetFlag(`taught:${challengeId}`);
         guard challenge := library.FindChallenge(challengeId) return "";
         guard parameters := challenge.parameters return "";
         types~ Array<string> = [];
@@ -537,8 +547,20 @@ public:
         teacher := challenge.opponentName != "" ? challenge.opponentName : "The trainer";
         listed := taught.reduce((all: string, word: string) -> all == "" ? word : `${all}, ${word}`, "");
         return taught.length() == 1
-            ? `${teacher} taught you a word: ${listed}. Your monsters of its topic can use it now.`
-            : `${teacher} taught you ${taught.length():d} words: ${listed}. Your monsters of their topics can use them now.`;
+            ? `${teacher} taught you a word: ${listed}. Your monsters of its topic can use it now. ${WordHint()}`
+            : `${teacher} taught you ${taught.length():d} words: ${listed}. Your monsters of their topics can use them now. ${WordHint()}`;
+    }
+
+    TeachMissedWords~: () -> i32 {
+        before := progress.collectedWords.length();
+        flagsBefore := progress.flags;
+        for flag in flagsBefore {
+            guard flag.startsWith("won:") continue;
+            challengeId := flag.substring(4, flag.length() - 4);
+            guard !progress.HasFlag(`taught:${challengeId}`) continue;
+            TeachWordsOf(challengeId, BadgeOf(challengeId) != "" ? GYM_WORDS : TRAINER_WORDS);
+        }
+        return progress.collectedWords.length() - before;
     }
 
     // Marks the word moves in the texts on screen as met: a battle's prompt, its buttons and its pages, a word game's
@@ -617,6 +639,16 @@ public:
             }
         }
         return won;
+    }
+
+    WordHint :: () -> string {
+        gamepad := lantern:::input:::UsingGamepad();
+        return `Press ${InputSettings:::ShownKey("Tab", gamepad)}, then ${InputSettings:::ShownKey("W", gamepad)}, to give them to a monster.`;
+    }
+
+    ShowArrival~: (arrival: string) -> void {
+        ShowToast(loadNote != "" ? loadNote : arrival);
+        loadNote = "";
     }
 
     ShowToast~: (message: string) -> void {

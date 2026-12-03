@@ -3344,3 +3344,14 @@ havens; the battles belong on the routes and in the caves.
 
 **Why:** Dean's call. Moving rather than deleting keeps each region's battle count and difficulty. Not reviewed by
 Dean: which route each town's trainers went to. Mowing the town grass was his choice on a decision card.
+
+## D-370: Collected words are easy to find and use
+
+Dean (2026-12-03) couldn't find a way to give his monsters lexicon words. His save beat trainers before D-358, and
+trainers teach only on a first win, so it had none; a new game had none until the first trainer; and nothing said where
+to equip them. Now a save that loads teaches the words of every challenge it has won and not yet been taught by (the
+`taught:<challengeId>` flag, set whenever a trainer teaches), and the arrival toast says how many and "Press Tab, then
+W, to give them to a monster." A new German game starts with a Wortrolle beside its two Tees. A trainer's lesson ends
+with the same hint, and reading a scroll on the team screen says to press W. In the word chooser a collected word that
+isn't in use and has never been landed shows "New" where its level would be. Keys in these hints follow the gamepad
+when one is in use.
