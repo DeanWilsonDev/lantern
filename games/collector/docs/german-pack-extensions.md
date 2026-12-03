@@ -32,6 +32,9 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   5. Four dark caves, one per later region (Kristallhöhle, Moorgrotte, Windhöhle, Runengewölbe), each hold tougher wild
   monsters, two trainers, a cave master, a gift and a Satzbau for the region's hardest grammar (the verb bracket,
   side clauses, relative clauses and zu, then Konjunktiv II, Passiv and Genitiv).
+- A steep ramp (D-323): each region adds levels to every wild monster and trainer (+2, +4, +7, +10 after region 1).
+  Leaving a region needs its gym badge, its sentence-building games (its cave's too) and more words used right; from
+  the second gate on, the guard's challenge is a Satzbau exam of the region's grammar with only two misses.
 - Region 5 speaks only German (D-320): its people, trainers and teachers say nothing in English, and its lessons (der
   Genitiv, das Passiv, der Konjunktiv II, Relativsätze, um ... zu) explain grammar in simpler German, each hint a simpler
   sentence with the same meaning. Its monsters (Wissen and Gesellschaft, six lines) learn lexicon words.
@@ -49,8 +52,8 @@ The design is in `german-adventure-design.md`. This note lists every extension t
 - Items: Netz, Gutes Netz, Meisternetz, Tee, Kakao, Saft and Eintopf.
 
 All of it is written by `generate_german_pack.py`, `german_maps.py`, `german_regions.py`, `german_minigames.py`,
-`german_words.py`, `german_words_more.py`, `german_grammar.py`, `german_extras.py`, `german_caves.py` and
-`german_biomes.py` in the project files (`collector/tools/`); edit those
+`german_words.py`, `german_words_more.py`, `german_grammar.py`, `german_extras.py`, `german_caves.py`,
+`german_biomes.py`, `german_looks.py` and `german_ramp.py` in the project files (`collector/tools/`); edit those
 and run them again rather than editing the files by hand. Then bake with the
 `the-committed-baked-content-matches-the-calamus-files` test and `LANTERN_UPDATE_BAKED_CONTENT=1`.
 
