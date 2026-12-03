@@ -2638,3 +2638,15 @@ learn it. Weisenburg's gym also wants the Gelehrtenpfad's and the Runengewölbe'
 **Why:** Dean (2026-12-03) wants difficulty to ramp up fairly steeply, later regions to be hard, players to construct
 harder sentences as they learn more structures, and players who don't understand them to be incentivised to go back
 and learn them before continuing.
+
+## D-324: Every outdoor area gets three more trainers and its own Satzbau
+
+**Decision:** `collector/tools/german_density.py` adds three trainers to every outdoor area with wild monsters, after
+the hand-placed and route trainers. Their teams grow with the region (two monsters in region 1, up to five in region
+5), and their lines use the region's grammar: main clauses, then the verb bracket, side clauses, relative clauses and
+zu, and in region 5 German-only Konjunktiv II, Passiv and Genitiv. Every outdoor area also gets a Satzbau host with
+five sentences of its own in the same grammar. That is 57 trainers and 20 sentence games more, 100 hand-written
+sentences in all.
+
+**Why:** Dean (2026-12-03) wants a lot to do in each region, so players have enough chances to learn before the next
+one.

@@ -43,8 +43,9 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   (word order, questions, directions, the doctor, the café, modal verbs, Perfekt, the station, weil and dass, travel, wenn-clauses, wo and wohin) and
   Sortieren (articles, topics, plurals, haben or sein, separable verbs, case, clothes or body, wo or wohin, pleasant or
   unpleasant feelings), plus quizzes on opposites, numbers, family, the time, travel and feelings. Every one can be played again.
-- About 90 trainers: the hand-placed ones, two more in the tall grass of every outdoor area past Ahornbach, and two
-  sparring partners in every inn who can be fought again for coins.
+- About 160 trainers: the hand-placed ones, two more in the tall grass of every outdoor area past Ahornbach, three
+  more per area whose lines use the region's grammar (D-324), the four caves', and two sparring partners in every inn
+  who can be fought again for coins. Every outdoor area also has a Satzbau host with five sentences of its own.
 - A colours quiz and a shopping Satzbau in the shops.
 - In every outdoor area past Ahornbach, a word quiz and a word sort built from the topics of that area's wild
   monsters: adjective gaps and German for English nouns and verbs, then a topic sort (or an article sort where the area
@@ -53,7 +54,7 @@ The design is in `german-adventure-design.md`. This note lists every extension t
 
 All of it is written by `generate_german_pack.py`, `german_maps.py`, `german_regions.py`, `german_minigames.py`,
 `german_words.py`, `german_words_more.py`, `german_grammar.py`, `german_extras.py`, `german_caves.py`,
-`german_biomes.py`, `german_looks.py` and `german_ramp.py` in the project files (`collector/tools/`); edit those
+`german_biomes.py`, `german_looks.py`, `german_ramp.py` and `german_density.py` in the project files (`collector/tools/`); edit those
 and run them again rather than editing the files by hand. Then bake with the
 `the-committed-baked-content-matches-the-calamus-files` test and `LANTERN_UPDATE_BAKED_CONTENT=1`.
 
