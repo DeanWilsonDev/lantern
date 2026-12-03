@@ -2894,6 +2894,44 @@ weaker than the trainers in their own gym (Kurärztin Salvia's team was level 84
 **Why:** D-323's ramp meant every opponent in a region to be harder; the leaders were missed because their battle
 hangs off a gate, not a character.
 
+## D-338: Sternheim is the hub city, reached early, with roads into six regions
+
+**Decision:** Sternheim, the capital and the last gym's town, is rebuilt as a big city of four quarters (Mitte with the
+gym, the town hall, the theatre and the school; the Marktviertel; the Bahnhofsviertel; the Hafenviertel) and is the
+hub of the world. A road runs north from the Sonnenfeld (region 3) into the market quarter with no gate, so the city is
+open from the second badge on. Six more roads leave the city, into the Herzsee (region 4), the Ratswiese (5), the
+Auenwald (7), the Kastanienhain (9), the Wacholderheide (11) and the Kanalviertel (12). Each passes a city gate that is a
+copy of that region's own entrance gate (requirement and challenge), so winning the exam at either one opens both
+(`OpenGatesWonBy` opens every gate whose challenge was won). Most people in the city speak only German, at every level,
+so a player who comes early understands little and more on every visit; a tourist office, a few visitors and the
+Volkshochschule's teachers still put English in brackets. The city has no wild grass and no route trainers, only the
+gym, so its levels don't matter to an early visitor. It sells nine new items (three nets, six foods and drinks) across
+market stalls, a bakery and a department store with three counters, and teaches station announcements, café orders,
+wo and wohin, polite requests, indirect questions, the passive at the office, the Präteritum and subordinate clauses.
+The town hall's gift drops from eight master nets to three good nets, since it now comes early. No engine change.
+
+**Why:** Dean, 2026-12-03: "Turn one of the existing region's town and gym into the central city. maybe the final gym.
+you probably wont be able to battle the gym until you come back to it later but you should be able to access it way
+earlier" and "the design of the map should have all the regions kind of surrounding the city and you can go from the
+city to some of the other regions fairly easily directly from the city. make the world feel interconnected so that the
+city is the hub". He said fast travel wasn't what he meant. Sharing the entrance exams keeps the CEFR ramp (D-323)
+intact: the city is a crossroads, never a shortcut past a region's gate.
+
+**Where:** the pack generator's `german_city.py` (project files `collector/tools/`), hooked into `german_maps.all_maps`
+(before the enrichment passes, so density and biomes treat the quarters like any area) and `german_maps.build` (after
+the ramp, to copy the gates). It replaces region 12's small `sternheim` map and `sternheim-shop`, and carves each road
+into its region's area from the side nearest the city.
+
+Stallholders stand in booths: a new `booth` scenery piece (a back wall with shelves of wares under an awning on two
+poles) fills the row behind them, and a counter stands either side of them, so they face the square from a gap with
+nothing in front and the player talks to them face to face. The Marktviertel has five booths, the Hafen's fish market
+two. The city has its own heights: the market and harbour lie low and flat by the river (about two metres up), the
+station quarter a little higher, and Mitte is the upper town on a hill that climbs from every quarter's road to its
+gym on a raised square. Dean, 2026-12-03: "redesign the market stalls a little so the people are visible and easy to
+talk to. Maybe give them a booth" and "now that we have some vertically, it would be good to make sure that is
+represented in the main city too". `german_city.py` adds its road levels and quarter profiles to the terrain pass's
+tables itself.
+
 ## D-341: Ground has heights, and the German world climbs gradually into its mountains
 
 **Decision:** A collector tile map can carry `heights`, one character per tile, in quarter-metre levels
