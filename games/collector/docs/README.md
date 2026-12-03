@@ -18,11 +18,22 @@ LANTERN_SHADER_DIRECTORY=$PWD/shaders/compiled nox run --release -- ../games/col
 COLLECTOR_PACK=german LANTERN_SHADER_DIRECTORY=$PWD/shaders/compiled nox run --release -- ../games/collector
 ```
 
-Arrows or the left stick walk, E talks or reads, Tab opens the team, Esc saves and quits; with running shoes, Shift
+The game opens on a title menu with three save slots per pack. Each card shows where that game stands, who leads the
+team, the badges, how many were caught, the play time and when it was saved. An empty slot starts a new game; a full
+one offers Continue, Start over and Delete, and Start over and Delete each ask again with Keep it focused. The replaced
+save is still kept as `saves/<slot>-replaced.json`. A save from before the slots (`collector-<pack>.json`) moves into
+slot 1 the first time the menu opens. Saves are `saves/collector-<pack>-<n>.json` (`LANTERN_SAVE_DIRECTORY` moves them).
+
+Arrows or the left stick walk, E talks or reads, Tab opens the team, Esc saves and goes back to the title menu; with running shoes, Shift
 (X) runs, and with the bike, B (R1) gets on and off. In battle, 1 to 6 pick and
 Esc goes back out of a submenu. On the team screen, Up and Down choose, A and D turn the inn's pages, W chooses the selected monster's four
 words (Enter puts one in or takes it out), and I (Menu) opens the items to heal or boost it.
-`COLLECTOR_NEW_GAME=1` ignores the save. For screenshots, `COLLECTOR_SHOWCASE` opens a screen at the start:
+In every menu, the arrows, the D-pad and the left stick move focus to the nearest button that way, so Down in the
+battle menu's two by two grid goes to the button below.
+
+`COLLECTOR_SLOT=2` skips the title menu and plays slot 2, and with `COLLECTOR_NEW_GAME=1` starts it over. For
+screenshots, `COLLECTOR_SHOWCASE` opens a screen at the start: `title:1` (the title menu on slot 1's choices),
+`title:1:start-over` or `title:1:delete` (the question before that),
 `area:lindenstadt:19:20`, `ride:feldweg:14:19` (there on the bike), `battle:feldweg-lisa`, `wild:brotling`,
 `collection`, `collection:items`, `dialog:<id>` or `shop:<id>` (a dialog with a shop). `COLLECTOR_ITEMS=fahrrad:1,netz:3`
 fills the bag.

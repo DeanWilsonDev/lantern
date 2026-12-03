@@ -9,8 +9,11 @@ ItemUse :: import ItemUse;
 InputSettings :: import InputSettings;
 KeyHint :: import KeyHint;
 Screen :: import Screen;
+SaveSlots :: import SaveSlots;
 ShopMode :: import ShopMode;
 TeamMode :: import TeamMode;
+TitleMode :: import TitleMode;
+TitleOptionView :: import TitleOptionView;
 
 // Collector: a small creature-collector built to find out what the engine needs for one, without the engine or this
 // code knowing what is being collected. Walk a tile area, step into tall grass to meet things, battle with rules
@@ -28,9 +31,13 @@ TeamMode :: import TeamMode;
 //   shares: start the game, tick the toast and status line, publish debug values and save on the way out.
 // - The UI is Chaos (ui/*.chaos) styled with Cosmos (ui/*.cosmos), mounted once here.
 //
-// Settings, read from the environment: COLLECTOR_PACK picks the pack ("example" unless set). Flags, which the tests
-// can set too: COLLECTOR_GERMAN plays the German pack, COLLECTOR_NEW_GAME ignores the save, COLLECTOR_TEST plays with
-// fixed random numbers and its own save slot, and COLLECTOR_COLLECT_ALL starts owning every definition.
+// The game opens on the title menu (modes/title-mode.nyx), which has three save slots (game/save-slots.nyx).
+//
+// Settings, read from the environment: COLLECTOR_PACK picks the pack ("example" unless set), and COLLECTOR_SLOT (1 to 3)
+// skips the title menu and plays that slot. Flags, which the tests can set too: COLLECTOR_GERMAN plays the German pack,
+// COLLECTOR_NEW_GAME starts COLLECTOR_SLOT's game over (in a test: ignores the test save), COLLECTOR_TEST plays with
+// fixed random numbers and its own save slot and no title menu, COLLECTOR_MENU shows the title menu even so (with its own
+// "menutest" slots), and COLLECTOR_COLLECT_ALL starts owning every definition.
 // COLLECTOR_TEAM ("brotling:14,pfoetchen:5") adds those definitions at those levels first, and COLLECTOR_ITEMS
 // ("laufschuhe:1,netz:3") those items, for tests and screenshots.
 // COLLECTOR_FLAGS ("won:gym-welle,won:schwimmen-lehre") sets those progress flags, so a test can start with badges won.
@@ -48,8 +55,39 @@ public:
         SetTheScene();
         packId := PackId();
         testing := lantern:::engine:::Flag("COLLECTOR_TEST");
-        slot := testing ? `test-${packId}` : `collector-${packId}`;
-        game.Start(packId, slot, lantern:::engine:::Flag("COLLECTOR_NEW_GAME"), Seed(testing));
+        slotPrefix = testing ? (lantern:::engine:::Flag("COLLECTOR_MENU") ? "menutest" : "test") : "collector";
+        lantern:::ui:::SetNavigation(InputSettings:::MENU_PREVIOUS, InputSettings:::MENU_NEXT, InputSettings:::MENU_CONFIRM);
+        lantern:::ui:::SetDirections(InputSettings:::MENU_UP, InputSettings:::MENU_DOWN, InputSettings:::MENU_LEFT, InputSettings:::MENU_RIGHT);
+        uiMount = lantern:::ui:::Mount("ui/game-screen.chaos", "GameScreen");
+        showcase := lantern:::engine:::Setting("COLLECTOR_SHOWCASE");
+        chosenSlot := WholeNumber(lantern:::engine:::Setting("COLLECTOR_SLOT"));
+        if !ShowsTitleMenu(testing, showcase, chosenSlot) {
+            game.Start(packId, `${slotPrefix}-${packId}`, lantern:::engine:::Flag("COLLECTOR_NEW_GAME"), Seed(testing));
+            game.savesProgress = testing;
+            BeginPlaying(showcase);
+            return;
+        }
+        game.LoadPack(packId, Seed(testing));
+        game.hasTitleMenu = true;
+        SaveSlots:::MoveSingleSaveIntoFirstSlot(slotPrefix, packId);
+        if chosenSlot >= 1 && chosenSlot <= SaveSlots:::SLOT_COUNT {
+            game.Play(SaveSlots:::SlotName(slotPrefix, packId, chosenSlot), lantern:::engine:::Flag("COLLECTOR_NEW_GAME"), true);
+            BeginPlaying(showcase);
+            return;
+        }
+        ShowTitleMenu();
+        if showcase.startsWith("title:") {
+            parts := showcase.split(":");
+            title ~= new TitleMode(game, slotPrefix);
+            title.openedSlot = WholeNumber(parts[1]);
+            title.openedAction = parts.length() > 2 ? parts[2] : "";
+            lantern:::modes:::PopAll();
+            lantern:::modes:::Push(title);
+        }
+    }
+
+    // Adds what the debug settings ask for to the game being played, then walks off into the world.
+    BeginPlaying~: (showcase: string) -> void {
         AddTeam(lantern:::engine:::Setting("COLLECTOR_TEAM"));
         AddItems(lantern:::engine:::Setting("COLLECTOR_ITEMS"));
         for flag in lantern:::engine:::Setting("COLLECTOR_FLAGS").split(",") {
@@ -64,14 +102,18 @@ public:
                 }
             }
         }
-        lantern:::ui:::SetNavigation(InputSettings:::MENU_PREVIOUS, InputSettings:::MENU_NEXT, InputSettings:::MENU_CONFIRM);
-        uiMount = lantern:::ui:::Mount("ui/game-screen.chaos", "GameScreen");
         lantern:::modes:::Push(new ExploreMode(game));
         game.ShowToast(`${game.pack.displayName}: ${game.area.displayName}`);
-        StageShowcase(lantern:::engine:::Setting("COLLECTOR_SHOWCASE"));
+        StageShowcase(showcase);
     }
 
     OnUpdate~: (frameSeconds: f32) -> void {
+        if game.wantsTitleMenu {
+            game.wantsTitleMenu = false;
+            game.LeaveSlot();
+            lantern:::modes:::PopAll();
+            ShowTitleMenu();
+        }
         game.Tick(frameSeconds);
         PublishDebugValues();
     }
@@ -82,6 +124,22 @@ public:
     }
 
 private:
+    slotPrefix~ string = "";
+
+    // The title menu (and its slots) is used unless this is a test, or a showcase that doesn't name a slot to play;
+    // COLLECTOR_MENU uses it in a test too. Outside the tests, a showcase without a slot saves nothing.
+    ShowsTitleMenu :: (testing: bool, showcase: string, chosenSlot: i32) -> bool {
+        guard !lantern:::engine:::Flag("COLLECTOR_MENU") return true;
+        guard !testing return false;
+        return showcase == "" || chosenSlot > 0 || showcase.startsWith("title:");
+    }
+
+    // Puts up the title menu over the area of the newest saved game (the start area when there is none).
+    ShowTitleMenu~: () -> void {
+        game.ShowBackdrop(SaveSlots:::Newest(game, slotPrefix));
+        lantern:::modes:::Push(new TitleMode(game, slotPrefix));
+    }
+
     PackId :: () -> string {
         chosen := lantern:::engine:::Setting("COLLECTOR_PACK");
         guard chosen == "" return chosen;
@@ -144,7 +202,8 @@ private:
         return value;
     }
 
-    // For screenshots: COLLECTOR_SHOWCASE=collection (the team screen; collection:words opens its word chooser and
+    // For screenshots: COLLECTOR_SHOWCASE=title:<slot> opens the title menu on that slot's choices, and
+    // title:<slot>:start-over or title:<slot>:delete on the question before that; COLLECTOR_SHOWCASE=collection (the team screen; collection:words opens its word chooser and
     // collection:items its items), battle:<challengeId>, wild:<definitionId> or
     // dialog:<dialogId> opens that screen at the start, as does shop:<dialogId> for a dialog with a shop effect; area:<areaId>[:x:z] starts in that area, and ride:<areaId>[:x:z] there on the bike (with COLLECTOR_ITEMS=fahrrad). A battle or wild showcase
     // can add the choices to make first, counted from 1: battle:museum-saetze:1,2 or wild:brotling:1. A battle's picks ending in
@@ -248,6 +307,10 @@ private:
         lantern:::debug:::SetValue("Collector/LeadWords", LeadWords());
         lantern:::debug:::SetValue("Collector/LeadPoolWords", LeadPoolWords());
         lantern:::debug:::SetValue("Collector/LeadBoosts", LeadBoosts());
+        lantern:::debug:::SetValue("Title/Slots", TitleSlotsText());
+        lantern:::debug:::SetValue("Title/Options", game.ui.titleOptions.reduce((all: string, option: TitleOptionView) -> all == "" ? option.label : `${all} | ${option.label}`, ""));
+        lantern:::debug:::SetValue("Title/Message", game.ui.titleMessage);
+        lantern:::debug:::SetValue("Collector/PlaySeconds", `${i32(game.progress.playSeconds):d}`);
         lantern:::debug:::SetValue("Battle/Prompt", Joined(game.ui.battlePromptRows, " "));
         lantern:::debug:::SetValue("Battle/Text", Joined(game.ui.battleRows, " "));
         lantern:::debug:::SetValue("Battle/Choices", `${game.ui.choices.length():d}`);
@@ -256,6 +319,16 @@ private:
         lantern:::debug:::SetValue("Battle/Layout", game.ui.battleLayout);
         lantern:::debug:::SetValue("Battle/Phase", game.battlePhase);
         lantern:::debug:::SetValue("Battle/ExpectedChoice", `${game.battleExpectedChoice + 1:d}`);
+    }
+
+    // The title menu's slots for the tests: "1:empty 2:Ahornbach: home 3:unreadable", each by where its game stands.
+    TitleSlotsText :: () -> string {
+        shown~ Array<string> = [];
+        for slot in game.ui.titleSlots {
+            state := slot.empty ? "empty" : (slot.unreadable ? "unreadable" : slot.place);
+            shown.add(`${slot.number:d}:${state}`);
+        }
+        return Joined(shown, " ");
     }
 
     // What the player carries, "netz:3 tee:2", in the pack's item order, for the tests.
@@ -303,7 +376,8 @@ private:
             Battle -> "battle",
             Table -> "table",
             Collection -> "team",
-            Shop -> "shop"
+            Shop -> "shop",
+            Title -> "title"
         };
     }
 }

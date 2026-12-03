@@ -3022,3 +3022,32 @@ matter and no folder is sorted. A pass over the collector takes 32 frames, the w
 within about a second. An edit that keeps a file's size and lands within the file system's time resolution of the last
 write isn't seen, which neither APFS nor ext4 (nanoseconds) makes likely. Whether a game run directly should leave hot
 reload off by default is a separate card. Not reviewed by Dean.
+
+## D-344: Collector: a title menu with three save slots
+
+- The collector opens on a title menu (`modes/title-mode.nyx`, `ui/title-screen.chaos`) over the area of the newest
+  saved game. Each pack has three slots, saved as `collector-<pack>-<n>`; the tests keep `test-<pack>` and play it
+  without the menu, and `COLLECTOR_MENU` gives a test the menu with its own `menutest-<pack>-<n>` slots.
+- A slot card shows the area, the team's lead, badges, how many were caught, the play time and when it was saved. The
+  save format goes to version 3 for the play time (`playSeconds`) and the time it was saved (`savedAt`); version 2
+  saves still load, with neither.
+- An empty slot starts a new game at once and saves it. Start over and Delete ask a second time with Keep it focused,
+  and copy the save to `<slot>-replaced` first, so the last game replaced in a slot can be brought back by hand.
+- The one save from before the slots moves into slot 1 when slot 1 is empty, so a running game carries on.
+- Esc while walking saves and goes back to the title menu instead of quitting; Quit is on the menu.
+  `COLLECTOR_SLOT=<n>` skips the menu.
+
+**Why:** Dean (2026-12-03) wanted a main menu with about three save slots, to keep a few games going and to start new
+ones and overwrite old ones safely.
+
+## D-345: Menu focus moves by direction
+
+- `lantern:::ui:::SetDirections(up, down, left, right)` names the actions that move focus to the nearest button that
+  way (`ChaosUi.NearestButton`: past the focused button's centre that way, scored by the distance that way plus twice
+  the distance across). The opposite direction goes straight back to where the last one came from, so Down then Up
+  always undoes, even between rows of different widths. A direction wins over previous and next in the same frame.
+- The collector binds the arrows, the D-pad and the left stick to the four directions and keeps previous and next for
+  the screens that move their own cursor (the team screen).
+
+**Why:** Dean (2026-12-03): in the two by two battle menu, Down moved to the next button along, which on the top right
+one is the bottom left. Down should go down.
