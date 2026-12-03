@@ -28,6 +28,11 @@ Arrows or the left stick walk, E talks or reads, Tab opens the team, Esc saves a
 (X) runs, and with the bike, B (R1) gets on and off. In battle, 1 to 6 pick and
 Esc goes back out of a submenu. On the team screen, Up and Down choose, A and D turn the inn's pages, W chooses the selected monster's four
 words (Enter puts one in or takes it out), and I (Menu) opens the items to heal or boost it.
+C (View on a gamepad), while walking or on the team screen, opens the compendium: every monster in the pack (??? until
+met, with how many are seen and caught) and a dictionary of the words met so far, each unknown, seen, learning or
+learnt. C switches between the two, X (X) opens the filters (status, type or topic, level, region, kind: Left and
+Right choose one, Up and Down change it), and S (Y) searches: type letters, or pick them with the D-pad and add them
+with A; Backspace (X) takes one off.
 In every menu, the arrows, the D-pad and the left stick move focus to the nearest button that way, so Down in the
 battle menu's two by two grid goes to the button below.
 
@@ -35,7 +40,8 @@ battle menu's two by two grid goes to the button below.
 screenshots, `COLLECTOR_SHOWCASE` opens a screen at the start: `title:1` (the title menu on slot 1's choices),
 `title:1:start-over` or `title:1:delete` (the question before that),
 `area:lindenstadt:19:20`, `ride:feldweg:14:19` (there on the bike), `battle:feldweg-lisa`, `wild:brotling`,
-`collection`, `collection:items`, `dialog:<id>` or `shop:<id>` (a dialog with a shop). `COLLECTOR_ITEMS=fahrrad:1,netz:3`
+`collection`, `collection:items`, `compendium:monsters` or `compendium:words` (with a search and a status filter:
+`compendium:words:fo:5`), `dialog:<id>` or `shop:<id>` (a dialog with a shop). `COLLECTOR_ITEMS=fahrrad:1,netz:3`
 fills the bag.
 
 The screens are Chaos components in `ui/`, styled in `ui/*.cosmos` (the palette is at the top of `global.cosmos`). The

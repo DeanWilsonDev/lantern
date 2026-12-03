@@ -87,6 +87,8 @@ Defaults are in brackets. A field left out takes its default.
 | `duplicatesAllowed` | bool [true] | False: collecting a definition already owned adds nothing. |
 | `battleRuleSetId` | text ["monster-battle"] | The rule set wild battles use. |
 | `moveCheckId` | text [""] | The move check that asks a question before each action lands; none when empty. |
+| `regions` | list of `name`, `label`, `areaIds` [none] | The compendium's region filter. An area is in the region listing its id, or the longest id it starts with followed by `-` (`weisenburg-gym` is in the region listing `weisenburg`). `label` is shown beside the name ("Region 2 (A1.2)"). |
+| `wordLevelNames` | list of text [none] | What the compendium calls each action `level`, level 1 first ("A1", "A2"). A level without a name is "Level 3". |
 
 ### Definition
 
@@ -141,8 +143,9 @@ player's monsters know it (`game/word-colours.nyx`); a pack without it shows pla
 
 A sentence is coloured only when at least half of its words are forms or little words, and never inside brackets, so
 English pages and glosses stay plain. A word is **learnt** when a monster the player owns has it at the top word level,
-**learning** when one knows it below that, **seen** when the player has read it in a text box before, and **unknown**
-otherwise. The pack's generator writes this file, so the game only looks words up.
+**learning** when one knows it below that, **seen** when the player has met it before, and **unknown** otherwise. A
+word is met when it is read in a text box, a battle's prompt, buttons or pages, a word game's tiles or a shop, by the
+same rule (only in sentences in the pack's language), and when one of the player's monsters learns it. The pack's generator writes this file, so the game only looks words up.
 
 ### Item
 
@@ -357,8 +360,9 @@ as much again when it was featured, and ×0.6 when it is the same action as the 
 
 ## Progress and saves
 
-The game saves one JSON file per slot (`collector-<pack>.json`) holding a type name, a save format version (2) and the
-value. A save from another version starts a new game. The value is:
+The game saves one JSON file per slot (`collector-<pack>.json`) holding a type name, a save format version (4) and the
+value. A save from a newer game, or from before version 2, starts a new game; versions 2 and 3 load, and after any
+load every owned monster counts as seen and caught and every word it has learned as met. The value is:
 
 | Field | Meaning |
 | --- | --- |
@@ -369,7 +373,8 @@ value. A save from another version starts a new game. The value is:
 | `coins`, `items` | Money and the bag. |
 | `flags` | Every flag set. |
 | `seen` | Definitions met. |
-| `seenWords` | Actions the player has read in a text box. Missing in older saves, which read as none. |
+| `caught` | Definitions ever owned, kept when one evolves. Missing before version 4. |
+| `seenWords` | Actions the player has met, each with the area it was first met in (`"essen": "feldweg"`, or `""` when that isn't known). Before version 4 it was a list of action ids, read with no area. |
 | `currentAreaId`, `tileX`, `tileZ` | Where the player stands. |
 | `healAreaId`, `healX`, `healZ` | Where the player wakes after losing. |
 | `unlockedAreaIds` | Areas opened by gates. |
