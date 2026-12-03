@@ -6,6 +6,7 @@ Progress :: import Progress;
 Shapes :: import Shapes;
 TileKind :: import TileKind;
 TileMap :: import TileMap;
+Terrain :: import Terrain;
 TileSpace :: import TileSpace;
 
 // The 3D world of one area, built from its tile map out of the shapes in world/shapes.nyx. Nothing here knows what the
@@ -23,6 +24,11 @@ TileSpace :: import TileSpace;
 // The map's look (AreaLook) colours the leaves, the tall grass and the water, so a snowy pass, an autumn wood and a moor
 // built from the same pieces still look like different places. In a dark area (a cave) every glowing piece also asks the
 // atmosphere for a point light, so lamps, torches and crystals light the rock around them.
+//
+// Raised ground (the terrain's heights) stands on columns of earth: a run of tiles at one height is a column of the
+// ground's colour on top and a darker one below, so a hillside reads as terraces and a mountainside as a wall of rock.
+// Every piece stands on the ground of its own tile, and a stairs tile is a flight of four steps climbing towards its
+// higher neighbour.
 AreaScene :: class {
 public:
     gateEntities~ Dictionary<string, i64> = {};
@@ -30,6 +36,7 @@ public:
     // Tiles ("x,z") whose piece isn't drawn: a boulder that was moved, a dark passage that is lit. The game fills it
     // before each Build (CollectorGame.HiddenPieces).
     hiddenPieces~ Dictionary<string, bool> = {};
+    terrain~ Terrain = new Terrain();
 
     static GROUP :: "area";
     static GrassGreens :: () -> Array<string> {
@@ -71,6 +78,12 @@ public:
     }
 
     static WOOD :: "8A6A48";
+    static STONE :: "B4ACA0";
+    static EARTH :: "6A5A48";
+    static EARTH_MIX :: 0.6f;
+    static HEX_DIGITS :: "0123456789ABCDEF";
+    static FIRST_STOREY :: 2.4f;
+    static UPPER_STOREY :: 1.6f;
     static DARK_WOOD :: "5E4632";
 
     // Spawns the area. A gate the player has opened (`opened:<gateId>` in the progress) isn't built.
@@ -117,16 +130,17 @@ private:
         width := map.Width();
         runStart~ i32 = 0;
         for x~ i32 = 1; x <= width; x++ {
-            ending := x == width || GroundColor(map, map.TileAt(x, z)) != GroundColor(map, map.TileAt(runStart, z));
+            ending := x == width || GroundColor(map, map.TileAt(x, z)) != GroundColor(map, map.TileAt(runStart, z))
+                || DrawnLevel(x, z) != DrawnLevel(runStart, z);
             if ending {
-                Slab(shapes, `ground ${runStart:d},${z:d}`, runStart, x - 1, z, -0.05f, 0.1f, GroundColor(map, map.TileAt(runStart, z)));
+                Ground(shapes, runStart, x - 1, z, GroundColor(map, map.TileAt(runStart, z)));
                 runStart = x;
             }
         }
         pieceStart~ i32 = 0;
         for x~ i32 = 1; x <= width; x++ {
             first := map.TileAt(pieceStart, z);
-            ending := x == width || !SameRun(map.TileAt(x, z), first);
+            ending := x == width || !SameRun(map.TileAt(x, z), first) || terrain.LevelAt(x, z) != terrain.LevelAt(pieceStart, z);
             if ending {
                 BuildRun(map, first, pieceStart, x - 1, z, shapes);
                 pieceStart = x;
@@ -134,6 +148,12 @@ private:
         }
         for x~ i32 = 0; x < width; x++ {
             BuildPiece(map.TileAt(x, z), x, z, progress, shapes, atmosphere);
+            if terrain.IsStairs(x, z) {
+                Steps(map.TileAt(x, z), x, z, shapes);
+            }
+            if terrain.SlopeAt(x, z) != 0 {
+                Slope(map, x, z, shapes);
+            }
         }
     }
 
@@ -146,38 +166,39 @@ private:
     }
 
     BuildRun~: (map: TileMap, tile: LegendEntry, fromX: i32, toX: i32, z: i32, shapes~ Shapes) -> void {
+        ground := terrain.GroundY(fromX, z);
         when tile.piece {
             "hedge" -> {
-                Slab(shapes, `hedge ${fromX:d},${z:d}`, fromX, toX, z, 0.45f, 0.9f, "4A7A36");
+                Slab(shapes, `hedge ${fromX:d},${z:d}`, fromX, toX, z, ground + 0.45f, 0.9f, "4A7A36");
             },
             "wall" -> {
-                Slab(shapes, `wall ${fromX:d},${z:d}`, fromX, toX, z, 1.0f, 2.0f, tile.color == "" ? "D8CDB0" : tile.color);
+                Slab(shapes, `wall ${fromX:d},${z:d}`, fromX, toX, z, ground + 1.0f, 2.0f, tile.color == "" ? "D8CDB0" : tile.color);
             },
             "water" -> {
-                water := Slab(shapes, `water ${fromX:d},${z:d}`, fromX, toX, z, 0.0f, 0.06f, tile.color == "" ? look.water : tile.color);
+                water := Slab(shapes, `water ${fromX:d},${z:d}`, fromX, toX, z, ground + 0.0f, 0.06f, tile.color == "" ? look.water : tile.color);
                 lantern:::world:::SetSurface(water, 0.0f, 0.08f, "000000");
             },
             "forest" -> {
-                Slab(shapes, `forest ${fromX:d},${z:d}`, fromX, toX, z, 1.3f, 2.6f, tile.color == "" ? "2E5530" : tile.color);
+                Slab(shapes, `forest ${fromX:d},${z:d}`, fromX, toX, z, ground + 1.3f, 2.6f, tile.color == "" ? "2E5530" : tile.color);
                 for x~ i32 = fromX; x <= toX; x++ {
                     if (x + z) % 3 == 0 {
-                        top := TileSpace:::Centre(x, z);
+                        top := terrain.Centre(x, z);
                         size := 1.2f + 0.6f * Variation(x, z, 80);
                         shapes.Part(GROUP, `forest top ${x:d},${z:d}`, -1, shapes.cone, At(top, 0.0f, 2.5f, 0.0f), { x: size, y: size, z: size }, Pick(["2F6B3A", "377842", "2A5E34"], x, z, 81));
                     }
                 }
             },
             "cliff" -> {
-                Slab(shapes, `cliff ${fromX:d},${z:d}`, fromX, toX, z, 1.4f, 2.8f, tile.color == "" ? "6E6860" : tile.color);
+                Slab(shapes, `cliff ${fromX:d},${z:d}`, fromX, toX, z, ground + 1.4f, 2.8f, tile.color == "" ? "6E6860" : tile.color);
                 for x~ i32 = fromX; x <= toX; x++ {
-                    top := TileSpace:::Centre(x, z);
+                    top := terrain.Centre(x, z);
                     lump := 0.7f + 0.6f * Variation(x, z, 90);
                     shapes.Part(GROUP, `cliff top ${x:d},${z:d}`, -1, shapes.sphere, At(top, (Variation(x, z, 91) - 0.5f) * 0.4f, 2.8f, 0.0f), { x: 1.2f * lump, y: 0.7f * lump, z: 1.2f * lump }, Pick(["7A746A", "68625A", "857E72"], x, z, 92));
                 }
             },
             "fence" -> {
-                Rail(shapes, `fence ${fromX:d},${z:d}`, fromX, toX, z, 0.55f);
-                Rail(shapes, `fence low ${fromX:d},${z:d}`, fromX, toX, z, 0.3f);
+                Rail(shapes, `fence ${fromX:d},${z:d}`, fromX, toX, z, ground + 0.55f);
+                Rail(shapes, `fence low ${fromX:d},${z:d}`, fromX, toX, z, ground + 0.3f);
             },
             default -> { }
         }
@@ -200,7 +221,7 @@ private:
 
     // The tile's own piece, for what isn't built as a run.
     BuildPiece~: (tile: LegendEntry, x: i32, z: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
-        centre := TileSpace:::Centre(x, z);
+        centre := terrain.Centre(x, z);
         name := `${tile.piece} ${x:d},${z:d}`;
         guard !hiddenPieces.containsKey(`${x:d},${z:d}`);
         if tile.kind == TileKind:::Zone && tile.piece == "" {
@@ -436,7 +457,7 @@ private:
 
     // Two or three blades of tall grass on a zone tile, leaning a little differently on every tile.
     Tufts~: (shapes~ Shapes, x: i32, z: i32) -> void {
-        centre := TileSpace:::Centre(x, z);
+        centre := terrain.Centre(x, z);
         for index~ i32 = 0; index < 3; index++ {
             offsetX := (Variation(x, z, 40 + index) - 0.5f) * 0.6f;
             offsetZ := (Variation(x, z, 50 + index) - 0.5f) * 0.6f;
@@ -445,9 +466,13 @@ private:
         }
     }
 
-    // A house over a rectangle of wall tiles: walls, a gable roof, a door wherever an exit tile is the doorstep just south
-    // of it, and windows between.
+    // A house over a rectangle of wall tiles: walls a storey high for each of its floors, a gable roof, a door wherever an
+    // exit tile is the doorstep just south of it, and a row of windows on every floor. It stands on the ground of its
+    // north-west tile.
     BuildBuilding~: (map: TileMap, building: MapBuilding, shapes~ Shapes) -> void {
+        base := terrain.GroundY(building.x, building.z);
+        floors := building.floors < 1 ? 1 : building.floors;
+        wallHeight := FIRST_STOREY + f32(floors - 1) * UPPER_STOREY;
         northWest := TileSpace:::Centre(building.x, building.z);
         southEast := TileSpace:::Centre(building.x + building.width - 1, building.z + building.depth - 1);
         centreX := (northWest.x + southEast.x) * 0.5f;
@@ -455,22 +480,115 @@ private:
         width := f32(building.width) * TileSpace:::TILE_SIZE;
         depth := f32(building.depth) * TileSpace:::TILE_SIZE;
         name := `building ${building.x:d},${building.z:d}`;
-        shapes.Part(GROUP, name, -1, shapes.cube, { x: centreX, y: 1.2f, z: centreZ }, { x: width - 0.1f, y: 2.4f, z: depth - 0.1f }, building.wallColor);
-        shapes.Part(GROUP, name, -1, shapes.roof, { x: centreX, y: 2.4f, z: centreZ }, { x: width + 0.3f, y: 1.3f, z: depth + 0.4f }, building.roofColor);
+        shapes.Part(GROUP, name, -1, shapes.cube, { x: centreX, y: base + wallHeight * 0.5f, z: centreZ }, { x: width - 0.1f, y: wallHeight, z: depth - 0.1f }, building.wallColor);
+        shapes.Part(GROUP, name, -1, shapes.roof, { x: centreX, y: base + wallHeight, z: centreZ }, { x: width + 0.3f, y: 1.3f, z: depth + 0.4f }, building.roofColor);
+        for floor~ i32 = 1; floor < floors; floor++ {
+            shapes.Part(GROUP, name, -1, shapes.cube, { x: centreX, y: base + FIRST_STOREY + f32(floor - 1) * UPPER_STOREY, z: centreZ }, { x: width + 0.02f, y: 0.12f, z: depth + 0.02f }, Shade(building.wallColor, 0.8f));
+        }
         front := southEast.z + 0.5f * TileSpace:::TILE_SIZE;
         doorstepRow := building.z + building.depth;
         for x~ i32 = building.x; x < building.x + building.width; x++ {
             tileX := TileSpace:::Centre(x, doorstepRow).x;
-            if map.TileAt(x, doorstepRow).kind == TileKind:::Exit {
-                shapes.Part(GROUP, name, -1, shapes.cube, { x: tileX, y: 0.75f, z: front }, { x: 0.7f, y: 1.5f, z: 0.08f }, "6A4A30");
+            isDoor := map.TileAt(x, doorstepRow).kind == TileKind:::Exit;
+            if isDoor {
+                shapes.Part(GROUP, name, -1, shapes.cube, { x: tileX, y: base + 0.75f, z: front }, { x: 0.7f, y: 1.5f, z: 0.08f }, "6A4A30");
             } else if (x - building.x) % 2 == 1 || building.width <= 3 {
-                window := shapes.Part(GROUP, name, -1, shapes.cube, { x: tileX, y: 1.4f, z: front }, { x: 0.5f, y: 0.5f, z: 0.06f }, "BFD8E8");
-                lantern:::world:::SetSurface(window, 0.0f, 0.1f, "000000");
+                Window(shapes, name, tileX, base + 1.4f, front);
+            }
+            if (x - building.x) % 2 == 1 || building.width <= 3 || isDoor {
+                for floor~ i32 = 1; floor < floors; floor++ {
+                    Window(shapes, name, tileX, base + FIRST_STOREY + f32(floor - 1) * UPPER_STOREY + 0.9f, front);
+                }
             }
         }
     }
 
+    Window~: (shapes~ Shapes, name: string, x: f32, y: f32, front: f32) -> void {
+        window := shapes.Part(GROUP, name, -1, shapes.cube, { x: x, y: y, z: front }, { x: 0.5f, y: 0.5f, z: 0.06f }, "BFD8E8");
+        lantern:::world:::SetSurface(window, 0.0f, 0.1f, "000000");
+    }
+
+    // The level the ground of a tile is drawn at: its own, except a stairs tile, whose ground is the foot of its flight.
+    DrawnLevel :: (x: i32, z: i32) -> i32 {
+        level := terrain.LevelAt(x, z);
+        return terrain.IsStairs(x, z) ? level - Terrain:::STAIR_RISE / 2 : level;
+    }
+
+    // The ground under tiles fromX to toX of row z. Flat ground is a thin slab; raised ground is a column of earth with
+    // the ground's colour as its top, so the side of a hill or a terrace shows as earth or rock.
+    Ground~: (shapes~ Shapes, fromX: i32, toX: i32, z: i32, color: string) -> void {
+        top := f32(DrawnLevel(fromX, z)) * Terrain:::LEVEL_HEIGHT;
+        name := `ground ${fromX:d},${z:d}`;
+        if top <= 0.0f {
+            Slab(shapes, name, fromX, toX, z, top - 0.05f, 0.1f, color);
+            return;
+        }
+        Slab(shapes, name, fromX, toX, z, top - 0.06f, 0.12f, color);
+        bottom := -0.1f;
+        Slab(shapes, `earth ${fromX:d},${z:d}`, fromX, toX, z, (top - 0.12f + bottom) * 0.5f, top - 0.12f - bottom, Mix(color, EARTH, EARTH_MIX));
+    }
+
+    // A flight of four steps across a stairs tile, from half a flight below the tile's level to half a flight above,
+    // climbing towards whichever neighbour is higher.
+    Steps~: (tile: LegendEntry, x: i32, z: i32, shapes~ Shapes) -> void {
+        level := terrain.LevelAt(x, z);
+        direction := terrain.StairsUphillOf(x, z);
+        alongX := direction == 2 || direction == 4;
+        upward := direction == 2 || direction == 3 ? 1.0f : -1.0f;
+        foot := f32(level - Terrain:::STAIR_RISE / 2) * Terrain:::LEVEL_HEIGHT;
+        stepCount := Terrain:::STAIR_RISE;
+        stepDepth := 1.0f / f32(stepCount);
+        color := tile.color == "" ? STONE : Shade(tile.color, 0.85f);
+        for index~ i32 = 0; index < stepCount; index++ {
+            top := foot + f32(index + 1) * Terrain:::LEVEL_HEIGHT;
+            offset := (-0.5f + stepDepth * (f32(index) + 0.5f)) * upward;
+            height := top - foot + 0.05f;
+            position: lantern:::math:::Vec3 = { x: f32(x) + (alongX ? offset : 0.0f), y: foot - 0.05f + height * 0.5f, z: f32(z) + (alongX ? 0.0f : offset) };
+            size: lantern:::math:::Vec3 = { x: alongX ? stepDepth : 1.0f, y: height, z: alongX ? 1.0f : stepDepth };
+            shapes.Part(GROUP, `step ${x:d},${z:d}`, -1, shapes.cube, position, size, index % 2 == 0 ? color : Shade(color, 0.92f));
+        }
+    }
+
+    // A ramp over a sloping tile, from its own level on the downhill side to one level up on the uphill side, in the
+    // colour of its ground.
+    Slope~: (map: TileMap, x: i32, z: i32, shapes~ Shapes) -> void {
+        direction := terrain.SlopeAt(x, z);
+        downhill: lantern:::math:::Vec3 = { x: f32(-Terrain:::DirectionX(direction)), z: f32(-Terrain:::DirectionZ(direction)) };
+        ramp := shapes.Part(GROUP, `slope ${x:d},${z:d}`, -1, shapes.wedge, { x: f32(x), y: terrain.GroundY(x, z) - 0.005f, z: f32(z) }, { x: 1.0f, y: Terrain:::LEVEL_HEIGHT + 0.005f, z: 1.0f }, GroundColor(map, map.TileAt(x, z)));
+        lantern:::world:::SetYaw(ramp, downhill.Yaw());
+    }
+
+    static Abs :: (value: i32) -> i32 {
+        return value < 0 ? -value : value;
+    }
+
+    // A colour darkened (or lightened, above 1) by `amount`, channel by channel.
+    static Shade :: (color: string, amount: f32) -> string {
+        guard color.length() == 6 return color;
+        return Mix(color, "000000", 1.0f - amount);
+    }
+
+    // A colour moved `amount` of the way (0 to 1, or past 1 to go further) towards another, channel by channel.
+    static Mix :: (color: string, towards: string, amount: f32) -> string {
+        guard color.length() == 6 && towards.length() == 6 return color;
+        mixed~ string = "";
+        for channel~ i32 = 0; channel < 3; channel++ {
+            from := f32(Channel(color, channel));
+            to := f32(Channel(towards, channel));
+            value := i32(from + (to - from) * amount);
+            clamped := value < 0 ? 0 : (value > 255 ? 255 : value);
+            mixed = `${mixed}${HEX_DIGITS.substring(clamped / 16, 1)}${HEX_DIGITS.substring(clamped % 16, 1)}`;
+        }
+        return mixed;
+    }
+
+    static Channel :: (color: string, channel: i32) -> i32 {
+        high := HEX_DIGITS.indexOf(color.substring(channel * 2, 1).toUpper(), 0);
+        low := HEX_DIGITS.indexOf(color.substring(channel * 2 + 1, 1).toUpper(), 0);
+        return (high < 0 ? 0 : high) * 16 + (low < 0 ? 0 : low);
+    }
+
     static At :: (centre: lantern:::math:::Vec3, x: f32, y: f32, z: f32) -> lantern:::math:::Vec3 {
-        return { x: centre.x + x, y: y, z: centre.z + z };
+        return { x: centre.x + x, y: centre.y + y, z: centre.z + z };
     }
 }

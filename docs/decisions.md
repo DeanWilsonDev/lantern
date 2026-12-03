@@ -2920,3 +2920,29 @@ around, and water that opens areas once the ability is unlocked; one existing re
 the run of dark caves, maybe with an underwater cave. Then (16:31): ride a monster instead of walking on water, caves
 and water behave like grass without grass in them, coral underwater with its own monsters.
 
+## D-341: Ground has heights, and the German world climbs gradually into its mountains
+
+**Decision:** A collector tile map can carry `heights`, one character per tile, in quarter-metre levels
+(`games/collector/world/terrain.nyx`). A step climbs or drops one level; stairs tiles take four; anything steeper is a
+ledge. Raised ground is drawn as columns of earth under the ground colour, stairs as four steps, and buildings get
+`floors`. The German generator (`tools/german_terrain.py` in the project's collector tools) gives every road between two
+outdoor areas one altitude, gives each area a profile (base altitude, hills, how steeply its natural sides rise,
+summits, a raised gym square), and smooths the ground so a walkable step never climbs more than a level. Bergpass,
+Quellbad, Wolkenhang, Frostweg, Schneehain, Hammerstadt, Rebenhang, Gartenhang, Heilbrunn and Zeitenweg are the
+mountains; the coast and the moor stay low. Gyms stand on a square a metre above the town; inns, libraries and town halls have a raised floor or gallery inside,
+and gym leaders a podium. One-level rises on open ground are drawn as slopes, so a hillside reads as a gentle ramp rather
+than a staircase. Hills follow long, blurred noise, so the ground forms broad terraces rather than
+tile-sized bumps. Stairs are always a single straight flight, one tile deep, climbing one way, and go only where a
+path leads in, as wide as the path, with two clear tiles in front of the foot
+and a clear landing at the top; a square's edges are moved off any path that runs alongside them, and a square is
+only raised if every path crossing its edge gets such a flight, so no path ends at a ledge. Rooms get one flight near
+the middle, and counters and tables stay downstairs. Areas the table doesn't know (caves, new maps from other passes) take their roads' levels from
+the neighbour they connect to.
+
+**Why:** Dean asked for hills, mountains, stairs and buildings with floors, climbing gradually rather than from plains
+straight to a peak, then for slopes where they make sense and stairs that lead somewhere with plenty of room round them. Absolute heights make "gradual" checkable: the content check warns when an exit and its landing
+differ, and the generator's smoothing can't produce a walkable step over a quarter metre.
+
+**Provisional** (not reviewed by Dean): a quarter-metre level, a one-level step and a one-metre stairs rise; stairs
+flights placed where paths cross a square's edge, two clear tiles in front and a landing behind; storeys of 2.4 m then 1.6 m, so taller buildings don't hide the
+player more than they must from the fixed camera.
