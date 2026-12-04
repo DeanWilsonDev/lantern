@@ -14,20 +14,21 @@ off.
 
 An illustrator draws two kinds of line, and the renderer finds both from what the scene pass already left behind.
 
-- **Silhouettes**, where one thing passes in front of another. Found from the depth buffer: a pixel is inked when a
-  neighbour is farther away than it by more than a fraction of its own distance (`depthThreshold`, 2% by default).
+- **Silhouettes**, where one thing passes in front of another. Found from the depth buffer: a pixel is inked when its
+  neighbours are farther away than a flat surface through it would put them, by more than a fraction of its own distance
+  (`depthThreshold`, 2% by default).
 - **Creases**, where a surface turns a corner, like a cube's edges or the line where a wall meets the ground. Found from
   the surface buffer's normals (`surface-common.glsl`): a pixel is inked when a neighbour at about the same distance faces
   more than `creaseAngle` away (50 degrees by default, a little more than the 45 between the faces of an eight-sided cone,
   so round shapes built from facets don't fill with lines).
 
-Each pixel looks at eight neighbours on a ring round it. For silhouettes only the near side is inked, so a figure's outline
-lies on the figure, at the figure's weight, and the wall behind it is untouched. Both sides of a crease see each other, so
-creases are tested on a ring half as wide, which gives them the same width as a silhouette.
-
-A flat floor seen nearly edge-on changes depth quickly from pixel to pixel, and a fixed threshold would ink the whole
-distant ground. So the silhouette threshold grows as the surface turns away from the camera: it is divided by how directly
-the surface faces the pixel's ray.
+Each pixel looks along four lines through it (across, down and the two diagonals), at a neighbour on each side. One over
+the distance changes evenly across the screen on any flat surface, so on a flat surface the two neighbours' values average
+to this pixel's. A floor seen nearly edge-on changes depth quickly from pixel to pixel, but evenly, so it is never mistaken
+for an edge, right up to the horizon. Where the two neighbours are together farther than that, something ends at this pixel
+and it is on the near side, so it is inked; on the far side the sum turns the other way. So a figure's outline lies on the
+figure, at the figure's weight, and the wall behind it is untouched. Both sides of a crease see each other, so creases are
+tested half as far out, which gives them the same width as a silhouette.
 
 ## Line weight
 

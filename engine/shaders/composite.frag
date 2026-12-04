@@ -234,11 +234,13 @@ vec3 ColorGrade(vec3 color, vec2 uv) {
 // Ink outlines: how much ink covers this pixel, 0 to 1. A line goes where something passes in front of something else (a
 // silhouette) and where a surface turns a corner (a crease), the two kinds of line an illustrator draws.
 //
-// A silhouette is found from depth. This pixel looks at eight neighbours on a ring around it; if one of them is farther
-// away by more than a fraction of this pixel's own distance, this pixel is on the near side of an edge and is inked. Only
-// the near side is inked, so a character's outline lies on the character, drawn at the character's weight, and the wall
-// behind it isn't touched. A flat floor seen almost edge-on also changes depth quickly from pixel to pixel, so the
-// threshold grows as the surface turns away from the camera; without that the ground far away would fill with ink.
+// A silhouette is found from depth, on four lines through this pixel (across, down and the two diagonals), each with a
+// neighbour on either side of it. One over the distance changes evenly across the screen on any flat surface, so on a flat
+// surface the two neighbours average to this pixel. When together they are farther away than that by more than a fraction
+// of this pixel's distance, something ends here and this pixel is on its near side, so it is inked; on the far side the
+// sum turns the other way and nothing is drawn. A floor seen almost edge-on changes depth fast from pixel to pixel, but evenly, so it is never mistaken
+// for an edge. Only the near side is inked, so a character's outline lies on the character, drawn at the character's
+// weight, and the wall behind it isn't touched.
 //
 // A crease is found from the surface buffer's normals. A neighbour on a ring half as wide whose normal points more than the
 // crease angle away from this pixel's inks it, as long as the two are at about the same distance: across a silhouette the
@@ -250,7 +252,12 @@ vec3 ColorGrade(vec3 color, vec2 uv) {
 //
 // The ring's radius is the line's width: the setting times this pixel's ink weight, which the lit pass wrote into its
 // picture's alpha (DrawItem.inkWeight). A weight of 0 means no line at all.
-float InkCoverage(vec2 uv, vec3 ray) {
+float InverseDistanceAt(vec2 uv) {
+    float depth = texture(depth_image, uv).r;
+    return IsBackground(depth) ? 0.0 : 1.0 / LinearDistance(depth);
+}
+
+float InkCoverage(vec2 uv) {
     float depth = texture(depth_image, uv).r;
     if (IsBackground(depth)) {
         return 0.0;
@@ -262,26 +269,25 @@ float InkCoverage(vec2 uv, vec3 ray) {
     vec2 texel = 1.0 / vec2(textureSize(depth_image, 0));
     float radius = settings.ink_shape.y * weight;
     float distance_here = LinearDistance(depth);
+    float inverse_here = 1.0 / distance_here;
     vec3 normal_here = DecodeNormal(texture(surface_image, uv).rg);
-    float facing = max(abs(dot(normal_here, ray)), 0.2);
-    float silhouette_threshold = settings.ink_shape.z / facing;
+    float silhouette_threshold = settings.ink_shape.z;
     float crease_cosine = settings.ink_shape.w;
-    const vec2 RING[8] = vec2[8](
-        vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0),
-        vec2(0.7071, 0.7071), vec2(-0.7071, 0.7071), vec2(0.7071, -0.7071), vec2(-0.7071, -0.7071)
-    );
+    const vec2 LINES[4] = vec2[4](vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(0.7071, 0.7071), vec2(0.7071, -0.7071));
     float coverage = 0.0;
-    for (int ring_index = 0; ring_index < 8; ring_index++) {
-        vec2 outer = uv + RING[ring_index] * (radius * texel);
-        float outer_depth = texture(depth_image, outer).r;
-        float jump = IsBackground(outer_depth) ? 1.0e6 : (LinearDistance(outer_depth) - distance_here) / distance_here;
-        coverage = max(coverage, smoothstep(silhouette_threshold, silhouette_threshold * 1.25, jump));
-        vec2 inner = uv + RING[ring_index] * (radius * 0.5 * texel);
-        float inner_depth = texture(depth_image, inner).r;
-        float inner_jump = IsBackground(inner_depth) ? 1.0e6 : abs(LinearDistance(inner_depth) - distance_here) / distance_here;
-        if (inner_jump < silhouette_threshold) {
-            float turn = dot(DecodeNormal(texture(surface_image, inner).rg), normal_here);
-            coverage = max(coverage, 1.0 - smoothstep(crease_cosine - 0.05, crease_cosine + 0.05, turn));
+    for (int line_index = 0; line_index < 4; line_index++) {
+        vec2 step_out = LINES[line_index] * (radius * texel);
+        float inverse_ahead = InverseDistanceAt(uv + step_out);
+        float inverse_behind = InverseDistanceAt(uv - step_out);
+        float farther_than_predicted = (2.0 * inverse_here - inverse_behind - inverse_ahead) / inverse_here;
+        coverage = max(coverage, smoothstep(silhouette_threshold, silhouette_threshold * 1.25, farther_than_predicted));
+        for (int side = -1; side <= 1; side += 2) {
+            vec2 inner = uv + float(side) * 0.5 * step_out;
+            float inner_inverse = InverseDistanceAt(inner);
+            if (inner_inverse > 0.0 && abs(inner_inverse - inverse_here) / inverse_here < silhouette_threshold) {
+                float turn = dot(DecodeNormal(texture(surface_image, inner).rg), normal_here);
+                coverage = max(coverage, 1.0 - smoothstep(crease_cosine - 0.05, crease_cosine, turn));
+            }
         }
     }
     return coverage;
@@ -320,7 +326,7 @@ void main() {
     vec3 display = ToneMap(exposed, settings.exposure_bloom_tonemap_encode.z);
     display = ColorGrade(display, source_uv);
     if (settings.ink_shape.x > 0.5) {
-        float ink = InkCoverage(source_uv, normalize(PixelRay(source_uv)));
+        float ink = InkCoverage(source_uv);
         vec3 ink_color = min(settings.ink_color_and_strength.rgb, display * 0.35);
         display = mix(display, ink_color, ink * settings.ink_color_and_strength.w);
     }

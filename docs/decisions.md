@@ -3695,9 +3695,10 @@ colour grade). This is the first layer. Card `renderer-visuals/illustrated-field
 - The lines are drawn in the composite pass, not a pass of their own: it already reads the depth buffer, and the surface
   buffer the scene pass writes for reflections already holds every pixel's normal. With outlines on the scene pass stores
   the surface buffer even when reflections are off.
-- Silhouettes come from a depth jump (2% of the distance, raised at grazing angles), inked on the near side only. Creases
-  come from a normal turn of more than 50 degrees between neighbours at about the same distance. Both look at an
-  eight-sample ring whose radius is the line width.
+- Silhouettes come from the second difference of one over the distance along four lines through the pixel (more than 2%
+  of the pixel's own value), which is zero on any flat surface however steeply it is seen, and is positive only on the
+  near side of an edge. Creases come from a normal turn of more than 50 degrees between neighbours at about the same
+  distance, at half the line width out.
 - The per-draw line weight (`DrawItem.inkWeight`, Nyx `lantern:::world:::SetInkWeight`) travels in the scene texture's alpha,
   which opaque draws never blended. Translucent pipelines now keep the destination's alpha (source factor zero, destination
   one) so the weight behind glass survives. `MaterialUniforms.flags.y` is the weight and `flags.z` marks blending draws.
