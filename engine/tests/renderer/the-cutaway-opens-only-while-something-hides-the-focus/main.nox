@@ -1,0 +1,98 @@
+// The camera looks down at a figure from behind and above, as the collector's follow camera does. The cutaway opens
+// only while a draw marked for it stands between the camera and the figure: a wall in front does, a building beside the
+// figure, an unmarked wall, the marked floor and a wall turned so only its corner box reaches the sight line don't. Once
+// it decides, the hole fades in or out over the cutaway's fade time instead of popping.
+lantern :: import lantern;
+
+Box :: (centre: Vec3, size: Vec3, turnRadians: f32) -> Mat4 {
+    return lantern:::core:::MatrixFromScaleRotationTranslation(size, lantern:::core:::QuaternionFromRotationY(turnRadians), centre);
+}
+
+Blocked :: (world: lantern:::renderer:::RenderWorld*, backend: lantern:::renderer:::HeadlessRenderer*) -> bool {
+    return lantern:::renderer:::CutawaySightBlocked(world, backend);
+}
+
+main :: () -> i32 {
+    backend := new lantern:::renderer:::HeadlessRenderer();
+    defer delete backend;
+    floorData := lantern:::renderer:::Plane(40.0f, 40.0f);
+    defer delete floorData;
+    cubeData := lantern:::renderer:::Cube(1.0f);
+    defer delete cubeData;
+    floor~ lantern:::core:::Handle<lantern:::renderer:::MeshTag> = lantern:::core:::Handle<lantern:::renderer:::MeshTag> { };
+    cube~ lantern:::core:::Handle<lantern:::renderer:::MeshTag> = lantern:::core:::Handle<lantern:::renderer:::MeshTag> { };
+    when backend->CreateMesh(floorData) {
+        Result:::Ok(handle) -> {
+            floor = handle;
+        },
+        Result:::Err(message) -> {
+            print(message);
+            delete message;
+            return 1;
+        }
+    }
+    when backend->CreateMesh(cubeData) {
+        Result:::Ok(handle) -> {
+            cube = handle;
+        },
+        Result:::Err(message) -> {
+            print(message);
+            delete message;
+            return 1;
+        }
+    }
+
+    world := new lantern:::renderer:::RenderWorld();
+    defer delete world;
+    feet: Vec3 = Vec3 { x: 0.0f, y: 0.0f, z: 0.0f };
+    chest: Vec3 = Vec3 { x: 0.0f, y: 0.75f, z: 0.0f };
+    world->camera = lantern:::renderer:::Camera:::LookAt(Vec3 { x: 0.0f, y: 11.0f, z: 8.0f }, feet);
+    world->cutaway = lantern:::renderer:::Cutaway { focus: chest, radius: 2.0f, strength: 1.0f, floorHeight: 0.1f };
+
+    world->Draw(floor, null, Mat4 { }, lantern:::core:::Color:::White());
+    world->draws[world->draws.length() - 1].cutaway = true;
+    assert(!Blocked(world, backend), "the marked floor under the figure doesn't count as in the way");
+
+    world->Draw(cube, null, Box(Vec3 { x: -3.0f, y: 2.5f, z: 0.0f }, Vec3 { x: 4.0f, y: 5.0f, z: 6.0f }, 0.0f), lantern:::core:::Color:::Red());
+    world->draws[world->draws.length() - 1].cutaway = true;
+    assert(!Blocked(world, backend), "a building beside the figure, its wall a metre away, isn't in the way");
+
+    world->Draw(cube, null, Box(Vec3 { x: 0.0f, y: 2.5f, z: 2.5f }, Vec3 { x: 6.0f, y: 5.0f, z: 0.5f }, 0.0f), lantern:::core:::Color:::Red());
+    assert(!Blocked(world, backend), "an unmarked wall in front is never cut, so it doesn't open the hole");
+    world->draws[world->draws.length() - 1].cutaway = true;
+    assert(Blocked(world, backend), "a marked wall in front of the figure hides it");
+    world->draws.pop();
+
+    world->Draw(cube, null, Box(Vec3 { x: 0.75f, y: 1.5f, z: 2.25f }, Vec3 { x: 3.54f, y: 3.0f, z: 0.3f }, 0.7854f), lantern:::core:::Color:::Red());
+    world->draws[world->draws.length() - 1].cutaway = true;
+    assert(!Blocked(world, backend), "a turned wall whose box only reaches the sight line at a corner isn't in the way");
+    world->draws.pop();
+
+    world->Draw(cube, null, Box(Vec3 { x: 0.0f, y: 3.4f, z: 2.2f }, Vec3 { x: 3.0f, y: 0.3f, z: 1.5f }, 0.0f), lantern:::core:::Color:::Red());
+    world->draws[world->draws.length() - 1].cutaway = true;
+    assert(Blocked(world, backend), "a balcony overhanging the street in front of the figure counts too");
+    world->cutaway.strength = 0.0f;
+    assert(!Blocked(world, backend), "with the cutaway off nothing is in the way");
+    world->cutaway.strength = 1.0f;
+
+    frame: f32 = 0.05f;
+    lantern:::renderer:::UpdateCutawayOpening(world, backend, frame);
+    assert(world->cutaway.opening > 0.0f && world->cutaway.opening < 0.5f, "the hole starts to fade in, not all at once");
+    assert(world->cutaway.OpenStrength() < world->cutaway.opening, "the fade eases in");
+    for step~ i32 = 0; step < 10; step++ {
+        lantern:::renderer:::UpdateCutawayOpening(world, backend, frame);
+    }
+    assert(world->cutaway.opening == 1.0f, "within its fade time the hole is fully open");
+    assert(world->cutaway.OpenStrength() == 1.0f, "fully open is the strength the game set");
+
+    world->draws.pop();
+    lantern:::renderer:::UpdateCutawayOpening(world, backend, frame);
+    assert(world->cutaway.opening < 1.0f && world->cutaway.opening > 0.5f, "once nothing hides the figure the hole fades out");
+    for step~ i32 = 0; step < 10; step++ {
+        lantern:::renderer:::UpdateCutawayOpening(world, backend, frame);
+    }
+    assert(world->cutaway.opening == 0.0f, "and shuts");
+    assert(world->cutaway.OpenStrength() == 0.0f, "so nothing is cut");
+    print("the cutaway opens only while something hides the focus");
+    return 0;
+}

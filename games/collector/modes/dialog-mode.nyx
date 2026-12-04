@@ -1,4 +1,5 @@
 BattleMode :: import BattleMode;
+ChoiceView :: import ChoiceView;
 CollectorGame :: import CollectorGame;
 Dialog :: import Dialog;
 DialogWordView :: import DialogWordView;
@@ -19,6 +20,10 @@ WordColours :: import WordColours;
 // A dialog that introduces something new (an `introduce` effect, game/introductions.nyx) adds that introduction's
 // pages after its own lines, the first time.
 //
+// A dialog whose own effects take a monster or start a challenge asks before it runs them: after the last page comes a
+// question ("Take Brotling as your partner?") with a yes and a "Not yet". Not yet, or Esc, closes the dialog with nothing
+// run and no once flag set, so the player can come back. Effects the game adds (a trainer's battle) don't ask.
+//
 // Each word of a page is coloured by how well the player's monsters know it (game/word-colours.nyx), worked out once
 // when the page opens; then its words count as seen.
 DialogMode :: class : lantern:::modes:::Mode {
@@ -31,6 +36,9 @@ public:
     knownLevels~ Dictionary<string, i32> = {};
     shownPage~ i32 = -1;
     pageWords~ Array<DialogWordView> = [];
+    question~ string = "";
+    yesLabel~ string = "";
+    asking~ bool = false;
 
     DialogMode~: (owner~ CollectorGame, shown: Dialog, extraLines: Array<string>, extraEffects: Array<DialogEffect>) {
         game = owner;
@@ -41,6 +49,9 @@ public:
             pages.add(line);
         }
         effects = repeating ? [] : shown.effects;
+        if !repeating {
+            AskAbout(shown.effects);
+        }
         for effect in extraEffects {
             effects.add(effect);
         }
@@ -67,10 +78,27 @@ public:
 
     OnUpdate~: (frameSeconds: f32) -> void {
         game.ui.TickDialogArrow(frameSeconds);
+        if asking {
+            picked := game.ui.TakePick();
+            if picked == 1 || lantern:::input:::IsPressed(InputSettings:::BACK) {
+                Decline();
+                return;
+            }
+            if picked == 0 {
+                game.ui.SetDialogChoices([]);
+                Finish();
+                return;
+            }
+            return;
+        }
         if lantern:::input:::IsPressed(InputSettings:::CONTINUE) {
             game.ui.CountDialogPage();
             page++;
             if page >= pages.length() {
+                if question != "" {
+                    Ask();
+                    return;
+                }
                 Finish();
                 return;
             }
@@ -89,6 +117,38 @@ private:
             WordColours:::MarkSeen(pageWords, game.library, game.progress);
         }
         game.ui.SetDialog(dialog.speaker, pageWords, page + 1, pages.length());
+    }
+
+    AskAbout~: (contentEffects: Array<DialogEffect>) -> void {
+        for effect in contentEffects {
+            if effect.kind == "collect" {
+                name := game.library.FindDefinition(effect.definitionId)?.displayName ?? effect.definitionId;
+                question = dialog.onceFlag == "starter-chosen" ? `Take ${name} as your partner?` : `Take ${name} with you?`;
+                yesLabel = `Take ${name}`;
+                return;
+            }
+            if effect.kind == "startChallenge" {
+                name := game.library.FindChallenge(effect.challengeId)?.displayName ?? effect.challengeId;
+                question = `Start ${name} now?`;
+                yesLabel = "Start";
+                return;
+            }
+        }
+    }
+
+    Ask~: () -> void {
+        asking = true;
+        game.ui.Show(Screen:::Dialog);
+        pageWords = WordColours:::Words(question, game.library, knownLevels, game.progress);
+        game.ui.SetDialog(dialog.speaker, pageWords, 1, 1);
+        options: Array<ChoiceView> = [{ index: 0, label: yesLabel }, { index: 1, label: "Not yet" }];
+        game.ui.SetDialogChoices(options);
+    }
+
+    Decline~: () -> void {
+        game.ui.SetDialogChoices([]);
+        lantern:::modes:::Pop();
+        game.RefreshPeople();
     }
 
     Finish~: () -> void {
