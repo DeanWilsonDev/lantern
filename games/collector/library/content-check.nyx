@@ -3,11 +3,13 @@ EncounterKind :: import EncounterKind;
 Growth :: import Growth;
 Json :: import standard:::Json;
 JsonRead :: import JsonRead;
+Math :: import standard:::Math;
 MoveChecks :: import MoveChecks;
 Pack :: import Pack;
 RoutePoint :: import RoutePoint;
 RuleSets :: import RuleSets;
 TileKind :: import TileKind;
+TileMap :: import TileMap;
 
 // Holds the sorts by meaning (`sortsByMeaning` in a sort's parameters) to the pack's meaning-sort rules
 // (contract/pack.nyx): each item has a `meaning`, is a kind the pack allows or one it names, isn't one the pack lists as
@@ -48,10 +50,12 @@ public:
 // one the game knows, and every map has a spawn tile it can stand on. It also checks that every multiple-choice list a
 // file writes (`choices` in a challenge's questions or an action's questions) offers at least FEWEST_CHOICES, so no
 // question can be won by guessing among one or two, and holds every sort by meaning to the pack's rules
-// (MeaningSortCheck). The game warns about each problem once at start and keeps going, so one broken reference doesn't
-// stop a writer trying the rest of their content.
+// (MeaningSortCheck). It also checks that no outdoor area's shade turns pure black (ShadeProblem). The game warns about
+// each problem once at start and keeps going, so one broken reference doesn't stop a writer trying the rest of their
+// content.
 ContentCheck :: namespace {
     FEWEST_CHOICES :: 4;
+    SHADE_ALBEDO :: 0.4f;
 
     Problems :: (library: ContentLibrary) -> Array<string> {
         problems~ Array<string> = [];
@@ -76,6 +80,9 @@ ContentCheck :: namespace {
             }
             if map.TileAt(map.spawnX, map.spawnZ).kind == TileKind:::Wall {
                 problems.add(`map ${area.mapPath}: the spawn tile is a wall`);
+            }
+            if problem := ShadeProblem(area.mapPath, map) {
+                problems.add(problem);
             }
             for entry in map.legend {
                 if entry.kind == TileKind:::Zone && area.FindZone(entry.zoneId) == null {
@@ -297,5 +304,37 @@ ContentCheck :: namespace {
         guard choices.length() > 0 && choices.length() < FEWEST_CHOICES return null;
         prompt := JsonRead:::Text(question, "sentence", JsonRead:::Text(question, "prompt", ""));
         return `${owner}: "${prompt}" offers ${choices.length():d} choices, not ${FEWEST_CHOICES:d}`;
+    }
+
+    // Out of the sun, the ground of an outdoor area is lit by its sky alone (world/area-atmosphere.nyx). The colour grade
+    // then scales each channel away from middle grey by the look's contrast, so everything darker than its black point,
+    // 0.5 - 0.5 / contrast in linear light, comes out pure black. A night area with a dark sky and the default contrast
+    // turns its shadows into black holes (Kanalviertel's arrival was one). The shade is measured as a mid-grey ground,
+    // SHADE_ALBEDO, under the sky's brightness and the look's exposure. Dark areas (caves) are lit differently and skipped.
+    ShadeProblem :: (mapPath: string, map: TileMap) -> string? {
+        guard !map.indoors && !map.look.dark return null;
+        blackPoint := 0.5f - 0.5f / map.look.contrast;
+        shade := SkyBrightness(map.look.sky) * SHADE_ALBEDO * map.look.exposure;
+        guard shade < blackPoint return null;
+        return `map ${mapPath}: its sky lights the shade to ${shade:.3f}, under the black point ${blackPoint:.3f} of contrast ${map.look.contrast:.2f}, so shade shows as pure black; lower the look's contrast`;
+    }
+
+    // The brightness (relative luminance, in linear light) of a "RRGGBB" colour.
+    SkyBrightness :: (color: string) -> f32 {
+        guard color.length() == 6 return 1.0f;
+        red := LinearChannel(color.substring(0, 2));
+        green := LinearChannel(color.substring(2, 2));
+        blue := LinearChannel(color.substring(4, 2));
+        return 0.2126f * red + 0.7152f * green + 0.0722f * blue;
+    }
+
+    LinearChannel :: (pair: string) -> f32 {
+        digits := "0123456789ABCDEF0123456789abcdef";
+        high := digits.indexOf(pair.substring(0, 1), 0);
+        low := digits.indexOf(pair.substring(1, 1), 0);
+        guard high >= 0 && low >= 0 return 1.0f;
+        encoded := f32(high % 16 * 16 + low % 16) / 255.0f;
+        guard encoded > 0.04045f return encoded / 12.92f;
+        return Math:::pow((encoded + 0.055f) / 1.055f, 2.4f);
     }
 }
