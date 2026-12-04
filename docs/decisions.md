@@ -3813,3 +3813,21 @@ Dean (2026-12-04) approved layered audio and paper sounds for the field guide. C
 **Why:** the engine already had layers, fades and buses; deriving the sound from what the content already says means
 every area has sound now and the packs stay unchanged. Not reviewed by Dean: every placeholder's sound, the layer levels,
 the five-tile alert distance, the half-volume duck for the guide, and which weather maps to which bed.
+
+## D-386: A monster's actions are a menu on it, and the team page is short
+
+Dean (2026-12-04): "finish everything that was started", the team page slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../team-page-action-menu-and-summary`.
+
+- **Enter on a monster opens its action menu**, a small notepad over the page titled with its name: Summary, Words,
+  Items, What it learns, and Make lead (a party member that isn't first) or Bring along (someone waiting at the inn).
+  The lines are buttons, as on the pause list, so the arrows, Enter and the mouse all work; Esc closes it. It reopens on
+  the line picked last.
+- **The page's right side is short:** health, experience and the words in use. **Summary** adds the description, attack
+  and speed, the next word and evolution. Esc goes back from it to the page.
+- Enter no longer makes a monster lead straight away. W, I and L stay as quiet shortcuts to Words, Items and What it
+  learns, and the hints list only Enter, A/D when there are pages, and Esc.
+- The header's seen, caught, words and badges stay until the Player page takes them (the Map and Player slice).
+
+**Why:** the plan's principles 2 and 3: actions live in a menu on the thing you picked, and details sit a step away.
+Not reviewed by Dean: the menu sitting in the middle of the page rather than beside the card.
