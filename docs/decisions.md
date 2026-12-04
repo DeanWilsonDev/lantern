@@ -4009,3 +4009,57 @@ Dean (2026-12-04): "finish everything that was started", the battle and dialog t
 
 **Why:** the plan's principle 4 (say each thing once, where you are looking). Not reviewed by Dean: six pages, and the
 arrow glyph.
+
+## D-398: The pack's onboarding is a schedule of introductions
+
+Dean (2026-12-04): region 1 dumped everything on the player at once. Spread the mechanics and explanations over the
+first regions, assume zero German, and make region 1 very hand-holding; more minigames will come later, so gating has to
+be data. Plan: `games/collector/docs/onboarding-design.md`. Epic `collector-onboarding-teach-before-you-test`.
+
+- An Introduction file (`contract/introduction.nyx`, the German pack's `introductions/`) is one idea taught once. It
+  lists the keys it opens: `question:<kind>`, `shape:<name>` and `feature:<name>`.
+- A key is closed while some introduction lists it and none listing it is open. A key no introduction lists is always
+  open, so a pack with no introductions plays as before.
+- An introduction opens with the flag `introduced:<id>`: a teacher's dialog effect `introduce` (its card's pages follow
+  the teacher's own lines), or on its own when `automatic` and its `opensWhen` holds; then its card shows the next time
+  the player is walking.
+- Saves from before the schedule open every introduction when loaded, so nobody is sent back to region 1's lessons.
+- Battle and minigame seeds count only played flags (`PlayedFlagCount`), so opening introductions never moves a
+  battle's dice.
+
+**Why:** the teacher and the moment decide when an idea arrives, and the pack decides what it is; new minigames slot in
+by naming a shape. Not reviewed by Dean: the key prefixes and the toast wording.
+
+## D-399: A word's first uses carry their answer, then a tip, then nothing
+
+Same request. A move's question shows its answer ("Tip: ...") while the move's word has never been mastered, a rule tip
+(such as the verb ending) until the word reaches level 2, and nothing after. Questions only ask kinds that are open.
+Until "sentence-meaning" opens, the opponent's word is a plain meaning question.
+
+**Why:** the player can answer correctly from the very first battle and learns by reading the answer. Not reviewed by
+Dean: level 2 as the point the tip fades.
+
+## D-400: Minigames have shapes, and region 1 plays only the simplest
+
+Dean (2026-12-04): keep every idea simple at the start, repurpose the minigames that don't fit, have A1.1 done by
+Dunkelwald, and let harder grammar bring new shapes of minigame in later regions. He clarified that the field-skill
+areas and German-only wanderers stay as rewards for coming back; only region 1's word practice stops mattering.
+
+- A sentence table's round, a sort's item and a quiz's question may name a `shape`; it plays only once its shape is
+  open. A minigame with nothing open says "Nothing here uses what you have learned yet."
+- Region 1 by area: Ahornbach greetings and a practice battle that can't be lost; Feldweg short phrases; Lindenstadt
+  articles, sein and haben, opposites; Wiesenpfad subject-verb-object and nicht; Dunkelwald questions, bonus words,
+  word effects and topics. Steinburg adds nothing new.
+- Regions 2 and 3 open plural subjects, plurals, verb-second, accusative, possessives and perfekt, then comparing,
+  commands, separable verbs, dative, modal verbs and adjective endings, each from a gym or school win.
+- Region 1's sorts keep 12 early words, listed on the lesson page; its tables are hand-written for their shape.
+- The German pack's post-pass `german_onboarding.py` (in the project's tools beside `generate_german_pack.py`) writes
+  the introductions and the region 1 rewrite.
+
+**Why:** a returning player finds nothing left to practise in region 1, so its minigames teach the first shape of each
+idea and later regions grow them. Not reviewed by Dean: the exact areas each idea opens in, and the practice battle.
+
+## D-401: The continue arrow comes after four page turns
+
+Region 1's dialogs are now two or three pages, so D-397's six pages would keep "Enter continue" up into the third
+conversation. Not reviewed by Dean: four.
