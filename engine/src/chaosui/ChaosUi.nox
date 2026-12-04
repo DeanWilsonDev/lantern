@@ -421,7 +421,8 @@ lantern:::chaosui :: namespace {
          * Moves each scroll so that what it should show is in view, then remembers every scroll's offset by id. A scroll
          * brings its `keepInView` child into view when that number changes (or it first appears), and the focused
          * button into view when focus moves to one inside it; between those the wheel moves it freely. Every offset is
-         * kept between the top and the last screenful. True when an offset changed, so the tree must be laid out again.
+         * kept between the top and the last screenful. Inner scrolls go first, and an outer scroll places its target where
+         * the inner scrolls' new offsets put it. True when an offset changed, so the tree must be laid out again.
          */
         ScrollIntoView~: (styles: Array<Style>, laidOut: Array<Rect>, scale: f32) -> bool {
             changed~ bool = false;
@@ -432,7 +433,12 @@ lantern:::chaosui :: namespace {
             if current := focused {
                 focusMoved = (focusScrolledTo ?? 0) != current || focusScrolledTo == null;
             }
-            for index~ usize = 0; index < nodes.length(); index++ {
+            movedScrolls~ Array<usize>! = [];
+            defer delete movedScrolls;
+            movedBy~ Array<f32>! = [];
+            defer delete movedBy;
+            for reversed~ usize = nodes.length(); reversed > 0; reversed-- {
+                index: usize = reversed - 1;
                 if nodes[index].kind != NodeKind:::Scroll {
                     continue;
                 }
@@ -468,8 +474,14 @@ lantern:::chaosui :: namespace {
                 }
                 if shownChild := target {
                     margin: Insets = styles[shownChild].margin.Scaled(scale);
-                    top: f32 = laidOut[shownChild].min.y - margin.top - shown.min.y + offset;
-                    bottom: f32 = laidOut[shownChild].max.y + margin.bottom - shown.min.y + offset;
+                    innerShift~ f32 = 0.0f;
+                    for moved~ usize = 0; moved < movedScrolls.length(); moved++ {
+                        if movedScrolls[moved] != index && IsInside(shownChild, movedScrolls[moved]) && shownChild != movedScrolls[moved] {
+                            innerShift += movedBy[moved];
+                        }
+                    }
+                    top: f32 = laidOut[shownChild].min.y + innerShift - margin.top - shown.min.y + offset;
+                    bottom: f32 = laidOut[shownChild].max.y + innerShift + margin.bottom - shown.min.y + offset;
                     if top < offset {
                         offset = top;
                     } else if bottom > offset + viewport {
@@ -478,6 +490,8 @@ lantern:::chaosui :: namespace {
                 }
                 offset = Math:::clamp(offset, 0.0f, Math:::max(extent - viewport, 0.0f));
                 if offset != nodes[index].scrollOffset {
+                    movedScrolls.push(index);
+                    movedBy.push(nodes[index].scrollOffset - offset);
                     nodes[index].scrollOffset = offset;
                     changed = true;
                 }
@@ -591,7 +605,14 @@ lantern:::chaosui :: namespace {
                 if isText {
                     drawn = DrawnTextRect(font, nodes[index].text, styles[index], rects[index], scale);
                 } else if isIcon {
-                    drawn = DrawnIconRect(styles[index], rects[index], scale);
+                    square: Rect = DrawnIconRect(styles[index], rects[index], scale);
+                    drawn = square;
+                    if DrawsBox(styles[index]) {
+                        drawn = Rect {
+                            min: Vec2 { x: Math:::min(square.min.x, rects[index].min.x), y: Math:::min(square.min.y, rects[index].min.y) },
+                            max: Vec2 { x: Math:::max(square.max.x, rects[index].max.x), y: Math:::max(square.max.y, rects[index].max.y) }
+                        };
+                    }
                 }
                 panel~ Rect = Rect:::FromSize(Vec2 { x: 0.0f, y: 0.0f }, screen);
                 panelName~ string = "the screen";
@@ -619,8 +640,14 @@ lantern:::chaosui :: namespace {
                 }
                 right: f32 = drawn.max.x - panel.max.x;
                 left: f32 = panel.min.x - drawn.min.x;
-                bottom: f32 = clips[index].clipped ? 0.0f : drawn.max.y - panel.max.y;
-                top: f32 = clips[index].clipped ? 0.0f : panel.min.y - drawn.min.y;
+                visibleTop~ f32 = drawn.min.y;
+                visibleBottom~ f32 = drawn.max.y;
+                if clips[index].clipped {
+                    visibleTop = Math:::max(visibleTop, clips[index].rect.min.y);
+                    visibleBottom = Math:::min(visibleBottom, clips[index].rect.max.y);
+                }
+                bottom: f32 = visibleBottom - panel.max.y;
+                top: f32 = panel.min.y - visibleTop;
                 worst: f32 = Math:::max(Math:::max(right, left), Math:::max(bottom, top));
                 if worst > OVERFLOW_TOLERANCE {
                     side~ string = "top";

@@ -1,6 +1,7 @@
 // The collector's assets/icons.png and icons.json are what the engine bakes from its icons/ folder right now: every
 // PNG side by side, named by its path without `.png`. The game reads only the bake, so a stale one would show old or
-// missing icons. LANTERN_UPDATE_BAKED_CONTENT=1 rewrites the committed files.
+// missing icons. LANTERN_UPDATE_BAKED_CONTENT=1 rewrites the committed files. An index written by another bake than the
+// picture beside it is refused.
 lantern :: import lantern;
 
 COLLECTOR_GAME: string : "../games/collector";
@@ -30,7 +31,9 @@ main :: () -> i32 {
         },
         Result:::Ok(sheet) -> {
             defer delete sheet;
-            index: string! = lantern:::icons:::IconIndexText(sheet);
+            pictureBytes: Array<u8>! = sheet->pixels->ToPngBytes();
+            defer delete pictureBytes;
+            index: string! = lantern:::icons:::IconIndexText(sheet, lantern:::icons:::PictureHash(pictureBytes));
             defer delete index;
             assert(index.contains("\"name\": \"coin\""), "a game icon is named by its file");
             assert(index.contains("\"name\": \"german/essen\""), "an icon in a folder is named by its path");
@@ -61,6 +64,34 @@ main :: () -> i32 {
                     delete loaded;
                 }
             }
+        }
+    }
+    otherPixels := new lantern:::renderer:::TextureData(256, 64, lantern:::renderer:::TextureFilter:::Nearest, lantern:::renderer:::TextureWrap:::Clamp);
+    for byteIndex~ u32 = 0; byteIndex < 256 * 64 * 4; byteIndex += 1 {
+        otherPixels->rgba8.push(255);
+    }
+    stalePicture: Array<u8>! = otherPixels->ToPngBytes();
+    delete otherPixels;
+    lantern:::core:::WriteBytes("build/icons.png", stalePicture);
+    delete stalePicture;
+    committedForMismatch: string!? = tryReadTextFile(COMMITTED_INDEX);
+    if text := committedForMismatch {
+        when writeTextFile("build/icons.json", text) {
+            Result:::Ok(written) -> { },
+            Result:::Err(error) -> {
+                delete error;
+            }
+        }
+    }
+    delete committedForMismatch;
+    when lantern:::icons:::LoadBakedIcons("build") {
+        Result:::Err(message) -> {
+            assert(message.contains("was not written with"), "an index from another bake than the picture is refused");
+            delete message;
+        },
+        Result:::Ok(loaded) -> {
+            assert(false, "an index from another bake than the picture is refused");
+            delete loaded;
         }
     }
     print("the committed baked icons match the icon files");

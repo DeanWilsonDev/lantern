@@ -9,7 +9,7 @@ lantern:::icons :: namespace {
     BAKED_ICONS_INDEX_FILE: string : "icons.json";
 
     /** The version of the index's own layout, written as its `format`. */
-    BAKED_ICONS_FORMAT: i32 : 1;
+    BAKED_ICONS_FORMAT: i32 : 2;
 
     /** How wide the baked picture is. Icons fill it in rows, left to right. */
     BAKED_ICONS_WIDTH: u32 : 256;
@@ -181,10 +181,11 @@ lantern:::icons :: namespace {
     }
 
     /** The index the bake writes beside the picture: its `format`, and each icon's name and place. */
-    IconIndexText :: (sheet: lantern:::renderer:::IconSheet*) -> string! {
+    IconIndexText :: (sheet: lantern:::renderer:::IconSheet*, pictureHash: u32) -> string! {
         document := Json:::makeObject();
         defer delete document;
         Json:::insert(document, "format", Json:::fromInt(i64(BAKED_ICONS_FORMAT)));
+        Json:::insert(document, "pictureHash", Json:::fromInt(i64(pictureHash)));
         iconEntries := Json:::makeArray();
         for index~ usize = 0; index < sheet->names.length(); index += 1 {
             rect: lantern:::renderer:::IconRect = sheet->rects[index];
@@ -200,6 +201,18 @@ lantern:::icons :: namespace {
         text~ string! = Json:::toPrettyString(document);
         text += "\n";
         return text!;
+    }
+
+    /**
+     * A 32-bit FNV-1a hash of the baked picture's bytes. The index records it, so a picture and an index written by
+     * different bakes (one write failed) are refused rather than drawn from.
+     */
+    PictureHash :: (bytes: Array<u8>) -> u32 {
+        hash~ u32 = 2166136261;
+        for byteIndex~ usize = 0; byteIndex < bytes.length(); byteIndex += 1 {
+            hash = (hash ^ u32(bytes[byteIndex])).wrappingMultiply(16777619);
+        }
+        return hash;
     }
 
     /**
@@ -245,7 +258,7 @@ lantern:::icons :: namespace {
             },
             Result:::Ok(sheet) -> {
                 bytes: Array<u8>! = sheet->pixels->ToPngBytes();
-                index: string! = IconIndexText(sheet);
+                index: string! = IconIndexText(sheet, PictureHash(bytes));
                 delete sheet;
                 pictureSynced := SyncBytes(assetsDirectory, BAKED_ICONS_PICTURE_FILE, bytes);
                 delete bytes;
@@ -297,6 +310,18 @@ lantern:::icons :: namespace {
                 indexText = text!;
             }
         }
+        pictureHash~ u32 = 0;
+        when readFileBytes(picturePath) {
+            Result:::Err(error) -> {
+                message: string! = `${picturePath}: ${error.message()}`;
+                delete error;
+                return Result<lantern:::renderer:::IconSheet*!, string!>:::Err(message!);
+            },
+            Result:::Ok(pictureBytes) -> {
+                pictureHash = PictureHash(pictureBytes);
+                delete pictureBytes;
+            }
+        }
         loaded := lantern:::renderer:::TextureData:::LoadPng(picturePath);
         when loaded! {
             Result:::Err(message) -> {
@@ -309,6 +334,11 @@ lantern:::icons :: namespace {
                         return Result<lantern:::renderer:::IconSheet*!, string!>:::Err(`${indexPath}: ${failure.message}`);
                     },
                     Result:::Ok(document) -> {
+                        if WholeField(document, "pictureHash") != pictureHash {
+                            delete pixels;
+                            delete document;
+                            return Result<lantern:::renderer:::IconSheet*!, string!>:::Err(`${indexPath} was not written with ${picturePath}; bake the icons again`);
+                        }
                         sheet := new lantern:::renderer:::IconSheet(pixels!);
                         if iconEntries := Json:::get(document, "icons") {
                             for index~ usize = 0; index < Json:::size(iconEntries); index += 1 {
