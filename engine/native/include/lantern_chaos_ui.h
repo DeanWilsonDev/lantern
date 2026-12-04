@@ -113,7 +113,10 @@ typedef enum lantern_chaos_ui_style_bits {
     LANTERN_CHAOS_UI_SET_TEXT_OVERFLOW = 1ull << 28,
     LANTERN_CHAOS_UI_SET_SCROLLBAR_THUMB = 1ull << 29,
     LANTERN_CHAOS_UI_SET_SCROLLBAR_TRACK = 1ull << 30,
-    LANTERN_CHAOS_UI_SET_SCROLLBAR_WIDTH = 1ull << 31
+    LANTERN_CHAOS_UI_SET_SCROLLBAR_WIDTH = 1ull << 31,
+    LANTERN_CHAOS_UI_SET_OPACITY_TRANSITION = 1ull << 32,
+    LANTERN_CHAOS_UI_SET_OFFSET_TRANSITION = 1ull << 33,
+    LANTERN_CHAOS_UI_SET_COLOR_TRANSITION = 1ull << 34
 } lantern_chaos_ui_style_bits;
 
 /* The values below are Cosmos's own enums, in Cosmos's order. */

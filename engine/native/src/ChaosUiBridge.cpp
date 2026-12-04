@@ -395,13 +395,18 @@ lantern_chaos_ui_style ExportStyle(const Cosmos::ResolvedStyle& Style) {
     for (const Cosmos::Transition& Entry : Style.Transitions) {
         const lantern_chaos_ui_transition Timing{Entry.DurationSeconds, ToEasing(Entry.Curve)};
         const bool All = Entry.Property == "all";
-        if (All || Entry.Property == "opacity") Out.opacity_transition = Timing;
+        if (All || Entry.Property == "opacity") {
+            Out.opacity_transition = Timing;
+            Out.set |= static_cast<std::uint64_t>(LANTERN_CHAOS_UI_SET_OPACITY_TRANSITION);
+        }
         if (All || Entry.Property == "top" || Entry.Property == "right" || Entry.Property == "bottom" ||
             Entry.Property == "left" || Entry.Property == "inset") {
             Out.offset_transition = Timing;
+            Out.set |= static_cast<std::uint64_t>(LANTERN_CHAOS_UI_SET_OFFSET_TRANSITION);
         }
         if (All || Entry.Property == "background-color" || Entry.Property == "border-color" || Entry.Property == "color") {
             Out.color_transition = Timing;
+            Out.set |= static_cast<std::uint64_t>(LANTERN_CHAOS_UI_SET_COLOR_TRANSITION);
         }
     }
     return Out;
@@ -409,9 +414,9 @@ lantern_chaos_ui_style ExportStyle(const Cosmos::ResolvedStyle& Style) {
 
 lantern_chaos_ui_style MergeStyle(lantern_chaos_ui_style Base, const lantern_chaos_ui_style& Over) {
     auto Has = [&Over](lantern_chaos_ui_style_bits Bit) { return (Over.set & static_cast<std::uint64_t>(Bit)) != 0; };
-    if (Over.opacity_transition.seconds > 0.0F) Base.opacity_transition = Over.opacity_transition;
-    if (Over.offset_transition.seconds > 0.0F) Base.offset_transition = Over.offset_transition;
-    if (Over.color_transition.seconds > 0.0F) Base.color_transition = Over.color_transition;
+    if (Has(LANTERN_CHAOS_UI_SET_OPACITY_TRANSITION)) Base.opacity_transition = Over.opacity_transition;
+    if (Has(LANTERN_CHAOS_UI_SET_OFFSET_TRANSITION)) Base.offset_transition = Over.offset_transition;
+    if (Has(LANTERN_CHAOS_UI_SET_COLOR_TRANSITION)) Base.color_transition = Over.color_transition;
     if (Has(LANTERN_CHAOS_UI_SET_BACKGROUND)) Base.background = Over.background;
     if (Has(LANTERN_CHAOS_UI_SET_GRADIENT)) {
         Base.gradient_top    = Over.gradient_top;
