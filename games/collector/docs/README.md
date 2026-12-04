@@ -48,6 +48,14 @@ The screens are Chaos components in `ui/`, styled in `ui/*.cosmos` (the palette 
 modes fill `ui/collector-ui-model.nyx` with the `data` views in `ui/ui-views.nyx`: a health card per side, a button per
 choice, key hints, and the team screen's cards. The tests are `engine/tests/collector/` and run with `mist run test`.
 
+## Sound
+
+Music comes in layers that fade with where you are and what is on screen (a town, a route, a house, a cave, a trainer
+close by, a battle, the title menu), area ambience comes from each map's weather and light, and the notepad and field
+guide rustle, turn and flick like paper. Every sound is a placeholder the engine generates; a WAV at
+`assets/sounds/<name>.wav` replaces one. The names and how the layers are chosen are in the engine's `docs/audio.md`
+("In the collector").
+
 ## The write-ups
 
 | Document | What it is |

@@ -56,6 +56,11 @@ the same samples every time, on every machine.
 | `ambience_wind`, `ambience_rain`, `ambience_city`, `ambience_station`, `ambience_market` | 8-second beds that loop with no seam |
 | `music_calm`, `music_tension`, `music_companion` | 8-second stems of one piece: a slow pad, a low drone with a clashing note and a pulse, and a soft figure that plays when the partner is near |
 | `ui_move`, `ui_select`, `ui_back`, `ui_error`, `ui_shutter` | menu sounds and the photo shutter |
+| `ambience_meadow`, `ambience_forest`, `ambience_cave`, `ambience_room`, `ambience_spring`, `ambience_village`, `ambience_water` | more 8-second beds: a breeze with birds, leaves and low calls, drips with an echo, room tone with a ticking clock, bubbling water, a village murmur with a far bell, and lapping water |
+| `music_bed`, `music_town`, `music_route`, `music_indoors`, `music_dark`, `music_alert`, `music_title` | a second piece, at 120 beats a minute in four bars of C, A minor, F and G: a pad and bass to build on, a town arpeggio, a walking tune, a music box, a cave drone, an alert pulse, and the title loop |
+| `music_battle`, `music_battle_trainer` | a battle piece over A minor, F, G and E: drums and bass, and a lead line |
+| `sting_spotted`, `sting_victory`, `sting_caught` | one-shot cues: a hit and a rising tritone, a rising arpeggio, a run up to a ping |
+| `ui_notepad_open`, `ui_notepad_close`, `ui_page_turn`, `ui_tab_flip`, `ui_scribble` | paper: a notepad opening and closing, a page turning, a tab flicked, a pencil |
 
 Beds are set to an average loudness of 0.05 and stems to 0.07 (not to a peak, which makes noise a loud hiss), and the mixer's limiter passes anything under 0.8 untouched and rounds only the excess toward 1.
 
@@ -144,6 +149,26 @@ Two systems in `games/platformer/game-systems/` use the calls above. The engine 
 
 `menu_move.wav` and `menu_select.wav` are no longer loaded; use `ui_move.wav` and `ui_select.wav`. Every generated name
 is loaded by `LoadGeneratedSounds` in `game-assets/game-assets.nyx`, so a file at `games/platformer/assets/sounds/<name>.wav` replaces it.
+
+## In the collector
+
+`games/collector/audio/` holds the collector's two pieces. The engine knows nothing of them.
+
+- **`SoundDirector`** (`sound-director.nyx`) runs every frame from the game's `OnUpdate`. It starts the nine music stems
+  together and silent, so they stay in step, and eases each toward a target: `title` on the title menu; in the world
+  `bed` with `town` (an area that is a haven), `route`, `indoors` or `dark` over it, and `alert` while an unbeaten
+  trainer is within five tiles; `battle` in a battle, with `battle_trainer` against a person. The notepad and the field
+  guide duck the music to half. Ambience comes from the map, so no area names a sound: a room indoors, a cave when it is
+  dark, else rain, wind (snow, dust), forest (leaves, mist), spring (steam) or meadow, with the village over it in a
+  town. Water within four tiles brings `ambience_water` up, louder the nearer it is. Areas crossfade over 2 seconds.
+  Stingers play when a trainer spots the player, a battle is won and a monster is caught.
+- **`UiSound`** (`ui-sound.nyx`) plays the menu and paper sounds on the `ui` bus: the notepad opening and closing, a
+  page turn when the field guide opens at a page or a list turns a page, a tab flip on Q and E, a pencil when the
+  notepad saves or a word goes in or out, a blip when focus moves, and select and back.
+
+`SoundDirector.LoadSounds` loads every name from `games/collector/assets/sounds/<name>.wav`, so a recording there
+replaces the generated one. The debug values `Audio/Music`, `Audio/Ambience`, `Audio/LastSting` and `Audio/LastUi` say
+what is playing; `engine/tests/collector/the-music-and-ambience-follow-the-place-and-the-screen` checks them.
 
 ## Testing without a device
 
