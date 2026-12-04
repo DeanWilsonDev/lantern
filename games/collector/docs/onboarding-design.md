@@ -27,6 +27,11 @@ what is introduced where.
 - **Lindenstadt adds the rest**: an article sort, an opposites quiz, a second word quiz and topic sort, a second
   sentence table, a shop sentence table, sparring at the inn and another German-only wanderer, all open at once.
 
+Dean, later the same day: players have little reason to come back to region 1 once an idea has been introduced, so
+keep every idea simple at the start and repurpose the minigames that don't fit, at least in the first region or two.
+By Dunkelwald the player has met the last A1.1 idea. After that, each new grammar structure brings a new shape to the
+minigames, in later regions, until the player builds whole German sentences.
+
 ## The rules
 
 1. **Teach before you test.** No question asks for something the game hasn't shown. A word is shown (German, English,
@@ -35,142 +40,109 @@ what is introduced where.
    the moment it matters, and kept in the field guide to read again.
 3. **Recognise, then produce.** First what a German word means, then which German word means an English one, then its
    article, then its ending, then the word in a sentence, then building the sentence.
-4. **Scaffolds fade.** Early questions carry a hint ("you met it as der Apfel"). The hint goes once that word reaches
-   word level 2, so the player is weaned off it word by word.
-5. **Games come in when their idea has been taught.** A minigame appears in the world only once the idea it practises
-   has been introduced. Going back to an earlier area finds new people to play with.
-6. **The schedule is data.** Question kinds, minigames and screen features are all opened by the same pack file, so a
-   new minigame is one more entry in it.
+4. **Scaffolds fade.** A word's first questions carry a hint. The first time it is used, the hint shows the answer
+   ("Apfel means the apple"); until its word level reaches 2, the hint gives the rule ("with du, the verb ends in
+   -st"); after that, none.
+5. **Minigames have shapes, and a shape comes with its idea.** Every minigame is a family of shapes: the sentence table
+   builds `Ich esse Brot` before `Heute esse ich Brot` before `Ich habe Brot gegessen`. A round of a shape that hasn't
+   been introduced is never played. Region 1's minigames all play their simplest shapes, so nothing there has to wait
+   for a return visit; later regions bring new shapes of the same games as their grammar is taught.
+6. **A1.1 ends at Dunkelwald.** Ahornbach to Dunkelwald introduce every A1.1 idea; Steinburg and its gym practise them
+   and add nothing new.
+7. **The schedule is data.** Question kinds, minigame shapes and screen features are all opened by the same pack files,
+   so a new minigame, or a new shape of one, is one more introduction.
 
 ## The mechanism (content-neutral)
 
 ### Introductions
 
-A pack can have an `introductions.calamus` file: an ordered list of introductions. Each one has
+A pack can have files of type `Introduction`, one per introduction, played in `order`. Each one has
 
 | Field | What it is |
 | --- | --- |
-| `id` | `meaning`, `articles`, `word-quiz`, `choose-four-words`, ... |
+| `id` | `meaning`, `articles`, `satzbau-verb-second`, `choose-four-words`, ... |
 | `title` | The card's title, also its line in the field guide |
 | `speaker` | Who gives the card (a person in the world, or "" for the field guide itself) |
 | `pages` | Two or three short pages |
-| `opens` | What it opens: `question:<kind>`, `game:<kind>` and `feature:<name>` keys |
-| `opensWhen` | Optional: a requirement (the same tree gates use: flag, owns, knows) that opens it on its own |
+| `opens` | What it opens: `question:<kind>`, `shape:<shape>` and `feature:<name>` keys |
+| `automatic`, `opensWhen` | It opens on its own once this requirement (the tree gates use: flag, owns, knows) holds |
 | `region` | The region it belongs to, for the content check and the docs |
 
-An introduction is open once the progress has the flag `introduced:<id>`. It opens in one of three ways:
-
-- a dialog effect `introduce` with the introduction's id (a teacher teaches it);
-- its `opensWhen` holds, checked when an area is entered, a battle or table ends, or a monster levels up;
-- a challenge that names it in `introduces` opens it when won (a school lesson).
-
-When an introduction opens, its card shows as dialog pages, and a toast says what is new ("New: der, die, das").
-
-A pack with no introductions has everything open, so the example pack plays as before.
+An introduction is open once the progress has the flag `introduced:<id>`. A dialog effect `introduce` opens it (a
+teacher's own lines taught it), or the game opens it when `opensWhen` holds, checked whenever the player is back to
+walking; then its card shows. A key no introduction lists is always open, so a pack with no introductions, like the
+example pack, plays as before. A save from before the schedule opens every introduction when it loads, so nothing a
+player already had goes away.
 
 ### What reads the schedule
 
 - **The move check.** Every `MoveQuestion` gets a `kind` (`meaning`, `translate`, `article`, `conjugate`,
-  `adjective-gap`, `example`, `plural`, `accusative`, ...). The battle passes the set of open kinds to the check, which
-  only asks open kinds. `meaning` is always open, so every word can always be asked something. A word's tier still
-  rises with its level and the monster's stage, but a tier's questions are asked only once their kind is open.
-- **The opponent's move.** `opponent-word` asks what the opponent's word means. `sentence-meaning` (the whole example
+  `adjective-gap`, `example`, `plural`, `accusative`, ...). The battle passes the closed kinds to the check, which never
+  asks them. `meaning` is always open, so every word can always be asked something. A word's tier still rises with its
+  level and the monster's stage, but a tier's questions are asked only once their kind is open.
+- **The opponent's move.** `opponent-word` asks what the opponent's word means; `sentence-meaning` (its whole example
   sentence) opens later.
-- **Verb subjects.** `conjugate` asks ich, du and er/sie/es. `conjugate-plural` adds wir, ihr and sie.
-- **People in the world.** A map character can name an `introductionId`: until that introduction is open they aren't
-  there. Hosts of minigames, German-only wanderers and sparring partners use it.
-- **Features.** The game asks whether `feature:<name>` is open before it offers a key: choosing four words (W), the
-  compendium (C), the items in battle, running, the map. A closed feature's key does nothing and isn't in the hints.
-- **Hints.** The move check adds the hint line to a question while the word is below word level 2 and the
-  introduction `hints-fade` isn't past.
+- **Verb subjects.** `conjugate` asks ich, du and er/sie/es; `conjugate-plural` adds wir, ihr and sie.
+- **Minigames.** Every round of a sentence table, every item of a sort and every question of a quiz can name its
+  `shape`. A table, sort or quiz plays only the rounds whose shape is open, and says "come back when you know more"
+  only if none is. Region 1's are written so that all their rounds are open when the player gets there.
+- **Features.** The game asks whether `feature:<name>` is open before it offers something: choosing four words (W),
+  the bonus word, the field guide's compendium.
 - **The content check.** Every key named anywhere exists in the schedule; every question kind the pack's words use has
-  an introduction; every introduction's region is no later than the first area its people stand in.
+  an introduction; and every minigame in region 1 has all its rounds open by the area it stands in.
 
 ### The field guide
 
-A page in the field guide lists every open introduction by title, newest first, and opens its card again.
+A page in the field guide lists every open introduction by title and opens its card again.
 
 ## The schedule
 
-Region 1 is A1.1: from nothing to simple sentences. Regions 2 and 3 take the rest of what region 1 holds today.
+### Region 1: A1.1, from nothing to simple sentences
 
-### Region 1, area by area
+Every A1.1 idea is introduced by the end of Dunkelwald. Each area's minigames use only what is open when the player
+arrives, so they are played on the way through, not saved for later.
 
-| Area | Introduced | Who | What it opens |
+| Area | Introduced (who) | Opens | The area's minigames play |
 | --- | --- | --- | --- |
-| Ahornbach, home | Hallo | Mama | (greeting card only) |
-| Ahornbach, lab | Words are moves | Frau Linde | `question:meaning`, `question:opponent-word`; the starter choice |
-| Ahornbach, lab | First battle | Frau Linde | a practice battle against her own monster, level 2, that can't be lost |
-| Ahornbach | Greetings | Herr Ahorn | the greetings lesson at the village gate (as now) |
-| Feldweg, first steps | Say it in German | Jonas | `question:translate` |
-| Feldweg, first wild monster | Catching | (field guide) | `feature:catching`, the Bag in battle |
-| Feldweg, second monster caught | Your team | (field guide) | `feature:team` (Tab) |
-| Feldweg | Word quiz | Sammlerin Ute | `game:word-quiz` (meaning and translate only) |
-| Lindenstadt, school | der, die, das | Herr Becker | `question:article`, `game:article-sort` |
-| Lindenstadt, school | sein and haben | Frau Ilse | `game:sein-haben` |
-| Lindenstadt, school | Verb endings | Herr Kraus | `question:conjugate` (ich, du, er) |
-| Lindenstadt, inn | Sparring | Wirtin | `feature:sparring`, `feature:storage` |
-| Lindenstadt, first monster with five words | Choose four words | (field guide) | `feature:choose-four-words` (W) |
-| Lindenstadt | Your word book | Forscherin Bea | `feature:compendium` (C), word colours in text |
-| Wiesenpfad | Words in sentences | Oma Rosi | `question:example`, `question:adjective-gap` |
-| Wiesenpfad | Sort by meaning | Rätselonkel Gerd | `game:topic-sort` |
-| Wiesenpfad | Build a sentence | Tante Hilde | `game:satzbau` (subject, verb, the rest) |
-| Wiesenpfad | Topics | Angler Udo | `feature:type-matchups` (strong and weak shown on moves) |
-| Dunkelwald | Their whole sentence | Förster Holm | `question:sentence-meaning` |
-| Dunkelwald | Bonus word and word levels | Studentin Nora | `feature:bonus-word`, `feature:word-levels` |
-| Dunkelwald, first effect adjective | Words that don't hit | (field guide) | `feature:word-effects` |
-| Dunkelwald | People who speak only German | Waldfee Lina | `game:german-only` (the wanderers of region 1 appear) |
-| Steinburg | Verb second | Schreiberin Lore | `game:satzbau-verb-second` |
-| Steinburg, shop | Shopping in German | Kassierer Kai | `game:shop-satzbau` |
-| Steinburg, gym | Field skills | Gärtnerin Rosa | `feature:field-skills` (as now) |
-| Steinburg, after the gym | Opposites | (Lindenstadt's opposites host appears) | `game:opposites` |
+| Ahornbach | Hallo (Mama); Words are moves (Frau Linde); Greetings (Herr Ahorn) | `question:meaning`, `question:opponent-word`; a practice battle that can't be lost | the greetings quiz |
+| Feldweg | Say it in German (Jonas); Catching (first wild monster); Your team (second monster) | `question:translate`, `shape:quiz-meaning`, `shape:sort-meaning`, `feature:team` | a word quiz of meanings, the harvest and topic sorts with pictures-in-words (Apfel, Hund, Baum); no sentence table yet |
+| Lindenstadt | der, die, das (Herr Becker); ich bin, du bist, ich habe (Frau Ilse); ich, du, er endings (Herr Kraus); Choose four words (first monster with five words) | `question:article`, `question:conjugate`, `shape:sort-article`, `shape:quiz-sein-haben`, `feature:choose-four-words` | the article sort, a word quiz of meanings and articles, a sentence table of three-word sentences (`Ich bin Mia`, `Das ist Brot`) |
+| Wiesenpfad | Words in sentences (Oma Rosi); Building a sentence (Tante Hilde); nicht (Angler Udo) | `question:example`, `question:adjective-gap`, `shape:satzbau-svo`, `shape:satzbau-nicht`, `feature:bonus-word` | sentence tables of subject, verb and the rest (`Der Hund ist klein`, `Ich schwimme nicht`), quizzes with adjectives in sentences |
+| Dunkelwald | Their whole sentence (Förster Holm); Asking (Studentin Nora): yes-no questions and wer, was, wo; Words that don't hit (first effect adjective) | `question:sentence-meaning`, `shape:satzbau-question`, `feature:word-effects`, `feature:word-levels` | everything above, and sentence tables with questions (`Ist der Wald dunkel?`, `Wo ist der Hund?`) |
+| Steinburg | nothing new | | every A1.1 shape mixed; the gym asks for them |
 
-By the gym, a player has answered meaning and translation for every word, articles and the singular endings for every
-noun and verb, filled words into simple sentences, built subject-verb sentences and verb-second ones, and understood
-whole opponent sentences. The gym asks for those and nothing else.
+By the gym a player has answered meaning and translation for every word, articles and the singular endings for every
+noun and verb, filled words into simple sentences, built subject-verb sentences, negated them with nicht, asked yes-no
+and W-questions, and understood whole opponent sentences.
 
-**Region 1's sentence tables are rewritten to match:** Feldweg has none. Wiesenpfad's are subject, verb, object with
-words the starters and route monsters know (`Ich esse Brot`, `Der Hund ist klein`), no accusative change. Dunkelwald
-adds `nicht` and yes-no questions. Steinburg adds a time word first (`Heute spielt Mia`).
+What moves out of region 1, because it isn't A1.1:
 
-**Region 1's word quizzes** ask only meaning and translation of words the player can have met by then.
+- Accusative (`einen Vogel`), verb-second after a time word (`Heute gehen wir`), plurals and possessives: region 2.
+- The opposites quiz in Lindenstadt: its shape (`shape:quiz-opposites`) opens in region 3 with comparing.
+- The shop's shopping table: its region 1 rounds become `Ich möchte Brot` and `Das ist Tee`; prices and accusative
+  rounds open in region 2.
+- German-only wanderers stay: they are meant not to be understood yet (D-329).
 
-### Region 2: A1.2
+### Later regions: new shapes as the grammar grows
 
-| Introduced | Who | Opens |
-| --- | --- | --- |
-| Plural | Uferweg's plural sorter | `question:plural`, `game:plural-sort` |
-| wir, ihr, sie | (on reaching Bergpass) | `question:conjugate-plural` |
-| Numbers and prices | Quellbad | `game:numbers` |
-| The body | Quellbad | `game:body-sort`, `game:doctor-satzbau` |
-| Accusative | Nadelstadt school | `question:accusative`, `question:kein` |
-| my, your | Nadelstadt school | `question:possessive` |
-| Perfekt | Nadelstadt school | `question:perfekt`, `question:helper`, `game:helper-sort` |
-| Family, clothes, colours | Nadelstadt | `game:family`, `game:clothes-sort`, `game:colours` |
-| Café | Nadelstadt café | `game:cafe-satzbau` |
-| Evolution | (when it first happens) | the evolution page (as now) |
-| The bike | (when it is got) | `feature:bike` |
+Each grammar lesson opens its question kinds and a new shape of the minigames that already exist, so the same games grow
+with the player until they build whole sentences.
 
-### Region 3: A2.1
+| Region | Grammar introduced | New question kinds | New minigame shapes |
+| --- | --- | --- | --- |
+| 2, A1.2 | wir, ihr, sie; plural; accusative and kein; my and your; verb second after a time or place | `conjugate-plural`, `plural`, `accusative`, `kein`, `possessive` | `sort-plural`, `satzbau-verb-second`, `satzbau-accusative`, `quiz-numbers`, `quiz-prices`, shop rounds with einen and prices |
+| 3, A2.1 | Perfekt; separable verbs; dative; modal verbs; adjective endings; comparing; commands | `perfekt`, `helper`, `separable`, `dative`, `modal`, `modal-form`, `ending-der`, `ending-ein`, `comparative`, `superlative`, `opposite`, `imperative` | `sort-helper`, `sort-separable`, `sort-case`, `satzbau-perfekt`, `satzbau-modal`, `satzbau-separable`, `quiz-opposites`, `quiz-time` |
+| 4, A2.2 | weil, dass, wenn (verb last) | | `satzbau-subordinate` |
+| 5, B1.1 | Genitiv, Passiv, Konjunktiv II, relative clauses, um ... zu | | `satzbau-relative`, `satzbau-passive`, ... (region 5's lessons) |
+| 6 onward | as each region's lessons teach | | each region's sentence tables name the shape of their lesson |
 
-| Introduced | Who | Opens |
-| --- | --- | --- |
-| Separable verbs | Nebelmoor | `question:separable`, `game:separable-sort` |
-| Dative | Uhrenberg academy | `question:dative`, `game:case-sort` |
-| Modal verbs | Uhrenberg academy | `question:modal`, `question:modal-form` |
-| Adjective endings | Uhrenberg academy | `question:ending-der`, `question:ending-ein` |
-| Comparing | (on reaching Sonnenfeld) | `question:comparative`, `question:superlative`, `question:opposite` |
-| Commands | (on reaching Mühlental) | `question:imperative` |
-| weil | Uhrenberg academy | `game:weil-satzbau` |
-| Time and days | Uhrenberg station | `game:time` |
-
-Regions 4 and later keep what they have; every minigame there names an introduction from regions 1 to 3, or a new one
-of its own when it practises something new. A new minigame is a new introduction plus the people who host it.
+Regions 4 onward already teach their grammar in their own lessons; the work there is to name the shape on each round,
+so a shape is never played before its lesson.
 
 ## Choices made provisionally
 
-- **Hidden until introduced.** A minigame's host isn't in the world until their game is introduced, rather than
-  standing there and saying "come back later". The first region feels calm, and going back finds new people.
+- **Every host stands in the world from the start**, playing only open shapes (Dean's note: no reason to come back to
+  region 1, so nothing is held back for a return visit).
 - **Hints fade at word level 2**, per word, not by region.
 - **The practice battle can't be lost**: the player's monster can't fall below 1 health in it.
 - **English stays the language of instructions in region 1.** German is always glossed there, as it is today.
@@ -178,9 +150,10 @@ of its own when it practises something new. A new minigame is a new introduction
 ## Order of work
 
 1. This plan and the cards (lantern board, epic `collector-onboarding-teach-before-you-test`).
-2. The mechanism: introductions in the contract, the `introduce` effect, open-kind gating in the move check, characters
-   and features gated, the content check and tests. The German pack gets an empty schedule, so nothing changes yet.
-3. Region 1: the schedule file, Frau Linde's short talk, the practice battle, the hosts tagged, the sentence tables and
-   quizzes rewritten, the fading hints. Screenshots of the first hour.
+2. The mechanism: introductions in the contract, the `introduce` effect, closed question kinds in the move check, shapes
+   in sentence tables, sorts and quizzes, features gated, older saves opening everything, the content check and tests.
+3. Region 1: the introductions, Frau Linde's short talk, the practice battle, every region 1 minigame rewritten to its
+   simple shapes, the fading hints. Screenshots of the first hour.
 4. The field guide's page of introductions.
-5. Regions 2 and 3: tag their hosts and question kinds as above.
+5. Regions 2 and 3: their lessons open the shapes above, and their minigames' rounds are tagged.
+6. Regions 4 onward: tag every round with the shape of the lesson that teaches it.
