@@ -3479,6 +3479,24 @@ The third step of D-363, on Dean's "keep going" (2026-12-03). The eight routes o
 hosts, wild monsters, signs and gates; only where they stand changed. Not reviewed by Dean: every layout and the
 moved cave doors. Feldweg, Fernweg, Herzsee and varied cave layouts come next.
 
+## D-368: The caves of regions 9 to 12 are drawn by hand, and Fernweg and Herzsee too
+
+The last step of D-363 (2026-12-03). The early caves keep the shared shape, four chambers on a loop; the four caves of
+regions 9 to 12 each get their own (`CAVE_SHAPES` in the generator's `german_caves.py`, a picture with the people's
+spots marked in it):
+
+- Alter Bahntunnel: a long bore with workers' niches and a collapsed side cavern, the master on the old platform.
+- Quellgrotte: a spring lake crossed on causeways, an island of wild grass, warm pools to either side.
+- Silberstollen: zigzag galleries, old workings, and the silver chamber at the deepest point.
+- Katakomben: narrow passages lined with burial niches, a crypt hall, and the chapel.
+
+In each, the master's hall is reached only past the dark passage that needs light, as before; the dark tiles come from
+the picture instead of fixed positions. Fernweg (60 by 30) forks into a hill path with a viewpoint and a low road over a
+stream bridge, with a campsite; Herzsee (48 by 44) rings a heart-shaped lake with a footbridge to an island, a pier and
+the hut below the lake's tip. Feldweg stays as it is: it is the first route, and tests walk its tiles.
+
+**Why:** Dean asked for routes that grow more interesting further into the game. Not reviewed by Dean: every layout.
+
 ## D-369: A collector area's look sets its colour-grade contrast, and its shade must not crush to black
 
 The reviewer found Kanalviertel's arrival (the east edge, beside a wall of trees) nearly black, with a big shadow over the
