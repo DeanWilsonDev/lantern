@@ -4067,3 +4067,17 @@ and saving, so the player has some choice in what they do. Card
 
 **Why:** a starter is for the whole game, and a lesson is a commitment of a few minutes; the player should get to say
 no. Not reviewed by Dean: yes focused first, and the list of what asks.
+
+## D-401: Each move button shows its word level as a chip
+
+Dean (2026-12-04): put the level in a chip next to the type icon, with MAX for the max level, so it's easy to see which
+words need attention. Card `menus-instead-of-shortcuts/each-move-button-shows-its-word-level-in-a-chip-beside-the-topic-drawing-max-when-mastered`.
+
+- `BattleChoice` and `ChoiceView` get a `level`: "Lv 1", "Lv 2" or "MAX" (word level 3, `Growth:::MAXIMUM_WORD_LEVEL`).
+  The move button draws it as a small chip just left of the topic drawing: muted while the word is still being learnt,
+  white on the mastered-word green once it is MAX, the same green the dialog uses for a learnt word.
+- The level leaves the focused move's line ("süß: Pow 7"), so it is said once (D-397).
+- A battle that doesn't check words (no word levels) shows no chip.
+
+**Why:** a glance at the four buttons shows which words still need practice. Not reviewed by Dean: Lv 1 shown on every
+fresh word, and the green for MAX.
