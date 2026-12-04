@@ -324,7 +324,7 @@ Keep class names unique across the folder.
   [ui-pictures.md](ui-pictures.md) (D-389).
 - **Turned frames**: `<frame turn={radians}>` draws its background colour turned about its centre, clockwise on screen.
   Its border, corners and children aren't turned, so it's for a plain bar: a line drawn at an angle, as the collector's
-  map inks its routes (a frame `length` wide and as tall as the line is thick, placed with `left: attr(left)`) (D-393).
+  map inks its routes (a frame `length` wide and as tall as the line is thick, placed with `left: attr(left)`) (D-396).
 - **Scrolling**: `<scroll keepInView={cursor}>` holds a column taller than itself and shows only the part inside its box,
   with a scroll bar at its right (`scrollbar-color`, `scrollbar-width`). Give it a height or `flex-grow`. The mouse wheel
   scrolls it; `keepInView` scrolls a child into view whenever the number changes, and a focused button inside it is

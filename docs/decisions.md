@@ -3921,7 +3921,7 @@ Dean (2026-12-04): "finish everything that was started", the Map and Player slic
 **Why:** the plan's principle 1 (one place to look for each thing) and principle 2 (things you can do, not keys). Not
 reviewed by Dean: the facts on the card and the crown for "you are here".
 
-## D-393: The Map page is a journey map drawn from the areas' exits
+## D-396: The Map page is a journey map drawn from the areas' exits
 
 Dean (2026-12-04) picked a journey map of towns and routes over area floor plans, for the field guide's Map page
 (the plan in project files `collector-ui/field-sketches-and-map/plan.md`). It replaces D-392's list of places, keeping
