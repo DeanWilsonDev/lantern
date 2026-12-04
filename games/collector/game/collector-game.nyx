@@ -22,6 +22,7 @@ InputSettings :: import InputSettings;
 Json :: import standard:::Json;
 JsonRead :: import JsonRead;
 Math :: import standard:::Math;
+MemoryVault :: import MemoryVault;
 OwnedInstance :: import OwnedInstance;
 Pack :: import Pack;
 People :: import People;
@@ -106,6 +107,8 @@ public:
     compendium~ CompendiumIndex = new CompendiumIndex();
     // The music, ambience and stingers (audio/sound-director.nyx).
     sound~ SoundDirector = new SoundDirector();
+    // The pack's memory vault, built a floor at a time (game/memory-vault.nyx).
+    vault~ MemoryVault = new MemoryVault();
 
     static TOAST_SECONDS :: 3.5f;
     static BANNER_SECONDS :: 3.0f;
@@ -138,6 +141,8 @@ public:
         pack = library.ReadPack();
         compendium = new CompendiumIndex();
         badgeChallenges = ReadBadgeChallenges();
+        vault = new MemoryVault();
+        vault.Load(library);
         contentProblems = ContentCheck:::Problems(library);
         for problem in contentProblems {
             lantern:::engine:::Warn(`content: ${problem}`);
@@ -221,16 +226,28 @@ public:
         }
     }
 
-    // Builds an area and puts the player on tile (x, z), or on the map's spawn tile when x is below 0.
+    // Builds an area and puts the player on tile (x, z), or on the map's spawn tile when x is below 0. The memory vault
+    // is built afresh as it is entered: its first floor from anywhere else, the next floor from the vault itself (its
+    // stairs), and the player always starts at its way in.
     EnterArea~: (areaId: string, x: i32, z: i32) -> void {
+        enteringVault := vault.IsVaultArea(areaId);
+        if enteringVault {
+            if area.id == areaId {
+                vault.Descend(progress, library, pack.battleRuleSetId);
+            } else {
+                vault.Enter(progress, library, pack.battleRuleSetId);
+            }
+        }
         guard nextArea := library.FindArea(areaId) throw Error:::NotFound(`area '${areaId}' doesn't exist`);
         guard nextMap := library.FindTileMap(nextArea.mapPath) throw Error:::NotFound(`map '${nextArea.mapPath}' doesn't exist`);
         area = nextArea;
         map = nextMap;
-        startX := x < 0 ? map.spawnX : x;
-        startZ := x < 0 ? map.spawnZ : z;
+        startX := x < 0 || enteringVault ? map.spawnX : x;
+        startZ := x < 0 || enteringVault ? map.spawnZ : z;
         progress.currentAreaId = areaId;
-        progress.Unlock(areaId);
+        if !enteringVault {
+            progress.Unlock(areaId);
+        }
         if riding && map.indoors {
             GetOffBike();
         }
@@ -249,6 +266,37 @@ public:
             bike.Mount(shapes, walker.root);
         }
         camera.Snap(terrain.Centre(startX, startZ));
+        if enteringVault {
+            ShowToast(VaultArrivalLine());
+        }
+    }
+
+    // What the vault says on a new floor: how many due words it holds, or that it is a practice floor.
+    VaultArrivalLine :: () -> string {
+        if vault.practice {
+            due := progress.DueTomorrowCount();
+            tomorrow := MemoryVault:::Filled(vault.settings.tomorrowLine, 0, vault.floorNumber, due);
+            practice := MemoryVault:::Filled(vault.settings.practiceLine, vault.floorWords.length(), vault.floorNumber, due);
+            return tomorrow == "" ? practice : `${practice} ${tomorrow}`;
+        }
+        return MemoryVault:::Filled(vault.settings.entryLine, vault.floorWords.length(), vault.floorNumber, 0);
+    }
+
+    // Drinks from a vault well at (x, z), when there is one: it heals the team, once. True when (x, z) is a well.
+    UseVaultWell~: (x: i32, z: i32) -> bool {
+        guard vault.IsVaultArea(area.id) && vault.IsWell(x, z) return false;
+        entryRoom := vault.InEntryRoom(x, z);
+        if vault.UseWell(x, z, entryRoom) {
+            progress.HealAll(library);
+            ShowToast(entryRoom ? vault.settings.wellLine : vault.settings.restLine);
+        } else {
+            ShowToast(vault.settings.wellUsedLine);
+        }
+        return true;
+    }
+
+    IsVaultWell :: (x: i32, z: i32) -> bool {
+        return vault.IsVaultArea(area.id) && vault.IsWell(x, z);
     }
 
     // Sits the player on the first monster of their team while they stand on a tile whose skill is ridden (swimming,
@@ -500,13 +548,30 @@ public:
         for flag in outcome.setFlags {
             progress.SetFlag(flag);
         }
+        for wordId in outcome.lentWordsLanded {
+            wasDue := progress.IsDueForReview(wordId);
+            progress.LandLentWord(wordId);
+            if wasDue && !progress.IsDueForReview(wordId) {
+                vault.reviewsPassedThisVisit++;
+            }
+        }
+        for wordId in outcome.lentWordsMissed {
+            progress.ReviewMissed(wordId);
+        }
         progress.RecordWhatIsOwned(library);
         guard outcome.finished return notes;
+        memory := vault.IsMemory(challengeId);
         if !outcome.won {
             battlesLost++;
-            return notes;
+            return memory ? WithVaultStamp(notes) : notes;
         }
         battlesWon++;
+        if memory {
+            vault.Beaten(challengeId);
+            map = vault.WithoutBeaten(map);
+            people.Build(map, progress, library, shapes);
+            return WithVaultStamp(notes);
+        }
         guard !challengeId.startsWith(WILD_PREFIX) return notes;
         wonBefore := progress.HasFlag(`won:${challengeId}`);
         progress.SetFlag(`won:${challengeId}`);
@@ -523,6 +588,24 @@ public:
             ShowToast(`${badge} won!  Badges ${BadgesWon().length():d} of ${badgeChallenges.length():d}`);
         }
         return notes;
+    }
+
+    // A stamp on the memory calendar, once a day, when the last due word of a visit that passed some is passed: and the
+    // pack's reward for the stamps reached.
+    WithVaultStamp~: (notes: Array<string>) -> Array<string> {
+        guard vault.reviewsPassedThisVisit > 0 && progress.DueReviews().length() == 0 return notes;
+        stamps := progress.StampToday();
+        guard stamps > 0 return notes;
+        result~ Array<string> = notes;
+        result.add(MemoryVault:::Filled(vault.settings.stampLine, 0, vault.floorNumber, stamps));
+        for reward in vault.settings.stampRewards {
+            guard reward.stamps == stamps continue;
+            progress.ChangeItem(reward.itemId, reward.count);
+            name := library.FindItem(reward.itemId)?.displayName ?? reward.itemId;
+            given := reward.count > 1 ? `${reward.count:d} × ${name}` : `a ${name}`;
+            result.add(`${stamps:d} stamps: you get ${given}!`);
+        }
+        return result;
     }
 
     // Uses a word scroll on a monster: collects `count` lexicon words of its type, no harder than its band. Says what was

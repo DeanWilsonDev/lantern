@@ -12,6 +12,7 @@ GuideTab :: import GuideTab;
 InputSettings :: import InputSettings;
 ItemUse :: import ItemUse;
 KeyHint :: import KeyHint;
+Math :: import standard:::Math;
 PauseOptionView :: import PauseOptionView;
 MoveChecks :: import MoveChecks;
 OwnedInstance :: import OwnedInstance;
@@ -64,6 +65,8 @@ public:
     uiMount~ i32 = -1;
     questionAudit~ QuestionAuditResult = {};
     meaningSortProbe~ Array<string> = [];
+    // The memory vault's floors a showcase walked through, for the tests.
+    vaultFloors~ Array<string> = [];
 
     // Required by `Application`; the engine drives the game through the hooks instead.
     Run :: () -> void { }
@@ -199,13 +202,17 @@ private:
         return hash;
     }
 
-    // "reis:2,brot:0": each word comes back for review today, after that many reviews passed.
+    // "reis:2,brot:0": each word comes back for review today, after that many reviews passed. "reis:1!" was missed in
+    // the memory vault and waits to be relearned.
     AddDueReviews~: (reviews: string) -> void {
         for review in reviews.split(",") {
             parts := review.split(":");
             guard parts.length() == 2 && game.progress.HasCollected(parts[0]) continue;
             game.progress.wordReviewStep[parts[0]] = f32(WholeNumber(parts[1]));
             game.progress.wordReviewDue[parts[0]] = f32(game.progress.today);
+            if parts[1].endsWith("!") {
+                game.progress.wordReviewLapsed.add(parts[0]);
+            }
         }
     }
 
@@ -277,7 +284,8 @@ private:
     // collection:summary its summary and collection:actions its action menu), compendium:monsters or
     // compendium:words opens the compendium (a third part searches, and a fourth sets the status filter by its place:
     // compendium:words::5 shows every word), pause the pause list, battle:<challengeId>, wild:<definitionId> or
-    // dialog:<dialogId> opens that screen at the start, as does shop:<dialogId> for a dialog with a shop effect; area:<areaId>[:x:z] starts in that area, and ride:<areaId>[:x:z] there on the bike (with COLLECTOR_ITEMS=fahrrad). A battle or wild showcase
+    // dialog:<dialogId> opens that screen at the start, vault enters the memory vault (vault:3 takes the stairs down to
+    // the third floor, and vault:1:battle starts the floor's first memory), as does shop:<dialogId> for a dialog with a shop effect; area:<areaId>[:x:z] starts in that area, and ride:<areaId>[:x:z] there on the bike (with COLLECTOR_ITEMS=fahrrad). A battle or wild showcase
     // can add the choices to make first, counted from 1: battle:museum-saetze:1,2 or wild:brotling:1. A battle's picks ending in
     // "!" stop on the last pick's messages: battle:museum-saetze:1,2!.
     StageShowcase~: (showcase: string, explore~ ExploreMode) -> void {
@@ -333,6 +341,18 @@ private:
                 if parts[0] == "ride" {
                     game.ToggleBike();
                     game.walker.Face(1, 0);
+                }
+            },
+            "vault" -> {
+                floors := target == "" ? 1 : Math:::max(1, WholeNumber(target));
+                for floor~ i32 = 0; floor < floors; floor++ {
+                    game.EnterArea(game.vault.settings.areaId, -1, -1);
+                    vaultFloors.add(VaultFloorText());
+                }
+                if parts.length() > 2 && parts[2] == "battle" && game.vault.memories.length() > 0 {
+                    if challenge := game.library.FindChallenge(game.vault.memories[0].challengeId) {
+                        lantern:::modes:::Push(new BattleMode(game, challenge));
+                    }
                 }
             },
             "shop" -> {
@@ -391,6 +411,7 @@ private:
         lantern:::debug:::SetValue("Collector/Flags", game.progress.flags.reduce((all: string, flag: string) -> all == "" ? flag : `${all} ${flag}`, ""));
         lantern:::debug:::SetValue("Collector/LastEncounter", game.lastEncounter);
         lantern:::debug:::SetValue("Collector/ContentProblems", `${game.contentProblems.length():d}`);
+        lantern:::debug:::SetValue("Collector/FirstContentProblem", game.contentProblems.length() > 0 ? game.contentProblems[0] : "");
         lantern:::debug:::SetValue("Collector/MeaningSortProbe", meaningSortProbe.reduce((all: string, problem: string) -> all == "" ? problem : `${all} | ${problem}`, ""));
         lantern:::debug:::SetValue("Collector/ModeDepth", `${lantern:::modes:::Depth():d}`);
         lantern:::debug:::SetValue("Collector/Screen", ScreenName());
@@ -459,6 +480,19 @@ private:
         lantern:::debug:::SetValue("Battle/Layout", game.ui.battleLayout);
         lantern:::debug:::SetValue("Battle/Phase", game.battlePhase);
         lantern:::debug:::SetValue("Battle/ExpectedChoice", `${game.battleExpectedChoice + 1:d}`);
+        lantern:::debug:::SetValue("Vault/Floor", VaultFloorText());
+        lantern:::debug:::SetValue("Vault/Floors", Joined(vaultFloors, " | "));
+        lantern:::debug:::SetValue("Vault/Words", Joined(game.vault.floorWords, " "));
+        lantern:::debug:::SetValue("Vault/Memories", `${game.vault.RemainingMemories():d}`);
+        lantern:::debug:::SetValue("Vault/Stamps", `${game.progress.memoryStamps:d}`);
+        lantern:::debug:::SetValue("Vault/Lapsed", Joined(game.progress.wordReviewLapsed, " "));
+    }
+
+    // "2 review 24 words 6 memories: <layout>" ("practice", or "practice-unpaid" past the day's paid ones) for the floor the vault last built, "" before it built one.
+    VaultFloorText :: () -> string {
+        guard game.vault.floorNumber > 0 return "";
+        kind := game.vault.practice ? (game.vault.paidPractice ? "practice" : "practice-unpaid") : "review";
+        return `${game.vault.floorNumber:d} ${kind} ${game.vault.floorWords.length():d} words ${game.vault.memories.length():d} memories: ${game.vault.layout}`;
     }
 
     // The title menu's slots for the tests: "1:empty 2:Ahornbach: home 3:unreadable", each by where its game stands.

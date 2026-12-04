@@ -21,6 +21,11 @@ MapCharacter :: import MapCharacter;
 MapExtras :: import MapExtras;
 MapPickup :: import MapPickup;
 MapSign :: import MapSign;
+MemoryVaultSettings :: import MemoryVaultSettings;
+RoomTemplate :: import RoomTemplate;
+StampReward :: import StampReward;
+VaultLight :: import VaultLight;
+VaultLook :: import VaultLook;
 Pack :: import Pack;
 PackRegion :: import PackRegion;
 TopicShortName :: import TopicShortName;
@@ -56,6 +61,9 @@ public:
 //
 // Lookups are by type and id ("Definition", "coalcub"), and give null for a missing one, so a broken reference is
 // reported once by the content check instead of stopping the game.
+//
+// The game can also build areas, maps and challenges while it runs (the memory vault's floors) and put them here
+// (PutGeneratedArea, PutGeneratedChallenge). A generated one is found before the baked one with the same id or path.
 ContentLibrary :: class {
 public:
     packId~ string = "";
@@ -66,6 +74,9 @@ public:
     poolWordLevels~ Dictionary<string, i32> = {};
     poolWordTypes~ Dictionary<string, string> = {};
     extrasByMapPath~ Dictionary<string, ContentIdList> = {};
+    generatedAreas~ Dictionary<string, Area> = {};
+    generatedMaps~ Dictionary<string, TileMap> = {};
+    generatedChallenges~ Dictionary<string, Challenge> = {};
 
     static BAKED_CONTENT_FILE :: "content.json";
     static LEXICON_TYPE :: "Lexicon";
@@ -82,6 +93,7 @@ public:
         poolWordLevels = {};
         poolWordTypes = {};
         extrasByMapPath = {};
+        ClearGenerated();
         document := Json:::parseString(lantern:::files:::ReadText(BAKED_CONTENT_FILE));
         prefix := `packs/${pack}/`;
         for file in JsonRead:::Objects(document, "files") {
@@ -113,6 +125,27 @@ public:
             list ~= extrasByMapPath[mapPath];
             list.ids.add(id);
         }
+    }
+
+    // Puts an area built at run time, and its map (at the area's `mapPath`), where FindArea and FindTileMap find them.
+    PutGeneratedArea~: (area: Area, map: TileMap) -> void {
+        generatedAreas[area.id] = area;
+        generatedMaps[area.mapPath] = { ...map, path: area.mapPath };
+    }
+
+    PutGeneratedChallenge~: (challenge: Challenge) -> void {
+        generatedChallenges[challenge.id] = challenge;
+    }
+
+    // Forgets every challenge built at run time, as a fresh floor replaces the last one's.
+    ClearGeneratedChallenges~: () -> void {
+        generatedChallenges = {};
+    }
+
+    ClearGenerated~: () -> void {
+        generatedAreas = {};
+        generatedMaps = {};
+        generatedChallenges = {};
     }
 
     Has :: (typeName: string, id: string) -> bool {
@@ -362,6 +395,10 @@ public:
     }
 
     FindArea :: (id: string) -> Area? {
+        if generatedAreas.containsKey(id) {
+            generated: Area = generatedAreas[id];
+            return generated;
+        }
         guard value := Raw("Area", id) return null;
         zones~ Array<Zone> = [];
         for zoneValue in JsonRead:::Objects(value, "zones") {
@@ -398,6 +435,10 @@ public:
     }
 
     FindTileMap :: (path: string) -> TileMap? {
+        if generatedMaps.containsKey(path) {
+            generated: TileMap = generatedMaps[path];
+            return generated;
+        }
         guard value := RawAtPath(path) return null;
         legend~ Array<LegendEntry> = [];
         for entryValue in JsonRead:::Objects(value, "legend") {
@@ -579,7 +620,84 @@ public:
             afterDialogId: JsonRead:::Text(characterValue, "afterDialogId", ""),
             route: ReadRoute(characterValue),
             definitionId: JsonRead:::Text(characterValue, "definitionId", ""),
-            hideFlag: JsonRead:::Text(characterValue, "hideFlag", "")
+            hideFlag: JsonRead:::Text(characterValue, "hideFlag", ""),
+            remembered: JsonRead:::Flag(characterValue, "remembered", false)
+        };
+    }
+
+    // The pack's memory vault, from its `vault` file of type MemoryVault; null when the pack has none.
+    ReadMemoryVault :: () -> MemoryVaultSettings? {
+        guard value := Raw("MemoryVault", "vault") return null;
+        stampRewards~ Array<StampReward> = [];
+        for reward in JsonRead:::Objects(value, "stampRewards") {
+            stampRewards.add({ stamps: JsonRead:::Whole(reward, "stamps", 0), itemId: JsonRead:::Text(reward, "itemId", ""), count: JsonRead:::Whole(reward, "count", 1) });
+        }
+        looks~ Array<VaultLook> = [];
+        for lookValue in JsonRead:::Objects(value, "looks") {
+            looks.add(ReadVaultLook(lookValue));
+        }
+        lights~ Array<VaultLight> = [];
+        for lightValue in JsonRead:::Objects(value, "lights") {
+            lights.add({
+                piece: JsonRead:::Text(lightValue, "piece", "torch"),
+                pieceColor: JsonRead:::Text(lightValue, "pieceColor", ""),
+                tint: JsonRead:::Text(lightValue, "tint", ""),
+                exposure: JsonRead:::Number(lightValue, "exposure", 0.0f)
+            });
+        }
+        defaultLook~ VaultLook = {};
+        if defaultValue := Json:::get(value, "defaultLook") {
+            defaultLook = ReadVaultLook(defaultValue);
+        }
+        fallback: MemoryVaultSettings = {};
+        return MemoryVaultSettings {
+            areaId: JsonRead:::Text(value, "areaId", ""),
+            displayName: JsonRead:::Text(value, "displayName", ""),
+            exitAreaId: JsonRead:::Text(value, "exitAreaId", ""),
+            exitX: JsonRead:::Whole(value, "exitX", 0),
+            exitZ: JsonRead:::Whole(value, "exitZ", 0),
+            wordsPerFloor: JsonRead:::Whole(value, "wordsPerFloor", fallback.wordsPerFloor),
+            wordsPerMemory: JsonRead:::Whole(value, "wordsPerMemory", fallback.wordsPerMemory),
+            memoriesPerRoom: JsonRead:::Whole(value, "memoriesPerRoom", fallback.memoriesPerRoom),
+            restEvery: JsonRead:::Whole(value, "restEvery", fallback.restEvery),
+            paidPracticeFloors: JsonRead:::Whole(value, "paidPracticeFloors", fallback.paidPracticeFloors),
+            coinsPerMemory: JsonRead:::Whole(value, "coinsPerMemory", fallback.coinsPerMemory),
+            coinsPerBand: JsonRead:::Whole(value, "coinsPerBand", fallback.coinsPerBand),
+            chestItemIds: JsonRead:::TextList(value, "chestItemIds"),
+            stampRewards: stampRewards,
+            looks: looks,
+            defaultLook: defaultLook,
+            lights: lights,
+            entryLine: JsonRead:::Text(value, "entryLine", ""),
+            practiceLine: JsonRead:::Text(value, "practiceLine", ""),
+            wellLine: JsonRead:::Text(value, "wellLine", ""),
+            wellUsedLine: JsonRead:::Text(value, "wellUsedLine", ""),
+            restLine: JsonRead:::Text(value, "restLine", ""),
+            stampLine: JsonRead:::Text(value, "stampLine", ""),
+            tomorrowLine: JsonRead:::Text(value, "tomorrowLine", "")
+        };
+    }
+
+    // Every room template of the pack, in name order.
+    ReadRoomTemplates :: () -> Array<RoomTemplate> {
+        templates~ Array<RoomTemplate> = [];
+        for id in IdsOf("RoomTemplate") {
+            guard value := Raw("RoomTemplate", id) continue;
+            templates.add({ id: id, rows: JsonRead:::TextList(value, "rows") });
+        }
+        return templates;
+    }
+
+    static ReadVaultLook :: (value: Json:::Value) -> VaultLook {
+        fallback: VaultLook = {};
+        return VaultLook {
+            topic: JsonRead:::Text(value, "topic", ""),
+            wallColor: JsonRead:::Text(value, "wallColor", fallback.wallColor),
+            floorColor: JsonRead:::Text(value, "floorColor", fallback.floorColor),
+            decoration: JsonRead:::Text(value, "decoration", fallback.decoration),
+            decorationColor: JsonRead:::Text(value, "decorationColor", ""),
+            rugColor: JsonRead:::Text(value, "rugColor", fallback.rugColor),
+            look: ReadLook(value)
         };
     }
 
@@ -629,6 +747,10 @@ public:
     }
 
     FindChallenge :: (id: string) -> Challenge? {
+        if generatedChallenges.containsKey(id) {
+            generated: Challenge = generatedChallenges[id];
+            return generated;
+        }
         guard value := Raw("Challenge", id) return null;
         return Challenge {
             id: id,
