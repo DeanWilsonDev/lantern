@@ -3517,5 +3517,5 @@ them; he asked for the cut-away effect of a top-down role-playing game, with an 
 - Guide: `docs/cutaway.md`. Tests: `the-cutaway-opens-an-inked-hole-to-the-focus`, `the-cutaway-matches-its-screenshot`.
 
 **Why:** a hole through only what is in the way keeps the town readable, which fading whole buildings or moving the camera
-doesn't. Not reviewed by Dean: the radius (1.3 m at the player), the edge's look and that the whole area is marked.
+doesn't. Not reviewed by Dean: the radius (2 m at the player), the edge's look and that the whole area is marked.
 

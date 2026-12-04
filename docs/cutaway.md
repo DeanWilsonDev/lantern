@@ -66,7 +66,7 @@ Mark what may be cut, then each frame, after placing the camera, say where the f
 lantern:::world:::SetCutaway(wall, true);
 
 lantern:::camera:::LookAt(eye, target);
-lantern:::camera:::SetCutawayFocus(chest, 1.3f, strength, feet.y + 0.1f);
+lantern:::camera:::SetCutawayFocus(chest, 2.0f, strength, feet.y + 0.1f);
 ```
 
 `SetCutawayFocus` takes the focus, the radius at the focus in metres, the strength from 0 (no hole) to 1, and the floor
