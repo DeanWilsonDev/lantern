@@ -37,32 +37,36 @@ The dungeon fixes both.
 
 ### What the lexicon already covers
 
-The lexicon has 11,714 lines over 15 topics. To check Dean's condition, I wrote about 35 specialist words for each
-candidate field and counted how many are already lexicon headwords (`field_coverage.py` in the project files' `collector/tools`, a rough count: compounds and
-alternative spellings can be missed).
+The lexicon has 11,714 lines over 15 topics. Dean's examples (music, space) were only examples: the brief is to find
+useful holes and fill them. To find them, I wrote about 35 specialist words for each of 27 candidate fields and
+counted how many are already lexicon headwords (`field_coverage.py` in the project files' `collector/tools`; a rough
+count, since compounds and alternative spellings can be missed).
 
 | Field | Already in the lexicon | Examples missing |
 | --- | --- | --- |
+| Periodensystem (the elements) | 13 of 38 | Helium, Lithium, Natrium, Magnesium, Silizium, Phosphor, Chlor, Kalium, Ordnungszahl, Edelgas |
+| Chemie | 17 of 33 | Säure, Lauge, Gemisch, Oxidation, Verbrennung, Katalysator, Aggregatzustand, kondensieren, pH-Wert |
 | Musiklehre (music theory) | 17 of 40 | Tonleiter, Dur, Moll, Akkord, Saite, Notenschlüssel, Oktave, Stimmgabel |
-| Licht und Farbe (light, optics, painting) | 21 of 30 | Prisma, Brechung, Spiegelung, Helligkeit, schimmern, Staffelei, Aquarell |
+| Behörden und Amt (offices and forms) | 19 of 33 | Bürgeramt, Ausländerbehörde, Meldebescheinigung, Aufenthaltstitel, Personalausweis, Steuernummer, Bescheid, beglaubigen |
+| Erste Hilfe und Notfall (first aid) | 19 of 31 | Rettungsdienst, Druckverband, stabile Seitenlage, Herzdruckmassage, Beatmung, Defibrillator, Unfallstelle |
 | Erdgeschichte (geology and fossils) | 20 of 34 | Magma, Erdkruste, Erdmantel, Quarz, Fossil, Versteinerung, Eiszeit |
+| Licht und Farbe (optics) | 21 of 30 | Prisma, Brechung, Spiegelung, Helligkeit, Laser, schimmern |
 | Tiefsee (the deep sea) | 22 of 34 | Tiefsee, Meeresboden, Tang, Tauchgang, U-Boot, Echolot, Kiemen |
-| Heilkräuter (herbs and healing plants) | 22 of 35 | Kräuter, Kamille, Arnika, Baldrian, Pollen, Tinktur, Mörser |
+| Heilkräuter (healing plants) | 22 of 35 | Kräuter, Kamille, Arnika, Baldrian, Pollen, Tinktur, Mörser |
 | Baukunst (architecture) | 22 of 34 | Gewölbe, Fassade, Mörtel, Giebel, Gotik, Fachwerk, Erker |
-| Uhrwerk (clockwork and mechanics) | 25 of 34 | Zahnrad, Pendel, Unruh, Zifferblatt, Spiralfeder, Kurbel |
-| Archäologie | 25 of 34 | Archäologe, Ausgrabung, Fundstück, Pergament, Höhlenmalerei |
-| Sternenkunde und Raumfahrt (space) | 26 of 35 | Lichtjahr, Raumanzug, Schwerelosigkeit, Zwergplanet, Mondphase |
-| Chemie | 26 of 34 | Säure, Lauge, Destillation, Gemisch, verdampfen |
-| Wetterkunde (weather) | 31 of 34 | covered |
-| Sagen und Märchen (myths) | 32 of 34 | covered |
-| Philosophie | 32 of 32 | covered |
-| Redewendungen (idioms) | almost none | Daumen drücken, Schwein haben, auf dem Holzweg sein, Tomaten auf den Augen haben |
+| Umwelt und Klima | 24 of 30 | Treibhausgas, Kohlendioxid, Naturschutz, Energiewende, Artensterben |
+| Uhrwerk, Archäologie, Physik, Mathematik | 25 or 26 of about 33 | Zahnrad, Ausgrabung, Reibung, Magnetfeld, Dichte, Quotient, Potenz |
+| Sternenkunde und Raumfahrt (space) | 26 of 35 | Lichtjahr, Raumanzug, Schwerelosigkeit, Zwergplanet |
+| Ernährung | 26 of 30 | Nährwert, Mineralstoff |
+| Recht, Wirtschaft und Geld, Arbeitswelt | 27 to 32 of about 33 | covered |
+| Anatomie | 33 of 39 | covered (Hormon, Drüse, Knorpel, Speiseröhre missing) |
+| Technik und Computer | 35 of 40 | covered (Arbeitsspeicher, Browser, Schnittstelle missing) |
+| Psychologie, Medizin, Philosophie, Wetter, Sagen | 31 to 33 of 32 to 35 | covered |
+| Redewendungen (idioms) | almost none | Daumen drücken, Schwein haben, auf dem Holzweg sein |
 
-So the everyday layer of most fields is already there, spread over Freizeit, Wissen and Natur (the lexicon has Musik,
-Lied, Geige, Orchester, Planet, Rakete, Astronaut). What is missing is the **specialist layer**: the words someone who
-does the thing uses. Music theory is the biggest gap. Space is better covered than expected, so its legendary has to go
-deeper than the basics (spaceflight and observation words). Weather, myths and philosophy are covered and are left out.
-Idioms are almost entirely missing, and they suit the mythic tier (below).
+The everyday layer of most fields is already there: technology, anatomy, psychology, medicine, law, money and work are
+all well covered. The real holes are the **elements and chemistry, music theory, the forms and offices of daily life
+in Germany, first aid, geology and optics**. Idioms are almost entirely missing, and they suit the mythic tier (below).
 
 A field's word list is checked by the generator: **no field word may already be a lexicon headword**, so the condition
 "provided we haven't covered it" holds as words are added.
@@ -78,20 +82,22 @@ Legendaries are about the world; mythics are about the language.
 
 ### The eight legendaries
 
-Each sits in a place that already fits its field, behind a field word, so finding it uses what the player learned.
+Picked for the biggest holes that are also useful: what someone reading German news, a textbook or a letter from an
+office meets. Each sits in a place that fits its field, behind a field word, so finding it uses what the player learned.
 
 | Field | Legendary | Where | Opened by |
 | --- | --- | --- | --- |
+| Periodensystem (all 118 elements are too many: the first 36, plus the well-known heavy ones, and the table's own words) | Elementarphönix, a firebird whose feathers are element tiles | The Kristallhöhle's crystal chamber | `leuchten` |
+| Chemie | Reagenzlurch, a newt with a glass flask for a body | The deepest gallery of the Silberstollen | `leuchten` and `schieben` |
 | Musiklehre | Akkordaar, an eagle whose wings are organ pipes | The Windhöhle's organ hall | `leuchten` |
-| Sternenkunde und Raumfahrt | Sternwal, a whale that swims the night sky | The Wolkenhang summit, with an old observatory | `fliegen` |
+| Behörden und Amt | Antragsgreif, a griffin of stamped forms | A sealed archive in the Katakomben | `leuchten` |
+| Erste Hilfe und Notfall | Rettungshirsch, a stag with a red cross on its brow | A hedged garden in Heilbrunn's Kurpark | `schneiden` |
 | Erdgeschichte | Ammonitan, a giant spiral fossil come to life | The Tropfsteinhöhle's deep hall | `leuchten` and `schieben` |
-| Tiefsee | Abgrundkrake, a lantern-lit octopus | The bottom of the Unterwassergrotte | `tauchen` |
-| Heilkräuter | Kräuterhirsch, a stag with a herb garden for antlers | A hedged garden in Heilbrunn's Kurpark | `schneiden` |
-| Uhrwerk | Unruhgreif, a clockwork griffin | A ruined clock tower, new, on the Zeitenweg | `erklimmen` |
-| Baukunst | Kuppelkröte, a tortoise whose shell is a dome | The Runengewölbe's vault | `schieben` |
-| Licht und Farbe | Prismafalter, a moth with prism wings | The Kristallhöhle's crystal chamber | `leuchten` |
+| Licht und Farbe (optics) | Prismafalter, a moth with prism wings | The Wolkenhang summit, with an old observatory | `fliegen` |
+| Umwelt und Klima | Gezeitenwal, a whale with a coral reef on its back | The bottom of the Unterwassergrotte | `tauchen` |
 
-The names are new compounds in the pack's style. Archäologie and Chemie are the reserves if Dean wants to swap one out.
+The names are new compounds in the pack's style. Tiefsee, Heilkräuter and Baukunst are the reserves if Dean wants to
+swap one out. Technology, anatomy and psychology were checked and are already well covered, so they aren't on the list.
 
 Before the Sternheim gym is beaten, each place is there but sealed, with a German sign that hints at what sleeps
 inside. Beating the last gym wakes them all; the Sternheim librarian hands the player a list of the eight places.
@@ -263,7 +269,7 @@ the game, with mythics as its endgame.
 Decided: the vault opens on reaching Sternheim, and the mythics teach the language itself (one in the vault, one
 roaming, one for mastering every word).
 
-1. The eight fields (Archäologie and Chemie in reserve).
+1. The eight fields (Tiefsee, Heilkräuter and Baukunst in reserve).
 2. A missed due word drops one step (recommended) or stays due as today.
 3. Up to 24 due words per visit.
 
