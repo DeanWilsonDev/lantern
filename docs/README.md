@@ -59,6 +59,7 @@ finding what to turn down when a frame is slow. Each effect has its own guide.
 | [`normal-maps.md`](normal-maps.md) | Fine surface bumps from a normal map. |
 | [`wet-surfaces.md`](wet-surfaces.md) | Wet and puddled surfaces: darker, glossier, mirror-like. |
 | [`cutaway.md`](cutaway.md) | A hole with an inked edge through what stands between the camera and the player. |
+| [`ink-outlines.md`](ink-outlines.md) | Ink lines round silhouettes and creases, heavier on figures: the first layer of an illustrated look. |
 | [`material-graphs.md`](material-graphs.md) | Node graphs that describe a material and become a lit shader of its own. |
 
 ## The world editor

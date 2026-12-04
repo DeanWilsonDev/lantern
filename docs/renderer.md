@@ -50,7 +50,8 @@ One frame, in the order the GPU does it. The numbers match the steps under "4. R
    6  composite             x occlusion, blob shadows,    screen image               never
                             height fog, light shafts,     (or an LDR texture
                             + bloom, x exposure,           when FXAA is on)
-                            tone map, colour grade
+                            tone map, colour grade,
+                            ink outlines when on
    7  FXAA                  smooths the composite         screen image               anti-aliasing off
    8  overlay pass          debug lines and particles,    screen image               nothing to draw
                             then the HUD, menus, text
@@ -135,7 +136,7 @@ completion and in signature help. The shaders explain themselves with `//` comme
    | `bloom-upsample` | a bloom level | the next larger level, added on (additive blend) |
    | `ao` | the depth buffer | the raw occlusion texture (8-bit, one channel) |
    | `ao-blur` | the raw occlusion and the depth buffer | the blurred occlusion texture |
-   | `composite` | the scene, the bloom, the occlusion and the depth buffer | the screen image, or the LDR texture |
+   | `composite` | the scene, the bloom, the occlusion and the depth buffer, and with ink outlines on the surface buffer and the lit pass's alpha | the screen image, or the LDR texture |
    | `fxaa` | the LDR texture | the screen image |
 
    The `lit` and `sky` pipelines draw into the 16-bit float scene texture, so they are built for that format. Each
@@ -240,7 +241,9 @@ A `RenderWorld` holds only plain values and handles, never GPU objects. That is 
 
 A normal map (`normal-maps.md`) is bound beside the draw's texture in step 6 and bends the normal in the lit shader.
 The cutaway (`cutaway.md`) also happens in the lit shader in step 6: a marked draw discards its pixels in a cone between the
-camera and the player and inks the hole's edge.
+camera and the player and inks the hole's edge. Ink outlines (`ink-outlines.md`) are drawn by the composite in step 6, from
+the depth buffer, the surface buffer's normals and each draw's ink weight, which the lit shader writes into the scene
+texture's alpha.
 
 ### The uniforms
 
@@ -252,7 +255,7 @@ GLSL declares it (std140, so every field is a whole number of 16-byte rows):
 | vertex 0 | `MatrixAndVectorUniforms` (80 bytes) | once per frame | view-projection, camera position |
 | vertex 1 | `ObjectUniforms` (128 bytes) | per draw | model matrix, normal matrix |
 | fragment 0 | `LightUniforms` (240 bytes) | once per frame | direction to the sun, sun colour, sky and ground ambient, fog colour and range, the sRGB flag, camera position, the sky's colours and how strongly it lights the scene, the cutaway's focus, shape and colours (`cutaway.md`) |
-| fragment 1 | `MaterialUniforms` (96 bytes) | per draw | tint, metallic and roughness, normal map strength, wetness, emissive colour, puddles, a material graph's parameters, and whether the cutaway may cut the draw |
+| fragment 1 | `MaterialUniforms` (96 bytes) | per draw | tint, metallic and roughness, normal map strength, wetness, emissive colour, puddles, a material graph's parameters, whether the cutaway may cut the draw, its ink weight and whether a blending pipeline draws it |
 | fragment 2 | `LocalLightUniforms` (528 bytes) | once per frame | how many local lights, then up to eight of them (position, range, colour, kind, direction, cone cosines, first shadow tile) |
 | fragment 3 | `ShadowUniforms` (1024 bytes) | once per frame | each shadow tile's light matrix, where each sun cascade ends, texel sizes, the camera's forward vector, the depth bias, the filter's softness and sample count, the cascade blend |
 
@@ -262,8 +265,8 @@ slots 1 and 2, and the draw's normal map in slot 3 (a 1 by 1 flat map when it ha
 The post passes have blocks of their own, each in fragment slot 0: the sky's `SkyUniforms` (128 bytes: the camera's
 axes, the sun's direction and disc, the three sky colours), the bloom shrink's threshold (16 bytes), the occlusion's
 `OcclusionUniforms` (48 bytes: the camera's projection terms, the radius, intensity and bias) and the composite's
-`CompositeUniforms` (464 bytes: which effects are on, the camera, the fog, the light shafts, the blob shadows, the
-exposure, the tone mapper and the colour grade).
+`CompositeUniforms` (496 bytes: which effects are on, the camera, the fog, the light shafts, the blob shadows, the
+exposure, the tone mapper, the colour grade and the ink outlines).
 
 The normal matrix is the inverse transpose of the model matrix's 3x3 part. Normals moved by the model matrix itself
 would tilt off their surface under non-uniform scale.

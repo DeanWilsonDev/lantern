@@ -124,6 +124,7 @@ Defining an action twice is a script error (`the action 'jump' is defined twice`
 | `lantern:::world:::SetWetness(entity, wetness, puddles)` | 0 to 1 each: a wet entity is darker and glossier, and the puddles fraction of its upward-facing surface becomes mirrors; see `wet-surfaces.md` |
 | `lantern:::world:::SetGlow(entity, color, strength)` | the entity's emissive light as `color` times `strength`; a strength above 1 is brighter than white, so it blooms. Keeps metallic and roughness |
 | `lantern:::world:::SetCutaway(entity, cutaway)` | whether the cutaway may take the entity away where it hides the focus (`docs/cutaway.md`); off by default |
+| `lantern:::world:::SetInkWeight(entity, weight)` | how heavy the entity's ink outline is when outlines are on (`docs/ink-outlines.md`): 1 usual, 2 for a figure, 0 none; 0 to 4 |
 | `lantern:::world:::SetCastsShadows(entity, castsShadows)` | whether the entity blocks light |
 | `lantern:::world:::SetParent(child, parent)` | transforms become relative to the parent |
 | `lantern:::world:::Position(entity) -> Vec3` | local position |
@@ -218,6 +219,7 @@ any floor.
 | `lantern:::graphics:::AddBlobShadow(center, radius, strength)` | this frame only: a soft dark patch on the surface around `center` (up to eight); see `blob-shadows.md` |
 | `lantern:::graphics:::SetBlobShadows(enabled)` | switch the frame's blob shadows on or off |
 | `lantern:::graphics:::SetColorGrade(saturation, contrast, tint, vignette)` | the look of the finished picture: saturation 0 to 3, contrast 0.2 to 3, an `"RRGGBB"` tint and a vignette 0 to 1; `1, 1, "FFFFFF", 0` is neutral; see `colour-grade.md` |
+| `lantern:::graphics:::SetInkOutlines(enabled, width, ink)` | ink lines round every silhouette and crease, drawn over the finished picture (`ink-outlines.md`): `width` in pixels at 720 pixels high (0.25 to 8), an `"RRGGBB"` ink in linear colour. Off by default |
 | `lantern:::graphics:::SetWetWorld(wetness, puddles)` | rain on the whole scene: the least wetness every surface has and how much wet ground is puddles, 0 to 1 each; see `wet-surfaces.md` |
 | `lantern:::graphics:::SetBloom(enabled, strength, threshold)` | the glow around bright things: how much is added back and the brightness where it starts (1 is a white wall in full sun) |
 | `lantern:::graphics:::SetExposure(exposure)`, `lantern:::graphics:::SetToneMapper(name)` | a brightness knob applied before the curve, and the curve itself: `"none"`, `"neutral"` or `"aces"` |
@@ -612,6 +614,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `SetWetness` | `(entity: i64, wetness: f32, puddles: f32) -> void` |
 | `SetGlow` | `(entity: i64, color: string, strength: f32) -> void` |
 | `SetCutaway` | `(entity: i64, cutaway: bool) -> void` |
+| `SetInkWeight` | `(entity: i64, weight: f32) -> void` |
 | `SetCastsShadows` | `(entity: i64, castsShadows: bool) -> void` |
 | `SetParent` | `(child: i64, parent: i64) -> void` |
 | `Position` | `(entity: i64) -> lantern:::math:::Vec3` |
@@ -721,6 +724,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `AddBlobShadow` | `(center: lantern:::math:::Vec3, radius: f32, strength: f32) -> void` |
 | `SetBlobShadows` | `(enabled: bool) -> void` |
 | `SetColorGrade` | `(saturation: f32, contrast: f32, tint: string, vignette: f32) -> void` |
+| `SetInkOutlines` | `(enabled: bool, width: f32, ink: string) -> void` |
 | `SetWetWorld` | `(wetness: f32, puddles: f32) -> void` |
 | `SetExposure` | `(exposure: f32) -> void` |
 | `SetToneMapper` | `(name: string) -> void` |
