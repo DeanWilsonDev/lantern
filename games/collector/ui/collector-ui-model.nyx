@@ -5,6 +5,7 @@ CompendiumDetailView :: import CompendiumDetailView;
 CompendiumFilterView :: import CompendiumFilterView;
 CompendiumRowView :: import CompendiumRowView;
 InputSettings :: import InputSettings;
+HudChipView :: import HudChipView;
 KeyHint :: import KeyHint;
 Screen :: import Screen;
 TeamCardView :: import TeamCardView;
@@ -13,8 +14,9 @@ TextWrap :: import TextWrap;
 TileRowView :: import TileRowView;
 SaveSlotView :: import SaveSlotView;
 TitleOptionView :: import TitleOptionView;
-DialogRowView :: import DialogRowView;
 DialogWordView :: import DialogWordView;
+GuideTabView :: import GuideTabView;
+PauseOptionView :: import PauseOptionView;
 
 // Everything the UI shows, and the choice it sends back: the bridge between the modes (modes/) and the Chaos components
 // (ui/*.chaos).
@@ -32,15 +34,14 @@ public:
     @signal gamepad~ bool = false;
 
     @signal hudArea~ string = "";
-    @signal hudChips~ Array<string> = [];
+    @signal hudChips~ Array<HudChipView> = [];
     @signal hintKey~ string = "";
     @signal hintRows~ Array<string> = [];
     @signal toastRows~ Array<string> = [];
     @signal controlHints~ Array<KeyHint> = [];
 
     @signal dialogSpeaker~ string = "";
-    @signal dialogRows~ Array<string> = [];
-    @signal dialogWordRows~ Array<DialogRowView> = [];
+    @signal dialogWords~ Array<DialogWordView> = [];
     @signal dialogPage~ string = "";
     @signal dialogHints~ Array<KeyHint> = [{ key: "Enter", action: "continue" }];
 
@@ -91,6 +92,11 @@ public:
     @signal titleOptions~ Array<TitleOptionView> = [];
     @signal titleHints~ Array<KeyHint> = [];
 
+    @signal guideTabs~ Array<GuideTabView> = [];
+
+    @signal pauseOptions~ Array<PauseOptionView> = [];
+    @signal pauseHints~ Array<KeyHint> = [];
+
     // The hints as the modes gave them, with keyboard keys. The signals above hold them as shown: with gamepad buttons in
     // their place while a gamepad is in use (SetGamepad).
     keyboardHintKey~ string = "";
@@ -99,17 +105,20 @@ public:
     keyboardCollectionHints~ Array<KeyHint> = [];
     keyboardCompendiumHints~ Array<KeyHint> = [];
     keyboardTitleHints~ Array<KeyHint> = [];
+    keyboardPauseHints~ Array<KeyHint> = [];
     static DIALOG_KEY :: "Enter";
 
     // The choice button clicked this frame (from 0), or -1. Not a signal: nothing draws it. The battle mode takes it.
     pickedChoice~ i32 = -1;
+
+    // The dialog page as plain text, for the debug window. Not a signal: the box draws `dialogWords`.
+    dialogText~ string = "";
 
     // How many characters fit on one row of each kind of text. A character of the UI font is about half as wide as the
     // text is tall (9 points at 16 point text, 13 at 24, 18 at 32), so these keep a row inside its box on a 1280 by 720
     // window.
     static HUD_ROW_CHARACTERS :: 40;
     static TOAST_ROW_CHARACTERS :: 44;
-    static DIALOG_ROW_CHARACTERS :: 62;
     static BATTLE_ROW_CHARACTERS :: 62;
     static MENU_PROMPT_CHARACTERS :: 30;
     static PROMPT_CHARACTERS :: 52;
@@ -124,8 +133,8 @@ public:
         screen = next;
     }
 
-    // The area's name, drawn on its own plate at the top left, and short facts beside it ("Team 6", "Coins 100").
-    SetLocation~: (area: string, chips: Array<string>) -> void {
+    // The area's name, drawn on its own plate at the top left, and short facts beside it ("Team 6", a coin and 100).
+    SetLocation~: (area: string, chips: Array<HudChipView>) -> void {
         hudArea = area;
         hudChips = chips;
     }
@@ -145,6 +154,7 @@ public:
         collectionHints = Shown(keyboardCollectionHints);
         compendiumHints = Shown(keyboardCompendiumHints);
         titleHints = Shown(keyboardTitleHints);
+        pauseHints = Shown(keyboardPauseHints);
         dialogHints = Shown([{ key: DIALOG_KEY, action: "continue" }]);
     }
 
@@ -159,28 +169,21 @@ public:
         toastRows = Wrapped(text, TOAST_ROW_CHARACTERS);
     }
 
-    // A page of the dialog box, each word with how well the player knows it (game/word-colours.nyx). `dialogRows` keeps
-    // the same rows as plain text for the debug window and the tests.
+    // A page of the dialog box, each word with how well the player knows it (game/word-colours.nyx). The box flows the
+    // words in an <inline>, which wraps them at its width. `dialogText` keeps the page as plain text for the debug window.
     SetDialog~: (speaker: string, words: Array<DialogWordView>, pageNumber: i32, pageCount: i32) -> void {
         dialogSpeaker = speaker;
-        wordRows := WordRows(words, DIALOG_ROW_CHARACTERS);
-        plainRows~ Array<string> = [];
-        for row in wordRows {
-            plainRows.add(row.words.map((word: DialogWordView) -> word.text).reduce((joined: string, text: string) -> joined == "" ? text : `${joined} ${text}`, ""));
-        }
-        dialogWordRows = wordRows;
-        dialogRows = plainRows;
+        dialogWords = words;
+        dialogText = words.map((word: DialogWordView) -> word.text).reduce((joined: string, text: string) -> joined == "" ? text : `${joined} ${text}`, "");
         dialogPage = pageCount > 1 ? `${pageNumber:d} / ${pageCount:d}` : "";
     }
 
     // The page's coloured words as "word=status", for the debug window and the tests: "heißt=unknown du=".
     ColouredWords :: () -> string {
         listed~ string = "";
-        for row in dialogWordRows {
-            for word in row.words {
-                guard word.status != "" continue;
-                listed = listed == "" ? `${word.text}=${word.status}` : `${listed} ${word.text}=${word.status}`;
-            }
+        for word in dialogWords {
+            guard word.status != "" continue;
+            listed = listed == "" ? `${word.text}=${word.status}` : `${listed} ${word.text}=${word.status}`;
         }
         return listed;
     }
@@ -296,6 +299,19 @@ public:
         titleHints = Shown(hints);
     }
 
+    // The field guide's tabs over the team screen and the compendium, the page shown selected. Empty when the page was
+    // opened some other way (the team at the inn), so no tabs show.
+    SetGuideTabs~: (tabs: Array<GuideTabView>) -> void {
+        guideTabs = tabs;
+    }
+
+    // The pause list: its lines and the key hints under them.
+    SetPause~: (options: Array<PauseOptionView>, hints: Array<KeyHint>) -> void {
+        pauseOptions = options;
+        keyboardPauseHints = hints;
+        pauseHints = Shown(hints);
+    }
+
     // Called by a choice button's handler. The engine runs UI handlers just before the frame's OnUpdate hooks, so the
     // choice is recorded here and acted on by the battle mode with the rest of the input.
     Pick~: (index: i32) -> void {
@@ -352,27 +368,6 @@ private:
                 false -> ChoiceView { kind: "none" }
             };
             rows.add({ left: shown[index], right: right, single: perRow == 1 });
-        }
-        return rows;
-    }
-
-    // Words in rows that fit `rowCharacters`, kept whole, as TextWrap:::Rows lays out plain text.
-    static WordRows :: (words: Array<DialogWordView>, rowCharacters: i32) -> Array<DialogRowView> {
-        rows~ Array<DialogRowView> = [];
-        row~ Array<DialogWordView> = [];
-        used~ i32 = 0;
-        for word in words {
-            width := word.text.codePointCount();
-            if row.length() > 0 && used + 1 + width > rowCharacters {
-                rows.add({ words: row });
-                row = [];
-                used = 0;
-            }
-            used += row.length() > 0 ? 1 + width : width;
-            row.add(word);
-        }
-        if row.length() > 0 {
-            rows.add({ words: row });
         }
         return rows;
     }

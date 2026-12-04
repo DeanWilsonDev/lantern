@@ -1,0 +1,89 @@
+// A sheet of pixel-art icons packs into a font's atlas below the glyphs: each icon is blown up four times with hard
+// edges, the glyphs and the white patch keep pointing at the same pixels after the atlas grows, and the overlay draws
+// an icon as one quad over its cell. An icon the atlas doesn't have draws nothing. Growing a copy of the atlas leaves the
+// font alone until the copy is used, and an icon wider than the narrowest atlas widens it further.
+lantern :: import lantern;
+
+SolidPicture :: (width: u32, height: u32, red: u8, green: u8, blue: u8) -> lantern:::renderer:::TextureData*! {
+    picture := new lantern:::renderer:::TextureData(width, height, lantern:::renderer:::TextureFilter:::Nearest, lantern:::renderer:::TextureWrap:::Clamp);
+    for pixelIndex~ u32 = 0; pixelIndex < width * height; pixelIndex += 1 {
+        picture->rgba8.push(red);
+        picture->rgba8.push(green);
+        picture->rgba8.push(blue);
+        picture->rgba8.push(255);
+    }
+    return picture!;
+}
+
+PixelAt :: (atlas: lantern:::renderer:::TextureData*, uv: Vec2, channel: usize) -> u8 {
+    return atlas->rgba8[atlas->PixelOffset(u32(uv.x * f32(atlas->width)), u32(uv.y * f32(atlas->height))) + channel];
+}
+
+main :: () -> i32 {
+    font := lantern:::renderer:::BitmapFont();
+    defer delete font;
+    glyphBefore: lantern:::renderer:::Glyph = font->GlyphFor(65);
+    alphaBefore: u8 = PixelAt(font->atlas, glyphBefore.uvMinimum + Vec2 { x: 0.0001f, y: 0.0001f }, 3);
+    heightBefore: u32 = font->atlas->height;
+
+    sheet := new lantern:::renderer:::IconSheet(SolidPicture(32, 16, 200, 40, 40));
+    defer delete sheet;
+    for x~ u32 = 16; x < 32; x += 1 {
+        for y~ u32 = 0; y < 16; y += 1 {
+            offset: usize = sheet->pixels->PixelOffset(x, y);
+            sheet->pixels->rgba8[offset] = 40;
+            sheet->pixels->rgba8[offset + 2] = 200;
+        }
+    }
+    sheet->Add("red", lantern:::renderer:::IconRect { x: 0, y: 0, width: 16, height: 16 });
+    sheet->Add("topics/blue", lantern:::renderer:::IconRect { x: 16, y: 0, width: 16, height: 16 });
+    lantern:::renderer:::AddIcons(font, sheet);
+
+    assert(font->atlas->height > heightBefore, "the atlas grows to hold the icons");
+    assert(font->atlas->width >= lantern:::renderer:::ICON_ATLAS_MINIMUM_WIDTH, "a narrow atlas widens to hold icons side by side");
+    glyphAfter: lantern:::renderer:::Glyph = font->GlyphFor(65);
+    alphaAfter: u8 = PixelAt(font->atlas, glyphAfter.uvMinimum + Vec2 { x: 0.0001f, y: 0.0001f }, 3);
+    assert(alphaAfter == alphaBefore, "a glyph still points at its own pixels after the atlas grows");
+    assert(PixelAt(font->atlas, font->whiteUv, 3) == 255, "solid shapes still sample an opaque texel");
+
+    guard red := font->IconCellFor("red") return 1;
+    guard blue := font->IconCellFor("topics/blue") return 1;
+    middleOfRed: Vec2 = (red.uvMinimum + red.uvMaximum) * 0.5f;
+    middleOfBlue: Vec2 = (blue.uvMinimum + blue.uvMaximum) * 0.5f;
+    assert(PixelAt(font->atlas, middleOfRed, 0) == 200 && PixelAt(font->atlas, middleOfRed, 2) == 40, "the red icon keeps its colours");
+    assert(PixelAt(font->atlas, middleOfBlue, 2) == 200, "the blue icon keeps its colours");
+    cellWidth: f32 = (red.uvMaximum.x - red.uvMinimum.x) * f32(font->atlas->width);
+    assert(cellWidth == f32(16 * lantern:::renderer:::ICON_ATLAS_UPSCALE), "an icon is blown up with hard edges");
+    assert(font->IconCellFor("green") == null, "an icon that wasn't added isn't found");
+
+    overlay := new lantern:::renderer:::Overlay();
+    defer delete overlay;
+    replaced := overlay->UseFont(lantern:::renderer:::BitmapFont());
+    delete replaced;
+    lantern:::renderer:::AddIcons(overlay->font, sheet);
+    drew: bool = overlay->Icon("red", Vec2 { x: 10.0f, y: 10.0f }, Vec2 { x: 42.0f, y: 42.0f }, lantern:::core:::Color:::White());
+    assert(drew && overlay->vertices.length() == 6, "an icon draws as one quad");
+    missing: bool = overlay->Icon("green", Vec2 { x: 0.0f, y: 0.0f }, Vec2 { x: 8.0f, y: 8.0f }, lantern:::core:::Color:::White());
+    assert(!missing && overlay->vertices.length() == 6, "a missing icon draws nothing");
+
+    untouched := lantern:::renderer:::BitmapFont();
+    defer delete untouched;
+    untouchedHeight: u32 = untouched->atlas->height;
+    grown := lantern:::renderer:::IconAtlasFor(untouched, sheet);
+    assert(grown->height > untouchedHeight && untouched->atlas->height == untouchedHeight && untouched->IconCellFor("red") == null, "growing a copy of the atlas leaves the font as it was");
+    delete grown;
+
+    wide := lantern:::renderer:::BitmapFont();
+    defer delete wide;
+    wideSheet := new lantern:::renderer:::IconSheet(SolidPicture(600, 40, 40, 200, 40));
+    defer delete wideSheet;
+    wideSheet->Add("banner", lantern:::renderer:::IconRect { x: 0, y: 0, width: 600, height: 40 });
+    lantern:::renderer:::AddIcons(wide, wideSheet);
+    guard banner := wide->IconCellFor("banner") return 1;
+    assert(wide->atlas->width >= 600 && banner.uvMaximum.x <= 1.0f, "an icon wider than the narrowest atlas widens it");
+    assert((banner.uvMaximum.x - banner.uvMinimum.x) * f32(wide->atlas->width) == 600.0f, "an illustration bigger than pixel art goes in at its own size");
+    assert(PixelAt(wide->atlas, (banner.uvMinimum + banner.uvMaximum) * 0.5f, 1) == 200, "the wide icon keeps its colours");
+
+    print("icons pack into the font atlas and draw as quads");
+    return 0;
+}

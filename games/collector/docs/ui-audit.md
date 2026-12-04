@@ -80,15 +80,13 @@ After these, both checks pass at both sizes.
 
 These aren't overflows, but the audit showed where the screens are cramped. They belong to the next slices:
 
-- The dialog box, the battle prompt and the HUD still wrap by character count, with a safety margin. They should hand
-  whole text to the UI too, once the dialog's per-word colours can flow inside one wrapping line. Chaos already has
-  `<inline>` for that; Lantern's engine draws only `<frame>` and `<text>` so far.
-- Long lists (learnset, items, compendium) show a fixed window of rows with a counter; a scroll bar would show where
-  you are. Chaos's `<scroll>` covers it, once the engine clips a frame's children and draws it.
+- The dialog box's words flow in an `<inline>` that wraps them at the box's width (D-374). The battle prompt and the HUD
+  still wrap by character count, with a safety margin; they could hand whole text to a wrapping `<text>` the same way.
+- The team screen's words, learnset and items lists scroll with a bar (D-372). The compendium still shows a page of
+  rows with a counter; it could scroll the same way.
 - The battle buttons switch to 16 px for labels over 16 characters; now that they wrap they could keep one size.
-- At 1024x768 the learnset and item lists fit, but cut most words and glosses: a row there holds a level, a word, a
-  gloss, Pow and a topic. A narrower row component (word and gloss on two lines, an icon for the topic) would fix it.
-- Icons (pixel art, Dean's choice) for topics, word status, item kinds, coins, badges and the lead, in place of some
-  of the text chips, so rows need less width. Chaos has `<image>` and `<icon>`; the engine needs to draw them from an
-  atlas the build bakes from the PNGs in the game project. A first sheet is in the project files under
-  `collector-ui/icons/`.
+- The team screen's word, learnset and item rows now take two lines: the level, the word and its topic icon on top,
+  the gloss and Pow below. At 1024x768 a long phrase ("Schmetterlinge im Bauch haben") is still cut on the top line.
+- Icons (D-371) now stand in for the topic chips' names in rows, cards and buttons, for the items list's kind chips,
+  and for the HUD's coins, caught and badges. The compendium's status chips, the lead's crown, Pow and Review use them
+  too. Still text: the master tag.
