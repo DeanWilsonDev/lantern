@@ -3846,3 +3846,21 @@ Dean (2026-12-04): "finish everything that was started", the Bag slice of the co
 - The battle keeps its own Bag menu for now. Making it the same page is its own card.
 
 **Why:** the plan's principle 2: you have an apple, who needs it. Not reviewed by Dean: the pocket names and order.
+
+## D-388: The compendium scrolls, folds what isn't met, and has one Filter button
+
+Dean (2026-12-04): "finish everything that was started", the compendium slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../compendium-filter-button-and-collapsed-unseen`.
+
+- **The list scrolls** instead of paging. Only the entries near the cursor are built (up to 60, in steps of 20), so the
+  words book, with thousands of entries, opens as fast as a short list. Left and right (A and D) jump ten entries.
+- **A run of entries not met yet is one row**: "No. 014–022 ??? not seen yet" for monsters, "??? 278 words not met yet"
+  for words. Its detail says how many there are and where to look.
+- **The position shows once**, at the top right: "12 of 29", counting rows.
+- **One Filter button** above the list says what is filtered ("Filter: Caught, Essen", or "none"). Up from the first
+  entry reaches it, Enter opens the panel of filter chips under it, and the panel's last chip is Search: Enter on it
+  starts typing, and Esc goes back to the panel. X and S stay as quiet shortcuts.
+- The hints are Up/Down and Esc, or Enter and Esc on the Filter button.
+
+**Why:** the plan's principle 3 and its speed rules. Not reviewed by Dean: the window size and folding the words book's
+unknown words as well as the monsters.
