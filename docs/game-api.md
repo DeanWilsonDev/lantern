@@ -317,6 +317,11 @@ Keep class names unique across the folder.
   `assets/icons.json`, which is all the game reads; the engine packs them, blown up four times with hard edges, into
   the overlay's font atlas, so icons draw with the text in one draw call and pixel art stays sharp. An unknown name
   draws nothing. The overflow check covers icons too (D-371).
+- **Pictures**: an `<icon>` whose name the icon atlas doesn't have draws the game's baked picture of that name instead,
+  as large as fits inside its box (less padding) with its shape kept: `<icon class="sketch" icon="monsters/fox" />` with
+  a `width` and `height` in Cosmos. `monsters/fox@ink` draws only its ink lines in grey and `monsters/fox@outline` a
+  dotted outline of its shape. Pictures are for large drawings that don't belong in the atlas; see
+  [ui-pictures.md](ui-pictures.md) (D-386).
 - **Scrolling**: `<scroll keepInView={cursor}>` holds a column taller than itself and shows only the part inside its box,
   with a scroll bar at its right (`scrollbar-color`, `scrollbar-width`). Give it a height or `flex-grow`. The mouse wheel
   scrolls it; `keepInView` scrolls a child into view whenever the number changes, and a focused button inside it is
