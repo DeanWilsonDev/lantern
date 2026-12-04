@@ -3774,3 +3774,22 @@ Dean (2026-12-04), after comparing all four layers in brown and in black: "the b
 - The engine's defaults (brown ink, cream paper) don't change, so the platformer and the reference screenshots are as before.
 
 **Why:** Dean's choice; black is what you write in. Not reviewed by Dean: the paper colour of the cutaway's wash.
+
+## D-384: The collector's music is layered stems chosen from the screen and the map, with generated placeholders
+
+Dean (2026-12-04) approved layered audio and paper sounds for the field guide. Card
+`collector-layered-audio-field-guide-sounds-and-area-ambience`.
+
+- The engine generates 24 more placeholder sounds (`lantern:::synth`): a second world piece in seven stems, a two-stem
+  battle piece, three stingers, five paper sounds and seven ambience beds. All stems are 8 seconds at 120 beats a
+  minute, so every stem of a piece stays in step. Nothing recorded or licensed is in the repository; a WAV at
+  `games/collector/assets/sounds/<name>.wav` replaces any of them.
+- `games/collector/audio/SoundDirector` starts all nine music layers at once, silent, and moves each to a target picked
+  from the screen, the battle, the area (haven or not), the map (indoors, dark) and whether an unbeaten trainer is within
+  five tiles. The ambience comes from the map's weather and light, so no area or content file names a sound.
+- `UiSound` plays the menu and paper sounds; focus moving between buttons on the same screen is a move blip, found by
+  watching `lantern:::ui:::FocusedButton`, so no button needs its own handler.
+
+**Why:** the engine already had layers, fades and buses; deriving the sound from what the content already says means
+every area has sound now and the packs stay unchanged. Not reviewed by Dean: every placeholder's sound, the layer levels,
+the five-tile alert distance, the half-volume duck for the guide, and which weather maps to which bed.

@@ -1,0 +1,276 @@
+LegendEntry :: import LegendEntry;
+Math :: import standard:::Math;
+Screen :: import Screen;
+TileMap :: import TileMap;
+UiSound :: import UiSound;
+
+// Decides what the collector sounds like from moment to moment. The engine does the mixing (docs/audio.md in the
+// engine); this class only says which named layers should be how loud, and the engine fades them.
+//
+// Music. Every stem is the same length and all of them start on the same frame, so they stay in step and a change of
+// context is a fade, never a cut:
+// - title: the title menu's loop;
+// - bed: the world's pad and bass, under everything outside a battle;
+// - town, route, indoors and dark: the layer for where the player is (a town is an area that is a haven);
+// - alert: comes in while an unbeaten trainer is close, and leaves slowly;
+// - battle and battle_trainer: the battle piece, with its lead line in a battle against a person.
+// Each layer has a target and moves toward it at its own speed (Rate). The notepad and the field guide duck the music
+// to half while they are open.
+//
+// Ambience. The bed comes from what the map already says (Beds): its weather, whether it is dark or indoors, and
+// whether the area is a town, so no area names a sound of its own. Moving to an area with other beds crossfades them.
+// A water bed comes up as the player nears water, louder the nearer it is.
+//
+// Stingers are one-shots on the music bus: a trainer spotting the player, a battle won, a monster caught.
+SoundDirector :: class {
+public:
+    // "trainer", "wild" or "table" while a battle mode is on top, else "".
+    battle~ string = "";
+
+    static MUSIC_LAYERS :: ["title", "bed", "town", "route", "indoors", "dark", "alert", "battle", "battle_trainer"];
+    static GUIDE_DUCK :: 0.5f;
+    static ALERT_TILES :: 5;
+
+    // Once a frame, after the modes have changed what is on screen. `trainerNear` says whether an unbeaten trainer is
+    // within ALERT_TILES of the player.
+    Frame~: (frameSeconds: f32, screen: Screen, map: TileMap, areaId: string, haven: bool, tileX: i32, tileZ: i32, trainerNear: bool) -> void {
+        StartMusic();
+        if areaId != placeAreaId || tileX != placeX || tileZ != placeZ {
+            placeAreaId = areaId;
+            placeX = tileX;
+            placeZ = tileZ;
+            water = map.indoors ? 0.0f : WaterNearness(map, tileX, tileZ);
+        }
+        targets = Targets(screen, map, haven, trainerNear);
+        musicDuck := IsGuide(screen) ? GUIDE_DUCK : 1.0f;
+        for index~ i32 = 0; index < MUSIC_LAYERS.length(); index++ {
+            rate := Rate(MUSIC_LAYERS[index]);
+            levels[index] = Ease(levels[index], targets[index] * musicDuck, frameSeconds, rate, rate * 0.7f);
+            if Math:::abs(levels[index] - applied[index]) >= 0.02f || (levels[index] == 0.0f && applied[index] != 0.0f) {
+                lantern:::audio:::FadeLayer(MusicLayer(MUSIC_LAYERS[index]), levels[index], 0.1f);
+                applied[index] = levels[index];
+            }
+        }
+        Ambience(Beds(map, haven), AmbienceDuck(screen));
+        FollowFocus(screen);
+    }
+
+    // Loads every sound the collector plays. A WAV at assets/sounds/<name>.wav is used when it is there; otherwise the
+    // engine generates a placeholder of that name.
+    static LoadSounds :: () -> void {
+        names~ Array<string> = UiSound:::Names();
+        for layer in MUSIC_LAYERS {
+            names.add(`music_${layer}`);
+        }
+        for bed in ["meadow", "forest", "cave", "room", "spring", "village", "water", "rain", "wind"] {
+            names.add(`ambience_${bed}`);
+        }
+        for sting in ["sting_spotted", "sting_victory", "sting_caught"] {
+            names.add(sting);
+        }
+        for name in names {
+            lantern:::audio:::Load(name, `sounds/${name}.wav`);
+        }
+    }
+
+    // A one-shot on the music bus: "sting_spotted", "sting_victory" or "sting_caught".
+    Sting~: (name: string) -> void {
+        lantern:::audio:::PlayOn(name, "music", 0.9f, 1.0f);
+        lastSting = name;
+    }
+
+    // The music layers with a target above nothing, as "bed town", for the debug window and the tests.
+    MusicText :: () -> string {
+        text~ string = "";
+        for index~ i32 = 0; index < MUSIC_LAYERS.length(); index++ {
+            if targets.length() > index && targets[index] > 0.0f {
+                text = text == "" ? MUSIC_LAYERS[index] : `${text} ${MUSIC_LAYERS[index]}`;
+            }
+        }
+        return text;
+    }
+
+    // The ambience beds that are on, with water when it is near, as "meadow village water".
+    AmbienceText :: () -> string {
+        text~ string = beds.reduce((all: string, bed: string) -> all == "" ? bed : `${all} ${bed}`, "");
+        if water > 0.0f {
+            text = text == "" ? "water" : `${text} water`;
+        }
+        return text;
+    }
+
+    LastSting :: () -> string {
+        return lastSting;
+    }
+
+    // The beds a map plays: a room indoors, a cave when it is dark, else one from its weather, with the village's murmur
+    // over it in a town.
+    static Beds :: (map: TileMap, haven: bool) -> Array<string> {
+        guard !map.indoors return ["room"];
+        guard !map.look.dark return ["cave"];
+        weatherBed := when map.look.weather {
+            "rain" -> "rain",
+            ("snow" || "dust") -> "wind",
+            ("leaves" || "mist") -> "forest",
+            "steam" -> "spring",
+            default -> "meadow"
+        };
+        return haven ? [weatherBed, "village"] : [weatherBed];
+    }
+
+    // What each music layer should be at, in MUSIC_LAYERS' order, before the guide's duck.
+    Targets :: (screen: Screen, map: TileMap, haven: bool, trainerNear: bool) -> Array<f32> {
+        guard screen != Screen:::Title return [1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f];
+        guard battle != "trainer" return [0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f];
+        guard battle != "wild" return [0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f];
+        indoors := map.indoors || battle == "table";
+        dark := map.look.dark && !indoors;
+        outside := !indoors && !dark;
+        bed := indoors ? 0.6f : (dark ? 0.5f : 1.0f);
+        return [
+            0.0f,
+            bed,
+            outside && haven ? 1.0f : 0.0f,
+            outside && !haven ? 1.0f : 0.0f,
+            indoors ? 1.0f : 0.0f,
+            dark ? 1.0f : 0.0f,
+            trainerNear && !haven && !indoors ? 1.0f : 0.0f,
+            0.0f,
+            0.0f
+        ];
+    }
+
+    // How near the nearest water piece is: 1 on or beside it, falling to 0 five tiles away.
+    static WaterNearness :: (map: TileMap, tileX: i32, tileZ: i32) -> f32 {
+        nearest~ f32 = 99.0f;
+        for offsetZ~ i32 = -WATER_TILES; offsetZ <= WATER_TILES; offsetZ++ {
+            for offsetX~ i32 = -WATER_TILES; offsetX <= WATER_TILES; offsetX++ {
+                tile: LegendEntry = map.TileAt(tileX + offsetX, tileZ + offsetZ);
+                if tile.piece == "water" {
+                    nearest = Math:::min(nearest, Math:::sqrt(f32(offsetX * offsetX + offsetZ * offsetZ)));
+                }
+            }
+        }
+        return Math:::clamp(1.0f - (nearest - 1.0f) / f32(WATER_TILES), 0.0f, 1.0f);
+    }
+
+private:
+    static WATER_TILES :: 4;
+    static AMBIENCE_FADE_SECONDS :: 2.0f;
+    static DUCK_SECONDS :: 0.4f;
+
+    started~ bool = false;
+    levels~ Array<f32> = [0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f];
+    applied~ Array<f32> = [0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f];
+    targets~ Array<f32> = [];
+    beds~ Array<string> = [];
+    bedsDuck~ f32 = 1.0f;
+    water~ f32 = 0.0f;
+    waterApplied~ f32 = 0.0f;
+    placeAreaId~ string = "";
+    placeX~ i32 = -1;
+    placeZ~ i32 = -1;
+    lastSting~ string = "";
+    lastScreen~ Screen = Screen:::Title;
+    lastFocus~ i32 = -1;
+
+    // Starts every music layer silent and together, so they stay in step. Asking again changes nothing.
+    StartMusic~: () -> void {
+        guard !started;
+        started = true;
+        for name in MUSIC_LAYERS {
+            lantern:::audio:::StartLayer(MusicLayer(name), `music_${name}`, "music", 1.0f, 0.0f);
+        }
+    }
+
+    // Crossfades to `wanted` when the beds change, and moves them to `duck` when that changes.
+    Ambience~: (wanted: Array<string>, duck: f32) -> void {
+        changed := wanted.length() != beds.length() || wanted.reduce((all: bool, bed: string) -> all || !beds.contains(bed), false);
+        if changed {
+            for bed in beds {
+                if !wanted.contains(bed) {
+                    lantern:::audio:::StopLayer(AmbienceLayer(bed), AMBIENCE_FADE_SECONDS);
+                }
+            }
+            for bed in wanted {
+                lantern:::audio:::StartLayer(AmbienceLayer(bed), `ambience_${bed}`, "ambience", BedGain(bed), 0.0f);
+                lantern:::audio:::FadeLayer(AmbienceLayer(bed), duck, AMBIENCE_FADE_SECONDS);
+            }
+            beds = wanted;
+            bedsDuck = duck;
+        } else if duck != bedsDuck {
+            bedsDuck = duck;
+            for bed in beds {
+                lantern:::audio:::FadeLayer(AmbienceLayer(bed), duck, DUCK_SECONDS);
+            }
+        }
+        wantedWater := water * duck;
+        if Math:::abs(wantedWater - waterApplied) >= 0.05f || (wantedWater == 0.0f && waterApplied != 0.0f) {
+            lantern:::audio:::StartLayer(AmbienceLayer("water"), "ambience_water", "ambience", BedGain("water"), 0.0f);
+            lantern:::audio:::FadeLayer(AmbienceLayer("water"), wantedWater, 0.8f);
+            waterApplied = wantedWater;
+        }
+    }
+
+    // A move blip when focus moves from one button to another on the same screen. Focus that changes as a screen opens
+    // is the screen's own, not a move.
+    FollowFocus~: (screen: Screen) -> void {
+        focus := lantern:::ui:::FocusedButton();
+        if screen == lastScreen && focus != lastFocus && focus >= 0 && lastFocus >= 0 {
+            UiSound:::Play(UiSound:::MOVE);
+        }
+        lastScreen = screen;
+        lastFocus = focus;
+    }
+
+    static IsGuide :: (screen: Screen) -> bool {
+        return screen == Screen:::Pause || screen == Screen:::Collection || screen == Screen:::Compendium;
+    }
+
+    // How loud the beds are behind what is on screen: lower in a battle, behind the guide and under the title menu.
+    AmbienceDuck :: (screen: Screen) -> f32 {
+        guard screen != Screen:::Title return 0.5f;
+        guard battle == "" || battle == "table" return 0.4f;
+        return IsGuide(screen) ? 0.6f : 1.0f;
+    }
+
+    static MusicLayer :: (name: string) -> string {
+        return `music:${name}`;
+    }
+
+    static AmbienceLayer :: (name: string) -> string {
+        return `ambience:${name}`;
+    }
+
+    // How fast a music layer's level moves toward its target, in levels per second. A battle and an alert arrive fast;
+    // the rest drift over two or three seconds.
+    static Rate :: (name: string) -> f32 {
+        return when name {
+            ("battle" || "battle_trainer") -> 2.0f,
+            "alert" -> 1.0f,
+            "title" -> 0.8f,
+            default -> 0.4f
+        };
+    }
+
+    // How loud each bed is against the others, 0 to 1.
+    static BedGain :: (name: string) -> f32 {
+        return when name {
+            "rain" -> 0.6f,
+            "wind" -> 0.7f,
+            "village" -> 0.5f,
+            "room" -> 0.6f,
+            "cave" -> 0.9f,
+            "water" -> 0.7f,
+            default -> 0.8f
+        };
+    }
+
+    // Moves `current` toward `target` by at most `up` a second when rising and `down` when falling.
+    static Ease :: (current: f32, target: f32, frameSeconds: f32, up: f32, down: f32) -> f32 {
+        if target > current {
+            return Math:::min(current + up * frameSeconds, target);
+        }
+        return Math:::max(current - down * frameSeconds, target);
+    }
+}
