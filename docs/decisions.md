@@ -4031,3 +4031,18 @@ building beside them. He wants it only when geometry obstructs the player, fadin
 **Why:** a hole where nothing is in the way is noise, and cuts the town for no reason. Box bounds are cheap and exact for
 the collector's cubes; a roof or tree canopy's box is a little larger than its shape, so the hole may open a moment early
 at its edge. Not reviewed by Dean: the three sight lines, the 0.3 s fade, and fading by the iris rather than by alpha.
+
+## D-399: Four word tiles sit two by two
+
+Dean (2026-12-04): with four choices the table screen laid three tiles in a row and the fourth centred under them, so
+right from tile 1 went to tile 4, whose centre was nearer than tile 2's. He asked for a 2x2 grid.
+
+- The tile tray takes its columns from the choice count: two when there are four, three otherwise, as before
+  (`CollectorUiModel.TableTilesPerRow` and `TablePosition`). Tile numbers still run along each row, so 1 and 2 are on
+  top and 3 and 4 below them.
+- The arrow keys are unchanged: the engine moves focus to the nearest button that way, which the grid now makes the
+  one beside or under it.
+- Test: `four-word-tiles-sit-in-a-two-by-two-grid`.
+
+**Why:** a grid the eye reads the same way the keys move. Not reviewed by Dean: other counts (five, seven) keep rows of
+three with a centred short last row.
