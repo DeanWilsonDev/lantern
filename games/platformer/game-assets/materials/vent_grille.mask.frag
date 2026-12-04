@@ -28,4 +28,4 @@ MaterialSurface SurfaceOf(vec2 uv) {
 }
 
 #include "mask-main.glsl"
-// Compiled against the engine's lit shader 5905868739305023592.
+// Compiled against the engine's lit shader 12293164883481315843.

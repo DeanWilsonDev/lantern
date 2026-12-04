@@ -94,7 +94,9 @@ void main() {
 
     // The value goes out as linear light, which can be far above 1: the target is a 16-bit float texture, and
     // composite.frag tone maps it to the screen's range and encodes it to sRGB.
-    // An opaque material's opacity is 1. A translucent one's pipeline blends this colour over what is behind it by alpha.
-    output_color = vec4(lit, clamp(surface.opacity, 0.0, 1.0));
+    // A translucent material's pipeline blends this colour over what is behind it by alpha, and leaves the alpha that is
+    // already there. An opaque one's alpha blends nothing, so it carries the draw's ink outline weight instead.
+    float alpha_out = material.flags.z > 0.5 ? clamp(surface.opacity, 0.0, 1.0) : max(material.flags.y, 0.0);
+    output_color = vec4(lit, alpha_out);
     output_surface = PackSurface(normal, roughness, f0);
 }
