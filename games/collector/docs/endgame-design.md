@@ -134,7 +134,8 @@ How they teach, on top of the usual questions:
   Entzug, Anzeige erstatten, next to the words for the problem.
 - Insults are only ever taught as words to understand and recognise; a battle never has the opponent insult the player.
 
-These three can be turned off in the settings (a "Klartext" switch). Whether it starts on or off is Dean's call (below).
+These three can be turned off in the settings (a "Klartext" switch), which starts on in a new game (Dean, 2026-12-04, on
+a decision card).
 
 ### How a legendary is caught
 
@@ -301,12 +302,11 @@ the game, with mythics as its endgame.
 ## Decisions to make
 
 Decided: the vault opens on reaching Sternheim, and the mythics teach the language itself (one in the vault, one
-roaming, one for mastering every word).
+roaming, one for mastering every word), and the Klartext switch starts on.
 
 1. The eight fields (Tiefsee, Heilkräuter and Baukunst in reserve).
 2. A missed due word drops one step (recommended) or stays due as today.
 3. Up to 24 due words per visit.
-4. Whether the plain-speech legendaries (Klartext) start switched on or off.
 
 ## Order of work
 
