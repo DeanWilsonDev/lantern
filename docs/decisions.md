@@ -4150,3 +4150,15 @@ idea and later regions grow them. Not reviewed by Dean: the exact areas each ide
 
 Region 1's dialogs are now two or three pages, so D-397's six pages would keep "Enter continue" up into the third
 conversation. Not reviewed by Dean: four.
+
+## D-407: The Steam Deck build opens a 1280x800 window
+
+**Decision:** `mist run package-collector-deck` also sets `LANTERN_WINDOW_SIZE=1280x800` in the collector's launcher, so
+the game fills the Deck's 16:10 screen. A 1280x720 window is scaled by gamescope and letterboxed top and bottom. The
+launcher sets it only when it isn't already set, so `LANTERN_WINDOW_SIZE=1280x720 ./collector.sh` brings the old size
+back. The collector's screens were checked at 1280x800 in the text overflow audit.
+
+The build made in a cloud session (Ubuntu 24.04) needs glibc 2.38; SteamOS 3.8 has 2.41. Not yet tried on a real Deck:
+gamescope, Wayland, the Deck's own Vulkan driver and Steam Input's virtual gamepad.
+
+**Why:** Dean (2026-12-04): "Can you please create a Linux build for me so I can try this on my Steam Deck?"

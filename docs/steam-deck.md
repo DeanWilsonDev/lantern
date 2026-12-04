@@ -21,12 +21,12 @@ The folder holds:
 | --- | --- |
 | `lantern` | The engine with the game's data and compiled shaders inside, as `mist run package` makes it. |
 | `lib/` | The libraries `lantern` loads: SDL3, SDL3_ttf, `liblantern-native.so`, `libstdc++` and `libgcc_s`. |
-| `collector.sh` | The launcher. It puts `lib/` first on the library path, keeps saves in `~/.local/share/lantern/collector/saves/`, sets `COLLECTOR_PACK=german`, and starts `lantern`. |
+| `collector.sh` | The launcher. It puts `lib/` first on the library path, keeps saves in `~/.local/share/lantern/collector/saves/`, sets `COLLECTOR_PACK=german` and `LANTERN_WINDOW_SIZE=1280x800` (the Deck's screen), and starts `lantern`. |
 | `README.md` | These steps, for whoever gets the folder. |
 
 glibc isn't in `lib/`: the game uses the machine's own. The bundle script prints the newest glibc version it needs
-(GLIBC_2.38 for a build made on Ubuntu 24.04), so the machine running it needs that glibc or newer. A current SteamOS has
-it; `ldd --version` prints the version. Building on an older distribution lowers the need. SDL loads Wayland, X11, audio
+(GLIBC_2.38 for a build made on Ubuntu 24.04), so the machine running it needs that glibc or newer. SteamOS 3.8 has
+glibc 2.41; `ldd --version` prints the version. Building on an older distribution lowers the need. SDL loads Wayland, X11, audio
 and Vulkan from the machine when it starts, which every SteamOS has.
 
 ## Copy it to the Deck
