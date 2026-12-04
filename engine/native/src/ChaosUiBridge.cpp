@@ -578,6 +578,10 @@ struct lantern_chaos_ui {
         }
         const auto Autofocus = Node->Numbers.find("autofocus");
         Out.autofocus = Autofocus != Node->Numbers.end() && Autofocus->second > 0.0F ? 1 : 0;
+        if (Out.kind == LANTERN_CHAOS_UI_FRAME) {
+            const auto Turn = Node->Numbers.find("turn");
+            Out.turn = Turn != Node->Numbers.end() ? Turn->second : 0.0F;
+        }
         if (Out.kind == LANTERN_CHAOS_UI_TEXT) {
             Out.text        = Node->Text().data();
             Out.text_length = Node->Text().size();
