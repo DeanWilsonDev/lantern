@@ -3921,6 +3921,19 @@ Dean (2026-12-04): "finish everything that was started", the Map and Player slic
 **Why:** the plan's principle 1 (one place to look for each thing) and principle 2 (things you can do, not keys). Not
 reviewed by Dean: the facts on the card and the crown for "you are here".
 
+## D-393: Anything drawn over the world sits on paper
+
+Dean (2026-12-04): "finish everything that was started", the paper backing card of the illustrated icons story. Card
+`illustrated-icons/.../paper-backing-for-icons-over-the-world`.
+
+- The HUD's counters and the walk's controls tip are solid paper now, with the area plate's binding edge and shadow,
+  instead of see-through cream, so an icon's cut-out edge never shows the scene through it.
+- The word table's key hints, which were bare text over the room, sit on a small paper tag (`.paper-tag` in
+  global.cosmos), the class to use for anything else that ends up straight over the world.
+- The battle's icons already sat on its paper cards and needed nothing.
+
+**Why:** the illustrated look (D-383): ink drawings belong on paper. Not reviewed by Dean.
+
 ## D-396: The Map page is a journey map drawn from the areas' exits
 
 Dean (2026-12-04) picked a journey map of towns and routes over area floor plans, for the field guide's Map page
