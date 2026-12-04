@@ -141,6 +141,21 @@ typedef enum lantern_chaos_ui_position {
 typedef enum lantern_chaos_ui_white_space { LANTERN_CHAOS_UI_NOWRAP = 0, LANTERN_CHAOS_UI_WRAP = 1 } lantern_chaos_ui_white_space;
 typedef enum lantern_chaos_ui_text_overflow { LANTERN_CHAOS_UI_CLIP = 0, LANTERN_CHAOS_UI_ELLIPSIS = 1 } lantern_chaos_ui_text_overflow;
 
+/* Cosmos's easing curves, as CSS names them. */
+typedef enum lantern_chaos_ui_easing {
+    LANTERN_CHAOS_UI_EASE = 0,
+    LANTERN_CHAOS_UI_LINEAR = 1,
+    LANTERN_CHAOS_UI_EASE_IN = 2,
+    LANTERN_CHAOS_UI_EASE_OUT = 3,
+    LANTERN_CHAOS_UI_EASE_IN_OUT = 4
+} lantern_chaos_ui_easing;
+
+/* How long a change eases over and along which curve. 0 seconds means it doesn't ease. */
+typedef struct lantern_chaos_ui_transition {
+    float seconds;
+    int32_t easing; /* lantern_chaos_ui_easing */
+} lantern_chaos_ui_transition;
+
 /* One element's resolved Cosmos style. Lengths are logical pixels unless a length says
  * otherwise; padding and margin are left, top, right, bottom. */
 typedef struct lantern_chaos_ui_style {
@@ -179,6 +194,11 @@ typedef struct lantern_chaos_ui_style {
     lantern_chaos_ui_color scrollbar_thumb;
     lantern_chaos_ui_color scrollbar_track;
     float scrollbar_width;
+    /* `transition`: how `opacity`, the offsets (`top`, `right`, `bottom`, `left`) and the colours
+     * (`background-color`, `border-color`, `color`) ease when they change. `all` sets the three. */
+    lantern_chaos_ui_transition opacity_transition;
+    lantern_chaos_ui_transition offset_transition;
+    lantern_chaos_ui_transition color_transition;
 } lantern_chaos_ui_style;
 
 typedef struct lantern_chaos_ui_node {
@@ -198,9 +218,16 @@ typedef struct lantern_chaos_ui_node {
     lantern_chaos_ui_style style;
     lantern_chaos_ui_style hover;
     lantern_chaos_ui_style active;
+    /* `@starting-style`: the full style a node starts from when it first appears, flagged by
+     * has_starting, so its transitions ease it in. */
+    int32_t has_starting;
+    lantern_chaos_ui_style starting;
     /* <scroll keepInView={n}>: the index of the element child to keep scrolled into view, or
      * -1 when it has none. */
     int32_t keep_in_view;
+    /* A button with `autofocus={1}`: the one that takes focus when nothing has it, in place of
+     * the first. 0 for every other node. */
+    int32_t autofocus;
 } lantern_chaos_ui_node;
 
 /* Starts Chaos on `runtime`: registers the `Component` base class, the `@signal` decorator,

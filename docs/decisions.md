@@ -3576,3 +3576,42 @@ and the HUD) is now cream paper with a brown binding, ink-brown text and an ochr
 
 Not chosen: tidying the dark look (Dean's other options were that and a pixel-art frame).
 
+
+## D-375: A notepad pause list opens the field guide at the page picked, and every menu uses one set of keys
+
+Dean (2026-12-04) found that too many keyboard shortcuts were doing what menus should. He chose a plain pause list
+that looks like a notepad: picking a line opens the field guide at that page, and the guide's tabs flip from there.
+He didn't want a menu that opens at a fixed page and makes you tab to the one you want, because it is slow.
+
+- **Keys.** Esc or Start opens the notepad (`MENU`). Enter, Space or gamepad South confirms. Esc or gamepad East goes
+  back one level everywhere, and from a guide page returns to the notepad. Q and E, or the shoulder buttons, flip the
+  guide's tabs (`TAB_PREVIOUS`, `TAB_NEXT`). Pages turn with A and D or the triggers, so the shoulders no longer do two
+  jobs. The per-screen "done" keys (W, I, L, X) are gone, and so is the C key that switched the compendium's book.
+- **The notepad** (`modes/pause-mode.nyx`) lists Team, Monsters, Words, Save, and Title screen or Quit. Each line says
+  how many you have, and the cursor comes back to the line you last used.
+- **The field guide** (`modes/guide.nyx`) keeps one page per tab, built once, so opening a page or flipping to it
+  builds nothing new. A page asks for a tab change by naming it in `guideRequest` and closing itself; the mode below
+  opens the page it names.
+- **Shortcuts.** Tab and C still open the Team and Monsters pages from the world. No hint lists them.
+- **Engine.** A Chaos button with `autofocus={1}` takes focus when nothing has focus, so the notepad opens with its
+  remembered line focused.
+
+Not chosen: a book that opens at its last page with tabs to reach the others, which Dean found slow.
+
+## D-376: The engine eases Cosmos transitions and starts new nodes from `@starting-style`
+
+Dean (2026-12-04) wanted the menus to feel nicer to open and use. The engine now plays Cosmos's `transition` and
+`@starting-style`, which Cosmos already resolved:
+
+- **What eases.** Opacity, the offsets (`top`, `left`, `right`, `bottom`, `inset`, in pixels) and the background, border
+  and text colours, each over its transition's duration along `ease`, `linear`, `ease-in`, `ease-out` or
+  `ease-in-out` (`engine/src/chaosui/Motion.nox`).
+- **New nodes.** A node that appears with a `@starting-style` starts from it and eases to its style. A node without
+  one appears as it is.
+- **Following nodes.** Each node's motion is kept by its id from frame to frame, so a style change (focus moving to a
+  row) eases from where the last change had reached. An offset moves the node and everything inside it; it doesn't
+  change the layout around it.
+- **Input never waits.** Animations only change how a frame is drawn. The collector's menus open in 0.12 to 0.18
+  seconds, and the keys work from the first frame.
+
+Not chosen: easing `transform: scale`, which would need scaled text; it can follow.

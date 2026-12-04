@@ -245,6 +245,17 @@ void BindNumberAttributes(Cosmos::ResolvedStyle& Style, const std::unordered_map
     }
 }
 
+int32_t ToEasing(Cosmos::Easing Curve) {
+    switch (Curve) {
+        case Cosmos::Easing::Linear: return LANTERN_CHAOS_UI_LINEAR;
+        case Cosmos::Easing::EaseIn: return LANTERN_CHAOS_UI_EASE_IN;
+        case Cosmos::Easing::EaseOut: return LANTERN_CHAOS_UI_EASE_OUT;
+        case Cosmos::Easing::EaseInOut: return LANTERN_CHAOS_UI_EASE_IN_OUT;
+        case Cosmos::Easing::Ease: return LANTERN_CHAOS_UI_EASE;
+    }
+    return LANTERN_CHAOS_UI_EASE;
+}
+
 lantern_chaos_ui_style ExportStyle(const Cosmos::ResolvedStyle& Style) {
     lantern_chaos_ui_style Out{};
     auto Mark = [&Out](lantern_chaos_ui_style_bits Bit) { Out.set |= static_cast<std::uint64_t>(Bit); };
@@ -381,11 +392,26 @@ lantern_chaos_ui_style ExportStyle(const Cosmos::ResolvedStyle& Style) {
         Out.scrollbar_width = *Style.ScrollbarWidthLogical;
         Mark(LANTERN_CHAOS_UI_SET_SCROLLBAR_WIDTH);
     }
+    for (const Cosmos::Transition& Entry : Style.Transitions) {
+        const lantern_chaos_ui_transition Timing{Entry.DurationSeconds, ToEasing(Entry.Curve)};
+        const bool All = Entry.Property == "all";
+        if (All || Entry.Property == "opacity") Out.opacity_transition = Timing;
+        if (All || Entry.Property == "top" || Entry.Property == "right" || Entry.Property == "bottom" ||
+            Entry.Property == "left" || Entry.Property == "inset") {
+            Out.offset_transition = Timing;
+        }
+        if (All || Entry.Property == "background-color" || Entry.Property == "border-color" || Entry.Property == "color") {
+            Out.color_transition = Timing;
+        }
+    }
     return Out;
 }
 
 lantern_chaos_ui_style MergeStyle(lantern_chaos_ui_style Base, const lantern_chaos_ui_style& Over) {
     auto Has = [&Over](lantern_chaos_ui_style_bits Bit) { return (Over.set & static_cast<std::uint64_t>(Bit)) != 0; };
+    if (Over.opacity_transition.seconds > 0.0F) Base.opacity_transition = Over.opacity_transition;
+    if (Over.offset_transition.seconds > 0.0F) Base.offset_transition = Over.offset_transition;
+    if (Over.color_transition.seconds > 0.0F) Base.color_transition = Over.color_transition;
     if (Has(LANTERN_CHAOS_UI_SET_BACKGROUND)) Base.background = Over.background;
     if (Has(LANTERN_CHAOS_UI_SET_GRADIENT)) {
         Base.gradient_top    = Over.gradient_top;
@@ -545,6 +571,8 @@ struct lantern_chaos_ui {
                 Out.keep_in_view = static_cast<int32_t>(KeepInView->second);
             }
         }
+        const auto Autofocus = Node->Numbers.find("autofocus");
+        Out.autofocus = Autofocus != Node->Numbers.end() && Autofocus->second > 0.0F ? 1 : 0;
         if (Out.kind == LANTERN_CHAOS_UI_TEXT) {
             Out.text        = Node->Text().data();
             Out.text_length = Node->Text().size();
@@ -570,6 +598,12 @@ struct lantern_chaos_ui {
             BindNumberAttributes(Active, Node->Numbers);
             Out.has_active = 1;
             Out.active     = MergeStyle(Out.has_hover ? Out.hover : Out.style, ExportStyle(Active));
+        }
+        if (Resolved.Starting) {
+            Cosmos::ResolvedStyle Starting = *Resolved.Starting;
+            BindNumberAttributes(Starting, Node->Numbers);
+            Out.has_starting = 1;
+            Out.starting     = MergeStyle(Out.style, ExportStyle(Starting));
         }
 
         const auto ThisIndex = static_cast<int32_t>(Snapshot.size());

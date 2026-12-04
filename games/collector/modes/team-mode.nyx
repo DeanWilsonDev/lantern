@@ -1,7 +1,7 @@
 Action :: import Action;
 CollectorGame :: import CollectorGame;
-CompendiumMode :: import CompendiumMode;
 Growth :: import Growth;
+GuideTab :: import GuideTab;
 InputSettings :: import InputSettings;
 Item :: import Item;
 ItemUse :: import ItemUse;
@@ -19,23 +19,26 @@ UiLook :: import UiLook;
 WordEffects :: import WordEffects;
 WordRowView :: import WordRowView;
 
-// The team screen (Tab): a page of cards on the left and the selected one in full on the right. The first page is the
+// The team screen: a page of cards on the left and the selected one in full on the right. The first page is the
 // party; at the inn, the pages after it are everyone waiting there, six to a page. Up and down move the cursor (onto the
 // next page at the end of one), and A and D (or Q and R) turn a whole page. Enter on a party member makes them lead
 // (they fight first); at the inn, Enter on someone waiting swaps them with the last party member, or brings them along
 // when there is room.
 //
 // W chooses the selected member's words: a monster fights with up to four of every word it has learned. Up and down
-// move through them, Enter puts one in or takes it out, and W or Esc is done.
+// move through them, Enter puts one in or takes it out, and Esc is done.
 //
 // I uses an item on the selected member: up and down choose among the heal and boost items carried, Enter uses one,
-// and I or Esc is done.
+// and Esc is done.
 //
 // L (View on a gamepad) lists every word the selected member learns, in level order: the words it has by name and the
 // ones to come as ??? with the level they come at, then how many lexicon words it has picked up, or that it learns
-// nothing more. It opens on the next word to come. Up and down scroll, A and D page, and L or Esc is done. Outside the list, the stats say when the next word comes.
+// nothing more. It opens on the next word to come. Up and down scroll, A and D page, and Esc is done. Outside the list, the stats say when the next word comes.
 //
 // The subtitle counts what the player has seen and caught, out of everything in the pack, and the badges won.
+//
+// Opened as a page of the field guide (modes/guide.nyx), `tab` names its tab: the guide's tabs show along the top, Q and
+// E flip to the tab beside it, and Esc goes back to whatever opened the guide. At the inn it has no tab.
 TeamMode :: class : lantern:::modes:::Mode {
 public:
     game~ CollectorGame;
@@ -50,6 +53,7 @@ public:
     notice~ string = "";
     planKey~ string = "";
     plan~ LearnPlan = {};
+    tab~ string = "";
 
     static PAGE_SIZE :: 6;
     static LEARN_WINDOW :: 8;
@@ -66,6 +70,14 @@ public:
 
     OnUncovered~: () -> void {
         Show();
+    }
+
+    // Back to the list, out of words, items or what it learns.
+    LeaveLists~: () -> void {
+        editing = false;
+        usingItems = false;
+        learning = false;
+        notice = "";
     }
 
     OnUpdate~: (frameSeconds: f32) -> void {
@@ -92,8 +104,10 @@ public:
             lantern:::modes:::Pop();
             return;
         }
-        if lantern:::input:::IsPressed(InputSettings:::COMPENDIUM) {
-            lantern:::modes:::Push(new CompendiumMode(game, CompendiumMode:::BOOK_MONSTERS));
+        step := tab == "" ? 0 : GuideTab:::PressedStep();
+        if step != 0 {
+            game.guideRequest = GuideTab:::Beside(tab, step);
+            lantern:::modes:::Pop();
             return;
         }
         listed := Listed();
@@ -131,7 +145,7 @@ public:
         if lantern:::input:::IsPressed(InputSettings:::PAGE_NEXT) {
             cursor = Math:::min(PageStart(PageOf(cursor) + 1), listed.length() - 1);
         }
-        if lantern:::input:::IsPressed(InputSettings:::CONTINUE) {
+        if lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
             Pick(listed[Math:::clamp(cursor, 0, listed.length() - 1)]);
         }
         Show();
@@ -139,7 +153,7 @@ public:
 
 private:
     UpdateLearning~: () -> void {
-        if lantern:::input:::IsPressed(InputSettings:::BACK) || lantern:::input:::IsPressed(InputSettings:::LEARNSET) {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
             learning = false;
             return;
         }
@@ -272,7 +286,7 @@ private:
     }
 
     UpdateWords~: () -> void {
-        if lantern:::input:::IsPressed(InputSettings:::BACK) || lantern:::input:::IsPressed(InputSettings:::WORDS) {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
             editing = false;
             notice = "";
             return;
@@ -289,13 +303,13 @@ private:
         if lantern:::input:::IsPressed(InputSettings:::MENU_NEXT) {
             wordCursor = (wordCursor + 1) % learned.length();
         }
-        if lantern:::input:::IsPressed(InputSettings:::CONTINUE) {
+        if lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
             Toggle(instance, learned[Math:::clamp(wordCursor, 0, learned.length() - 1)]);
         }
     }
 
     UpdateItems~: () -> void {
-        if lantern:::input:::IsPressed(InputSettings:::BACK) || lantern:::input:::IsPressed(InputSettings:::ITEMS) {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
             usingItems = false;
             notice = "";
             return;
@@ -309,7 +323,7 @@ private:
         if lantern:::input:::IsPressed(InputSettings:::MENU_NEXT) {
             itemCursor = (itemCursor + 1) % items.length();
         }
-        if lantern:::input:::IsPressed(InputSettings:::CONTINUE) {
+        if lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
             listed := Listed();
             guard listed.length() > 0;
             UseItem(listed[Math:::clamp(cursor, 0, listed.length() - 1)], items[Math:::clamp(itemCursor, 0, items.length() - 1)]);
@@ -494,11 +508,11 @@ private:
         pageText := pages > 1 ? `Page ${page + 1:d} / ${pages:d}` : "";
         hints~ Array<KeyHint> = [];
         if editing {
-            hints = [{ key: "Up/Down", action: "choose" }, { key: "Enter", action: "in or out" }, { key: "W", action: "done" }];
+            hints = [{ key: "Up/Down", action: "choose" }, { key: "Enter", action: "in or out" }, { key: "Esc", action: "done" }];
         } else if usingItems {
-            hints = [{ key: "Up/Down", action: "choose" }, { key: "Enter", action: "use" }, { key: "I", action: "done" }];
+            hints = [{ key: "Up/Down", action: "choose" }, { key: "Enter", action: "use" }, { key: "Esc", action: "done" }];
         } else if learning {
-            hints = [{ key: "Up/Down", action: "scroll" }, { key: "A/D", action: "page" }, { key: "L", action: "done" }];
+            hints = [{ key: "Up/Down", action: "scroll" }, { key: "A/D", action: "page" }, { key: "Esc", action: "done" }];
         } else {
             hints.add({ key: "Up/Down", action: "choose" });
             if pages > 1 {
@@ -508,9 +522,9 @@ private:
             hints.add({ key: "W", action: "words" });
             hints.add({ key: "L", action: "learns" });
             hints.add({ key: "I", action: "items" });
-            hints.add({ key: "C", action: "compendium" });
-            hints.add({ key: "Tab", action: "close" });
+            hints.add({ key: "Esc", action: "close" });
         }
+        game.ui.SetGuideTabs(tab == "" ? [] : GuideTab:::Views(tab));
         game.ui.SetCollection(title, subtitle, pageText, cards, detail, hints);
     }
 
