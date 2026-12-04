@@ -3865,7 +3865,7 @@ Dean (2026-12-04): "finish everything that was started", the compendium slice of
 **Why:** the plan's principle 3 and its speed rules. Not reviewed by Dean: the window size and folding the words book's
 unknown words as well as the monsters.
 
-## D-389: The field guide gets a Map page and a Player page
+## D-392: The field guide gets a Map page and a Player page
 
 Dean (2026-12-04): "finish everything that was started", the Map and Player slice of the collector UX plan. Card
 `menus-instead-of-shortcuts/.../map-and-player-pages`.
