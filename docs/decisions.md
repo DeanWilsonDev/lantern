@@ -3974,3 +3974,18 @@ its travel.
 **Why:** it reads as the notebook the rest of the guide is, shows how the world fits together, and needs no art to work.
 Dean's background drawing and map marks can replace the plain paper and icons later. Not reviewed by Dean: the layout
 itself, the wash colours, and naming routes only under the cursor.
+
+## D-395: Every screen opens, and every focus moves, with a short ease
+
+Dean (2026-12-04): "finish everything that was started"; he wants animations around the menus so they feel nicer, kept
+short, and input never waits for them.
+
+- The pause list, the field guide's panel and the action menu already slid and faded in. Now the dialog box rises in
+  from the bottom, and the battle and the title screen fade in.
+- Focus eases between choice buttons, team cards, compendium rows, word tiles, save slots, title buttons and guide tabs,
+  as it already did on the pause list and in the bag.
+- Every ease is 0.1 to 0.14 seconds and only changes how things look: the engine eases the style while the mode has
+  already acted on the key, so nothing waits for an animation.
+
+**Why:** Dean's note on the menu shape (Hogwarts Legacy's menu felt slow because of its load and transition). Not
+reviewed by Dean: the lengths.
