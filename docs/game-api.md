@@ -321,7 +321,7 @@ Keep class names unique across the folder.
   as large as fits inside its box (less padding) with its shape kept: `<icon class="sketch" icon="monsters/fox" />` with
   a `width` and `height` in Cosmos. `monsters/fox@ink` draws only its ink lines in grey and `monsters/fox@outline` a
   dotted outline of its shape. Pictures are for large drawings that don't belong in the atlas; see
-  [ui-pictures.md](ui-pictures.md) (D-386).
+  [ui-pictures.md](ui-pictures.md) (D-389).
 - **Scrolling**: `<scroll keepInView={cursor}>` holds a column taller than itself and shows only the part inside its box,
   with a scroll bar at its right (`scrollbar-color`, `scrollbar-width`). Give it a height or `flex-grow`. The mouse wheel
   scrolls it; `keepInView` scrolls a child into view whenever the number changes, and a focused button inside it is

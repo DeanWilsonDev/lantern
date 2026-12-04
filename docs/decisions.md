@@ -3814,7 +3814,7 @@ Dean (2026-12-04) approved layered audio and paper sounds for the field guide. C
 every area has sound now and the packs stay unchanged. Not reviewed by Dean: every placeholder's sound, the layer levels,
 the five-tile alert distance, the half-volume duck for the guide, and which weather maps to which bed.
 
-## D-386: Large UI drawings are pictures, loaded when drawn, not icons
+## D-389: Large UI drawings are pictures, loaded when drawn, not icons
 
 Dean (2026-12-04) wants monster entries in the compendium drawn as field sketches. Card
 `illustrated-icons/the-field-guide-draws-its-monsters-and-its-map/engine-draws-baked-pictures-in-the-ui`.
@@ -3830,7 +3830,7 @@ Dean (2026-12-04) wants monster entries in the compendium drawn as field sketche
 **Why:** 177 sketches at 256 px don't fit the font atlas, and the guide must open in one frame (the speed rules), so a
 picture loads only when shown. Not reviewed by Dean: the suffix spelling, the 24-picture limit, the 256 px size.
 
-## D-387: PNGs the engine writes are compressed
+## D-390: PNGs the engine writes are compressed
 
 The PNG writer stored rows raw, so a 1280x720 capture was 3.5 MB and 177 sketches would have added 600 MB. It now picks
 a filter per row (None, Sub, Up or Paeth, by the smallest sum) and compresses with DEFLATE's fixed Huffman code and
@@ -3839,7 +3839,7 @@ LZ77 matches over a 32 KiB window (`engine/src/renderer/Deflate.nox`). A sketch 
 
 **Why:** baked pictures and stand-ins are committed. Not reviewed by Dean.
 
-## D-388: Stand-in monster sketches are the monsters' own figures, drawn in the inked look
+## D-391: Stand-in monster sketches are the monsters' own figures, drawn in the inked look
 
 Card `bake-a-field-sketch-for-every-monster`. Dean draws the final sketches himself; until then each monster's sketch is
 its in-game figure (`Figures:::Monster`, from its `look`) rendered by the sketch studio (`COLLECTOR_SHOWCASE=sketches`,
