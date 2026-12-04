@@ -3989,3 +3989,23 @@ short, and input never waits for them.
 
 **Why:** Dean's note on the menu shape (Hogwarts Legacy's menu felt slow because of its load and transition). Not
 reviewed by Dean: the lengths.
+
+## D-397: The battle and the table say each thing once
+
+Dean (2026-12-04): "finish everything that was started", the battle and dialog tidy of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../battle-and-dialog-tidy`.
+
+- **Moves:** each button shows the word and its topic drawing. What a move does (Pow, an effect, its word level) shows
+  for the focused move only, in the line under "Which move?": "fotografieren: Pow 11". On the bonus word it also says
+  why it is special. Before anything is focused the line names the bonus word, as before.
+- **No hint line in a battle** while choosing. The Back button stays as the visible way out, and Esc does the same.
+  The word table keeps its hints, on their paper tag.
+- **The table names its host once**, on the speech box's plate. The top banner holds only the round and the misses.
+  During the lesson the plate reads "Besucher · Satzbau: Hauptsätze", and a page that starts with the host's name loses
+  it.
+- **After six dialog pages** in a session, "Enter continue" becomes a small blinking arrow at the bottom right of the
+  box.
+- The battle's Bag stays its own menu for now (card `battle-bag-uses-the-bag-page`).
+
+**Why:** the plan's principle 4 (say each thing once, where you are looking). Not reviewed by Dean: six pages, and the
+arrow glyph.
