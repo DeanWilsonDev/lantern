@@ -3774,3 +3774,23 @@ Dean (2026-12-04), after comparing all four layers in brown and in black: "the b
 - The engine's defaults (brown ink, cream paper) don't change, so the platformer and the reference screenshots are as before.
 
 **Why:** Dean's choice; black is what you write in. Not reviewed by Dean: the paper colour of the cutaway's wash.
+
+## D-384: Walking shows only the world and what E does here
+
+Dean (2026-12-04): "finish everything that was started", the world screen slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../world-screen-shows-only-what-you-can-do`.
+
+- The controls bar is gone. A **first-time tip** explains a control once per save, in the bottom-left corner for six
+  seconds, one at a time: walking, E and the field guide on the first steps, Shift once the running shoes are in the bag,
+  B once there is a bike, F once a word takes you places. The save remembers each as a flag (`tip:walk`, `tip:run`,
+  `tip:bike`, `tip:travel`).
+- The **area plate** shows for three seconds after arriving somewhere new, and the **counters** (team, coins, caught,
+  badges) for three seconds after one changes. Both then fade over 0.6 s. They stay mounted while hidden, so the change
+  is a class (`hud-faded`) that `hud.cosmos` eases.
+- A slow frame counts as at most 0.1 s for these timers, so the first frame after loading an area doesn't use them up.
+- Facing a ramp with a bike, the hint says "E  Get on the bike" and E does it. B stays as a quiet shortcut; the Bag page
+  will offer the bike too.
+- F stays as a quiet shortcut into travel until the Map page offers it.
+
+**Why:** the plan's principle 3: show what the current task needs. Not reviewed by Dean: the timings and which tips
+there are.
