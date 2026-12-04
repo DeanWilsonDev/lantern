@@ -1,0 +1,110 @@
+// An empty frame of one clear colour, so every pixel is the same before the paper tones act on it. The test checks that
+// the default tones change nothing; that a black point lifts black to its colour; that the highlights' colour tints a white
+// picture; and that grain mottles a flat picture, where without it every pixel is the same.
+lantern :: import lantern;
+
+PixelAt :: (pixels: Array<u8>, width: u32, x: u32, y: u32) -> u8[4] {
+    offset: usize = usize((y * width + x) * 4);
+    return [pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]];
+}
+
+DistinctRedValuesInRow :: (pixels: Array<u8>, width: u32, row: u32) -> u32 {
+    seen~ bool[256] = filled<bool, 256>(false);
+    count~ u32 = 0;
+    for x~ u32 = 0; x < width; x++ {
+        value: usize = usize(PixelAt(pixels, width, x, row)[0]);
+        if !seen[value] {
+            seen[value] = true;
+            count += 1;
+        }
+    }
+    return count;
+}
+
+main :: () -> i32 {
+    created := lantern:::gpu:::GpuRenderer:::CreateOffscreen(lantern:::gpu:::GpuOptions { debugEnabled: false, vsync: false });
+    when created! {
+        Result:::Ok(renderer) -> {
+            defer delete renderer;
+            world := new lantern:::renderer:::RenderWorld();
+            defer delete world;
+            world->sky.enabled = false;
+            world->atmosphere.heightFogEnabled = false;
+            world->atmosphere.lightShaftsEnabled = false;
+            world->post.bloomEnabled = false;
+            world->post.ambientOcclusionEnabled = false;
+            world->post.antiAliasingEnabled = false;
+            world->post.blobShadowsEnabled = false;
+            world->post.reflectionsEnabled = false;
+            world->post.toneMapper = lantern:::renderer:::ToneMapper:::Clamp;
+            pixels~ Array<u8>! = [];
+            defer delete pixels;
+            size: u32 = 128;
+            middle: u32 = size / 2;
+
+            world->clearColor = lantern:::core:::Color:::Black();
+            when renderer->RenderOffscreen(world, size, size, pixels) {
+                Result:::Ok(report) -> {
+                    pixel: u8[4] = PixelAt(pixels, size, middle, middle);
+                    assert(pixel[0] == 0 && pixel[1] == 0 && pixel[2] == 0, "the default paper tones leave black black");
+                },
+                Result:::Err(message) -> {
+                    print(message);
+                    delete message;
+                    return 1;
+                }
+            }
+
+            world->post.paperTones = lantern:::renderer:::PaperTones { blackPoint: lantern:::core:::Color:::Rgb(0.25f, 0.0f, 0.0f) };
+            when renderer->RenderOffscreen(world, size, size, pixels) {
+                Result:::Ok(report) -> {
+                    pixel: u8[4] = PixelAt(pixels, size, middle, middle);
+                    assert(pixel[0] >= 40 && pixel[1] == 0 && pixel[2] == 0, "the black point lifts black to its colour");
+                },
+                Result:::Err(message) -> {
+                    print(message);
+                    delete message;
+                    return 1;
+                }
+            }
+
+            world->clearColor = lantern:::core:::Color:::White();
+            world->post.paperTones = lantern:::renderer:::PaperTones { highlights: lantern:::core:::Color:::Rgb(0.0f, 1.0f, 0.0f) };
+            when renderer->RenderOffscreen(world, size, size, pixels) {
+                Result:::Ok(report) -> {
+                    pixel: u8[4] = PixelAt(pixels, size, middle, middle);
+                    assert(pixel[0] <= 4 && pixel[1] >= 250 && pixel[2] <= 4, "the highlights' colour tints white");
+                    assert(DistinctRedValuesInRow(pixels, size, middle) == 1, "without grain a flat picture stays flat");
+                },
+                Result:::Err(message) -> {
+                    print(message);
+                    delete message;
+                    return 1;
+                }
+            }
+
+            world->clearColor = lantern:::core:::Color:::Rgb(0.5f, 0.5f, 0.5f);
+            world->post.paperTones = lantern:::renderer:::PaperTones { grain: 1.0f };
+            when renderer->RenderOffscreen(world, size, size, pixels) {
+                Result:::Ok(report) -> {
+                    distinct: u32 = DistinctRedValuesInRow(pixels, size, middle);
+                    if distinct < 4 {
+                        print(`distinct values along a row with grain: ${distinct}`);
+                    }
+                    assert(distinct >= 4, "grain mottles a flat picture");
+                },
+                Result:::Err(message) -> {
+                    print(message);
+                    delete message;
+                    return 1;
+                }
+            }
+        },
+        Result:::Err(message) -> {
+            lantern:::gputest:::Skip(message);
+            delete message;
+        }
+    }
+    print("paper tones tint, lift and grain the picture");
+    return 0;
+}

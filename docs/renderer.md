@@ -243,7 +243,9 @@ A normal map (`normal-maps.md`) is bound beside the draw's texture in step 6 and
 The cutaway (`cutaway.md`) also happens in the lit shader in step 6: a marked draw discards its pixels in a cone between the
 camera and the player and inks the hole's edge. Ink outlines (`ink-outlines.md`) are drawn by the composite in step 6, from
 the depth buffer, the surface buffer's normals and each draw's ink weight, which the lit shader writes into the scene
-texture's alpha.
+texture's alpha. Inked shading and pen hatching (`inked-shading.md`) happen in the lit shader in step 6: each
+light's share rounds to a flat band, the unlit side is warmed and shaded sides are hatched. The paper tones and grain
+(`paper-tones.md`) are the composite's last steps: after the colour grade, before and after the ink.
 
 ### The uniforms
 

@@ -17,7 +17,7 @@ layout(set = 2, binding = 2) uniform sampler2DShadow local_shadow_map;
 // texture stands in when there is none, and material.surface.z (the strength) is 0 so it is never read.
 layout(set = 2, binding = 3) uniform sampler2D normal_texture;
 
-// Slot 0, pushed once per frame: LightUniforms in GpuUniforms.nox (240 bytes).
+// Slot 0, pushed once per frame: LightUniforms in GpuUniforms.nox (288 bytes).
 layout(set = 3, binding = 0) uniform LightUniforms {
     // Unit vector from the surface towards the sun.
     vec4 direction_to_light;
@@ -46,6 +46,13 @@ layout(set = 3, binding = 0) uniform LightUniforms {
     // The ink colour of the hole's edge and the paper colour it is washed towards, linear RGB.
     vec4 cutaway_ink;
     vec4 cutaway_paper;
+    // Inked shading (see BandedLight and PenHatching below). x: 1 when on, y: how many bands, z: how soft the step between
+    // two bands is, as a fraction of a band, w: how far shadows move to the shadow hue.
+    vec4 inked_shading;
+    // rgb: the shadow hue, linear RGB, w: how dark the hatching lines are (0 for none).
+    vec4 shadow_tint_and_hatch;
+    // rgb: the hatching's ink, linear RGB, w: the space between hatching lines, in metres.
+    vec4 hatch_ink_and_spacing;
 } light;
 
 // Slot 1, pushed once per draw: the draw's tint and material (MaterialUniforms in GpuUniforms.nox, 96 bytes).
@@ -416,4 +423,75 @@ vec3 CutawayEdge(vec3 lit, float reach, vec3 position) {
     float second = 1.0 - smoothstep(second_width - pixel, second_width + pixel, abs(beyond - second_offset));
     second *= 0.6 * smoothstep(0.35, 0.5, CutawayNoise(position * 3.1 + vec3(9.0)));
     return mix(washed, light.cutaway_ink.rgb, max(0.92 * stroke, second));
+}
+
+
+// Inked shading: the light a surface gets from one light, laid down in a few flat bands like paint instead of a smooth
+// ramp. `amount` is the light's share at this point before banding, 0 to 1 (the cosine of its angle times its shadow and
+// falloff); the band it rounds to is returned. The steps between bands are soft over `softness` of a band, so their edges
+// are clean lines rather than stair-steps, and rounding (rather than flooring) keeps the picture's overall brightness.
+float BandedLight(float amount) {
+    float bands = light.inked_shading.y;
+    float softness = max(light.inked_shading.z, 0.001);
+    float scaled = clamp(amount, 0.0, 1.0) * bands;
+    float whole_bands = floor(scaled);
+    float step_up = smoothstep(0.5 - softness, 0.5 + softness, scaled - whole_bands);
+    return min((whole_bands + step_up) / bands, 1.0);
+}
+
+// What to scale a light's radiance by so EvaluateLight, which multiplies by the cosine itself, gives the banded amount:
+// the band over the cosine. `share` is the rest of the light's amount at this point (its shadow and falloff).
+float BandedScale(float normal_dot_light, float share) {
+    if (light.inked_shading.x < 0.5) {
+        return share;
+    }
+    return BandedLight(normal_dot_light * share) / max(normal_dot_light, 0.0001);
+}
+
+// Warm shadows: the light that reaches the unlit side (the ambient and sky light) moved towards the shadow hue by how deep
+// the shade is, keeping its brightness, so shadows read as warm ink wash instead of grey.
+vec3 WarmShadow(vec3 ambient_lit, float shade) {
+    if (light.inked_shading.x < 0.5) {
+        return ambient_lit;
+    }
+    vec3 hue = max(light.shadow_tint_and_hatch.rgb, vec3(0.0001));
+    hue /= max(dot(hue, vec3(0.2126, 0.7152, 0.0722)), 0.0001);
+    float brightness = dot(ambient_lit, vec3(0.2126, 0.7152, 0.0722));
+    vec3 tinted = mix(ambient_lit, brightness * hue, 0.8);
+    return mix(ambient_lit, tinted, light.inked_shading.w * shade);
+}
+
+// One set of pen lines: parallel lines across a surface, on the plane it faces most (so a wall's lines run up it and a
+// floor's lie across it), anchored to the world so they stay put as the camera moves. `angle` turns the lines within that
+// plane. Each line wobbles a little and thins along its length like a pen stroke. Returns how much of this pixel the lines
+// cover, 0 to 1; where they would be closer than about three pixels on screen they fade to their average cover, an even
+// tone, instead of shimmering.
+float PenLines(vec3 position, vec3 normal, float spacing, float angle, float width) {
+    vec3 facing = abs(normal);
+    vec2 plane = facing.y > max(facing.x, facing.z) ? position.xz : (facing.x > facing.z ? position.zy : position.xy);
+    vec2 across = vec2(cos(angle), sin(angle));
+    float wobble = (CutawayNoise(position * (0.5 / spacing)) - 0.5) * 0.3;
+    float coordinate = dot(plane, across) / spacing + wobble;
+    float pixel = max(fwidth(coordinate), 0.0001);
+    float thickness = width * (0.6 + 0.8 * CutawayNoise(position * (1.5 / spacing) + vec3(3.0)));
+    float distance_to_line = abs(fract(coordinate) - 0.5);
+    float line = 1.0 - smoothstep(thickness - pixel, thickness + pixel, distance_to_line);
+    float even_tone = thickness * 2.0;
+    return mix(line, even_tone, smoothstep(0.2, 0.35, pixel));
+}
+
+// Pen hatching over the shaded side: one set of lines once a point gets less than half the light, a second set crossing
+// it in the deepest shade. `shade` is how far from full light this point is, 0 to 1. The lines are drawn in the hatching ink, but never
+// lighter than the surface under them, so they still darken a scene lit only by night.
+vec3 PenHatching(vec3 lit, vec3 position, vec3 normal, float shade) {
+    float strength = light.shadow_tint_and_hatch.w;
+    if (light.inked_shading.x < 0.5 || strength <= 0.0 || shade <= 0.45) {
+        return lit;
+    }
+    float spacing = light.hatch_ink_and_spacing.w;
+    float first = PenLines(position, normal, spacing, 0.785, 0.09) * smoothstep(0.45, 0.6, shade);
+    float second = PenLines(position, normal, spacing * 1.1, -0.785, 0.06) * smoothstep(0.85, 0.95, shade) * 0.7;
+    float cover = max(first, second) * strength;
+    vec3 ink = min(light.hatch_ink_and_spacing.rgb, lit * 0.45);
+    return mix(lit, ink, cover);
 }

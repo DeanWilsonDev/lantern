@@ -53,10 +53,16 @@ void main() {
     vec3 sky_reflection = SkyGradient(reflect(-view, normal), light.sky_zenith.rgb, light.sky_horizon.rgb, light.sky_ground.rgb, roughness);
     vec3 sky_specular = sky_reflection * EnvironmentBrdf(f0, roughness, max(dot(normal, view), 0.0001));
     vec3 sky_ambient = (sky_diffuse + sky_specular) * light.sky_strength_and_intensity.y;
-    vec3 lit = mix(flat_ambient, sky_ambient, light.sky_strength_and_intensity.x);
+    vec3 ambient_lit = mix(flat_ambient, sky_ambient, light.sky_strength_and_intensity.x);
 
+    // With inked shading on (lit-common.glsl), each light's share is rounded to a flat band, and `light_received` adds up
+    // the bands so the unlit side can be warmed and hatched.
     float sun_visibility = SunShadow(world_position, normal);
-    lit += EvaluateLight(normal, view, light.direction_to_light.xyz, light.light_color.rgb * sun_visibility, diffuse_color, f0, alpha);
+    float sun_cosine = max(dot(normal, light.direction_to_light.xyz), 0.0);
+    float sun_scale = BandedScale(sun_cosine, sun_visibility);
+    float light_received = sun_cosine * sun_scale;
+    vec3 lit = vec3(0.0);
+    lit += EvaluateLight(normal, view, light.direction_to_light.xyz, light.light_color.rgb * sun_scale, diffuse_color, f0, alpha);
 
     int local_count = min(int(locals.header.x), MAX_LOCAL_LIGHTS);
     for (int index = 0; index < local_count; index++) {
@@ -80,10 +86,16 @@ void main() {
             strength *= cone_fade;
         }
         float visibility = LocalShadow(local, world_position, normal, -to_light * distance_to_light, distance_to_light);
-        lit += EvaluateLight(normal, view, to_light, local.color_and_kind.rgb * strength * visibility, diffuse_color, f0, alpha);
+        float local_cosine = max(dot(normal, to_light), 0.0);
+        float local_scale = BandedScale(local_cosine, strength * visibility);
+        light_received += local_cosine * local_scale;
+        lit += EvaluateLight(normal, view, to_light, local.color_and_kind.rgb * local_scale, diffuse_color, f0, alpha);
     }
+    float shade = 1.0 - clamp(light_received, 0.0, 1.0);
+    lit += WarmShadow(ambient_lit, shade);
 
     // The surface's own light, then the draw's (which a game can raise past 1 with SetGlow).
+    lit = PenHatching(lit, world_position, normal, shade);
     lit += max(surface.emissive, vec3(0.0)) + material.emissive.rgb;
     lit = CutawayEdge(lit, cutaway_reach, world_position);
 
