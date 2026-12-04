@@ -3497,6 +3497,52 @@ the hut below the lake's tip. Feldweg stays as it is: it is the first route, and
 
 **Why:** Dean asked for routes that grow more interesting further into the game. Not reviewed by Dean: every layout.
 
+## D-369: A collector area's look sets its colour-grade contrast, and its shade must not crush to black
+
+The reviewer found Kanalviertel's arrival (the east edge, beside a wall of trees) nearly black, with a big shadow over the
+player, before and after #305. Two things made it:
+
+- The colour grade's contrast scales each channel away from 0.5 in linear light, after tone mapping and before the
+  sRGB encoding, so contrast `c` turns everything darker than `0.5 - 0.5 / c` to pure black. The collector graded every
+  area at 1.12, a black point of 0.054 linear (about a quarter of the way up the screen's brightness). Out of the sun an
+  outdoor area is lit by its sky alone, and Kanalviertel's sky (`1A1E2A`) lights mid-grey ground to about 0.005: every
+  shadow there was exactly (0, 0, 0).
+- Its moon sat at `sunHeight` 0.12 (the floor of 0.15 in `AreaAtmosphere`), east of the arrival, so the tree wall cast
+  a shadow about 20 tiles long across it.
+
+So `AreaLook` has a `contrast` (default 1.12, what every area had), and the content check (`ShadeProblem` in
+`library/content-check.nyx`) reports any outdoor, non-dark area whose sky-lit shade of mid-grey ground (albedo 0.4,
+times the exposure) falls under its contrast's black point. Six German areas failed it: Kanalviertel, Sternheim,
+Leuchtenburg, Dunkelwald, Hammerstadt and Weisenburg. They now grade at contrast 1.0, and Kanalviertel's moon is at
+0.25. The generator's `german_biomes.py` (project files, `collector/tools`) carries the same values. Test:
+`engine/tests/collector/the-kanalviertel-arrival-is-not-pure-black`.
+
+**Why:** a game-side fix leaves the engine's grade, and the platformer's night look Dean approved, untouched. Not
+reviewed by Dean: whether the engine's contrast should pivot in display space instead (the card
+`grade-contrast-in-display-space` in `engine-follow-ups` asks), and the six areas' new contrast.
+
+## D-373: A cone-shaped cutaway with an inked edge keeps the player in view
+
+Dean (2026-12-04): in the collector, buildings, walls and trees often stand between the camera and the player and hide
+them; he asked for the cut-away effect of a top-down role-playing game, with an edge that fits the illustrated look.
+
+- The hole is cut in the lit shader, not in a pass of its own: a draw marked `DrawItem.cutaway` discards its pixels inside a
+  cone from the camera through `RenderWorld.cutaway.focus`, so the hole is the same size on screen at any depth. It stops a
+  little before the focus and never reaches below a floor height. `LightUniforms` grows by four vec4s (240 bytes) and
+  `MaterialUniforms` by one (96 bytes, `flags.x` is the mark).
+- Only marked draws are cut, rather than everything near the line, so characters and anything a game wants solid stay.
+- The edge is a ragged outline from world-space value noise (fixed to the wall, not crawling), a pen stroke of varying
+  width, a fainter second stroke with gaps, and a paper wash with screen-space hatching. Colours are settings, brown ink
+  and cream paper by default.
+- Nyx: `lantern:::world:::SetCutaway(entity, bool)` and `lantern:::camera:::SetCutawayFocus(focus, radius, strength,
+  floorHeight)`. `LookAt` clears the cutaway, so a camera placed by another mode (a battle) never carries a stale hole.
+- The collector marks every area piece and its follow camera keeps the hole on the player's chest, opening it like an iris
+  when an area loads. The platformer doesn't use it yet; its photo mode would set the strength to 0.
+- Guide: `docs/cutaway.md`. Tests: `the-cutaway-opens-an-inked-hole-to-the-focus`, `the-cutaway-matches-its-screenshot`.
+
+**Why:** a hole through only what is in the way keeps the town readable, which fading whole buildings or moving the camera
+doesn't. Not reviewed by Dean: the radius (2 m at the player), the edge's look and that the whole area is marked.
+
 ## D-371: UI icons are pixel-art PNGs in the game project, baked into one picture and drawn from the font atlas
 
 Dean (2026-12-03) asked for icons to carry information the text chips spelled out, and chose little pixel-art PNGs for
@@ -3543,7 +3589,7 @@ Dean (2026-12-03) asked for menus that hold more. The engine now draws Chaos's `
 Not chosen: following a Cosmos class such as `team-move-selected`, which would tie the engine to a game's class names;
 and scrolling only with the mouse and focus, which would leave the keyboard-driven lists paged.
 
-## D-373: Words of different colours flow and wrap inside an `<inline>`
+## D-374: Words of different colours flow and wrap inside an `<inline>`
 
 The dialog box coloured each word, so each word was its own `<text>`, and the game split a page into rows by counting
 characters (62 to a row, with a margin for wide letters). The engine now draws Chaos's `<inline>`:
@@ -3559,7 +3605,7 @@ characters (62 to a row, with a margin for wide letters). The engine now draws C
 Not chosen: one `<text>` with colour runs inside it, which would need a markup in the text and a change to how Chaos
 passes text; and keeping the character count, which can't know how wide a word draws.
 
-## D-374: The collector's screens look like a field guide
+## D-375: The collector's screens look like a field guide
 
 Dean (2026-12-04) picked a light, paper-like look for the restyle and liked the field guide idea. Every panel the
 collector draws over the world (the team screen, the compendium, battles and the shop, the dialog box, the title menu
@@ -3577,7 +3623,7 @@ and the HUD) is now cream paper with a brown binding, ink-brown text and an ochr
 Not chosen: tidying the dark look (Dean's other options were that and a pixel-art frame).
 
 
-## D-375: A notepad pause list opens the field guide at the page picked, and every menu uses one set of keys
+## D-376: A notepad pause list opens the field guide at the page picked, and every menu uses one set of keys
 
 Dean (2026-12-04) found that too many keyboard shortcuts were doing what menus should. He chose a plain pause list
 that looks like a notepad: picking a line opens the field guide at that page, and the guide's tabs flip from there.
@@ -3598,7 +3644,7 @@ He didn't want a menu that opens at a fixed page and makes you tab to the one yo
 
 Not chosen: a book that opens at its last page with tabs to reach the others, which Dean found slow.
 
-## D-376: The engine eases Cosmos transitions and starts new nodes from `@starting-style`
+## D-377: The engine eases Cosmos transitions and starts new nodes from `@starting-style`
 
 Dean (2026-12-04) wanted the menus to feel nicer to open and use. The engine now plays Cosmos's `transition` and
 `@starting-style`, which Cosmos already resolved:
@@ -3616,7 +3662,7 @@ Dean (2026-12-04) wanted the menus to feel nicer to open and use. The engine now
 
 Not chosen: easing `transform: scale`, which would need scaled text; it can follow.
 
-## D-377: Icons are illustrations, baked at up to 64 px and drawn on the paper
+## D-378: Icons are illustrations, baked at up to 64 px and drawn on the paper
 
 Dean (2026-12-04) moved the icons from 16 px pixel art (D-371) to an illustrated field-guide look, and supplied the
 drawings as one atlas picture. It stays in the project files, with the script that slices it
@@ -3633,7 +3679,7 @@ background, cuts it out and writes a 128 px PNG into `games/collector/icons/` un
 
 Not chosen: keeping the coloured pills behind the drawings, which clashed with their own colours.
 
-## D-378: The collector's text is set in Kalam, a handwritten face
+## D-379: The collector's text is set in Kalam, a handwritten face
 
 Dean (2026-12-04) chose Kalam (Indian Type Foundry, SIL Open Font License 1.1) for the field guide's illustrated look.
 `games/collector/assets/fonts/Kalam-Regular.ttf` replaces Fira Sans in the collector's `game.json`, with its licence

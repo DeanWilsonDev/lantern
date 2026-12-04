@@ -123,6 +123,7 @@ Defining an action twice is a script error (`the action 'jump' is defined twice`
 | `lantern:::world:::SetSurface(entity, metallic, roughness, emissive)` | the entity's material: 0 to 1 metallic and roughness, an "RRGGBB" emissive glow; see `lighting-and-shadows.md` |
 | `lantern:::world:::SetWetness(entity, wetness, puddles)` | 0 to 1 each: a wet entity is darker and glossier, and the puddles fraction of its upward-facing surface becomes mirrors; see `wet-surfaces.md` |
 | `lantern:::world:::SetGlow(entity, color, strength)` | the entity's emissive light as `color` times `strength`; a strength above 1 is brighter than white, so it blooms. Keeps metallic and roughness |
+| `lantern:::world:::SetCutaway(entity, cutaway)` | whether the cutaway may take the entity away where it hides the focus (`docs/cutaway.md`); off by default |
 | `lantern:::world:::SetCastsShadows(entity, castsShadows)` | whether the entity blocks light |
 | `lantern:::world:::SetParent(child, parent)` | transforms become relative to the parent |
 | `lantern:::world:::Position(entity) -> Vec3` | local position |
@@ -208,6 +209,7 @@ any floor.
 |---|---|
 | `lantern:::camera:::LookAt(eye, target)` | this frame's camera |
 | `lantern:::camera:::SetFieldOfView(degrees)` | the lens, 10 to 120 degrees top to bottom (60 by default); `LookAt` keeps it |
+| `lantern:::camera:::SetCutawayFocus(focus, radius, strength, floorHeight)` | cut a hole with an inked edge through cutaway entities between the camera and `focus` (`docs/cutaway.md`): `radius` metres wide at the focus, `strength` 0 (none) to 1 (open), nothing below `floorHeight` cut. `LookAt` clears it, so set it after `LookAt` each frame |
 | `lantern:::renderer:::SetClearColor(color)`, `lantern:::renderer:::SetFog(start, end)` | |
 | `lantern:::graphics:::SetQuality(level)` | `"low"`, `"medium"` or `"high"`: how much the renderer spends on looks. Low turns bloom, anti-aliasing, ambient occlusion and light shafts off and uses fewer shadow lookups; see `bloom-and-tone-mapping.md` |
 | `lantern:::graphics:::SetAntiAliasing(enabled)` | smooth jagged edges with FXAA (on by default); see `anti-aliasing.md` |
@@ -315,7 +317,7 @@ Keep class names unique across the folder.
   brought into view too. Put the scroll inside a `<slot>` so `keepInView` follows a signal (D-372).
 - **Flowing text**: `<inline>` lays its children out like words: left to right, `gap` apart, wrapping onto a new line
   (also `gap` below) when the next would pass its width. Use it for a sentence whose words are coloured one by one, each
-  its own `<text>`. An `<inline>` holding only text is drawn as a `<text>` (D-373).
+  its own `<text>`. An `<inline>` holding only text is drawn as a `<text>` (D-374).
 - Errors in a component or a handler are reported as `UI: ...` like a failed hook. Stylesheet
   problems are logged as warnings.
 
@@ -609,6 +611,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `SetSurface` | `(entity: i64, metallic: f32, roughness: f32, emissive: string) -> void` |
 | `SetWetness` | `(entity: i64, wetness: f32, puddles: f32) -> void` |
 | `SetGlow` | `(entity: i64, color: string, strength: f32) -> void` |
+| `SetCutaway` | `(entity: i64, cutaway: bool) -> void` |
 | `SetCastsShadows` | `(entity: i64, castsShadows: bool) -> void` |
 | `SetParent` | `(child: i64, parent: i64) -> void` |
 | `Position` | `(entity: i64) -> lantern:::math:::Vec3` |
@@ -671,6 +674,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | --- | --- |
 | `LookAt` | `(eye: lantern:::math:::Vec3, target: lantern:::math:::Vec3) -> void` |
 | `SetFieldOfView` | `(degrees: f32) -> void` |
+| `SetCutawayFocus` | `(focus: lantern:::math:::Vec3, radius: f32, strength: f32, floorHeight: f32) -> void` |
 
 ### `lantern:::renderer`
 

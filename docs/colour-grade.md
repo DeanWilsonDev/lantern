@@ -21,8 +21,11 @@ The defaults change nothing, so a game that never calls it looks exactly as it d
 ## Where it happens
 
 The composite pass tone-maps the HDR scene to 0 to 1, and then grades it, then sRGB-encodes it. Grading after tone mapping
-means the numbers act on what the viewer sees: contrast 1.2 does 20% more than the picture shows, and not a different amount
-in a bright scene and a dark one. The HUD, menus and debug lines are drawn after the composite, so a grade never tints them.
+means contrast 1.2 does the same in a bright scene and a dark one. The grade works in linear light, before the encoding,
+so contrast pivots on 0.5 linear (about three quarters of the screen's brightness) and turns everything darker than
+`0.5 - 0.5 / contrast` to pure black: 0.054 linear at contrast 1.12, about a quarter of the way up the screen. A night
+scene lit only by a dark sky lies below that, so keep its contrast at 1 or under.
+The HUD, menus and debug lines are drawn after the composite, so a grade never tints them.
 
 ```text
 HDR scene ─▶ occlusion, blobs, fog, shafts, glow ─▶ exposure ─▶ tone map ─▶ GRADE ─▶ sRGB ─▶ screen

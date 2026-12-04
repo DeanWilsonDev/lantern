@@ -1,0 +1,175 @@
+// A red wall stands between the camera and a green block on a white floor, lit by flat ambient light alone over a blue
+// clear colour. The test checks that with the cutaway off the wall hides the block; that with it open the block shows
+// through a hole while the wall away from the hole stays; that an unmarked wall is never cut; that the hole's edge is
+// inked (the only dark pixels in the frame); and that the floor, though marked, is not cut below the floor height.
+lantern :: import lantern;
+
+PixelAt :: (pixels: Array<u8>, width: u32, x: u32, y: u32) -> u8[4] {
+    offset: usize = usize((y * width + x) * 4);
+    return [pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]];
+}
+
+IsGreen :: (pixel: u8[4]) -> bool {
+    return u32(pixel[1]) > u32(pixel[0]) + 40 && u32(pixel[1]) > u32(pixel[2]) + 40;
+}
+
+IsRed :: (pixel: u8[4]) -> bool {
+    return u32(pixel[0]) > u32(pixel[1]) + 40 && u32(pixel[0]) > u32(pixel[2]) + 40;
+}
+
+IsBlue :: (pixel: u8[4]) -> bool {
+    return u32(pixel[2]) > u32(pixel[0]) + 40 && u32(pixel[2]) > u32(pixel[1]) + 40;
+}
+
+InkPixels :: (pixels: Array<u8>, width: u32) -> u32 {
+    count~ u32 = 0;
+    for y~ u32 = 0; y < width; y++ {
+        for x~ u32 = 0; x < width; x++ {
+            pixel: u8[4] = PixelAt(pixels, width, x, y);
+            if pixel[0] < 90 && pixel[1] < 80 && pixel[2] < 70 {
+                count += 1;
+            }
+        }
+    }
+    return count;
+}
+
+BluePixelsNearCentre :: (pixels: Array<u8>, width: u32) -> u32 {
+    count~ u32 = 0;
+    centre: u32 = width / 2;
+    for y~ u32 = centre - 8; y < centre + 8; y++ {
+        for x~ u32 = centre - 8; x < centre + 8; x++ {
+            if IsBlue(PixelAt(pixels, width, x, y)) {
+                count += 1;
+            }
+        }
+    }
+    return count;
+}
+
+Box :: (centre: Vec3, size: Vec3) -> Mat4 {
+    return lantern:::core:::MatrixFromScaleRotationTranslation(size, lantern:::core:::QuaternionFromRotationY(0.0f), centre);
+}
+
+Fill :: (world: lantern:::renderer:::RenderWorld~*, floor: lantern:::core:::Handle<lantern:::renderer:::MeshTag>, cube: lantern:::core:::Handle<lantern:::renderer:::MeshTag>, wallMarked: bool) -> void {
+    world->Clear();
+    world->Draw(floor, null, Mat4 { }, lantern:::core:::Color:::White());
+    world->draws[world->draws.length() - 1].cutaway = true;
+    world->Draw(cube, null, Box(Vec3 { x: 0.0f, y: 0.75f, z: 0.0f }, Vec3 { x: 0.6f, y: 1.5f, z: 0.6f }), lantern:::core:::Color:::Green());
+    world->Draw(cube, null, Box(Vec3 { x: 0.0f, y: 1.5f, z: 2.0f }, Vec3 { x: 12.0f, y: 3.0f, z: 0.6f }), lantern:::core:::Color:::Red());
+    world->draws[world->draws.length() - 1].cutaway = wallMarked;
+}
+
+main :: () -> i32 {
+    created := lantern:::gpu:::GpuRenderer:::CreateOffscreen(lantern:::gpu:::GpuOptions { debugEnabled: false, vsync: false });
+    when created! {
+        Result:::Ok(renderer) -> {
+            defer delete renderer;
+            floorData := lantern:::renderer:::Plane(40.0f, 40.0f);
+            defer delete floorData;
+            cubeData := lantern:::renderer:::Cube(1.0f);
+            defer delete cubeData;
+            floor~ lantern:::core:::Handle<lantern:::renderer:::MeshTag> = lantern:::core:::Handle<lantern:::renderer:::MeshTag> { };
+            cube~ lantern:::core:::Handle<lantern:::renderer:::MeshTag> = lantern:::core:::Handle<lantern:::renderer:::MeshTag> { };
+            when renderer->CreateMesh(floorData) {
+                Result:::Ok(handle) -> {
+                    floor = handle;
+                },
+                Result:::Err(message) -> {
+                    print(message);
+                    delete message;
+                    return 1;
+                }
+            }
+            when renderer->CreateMesh(cubeData) {
+                Result:::Ok(handle) -> {
+                    cube = handle;
+                },
+                Result:::Err(message) -> {
+                    print(message);
+                    delete message;
+                    return 1;
+                }
+            }
+            world := new lantern:::renderer:::RenderWorld();
+            defer delete world;
+            world->sky.enabled = false;
+            world->atmosphere.heightFogEnabled = false;
+            world->atmosphere.lightShaftsEnabled = false;
+            world->post.bloomEnabled = false;
+            world->post.ambientOcclusionEnabled = false;
+            world->post.antiAliasingEnabled = false;
+            world->post.blobShadowsEnabled = false;
+            world->post.reflectionsEnabled = false;
+            world->light = lantern:::renderer:::DirectionalLight {
+                direction: Vec3 { x: 0.0f, y: -1.0f, z: 0.0f },
+                color: lantern:::core:::Color:::Black(),
+                ambient: lantern:::core:::Color:::Rgb(0.6f, 0.6f, 0.6f),
+                groundAmbient: lantern:::core:::Color:::Rgb(0.6f, 0.6f, 0.6f)
+            };
+            world->clearColor = lantern:::core:::Color:::Rgb(0.0f, 0.0f, 1.0f);
+            focus: Vec3 = Vec3 { x: 0.0f, y: 0.75f, z: 0.0f };
+            world->camera = lantern:::renderer:::Camera:::LookAt(Vec3 { x: 0.0f, y: 8.0f, z: 7.0f }, focus);
+            pixels~ Array<u8>! = [];
+            defer delete pixels;
+            size: u32 = 256;
+            centre: u32 = size / 2;
+
+            world->cutaway = lantern:::renderer:::Cutaway { focus: focus, radius: 1.2f, strength: 0.0f, floorHeight: 0.1f };
+
+            Fill(world, floor, cube, true);
+            when renderer->RenderOffscreen(world, size, size, pixels) {
+                Result:::Ok(report) -> {
+                    assert(IsRed(PixelAt(pixels, size, centre, centre)), "with the cutaway off the wall hides the block");
+                    assert(InkPixels(pixels, size) == 0, "with the cutaway off nothing is inked");
+                },
+                Result:::Err(message) -> {
+                    print(message);
+                    delete message;
+                    return 1;
+                }
+            }
+
+            world->cutaway.strength = 1.0f;
+            when renderer->RenderOffscreen(world, size, size, pixels) {
+                Result:::Ok(report) -> {
+                    middle: u8[4] = PixelAt(pixels, size, centre, centre);
+                    if !IsGreen(middle) {
+                        print(`the centre is ${middle[0]}, ${middle[1]}, ${middle[2]}`);
+                    }
+                    assert(IsGreen(middle), "with the cutaway open the block shows through the wall");
+                    assert(IsRed(PixelAt(pixels, size, 4, centre)), "the wall away from the hole stays");
+                    ink: u32 = InkPixels(pixels, size);
+                    if ink < 8 {
+                        print(`ink pixels: ${ink}`);
+                    }
+                    assert(ink >= 8, "the hole's edge is inked");
+                    assert(BluePixelsNearCentre(pixels, size) == 0, "the floor under the block is not cut");
+                },
+                Result:::Err(message) -> {
+                    print(message);
+                    delete message;
+                    return 1;
+                }
+            }
+
+            Fill(world, floor, cube, false);
+            when renderer->RenderOffscreen(world, size, size, pixels) {
+                Result:::Ok(report) -> {
+                    assert(IsRed(PixelAt(pixels, size, centre, centre)), "a wall not marked for the cutaway is never cut");
+                },
+                Result:::Err(message) -> {
+                    print(message);
+                    delete message;
+                    return 1;
+                }
+            }
+        },
+        Result:::Err(message) -> {
+            lantern:::gputest:::Skip(message);
+            delete message;
+        }
+    }
+    print("the cutaway opens an inked hole to the focus");
+    return 0;
+}

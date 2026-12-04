@@ -80,7 +80,7 @@ After these, both checks pass at both sizes.
 
 These aren't overflows, but the audit showed where the screens are cramped. They belong to the next slices:
 
-- The dialog box's words flow in an `<inline>` that wraps them at the box's width (D-373). The battle prompt and the HUD
+- The dialog box's words flow in an `<inline>` that wraps them at the box's width (D-374). The battle prompt and the HUD
   still wrap by character count, with a safety margin; they could hand whole text to a wrapping `<text>` the same way.
 - The team screen's words, learnset and items lists scroll with a bar (D-372). The compendium still shows a page of
   rows with a counter; it could scroll the same way.
