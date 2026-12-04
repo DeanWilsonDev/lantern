@@ -4081,3 +4081,18 @@ words need attention. Card `menus-instead-of-shortcuts/each-move-button-shows-it
 
 **Why:** a glance at the four buttons shows which words still need practice. Not reviewed by Dean: Lv 1 shown on every
 fresh word, and the green for MAX.
+
+## D-402: Time played counts only real play
+
+Dean (2026-12-04): track time played on the save, to see how long the game takes to get through. The save already kept
+`playSeconds`, and the Player page and the title menu's save slots already show it. What it counted was every frame
+while a slot was played, so a paused game, a sleeping laptop or the game left running all added to it.
+
+- A frame counts unless the pause list or the title menu is showing, and at most 0.25 s of it counts, so a hitch or a
+  window that slept doesn't add minutes.
+- The clock stops once nobody has touched the controls for 60 s (`InputSettings:::AnyUsed`: moving, or holding any of
+  the game's buttons), and starts again at the next press. Reading a long page within the minute still counts.
+- Test: `time-played-counts-only-play`.
+
+**Why:** the number is for judging how long the game takes, so it should be time spent playing. Not reviewed by Dean:
+the 60 s idle limit, and the field guide (team, words, map) counting as play.
