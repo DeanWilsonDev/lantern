@@ -72,9 +72,9 @@ A field's word list is checked by the generator: **no field word may already be 
 | Tier | How many | What they teach | Where they are | Level |
 | --- | --- | --- | --- | --- |
 | Legendary | 8 | One specialist field each, about 60 words, bands 4 and 5 | Sealed places in the world, opened after the Sternheim gym | 75 to 85 |
-| Mythic | 3 | The German language itself: idioms, proverbs, how words are built | The deepest room of the memory dungeon, behind long-term memory milestones | 90 |
+| Mythic | 3 | The German language itself: idioms, proverbs, how words are built | One in the vault, one roaming the world after the last gym, one for mastering every word | 90 |
 
-Legendaries are about the world; mythics are about the language, and they live where the player's memory is tested.
+Legendaries are about the world; mythics are about the language.
 
 ### The eight legendaries
 
@@ -126,15 +126,25 @@ One of each per save. Nets work as normal; the Sternennetz and Meisternetz help 
 
 ### The three mythics
 
-| Field | Mythic | Appears when the player has |
-| --- | --- | --- |
-| Redewendungen (idioms) | Redensartrabe, a raven made of speech bubbles | 40 words at the 14-day review step or later |
-| Sprichwörter (proverbs) | Spruchdrache, a dragon whose scales are written lines | 120 words at the 30-day step |
-| Wortbildung (how words are built: Vorsilbe, Wortstamm, Lehnwort, Umlaut, compounds) | Silbenschlange, a snake whose segments are syllables | 300 words at the 30-day step |
+Dean (2026-12-04) chose the language itself, with each mythic found a different way:
 
-The 30-day step can't be reached in less than 25 real days (1 + 3 + 7 + 14), so mythics reward months of real review,
-which is the endgame Dean described. They appear in the dungeon's deepest room, are caught the same way as legendaries,
-and lend their field's phrases.
+| Field | Mythic | How it is found |
+| --- | --- | --- |
+| Redewendungen (idioms) | Redensartrabe, a raven made of speech bubbles | **In the vault.** It waits in the deepest room once the player has 40 words at the 14-day review step or later. |
+| Sprichwörter (proverbs) | Spruchdrache, a dragon whose scales are written lines | **Roaming.** After the last gym it lives in one random outdoor area, and moves to another random one every time the player enters a new area. |
+| Wortbildung (how words are built: Vorsilbe, Wortstamm, Lehnwort, Umlaut, compounds) | Silbenschlange, a snake whose segments are syllables | **The reward for every word.** It comes to the player once every lexicon and field word in the game has been mastered at least once. |
+
+**The vault mythic.** The 14-day step can't be reached in less than 11 real days (1 + 3 + 7), so it rewards real
+review over weeks. It is caught the same way as a legendary, with its idioms lent.
+
+**The roaming mythic.** It is a wild encounter, not a figure: each step onto grass or water in its current area has a
+small extra chance to meet it. The field guide's map shows which area it is in once the player has met it. In battle it
+flees after three turns, keeping the damage it took, and moves on; a net only lands while its lent proverbs are being
+landed, so the player still catches it by speaking. It never roams into havens or caves.
+
+**The last mythic.** "Mastered at least once" counts words that have reached mastery even if a review has since come
+due, so a fading word doesn't take the reward away. The compendium's word page shows the count towards it. It arrives
+with a letter at the player's home in Ahornbach, where the game began.
 
 Idioms and proverbs need a new kind of question: "complete the phrase" (Ich drücke dir die ___ → Daumen) and "what it
 means" (four plain-German meanings). Wortbildung uses the existing kinds plus "which prefix makes this word".
@@ -249,12 +259,12 @@ the game, with mythics as its endgame.
 
 ## Decisions to make
 
-Decided: the vault opens on reaching Sternheim.
+Decided: the vault opens on reaching Sternheim, and the mythics teach the language itself (one in the vault, one
+roaming, one for mastering every word).
 
-1. The mythic tier: the language itself in the dungeon (recommended), or three more world fields.
-2. The eight fields (Archäologie and Chemie in reserve).
-3. A missed due word drops one step (recommended) or stays due as today.
-4. Up to 24 due words per visit.
+1. The eight fields (Archäologie and Chemie in reserve).
+2. A missed due word drops one step (recommended) or stays due as today.
+3. Up to 24 due words per visit.
 
 ## Order of work
 
@@ -263,5 +273,5 @@ Decided: the vault opens on reaching Sternheim.
 3. The vault: generator, entrance, practice floors, rewards, stamps.
 4. Field content: the eight field lexicons, the overlap check, phrase questions.
 5. Legendaries: definitions, sealed places, lessons, respect catch.
-6. Mythics: idiom, proverb and word-building content, milestones, the deep room.
+6. Mythics: idiom, proverb and word-building content, the vault's deep room, the roamer, the every-word reward.
 7. Tests, screenshots of the vault on two different entries and of each legendary's place.
