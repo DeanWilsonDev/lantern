@@ -3632,3 +3632,10 @@ background, cuts it out and writes a 128 px PNG into `games/collector/icons/` un
   alone. `german/freizeit`, `item-gear` and `status-caught` keep their pixel icons until Dean has drawings for them.
 
 Not chosen: keeping the coloured pills behind the drawings, which clashed with their own colours.
+
+## D-378: The collector's text is set in Kalam, a handwritten face
+
+Dean (2026-12-04) chose Kalam (Indian Type Foundry, SIL Open Font License 1.1) for the field guide's illustrated look.
+`games/collector/assets/fonts/Kalam-Regular.ttf` replaces Fira Sans in the collector's `game.json`, with its licence
+beside it as `Kalam-LICENSE.txt`, and the text-fit tests measure in it. It covers `ä ö ü ß`. The platformer keeps Fira
+Sans. Only the regular weight is used, since the overlay draws one font.
