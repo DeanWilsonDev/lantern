@@ -40,6 +40,7 @@ content/
   packs/<pack>/
     pack.calamus              exactly one, @type Pack
     type-chart.calamus        at most one, @type TypeChart
+    world-map.calamus         at most one, @type WorldMap: where the field guide's Map page draws each outdoor area
     definitions/<id>.calamus  @type Definition
     actions/<id>.calamus      @type Action
     lexicon/<name>.calamus    @type Lexicon: many actions in one file
@@ -247,6 +248,16 @@ Things added to one tile map by a file of their own, so a generator can place th
 `mapPath` (the map), `pickups` (as above), `characters` (as above), and `ramps` and `ledges`, each a list of `x`, `z`.
 A ramp or a ledge turns that tile into floor that needs the bike, drawn as a ramp of boards or a raised ledge. The
 library folds them into the map when it is looked up.
+
+### WorldMap
+
+The field guide's journey map: `width` and `height` [2048, 1152] (the size of a background drawing for it), `townIcon`
+[""] (the icon a visited town is drawn with; "" draws a plain ring) and `places`, each an `areaId`, a `kind` ("town",
+"cave" or [route]) and an `x`, `y` in pixels from the top left. Every outdoor area is placed once; rooms and buildings
+aren't, and show as the town they open off. The routes between places come from the areas' exits.
+`tools/lay-out-world-map.py <pack>` writes a first layout from the exits (an exit on an area's north edge puts its
+neighbour to the north); after that the file is edited by hand, so rerunning it throws hand moves away. The German
+pack's first region has been moved by hand.
 
 ### Challenge
 

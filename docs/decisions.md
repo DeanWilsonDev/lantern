@@ -3920,3 +3920,29 @@ Dean (2026-12-04): "finish everything that was started", the Map and Player slic
 
 **Why:** the plan's principle 1 (one place to look for each thing) and principle 2 (things you can do, not keys). Not
 reviewed by Dean: the facts on the card and the crown for "you are here".
+
+## D-393: The Map page is a journey map drawn from the areas' exits
+
+Dean (2026-12-04) picked a journey map of towns and routes over area floor plans, for the field guide's Map page
+(the plan in project files `collector-ui/field-sketches-and-map/plan.md`). It replaces D-392's list of places, keeping
+its travel.
+
+- **Where places sit** lives in the pack: `world-map.calamus` (`@type WorldMap`) places each outdoor area in the pixels
+  of a 2048 by 1152 drawing, the size of a background Dean may draw. `games/collector/tools/lay-out-world-map.py` wrote
+  the first layout from the exits (an exit on an area's east edge puts its neighbour east), relaxed so places don't
+  crowd, spread to fill the page and kept 110 pixels apart; after that the file is edited by hand. Rooms aren't placed:
+  they show as the town they open off. The content check holds every outdoor area to being placed once.
+- **What's drawn** fills in as you travel: a place you've been to gets its mark (a town icon, a ring for a route, a dark
+  square for a cave) and a watercolour wash in its region's colour; a route between two such places is inked solid, and
+  a route on to somewhere not reached is dashed to a faint unnamed mark. The rest is blank paper. Towns are named; a
+  route or cave only under the cursor, so a late game's map stays readable. A red pin marks where you are.
+- **Moving and travelling**: the arrows move to the nearest drawn place in that direction. Once you know a travel word,
+  the towns it can land in are numbered; Enter on one, or its number, travels and closes the guide, and anywhere else it
+  says why not. F opens the same map from the walk, titled "Where to?", in place of the old list (travel-mode.nyx is
+  gone).
+- **Routes are turned frames**: the engine gained `turn` on a `<frame>` (its background drawn turned about its centre),
+  so a route is a few bars rather than a run of dots. Each route bends a little at its middle, as if drawn by hand.
+
+**Why:** it reads as the notebook the rest of the guide is, shows how the world fits together, and needs no art to work.
+Dean's background drawing and map marks can replace the plain paper and icons later. Not reviewed by Dean: the layout
+itself, the wash colours, and naming routes only under the cursor.

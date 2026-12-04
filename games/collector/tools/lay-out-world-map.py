@@ -9,7 +9,9 @@ import sys
 MAP_WIDTH = 2048
 MAP_HEIGHT = 1152
 MAP_MARGIN = 90
-EVEN_SPREAD = 0.6
+EVEN_SPREAD = 0.4
+FEWEST_PIXELS_APART = 110
+SEPARATION_STEPS = 400
 NEIGHBOUR_DISTANCE = 1.0
 CROWDED_DISTANCE = 1.6
 RELAXATION_STEPS = 3000
@@ -140,6 +142,34 @@ def fitted_to_map(positions):
     }
 
 
+def separated(placements):
+    moving = {area_id: [float(x), float(y)] for area_id, (x, y) in placements.items()}
+    area_ids = sorted(moving)
+    for _ in range(SEPARATION_STEPS):
+        moved = False
+        for first_index, first_area_id in enumerate(area_ids):
+            for second_area_id in area_ids[first_index + 1 :]:
+                apart_x = moving[second_area_id][0] - moving[first_area_id][0]
+                apart_y = moving[second_area_id][1] - moving[first_area_id][1]
+                distance = math.hypot(apart_x, apart_y)
+                if distance >= FEWEST_PIXELS_APART:
+                    continue
+                if distance < 1e-6:
+                    apart_x, apart_y, distance = 1.0, 0.0, 1.0
+                push = (FEWEST_PIXELS_APART - distance) / 2.0 / distance
+                moving[first_area_id][0] -= apart_x * push
+                moving[first_area_id][1] -= apart_y * push
+                moving[second_area_id][0] += apart_x * push
+                moving[second_area_id][1] += apart_y * push
+                moved = True
+        for area_id in area_ids:
+            moving[area_id][0] = min(max(moving[area_id][0], MAP_MARGIN), MAP_WIDTH - MAP_MARGIN)
+            moving[area_id][1] = min(max(moving[area_id][1], MAP_MARGIN), MAP_HEIGHT - MAP_MARGIN)
+        if not moved:
+            break
+    return {area_id: (round(x), round(y)) for area_id, (x, y) in moving.items()}
+
+
 def place_kind(area_id, areas):
     if areas[area_id]["haven"]:
         return "town"
@@ -163,7 +193,7 @@ def start_area_id():
 
 areas = read_areas()
 links = outdoor_links(areas)
-placements = fitted_to_map(relaxed_positions(first_positions(start_area_id(), links), links))
+placements = separated(fitted_to_map(relaxed_positions(first_positions(start_area_id(), links), links)))
 world_map_path = os.path.join(pack_folder, "world-map.calamus")
 open(world_map_path, "w").write(world_map_text(placements, areas))
 print(f"{world_map_path}: {len(placements)} places")
