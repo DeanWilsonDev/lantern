@@ -3774,3 +3774,60 @@ Dean (2026-12-04), after comparing all four layers in brown and in black: "the b
 - The engine's defaults (brown ink, cream paper) don't change, so the platformer and the reference screenshots are as before.
 
 **Why:** Dean's choice; black is what you write in. Not reviewed by Dean: the paper colour of the cutaway's wash.
+
+## D-384: Walking shows only the world and what E does here
+
+Dean (2026-12-04): "finish everything that was started", the world screen slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../world-screen-shows-only-what-you-can-do`.
+
+- The controls bar is gone. A **first-time tip** explains a control once per save, in the bottom-left corner for six
+  seconds, one at a time: walking, E and the field guide on the first steps, Shift once the running shoes are in the bag,
+  B once there is a bike, F once a word takes you places. The save remembers each as a flag (`tip:walk`, `tip:run`,
+  `tip:bike`, `tip:travel`).
+- The **area plate** shows for three seconds after arriving somewhere new, and the **counters** (team, coins, caught,
+  badges) for three seconds after one changes. Both then fade over 0.6 s. They stay mounted while hidden, so the change
+  is a class (`hud-faded`) that `hud.cosmos` eases.
+- A slow frame counts as at most 0.1 s for these timers, so the first frame after loading an area doesn't use them up.
+- Facing a ramp with a bike, the hint says "E  Get on the bike" and E does it. B stays as a quiet shortcut; the Bag page
+  will offer the bike too.
+- F stays as a quiet shortcut into travel until the Map page offers it.
+
+**Why:** the plan's principle 3: show what the current task needs. Not reviewed by Dean: the timings and which tips
+there are.
+
+## D-385: The collector's music is layered stems chosen from the screen and the map, with generated placeholders
+
+Dean (2026-12-04) approved layered audio and paper sounds for the field guide. Card
+`collector-layered-audio-field-guide-sounds-and-area-ambience`.
+
+- The engine generates 24 more placeholder sounds (`lantern:::synth`): a second world piece in seven stems, a two-stem
+  battle piece, three stingers, five paper sounds and seven ambience beds. All stems are 8 seconds at 120 beats a
+  minute, so every stem of a piece stays in step. Nothing recorded or licensed is in the repository; a WAV at
+  `games/collector/assets/sounds/<name>.wav` replaces any of them.
+- `games/collector/audio/SoundDirector` starts all nine music layers at once, silent, and moves each to a target picked
+  from the screen, the battle, the area (haven or not), the map (indoors, dark) and whether an unbeaten trainer is within
+  five tiles. The ambience comes from the map's weather and light, so no area or content file names a sound.
+- `UiSound` plays the menu and paper sounds; focus moving between buttons on the same screen is a move blip, found by
+  watching `lantern:::ui:::FocusedButton`, so no button needs its own handler.
+
+**Why:** the engine already had layers, fades and buses; deriving the sound from what the content already says means
+every area has sound now and the packs stay unchanged. Not reviewed by Dean: every placeholder's sound, the layer levels,
+the five-tile alert distance, the half-volume duck for the guide, and which weather maps to which bed.
+
+## D-386: A monster's actions are a menu on it, and the team page is short
+
+Dean (2026-12-04): "finish everything that was started", the team page slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../team-page-action-menu-and-summary`.
+
+- **Enter on a monster opens its action menu**, a small notepad over the page titled with its name: Summary, Words,
+  Items, What it learns, and Make lead (a party member that isn't first) or Bring along (someone waiting at the inn).
+  The lines are buttons, as on the pause list, so the arrows, Enter and the mouse all work; Esc closes it. It reopens on
+  the line picked last.
+- **The page's right side is short:** health, experience and the words in use. **Summary** adds the description, attack
+  and speed, the next word and evolution. Esc goes back from it to the page.
+- Enter no longer makes a monster lead straight away. W, I and L stay as quiet shortcuts to Words, Items and What it
+  learns, and the hints list only Enter, A/D when there are pages, and Esc.
+- The header's seen, caught, words and badges stay until the Player page takes them (the Map and Player slice).
+
+**Why:** the plan's principles 2 and 3: actions live in a menu on the thing you picked, and details sit a step away.
+Not reviewed by Dean: the menu sitting in the middle of the page rather than beside the card.
