@@ -3685,3 +3685,33 @@ Dean (2026-12-04) chose Kalam (Indian Type Foundry, SIL Open Font License 1.1) f
 `games/collector/assets/fonts/Kalam-Regular.ttf` replaces Fira Sans in the collector's `game.json`, with its licence
 beside it as `Kalam-LICENSE.txt`, and the text-fit tests measure in it. It covers `ä ö ü ß`. The platformer keeps Fira
 Sans. Only the regular weight is used, since the overlay draws one font.
+
+## D-380: Ink outlines are drawn by the composite from depth, normals and a per-draw weight
+
+Dean (2026-12-04): give the collector an illustrated field-guide look through the renderer, as one setting the collector
+turns on and the platformer leaves off, built in four layers (ink outlines, inked shading, paper grain and hatching, a
+colour grade). This is the first layer. Card `renderer-visuals/illustrated-field-guide-look`.
+
+- The lines are drawn in the composite pass, not a pass of their own: it already reads the depth buffer, and the surface
+  buffer the scene pass writes for reflections already holds every pixel's normal. With outlines on the scene pass stores
+  the surface buffer even when reflections are off.
+- Silhouettes come from the second difference of one over the distance along four lines through the pixel (more than 2%
+  of the pixel's own value), which is zero on any flat surface however steeply it is seen, and is positive only on the
+  near side of an edge. Creases come from a normal turn of more than 50 degrees between neighbours at about the same
+  distance, at half the line width out.
+- The per-draw line weight (`DrawItem.inkWeight`, Nyx `lantern:::world:::SetInkWeight`) travels in the scene texture's alpha,
+  which opaque draws never blended. Translucent pipelines now keep the destination's alpha (source factor zero, destination
+  one) so the weight behind glass survives. `MaterialUniforms.flags.y` is the weight and `flags.z` marks blending draws.
+  `CompositeUniforms` grows by two vec4s to 496 bytes.
+- The ink is laid over the picture after the colour grade, as a linear colour defaulting to the cutaway's brown ink, and
+  never lightens what is under it, so night areas get a darker line instead of a brown one. Its width is in pixels at 720
+  high, scaled with the picture, at least one pixel.
+- Nyx: `lantern:::graphics:::SetInkOutlines(enabled, width, ink)`. The collector turns them on at width 1.25 and gives every
+  part of a person or monster weight 2.
+- Guide: `docs/ink-outlines.md`. Tests: `ink-outlines-follow-silhouettes-at-each-draw-s-weight`,
+  `ink-outlines-match-their-screenshot`.
+
+**Why:** the collector has no painted textures, so the line work has to come from the renderer, and a few texture reads in
+a pass that already runs keep it well inside 60 fps. Not reviewed by Dean: the width, the thresholds, the darker line at
+night and the weight-2 figures.
+

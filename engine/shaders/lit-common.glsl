@@ -57,7 +57,8 @@ layout(set = 3, binding = 1) uniform MaterialUniforms {
     vec4 emissive;
     // A material graph's parameters (its mat_param nodes), four to a vec4 in slot order; zero for a draw without a graph.
     vec4 parameters[2];
-    // x: 1 when the cutaway may take this draw away (DrawItem.cutaway), else 0.
+    // x: 1 when the cutaway may take this draw away (DrawItem.cutaway), else 0. y: the draw's ink outline weight
+    // (DrawItem.inkWeight). z: 1 when a blending pipeline draws it (a translucent material), else 0.
     vec4 flags;
 } material;
 
@@ -104,7 +105,8 @@ layout(location = 1) in vec3 world_normal;
 layout(location = 2) in vec2 surface_uv;
 layout(location = 3) in vec4 surface_color;
 
-// The colour written to the colour target.
+// The colour written to the colour target. Its alpha is the draw's ink outline weight for an opaque draw, which
+// composite.frag reads to scale the outline (docs/ink-outlines.md), and the opacity for a translucent one, which blends.
 layout(location = 0) out vec4 output_color;
 // The surface buffer's pixel: normal, roughness and reflectance, for the screen-space reflection pass (surface-common.glsl).
 layout(location = 1) out vec4 output_surface;
