@@ -3864,3 +3864,40 @@ Dean (2026-12-04): "finish everything that was started", the compendium slice of
 
 **Why:** the plan's principle 3 and its speed rules. Not reviewed by Dean: the window size and folding the words book's
 unknown words as well as the monsters.
+
+## D-389: Large UI drawings are pictures, loaded when drawn, not icons
+
+Dean (2026-12-04) wants monster entries in the compendium drawn as field sketches. Card
+`illustrated-icons/the-field-guide-draws-its-monsters-and-its-map/engine-draws-baked-pictures-in-the-ui`.
+
+- A game's `pictures/` folder bakes into `assets/pictures/` and `pictures.json` (keyed, cropped, at most 256 px), and
+  the game reads only the bake. `pictures/generated/` holds stand-ins that a drawing of the same name replaces.
+- An `<icon>` the atlas doesn't have draws the picture of that name, so no new Chaos element was needed. The overlay
+  draws each picture as a run with its own texture between the atlas's runs; the engine uploads a picture the first
+  time it's drawn and keeps at most 24.
+- `name@ink` and `name@outline` draw a picture's ink lines or a dotted outline, made on the CPU when it loads, so one
+  drawing serves every stage of a compendium entry.
+
+**Why:** 177 sketches at 256 px don't fit the font atlas, and the guide must open in one frame (the speed rules), so a
+picture loads only when shown. Not reviewed by Dean: the suffix spelling, the 24-picture limit, the 256 px size.
+
+## D-390: PNGs the engine writes are compressed
+
+The PNG writer stored rows raw, so a 1280x720 capture was 3.5 MB and 177 sketches would have added 600 MB. It now picks
+a filter per row (None, Sub, Up or Paeth, by the smallest sum) and compresses with DEFLATE's fixed Huffman code and
+LZ77 matches over a 32 KiB window (`engine/src/renderer/Deflate.nox`). A sketch is now about 35 KB and the collector's
+`icons.png` 250 KB.
+
+**Why:** baked pictures and stand-ins are committed. Not reviewed by Dean.
+
+## D-391: Stand-in monster sketches are the monsters' own figures, drawn in the inked look
+
+Card `bake-a-field-sketch-for-every-monster`. Dean draws the final sketches himself; until then each monster's sketch is
+its in-game figure (`Figures:::Monster`, from its `look`) rendered by the sketch studio (`COLLECTOR_SHOWCASE=sketches`,
+`mist run collector-sketches`) in the collector's black-ink look, three-quarter view facing left, against a flat green
+the bake keys out. The compendium shows a dotted outline before a monster is seen, its ink lines once seen (`@ink`) and
+the whole sketch once caught.
+
+**Why:** every monster gets a sketch on day one that matches what the player met, and a hand drawing replaces it with
+no code change. Not reviewed by Dean: the camera angle, the stage styles (outline, ink, colour), and showing the
+outline of a monster not yet seen.
