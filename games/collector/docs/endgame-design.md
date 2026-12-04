@@ -75,7 +75,7 @@ A field's word list is checked by the generator: **no field word may already be 
 
 | Tier | How many | What they teach | Where they are | Level |
 | --- | --- | --- | --- | --- |
-| Legendary | 8 | One specialist field each, about 60 words, bands 4 and 5 | Sealed places in the world, opened after the Sternheim gym | 75 to 85 |
+| Legendary | 8 + 3 | One specialist field each (three of them plain-speech: slang, sexual health, hard topics), about 60 words, bands 4 and 5 | Sealed places in the world, opened after the Sternheim gym | 75 to 85 |
 | Mythic | 3 | The German language itself: idioms, proverbs, how words are built | One in the vault, one roaming the world after the last gym, one for mastering every word | 90 |
 
 Legendaries are about the world; mythics are about the language.
@@ -101,6 +101,40 @@ swap one out. Technology, anatomy and psychology were checked and are already we
 
 Before the Sternheim gym is beaten, each place is there but sealed, with a German sign that hints at what sleeps
 inside. Beating the last gym wakes them all; the Sternheim librarian hands the player a list of the eight places.
+
+### The plain-speech legendaries
+
+Dean (2026-12-04): typically taboo things still need coverage, such as sex and relationships and swear words. A
+learner meets them in films, on the street and at the doctor's, and textbooks skip them. The coverage check:
+
+| Field | Already in the lexicon | Examples missing |
+| --- | --- | --- |
+| Umgangssprache und Schimpfwörter (slang and swearing) | 8 of 34 | Scheiße, verdammt, Arschloch, bescheuert, labern, pennen, besoffen, Knast, geil, krass |
+| Körper und Sexualität (sexual health and identity) | 15 of 35 | Sex, Verhütung, Kondom, Menstruation, Geschlechtskrankheit, Einvernehmen, schwul, lesbisch, queer |
+| Körperfunktionen (the body, plainly) | 15 of 27 | pinkeln, furzen, rülpsen, Durchfall, Rotz, Blähungen |
+| Schwere Themen (death, addiction, violence) | 22 of 34 | Suizid, Drogen, Entzug, Missbrauch, Mobbing, obdachlos |
+| Beziehungen und Liebe | 31 of 34 | covered (fremdgehen, Date, Ex missing) |
+
+So relationships are covered, and the holes are swearing, sexual health and the body, and the hard topics. Three more
+legendaries take them, as a group of their own:
+
+| Field | Legendary | Where | Opened by |
+| --- | --- | --- | --- |
+| Umgangssprache und Schimpfwörter, with body functions | Gossenrabe, a scruffy raven with a sharp beak | Under the bridges of the Kanalviertel | `tauchen` |
+| Körper und Sexualität | Herzschlange, a pair of twined snakes | The Moorgrotte's warm spring | `leuchten` |
+| Schwere Themen | Nebelhund, a quiet grey dog | The heart of the Nebelmoor | `schneiden` |
+
+How they teach, on top of the usual questions:
+
+- **Register.** Every slang word and swear word carries a register, and a question asks how strong it is: harmless,
+  casual, rude or offensive. Knowing that "Mist" is fine at work and "Arschloch" is not is the useful part.
+- **Plain, adult and clinical words side by side** for sexual health and the body (Scheide and its everyday and
+  medical names), so the player can talk to a doctor as well as understand a film.
+- **The hard topics are taught in the words people use to get help**: Notruf, Beratungsstelle, Telefonseelsorge,
+  Entzug, Anzeige erstatten, next to the words for the problem.
+- Insults are only ever taught as words to understand and recognise; a battle never has the opponent insult the player.
+
+These three can be turned off in the settings (a "Klartext" switch). Whether it starts on or off is Dean's call (below).
 
 ### How a legendary is caught
 
@@ -272,6 +306,7 @@ roaming, one for mastering every word).
 1. The eight fields (Tiefsee, Heilkräuter and Baukunst in reserve).
 2. A missed due word drops one step (recommended) or stays due as today.
 3. Up to 24 due words per visit.
+4. Whether the plain-speech legendaries (Klartext) start switched on or off.
 
 ## Order of work
 
