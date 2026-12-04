@@ -174,6 +174,63 @@ lantern:::synth :: namespace {
     }
 
     /**
+     * Mixes a sine tone into `buffer` that rises and falls as half a sine wave over `lengthSeconds`, with no attack or
+     * click at either end. Pads and drones use it. Like `AddTone`, it carries on from the start past the end.
+     */
+    AddSwell :: (buffer: Array<f32~>, frequency: f32, level: f32, startSeconds: f32, lengthSeconds: f32) -> void {
+        total: usize = buffer.length();
+        if total == 0 {
+            return;
+        }
+        startFrame: usize = usize(startSeconds * f32(RATE));
+        count: usize = usize(lengthSeconds * f32(RATE));
+        step: f32 = Math:::TAU * frequency / f32(RATE);
+        for offset~ usize = 0; offset < count; offset++ {
+            shape: f32 = Math:::sin(Math:::PI * f32(offset) / f32(count));
+            slot: usize = (startFrame + offset) % total;
+            buffer[slot] = buffer[slot] + Math:::sin(step * f32(offset)) * level * shape;
+        }
+    }
+
+    /**
+     * Mixes noise into `buffer` that rises and falls as half a sine wave over `lengthSeconds`: a rustle or a swoosh
+     * rather than a hit.
+     */
+    AddNoiseSwell :: (buffer: Array<f32~>, noise: NoiseSource~*, level: f32, startSeconds: f32, lengthSeconds: f32) -> void {
+        total: usize = buffer.length();
+        if total == 0 {
+            return;
+        }
+        startFrame: usize = usize(startSeconds * f32(RATE));
+        count: usize = usize(lengthSeconds * f32(RATE));
+        for offset~ usize = 0; offset < count; offset++ {
+            shape: f32 = Math:::sin(Math:::PI * f32(offset) / f32(count));
+            slot: usize = (startFrame + offset) % total;
+            buffer[slot] = buffer[slot] + noise->Next() * level * shape;
+        }
+    }
+
+    /**
+     * A copy of `source` with only the band between `lowCutHz` and `highCutHz` left: paper, leaves and pencil live in a
+     * band of the noise.
+     */
+    Banded :: (source: Array<f32>, lowCutHz: f32, highCutHz: f32) -> Array<f32>! {
+        soft: Array<f32>! = LowPassed(source, highCutHz);
+        banded: Array<f32>! = HighPassed(soft, lowCutHz);
+        delete soft;
+        return banded!;
+    }
+
+    /**
+     * Adds `source`, scaled by `level`, onto `target`, sample by sample, as far as the shorter of the two reaches.
+     */
+    AddInto :: (target: Array<f32~>, source: Array<f32>, level: f32) -> void {
+        for index~ usize = 0; index < target.length() && index < source.length(); index++ {
+            target[index] = target[index] + source[index] * level;
+        }
+    }
+
+    /**
      * Scales `buffer` so its loudest sample is `peak`. A silent buffer stays silent.
      */
     Normalise :: (buffer: Array<f32~>, peak: f32) -> void {
@@ -416,14 +473,454 @@ lantern:::synth :: namespace {
     }
 
     /**
-     * Every recipe name, in a fixed order. Footsteps are `footstep_` plus a surface, ambience beds start `ambience_`,
-     * music stems `music_` and menu sounds `ui_`.
+     * The length of a beat in the generated pieces: 120 beats a minute, so a loop is four bars of four beats.
      */
-    RECIPE_NAMES: string[18] : [
+    BEAT_SECONDS: f32 : 0.5f;
+
+    /**
+     * The world piece's chords, one a bar: C, A minor, F and G, three notes each from low to high.
+     */
+    WORLD_CHORDS: f32[12] : [130.81f, 164.81f, 196.0f, 110.0f, 130.81f, 164.81f, 87.31f, 110.0f, 130.81f, 98.0f, 123.47f, 146.83f];
+
+    /**
+     * The battle piece's chords, one a bar: A minor, F, G and E.
+     */
+    BATTLE_CHORDS: f32[12] : [110.0f, 130.81f, 164.81f, 87.31f, 110.0f, 130.81f, 98.0f, 123.47f, 146.83f, 82.41f, 103.83f, 123.47f];
+
+    /**
+     * The world piece's base layer: a pad on each bar's chord and a bass note on the first and third beats. Every other
+     * world stem is written over it.
+     */
+    MusicBed :: () -> Array<f32>! {
+        bed~ Array<f32>! = Silence(LOOP_SECONDS);
+        for bar~ usize = 0; bar < 4; bar++ {
+            barStart: f32 = f32(bar) * BEAT_SECONDS * 4.0f;
+            for note~ usize = 0; note < 3; note++ {
+                AddSwell(bed, WORLD_CHORDS[bar * 3 + note], 0.16f, barStart, BEAT_SECONDS * 4.8f);
+            }
+            root: f32 = WORLD_CHORDS[bar * 3] * 0.5f;
+            AddTone(bed, root, 0.45f, barStart, BEAT_SECONDS * 2.0f, 0.35f);
+            AddTone(bed, root * 1.5f, 0.3f, barStart + BEAT_SECONDS * 2.0f, BEAT_SECONDS * 2.0f, 0.3f);
+        }
+        NormaliseLoudness(bed, STEM_RMS, 0.33f);
+        return bed!;
+    }
+
+    /**
+     * The town layer: a bright arpeggio of each chord an octave up, in eighth notes.
+     */
+    MusicTown :: () -> Array<f32>! {
+        figure~ Array<f32>! = Silence(LOOP_SECONDS);
+        pattern: usize[8] = [0, 1, 2, 1, 0, 1, 2, 1];
+        for bar~ usize = 0; bar < 4; bar++ {
+            for step~ usize = 0; step < 8; step++ {
+                note: f32 = WORLD_CHORDS[bar * 3 + pattern[step]] * 2.0f;
+                start: f32 = (f32(bar) * 8.0f + f32(step)) * BEAT_SECONDS * 0.5f;
+                AddTone(figure, note, 0.35f, start, 0.4f, 0.12f);
+                AddTone(figure, note * 2.0f, 0.06f, start, 0.2f, 0.05f);
+            }
+        }
+        NormaliseLoudness(figure, STEM_RMS, 0.33f);
+        return figure!;
+    }
+
+    /**
+     * The route layer: a walking tune, one note a beat, a breath at the end of the last bar.
+     */
+    MusicRoute :: () -> Array<f32>! {
+        tune~ Array<f32>! = Silence(LOOP_SECONDS);
+        notes: f32[16] = [659.25f, 783.99f, 880.0f, 783.99f, 659.25f, 523.25f, 587.33f, 659.25f, 523.25f, 587.33f, 523.25f, 440.0f, 392.0f, 440.0f, 587.33f, 0.0f];
+        for beat~ usize = 0; beat < 16; beat++ {
+            if notes[beat] > 0.0f {
+                AddTone(tune, notes[beat], 0.4f, f32(beat) * BEAT_SECONDS, 0.6f, 0.3f);
+                AddTone(tune, notes[beat] * 2.0f, 0.07f, f32(beat) * BEAT_SECONDS, 0.3f, 0.12f);
+            }
+        }
+        NormaliseLoudness(tune, STEM_RMS, 0.33f);
+        return tune!;
+    }
+
+    /**
+     * The indoors layer: a music box, four high notes a bar from each chord, that ring on.
+     */
+    MusicIndoors :: () -> Array<f32>! {
+        box~ Array<f32>! = Silence(LOOP_SECONDS);
+        pattern: usize[4] = [2, 0, 1, 0];
+        for bar~ usize = 0; bar < 4; bar++ {
+            for step~ usize = 0; step < 4; step++ {
+                note: f32 = WORLD_CHORDS[bar * 3 + pattern[step]] * 4.0f;
+                start: f32 = (f32(bar) * 4.0f + f32(step)) * BEAT_SECONDS;
+                AddTone(box, note, 0.35f, start, 1.2f, 0.5f);
+                AddTone(box, note * 4.0f, 0.05f, start, 0.2f, 0.06f);
+            }
+        }
+        NormaliseLoudness(box, STEM_RMS, 0.33f);
+        return box!;
+    }
+
+    /**
+     * The dark layer, for caves: a low open fifth that swells twice a loop, and two far-off pings.
+     */
+    MusicDark :: () -> Array<f32>! {
+        drone~ Array<f32>! = Silence(LOOP_SECONDS);
+        low: f32 = Quantized(65.41f, LOOP_SECONDS);
+        fifth: f32 = Quantized(98.0f, LOOP_SECONDS);
+        for index~ usize = 0; index < drone.length(); index++ {
+            seconds: f32 = f32(index) / f32(RATE);
+            swell: f32 = 0.6f + 0.4f * Math:::sin(Math:::TAU * 2.0f * seconds / LOOP_SECONDS);
+            drone[index] = (Math:::sin(Math:::TAU * low * seconds) * 0.5f + Math:::sin(Math:::TAU * fifth * seconds) * 0.3f) * swell;
+        }
+        AddTone(drone, 1046.5f, 0.12f, 1.5f, 2.0f, 0.8f);
+        AddTone(drone, 1244.5f, 0.1f, 5.5f, 2.0f, 0.8f);
+        NormaliseLoudness(drone, STEM_RMS, 0.33f);
+        return drone!;
+    }
+
+    /**
+     * The alert layer, for a trainer close by: a pulse on each chord's root in eighth notes, with a tick on the
+     * off-beats.
+     */
+    MusicAlert :: () -> Array<f32>! {
+        pulse~ Array<f32>! = Silence(LOOP_SECONDS);
+        for bar~ usize = 0; bar < 4; bar++ {
+            root: f32 = WORLD_CHORDS[bar * 3];
+            for step~ usize = 0; step < 8; step++ {
+                start: f32 = (f32(bar) * 8.0f + f32(step)) * BEAT_SECONDS * 0.5f;
+                accent: f32 = step % 2 == 0 ? 0.5f : 0.3f;
+                AddTone(pulse, root, accent, start, 0.2f, 0.07f);
+                if step % 2 == 1 {
+                    AddTone(pulse, 2093.0f, 0.06f, start, 0.05f, 0.012f);
+                }
+            }
+        }
+        NormaliseLoudness(pulse, STEM_RMS, 0.33f);
+        return pulse!;
+    }
+
+    /**
+     * The title menu's loop: the world piece's chords as a slow pad with a tune of two notes a bar over them.
+     */
+    MusicTitle :: () -> Array<f32>! {
+        title~ Array<f32>! = Silence(LOOP_SECONDS);
+        tune: f32[8] = [783.99f, 659.25f, 659.25f, 523.25f, 523.25f, 440.0f, 587.33f, 493.88f];
+        for bar~ usize = 0; bar < 4; bar++ {
+            barStart: f32 = f32(bar) * BEAT_SECONDS * 4.0f;
+            for note~ usize = 0; note < 3; note++ {
+                AddSwell(title, WORLD_CHORDS[bar * 3 + note], 0.14f, barStart, BEAT_SECONDS * 4.8f);
+            }
+            AddTone(title, tune[bar * 2], 0.3f, barStart, 1.2f, 0.6f);
+            AddTone(title, tune[bar * 2 + 1], 0.25f, barStart + BEAT_SECONDS * 2.0f, 1.2f, 0.6f);
+        }
+        NormaliseLoudness(title, STEM_RMS, 0.33f);
+        return title!;
+    }
+
+    /**
+     * The battle piece's base layer: a kick on every beat, a snare on the second and fourth, a hi-hat on every eighth,
+     * and a driving bass on each chord's root.
+     */
+    MusicBattle :: () -> Array<f32>! {
+        noise~ NoiseSource = NoiseSource { state: 777 };
+        battle~ Array<f32>! = Silence(LOOP_SECONDS);
+        hits~ Array<f32>! = Silence(LOOP_SECONDS);
+        for beat~ usize = 0; beat < 16; beat++ {
+            start: f32 = f32(beat) * BEAT_SECONDS;
+            AddTone(battle, 55.0f, 0.8f, start, 0.2f, 0.06f);
+            AddTone(battle, 110.0f, 0.25f, start, 0.08f, 0.02f);
+            if beat % 2 == 1 {
+                AddNoise(hits, noise, 0.6f, start, 0.15f, 0.04f);
+            }
+            AddNoise(hits, noise, 0.15f, start, 0.04f, 0.01f);
+            AddNoise(hits, noise, 0.12f, start + BEAT_SECONDS * 0.5f, 0.04f, 0.01f);
+        }
+        crisp: Array<f32>! = HighPassed(hits, 1500.0f);
+        AddInto(battle, crisp, 1.0f);
+        delete crisp;
+        delete hits;
+        for bar~ usize = 0; bar < 4; bar++ {
+            root: f32 = BATTLE_CHORDS[bar * 3];
+            for step~ usize = 0; step < 8; step++ {
+                start: f32 = (f32(bar) * 8.0f + f32(step)) * BEAT_SECONDS * 0.5f;
+                AddTone(battle, step % 2 == 0 ? root : root * 2.0f, 0.4f, start, 0.25f, 0.09f);
+            }
+        }
+        NormaliseLoudness(battle, STEM_RMS, 0.33f);
+        return battle!;
+    }
+
+    /**
+     * The battle piece's trainer layer: a reedy lead tune, one note a beat, for battles against a person.
+     */
+    MusicBattleTrainer :: () -> Array<f32>! {
+        lead~ Array<f32>! = Silence(LOOP_SECONDS);
+        notes: f32[16] = [440.0f, 523.25f, 659.25f, 523.25f, 440.0f, 523.25f, 698.46f, 659.25f, 587.33f, 493.88f, 392.0f, 493.88f, 415.3f, 493.88f, 659.25f, 493.88f];
+        for beat~ usize = 0; beat < 16; beat++ {
+            start: f32 = f32(beat) * BEAT_SECONDS;
+            AddTone(lead, notes[beat], 0.4f, start, 0.5f, 0.25f);
+            AddTone(lead, notes[beat] * 2.0f, 0.08f, start, 0.4f, 0.2f);
+            AddTone(lead, notes[beat] * 3.0f, 0.1f, start, 0.4f, 0.15f);
+        }
+        NormaliseLoudness(lead, STEM_RMS, 0.33f);
+        return lead!;
+    }
+
+    /**
+     * A trainer has seen the player: a hit and a rising tritone.
+     */
+    StingSpotted :: () -> Array<f32>! {
+        noise~ NoiseSource = NoiseSource { state: 313 };
+        sting~ Array<f32>! = Silence(0.9f);
+        AddNoise(sting, noise, 0.4f, 0.0f, 0.15f, 0.05f);
+        AddTone(sting, 220.0f, 0.5f, 0.0f, 0.3f, 0.1f);
+        AddTone(sting, 440.0f, 0.5f, 0.0f, 0.4f, 0.15f);
+        AddTone(sting, 622.25f, 0.6f, 0.12f, 0.75f, 0.3f);
+        Normalise(sting, 0.6f);
+        return sting!;
+    }
+
+    /**
+     * A battle won: a quick rising arpeggio that lands on a held chord.
+     */
+    StingVictory :: () -> Array<f32>! {
+        sting~ Array<f32>! = Silence(1.6f);
+        AddTone(sting, 523.25f, 0.4f, 0.0f, 0.3f, 0.15f);
+        AddTone(sting, 659.25f, 0.4f, 0.12f, 0.3f, 0.15f);
+        AddTone(sting, 783.99f, 0.4f, 0.24f, 0.3f, 0.15f);
+        AddTone(sting, 1046.5f, 0.45f, 0.36f, 1.2f, 0.5f);
+        AddTone(sting, 659.25f, 0.25f, 0.36f, 1.2f, 0.5f);
+        AddTone(sting, 523.25f, 0.25f, 0.36f, 1.2f, 0.5f);
+        Normalise(sting, 0.6f);
+        return sting!;
+    }
+
+    /**
+     * A monster caught: a run up a pentatonic scale and a bright ping.
+     */
+    StingCaught :: () -> Array<f32>! {
+        sting~ Array<f32>! = Silence(1.3f);
+        run: f32[6] = [523.25f, 587.33f, 659.25f, 783.99f, 880.0f, 1046.5f];
+        for index~ usize = 0; index < 6; index++ {
+            AddTone(sting, run[index], 0.35f, f32(index) * 0.07f, 0.25f, 0.12f);
+        }
+        AddTone(sting, 2093.0f, 0.25f, 0.45f, 0.8f, 0.4f);
+        Normalise(sting, 0.6f);
+        return sting!;
+    }
+
+    /**
+     * Paper made from noise: one swell of noise for each entry of `starts`, that many seconds in, lasting the matching
+     * `lengths` entry at the matching `levels` entry, then kept to the band between `lowCutHz` and `highCutHz`.
+     */
+    Paper :: (seconds: f32, starts: Array<f32>, lengths: Array<f32>, levels: Array<f32>, lowCutHz: f32, highCutHz: f32, seed: u32) -> Array<f32>! {
+        noise~ NoiseSource = NoiseSource { state: seed };
+        raw~ Array<f32>! = Silence(seconds);
+        for index~ usize = 0; index < starts.length(); index++ {
+            AddNoiseSwell(raw, noise, levels[index], starts[index], lengths[index]);
+        }
+        paper: Array<f32>! = Banded(raw, lowCutHz, highCutHz);
+        delete raw;
+        return paper!;
+    }
+
+    /**
+     * The notepad opening: the cover lifting (a soft knock) and a rustle of paper.
+     */
+    NotepadOpen :: () -> Array<f32>! {
+        starts: f32[2] = [0.0f, 0.05f];
+        lengths: f32[2] = [0.08f, 0.16f];
+        levels: f32[2] = [0.5f, 0.8f];
+        sound~ Array<f32>! = Paper(0.24f, starts.borrow(), lengths.borrow(), levels.borrow(), 1500.0f, 5000.0f, 71);
+        AddTone(sound, 220.0f, 0.3f, 0.0f, 0.08f, 0.025f);
+        Normalise(sound, 0.45f);
+        return sound!;
+    }
+
+    /**
+     * The notepad closing: a short rustle and the cover's soft thump.
+     */
+    NotepadClose :: () -> Array<f32>! {
+        starts: f32[1] = [0.0f];
+        lengths: f32[1] = [0.1f];
+        levels: f32[1] = [0.7f];
+        sound~ Array<f32>! = Paper(0.22f, starts.borrow(), lengths.borrow(), levels.borrow(), 800.0f, 3500.0f, 73);
+        AddTone(sound, 140.0f, 0.5f, 0.08f, 0.12f, 0.04f);
+        Normalise(sound, 0.45f);
+        return sound!;
+    }
+
+    /**
+     * A page turning: a swoosh of paper that flutters as it rises and settles.
+     */
+    PageTurn :: () -> Array<f32>! {
+        starts: f32[2] = [0.0f, 0.22f];
+        lengths: f32[2] = [0.28f, 0.1f];
+        levels: f32[2] = [1.0f, 0.4f];
+        sound~ Array<f32>! = Paper(0.36f, starts.borrow(), lengths.borrow(), levels.borrow(), 1000.0f, 6000.0f, 79);
+        for index~ usize = 0; index < sound.length(); index++ {
+            seconds: f32 = f32(index) / f32(RATE);
+            sound[index] = sound[index] * (0.7f + 0.3f * Math:::sin(Math:::TAU * 35.0f * seconds));
+        }
+        Normalise(sound, 0.4f);
+        return sound!;
+    }
+
+    /**
+     * A tab flipped over: a crisp flick with a tiny click.
+     */
+    TabFlip :: () -> Array<f32>! {
+        noise~ NoiseSource = NoiseSource { state: 83 };
+        raw~ Array<f32>! = Silence(0.1f);
+        AddNoise(raw, noise, 0.9f, 0.0f, 0.05f, 0.012f);
+        sound~ Array<f32>! = HighPassed(raw, 2500.0f);
+        delete raw;
+        AddTone(sound, 1600.0f, 0.2f, 0.0f, 0.03f, 0.008f);
+        Normalise(sound, 0.4f);
+        return sound!;
+    }
+
+    /**
+     * A pencil scribbling a note: five quick strokes.
+     */
+    Scribble :: () -> Array<f32>! {
+        starts: f32[5] = [0.0f, 0.09f, 0.17f, 0.27f, 0.34f];
+        lengths: f32[5] = [0.07f, 0.06f, 0.08f, 0.05f, 0.07f];
+        levels: f32[5] = [0.8f, 0.6f, 0.9f, 0.5f, 0.7f];
+        sound~ Array<f32>! = Paper(0.45f, starts.borrow(), lengths.borrow(), levels.borrow(), 2500.0f, 7000.0f, 89);
+        Normalise(sound, 0.35f);
+        return sound!;
+    }
+
+    /**
+     * A bird's three-note chirp around `pitch`, `startSeconds` into `buffer`.
+     */
+    AddChirp :: (buffer: Array<f32~>, pitch: f32, level: f32, startSeconds: f32) -> void {
+        AddTone(buffer, pitch, level, startSeconds, 0.05f, 0.02f);
+        AddTone(buffer, pitch * 1.12f, level, startSeconds + 0.06f, 0.05f, 0.02f);
+        AddTone(buffer, pitch * 0.94f, level * 0.8f, startSeconds + 0.12f, 0.06f, 0.025f);
+    }
+
+    /**
+     * A place in a loop, from `noise`: somewhere from 0 to `LOOP_SECONDS`.
+     */
+    SomewhereInLoop :: (noise: NoiseSource~*) -> f32 {
+        return (noise->Next() * 0.5f + 0.5f) * LOOP_SECONDS;
+    }
+
+    /**
+     * A meadow: a light breeze with birds chirping here and there.
+     */
+    AmbienceMeadow :: () -> Array<f32>! {
+        places~ NoiseSource = NoiseSource { state: 131 };
+        bed~ Array<f32>! = NoiseBed(120.0f, 900.0f, 0.25f, 0.5f, 31);
+        for index~ usize = 0; index < 6; index++ {
+            AddChirp(bed, 2600.0f + (places.Next() * 0.5f + 0.5f) * 800.0f, 0.05f, SomewhereInLoop(places));
+        }
+        NormaliseLoudness(bed, NOISE_BED_RMS, 0.3f);
+        return bed!;
+    }
+
+    /**
+     * A wood: leaves rustling in a stronger wind, and a few low two-note bird calls.
+     */
+    AmbienceForest :: () -> Array<f32>! {
+        places~ NoiseSource = NoiseSource { state: 137 };
+        bed~ Array<f32>! = NoiseBed(200.0f, 2500.0f, 0.375f, 0.6f, 37);
+        for index~ usize = 0; index < 3; index++ {
+            start: f32 = SomewhereInLoop(places);
+            AddTone(bed, 700.0f, 0.06f, start, 0.25f, 0.12f);
+            AddTone(bed, 560.0f, 0.06f, start + 0.3f, 0.3f, 0.14f);
+        }
+        NormaliseLoudness(bed, NOISE_BED_RMS, 0.3f);
+        return bed!;
+    }
+
+    /**
+     * A cave: low moving air and water dripping, each drip with a faint echo.
+     */
+    AmbienceCave :: () -> Array<f32>! {
+        places~ NoiseSource = NoiseSource { state: 139 };
+        bed~ Array<f32>! = NoiseBed(30.0f, 220.0f, 0.125f, 0.4f, 41);
+        for index~ usize = 0; index < 7; index++ {
+            start: f32 = SomewhereInLoop(places);
+            pitch: f32 = 1200.0f + (places.Next() * 0.5f + 0.5f) * 1000.0f;
+            AddTone(bed, pitch, 0.08f, start, 0.12f, 0.03f);
+            AddTone(bed, pitch * 0.98f, 0.025f, start + 0.18f, 0.12f, 0.05f);
+        }
+        NormaliseLoudness(bed, NOISE_BED_RMS, 0.3f);
+        return bed!;
+    }
+
+    /**
+     * A quiet room: a faint room tone and a clock ticking once a second.
+     */
+    AmbienceRoom :: () -> Array<f32>! {
+        bed~ Array<f32>! = NoiseBed(60.0f, 500.0f, 0.125f, 0.2f, 43);
+        for second~ usize = 0; second < 8; second++ {
+            AddTone(bed, second % 2 == 0 ? 3200.0f : 2700.0f, 0.03f, f32(second), 0.02f, 0.004f);
+        }
+        NormaliseLoudness(bed, NOISE_BED_RMS * 0.7f, 0.3f);
+        return bed!;
+    }
+
+    /**
+     * A warm spring: water bubbling up.
+     */
+    AmbienceSpring :: () -> Array<f32>! {
+        places~ NoiseSource = NoiseSource { state: 149 };
+        bed~ Array<f32>! = NoiseBed(300.0f, 2000.0f, 0.5f, 0.3f, 47);
+        for index~ usize = 0; index < 60; index++ {
+            AddTone(bed, 350.0f + (places.Next() * 0.5f + 0.5f) * 550.0f, 0.04f, SomewhereInLoop(places), 0.06f, 0.02f);
+        }
+        NormaliseLoudness(bed, NOISE_BED_RMS, 0.3f);
+        return bed!;
+    }
+
+    /**
+     * A village, over the area's own bed: a soft murmur, a few birds and a far-off bell twice a loop.
+     */
+    AmbienceVillage :: () -> Array<f32>! {
+        places~ NoiseSource = NoiseSource { state: 151 };
+        bed~ Array<f32>! = NoiseBed(200.0f, 1100.0f, 0.75f, 0.5f, 53);
+        for index~ usize = 0; index < 3; index++ {
+            AddChirp(bed, 2800.0f + (places.Next() * 0.5f + 0.5f) * 600.0f, 0.04f, SomewhereInLoop(places));
+        }
+        bells: f32[2] = [2.0f, 6.0f];
+        for bell in bells {
+            AddTone(bed, 659.25f, 0.03f, bell, 2.5f, 0.9f);
+            AddTone(bed, 659.25f * 2.76f, 0.012f, bell, 1.0f, 0.4f);
+        }
+        NormaliseLoudness(bed, NOISE_BED_RMS, 0.3f);
+        return bed!;
+    }
+
+    /**
+     * Water close by: a lapping wash that swells and falls, with soft low laps.
+     */
+    AmbienceWater :: () -> Array<f32>! {
+        places~ NoiseSource = NoiseSource { state: 157 };
+        bed~ Array<f32>! = NoiseBed(350.0f, 2400.0f, 0.375f, 0.7f, 59);
+        for index~ usize = 0; index < 5; index++ {
+            AddTone(bed, 160.0f + (places.Next() * 0.5f + 0.5f) * 60.0f, 0.03f, SomewhereInLoop(places), 0.4f, 0.15f);
+        }
+        NormaliseLoudness(bed, NOISE_BED_RMS, 0.3f);
+        return bed!;
+    }
+
+    /**
+     * Every recipe name, in a fixed order. Footsteps are `footstep_` plus a surface, ambience beds start `ambience_`,
+     * music stems `music_`, short musical cues `sting_` and menu sounds `ui_`.
+     */
+    RECIPE_NAMES: string[42] : [
         "footstep_stone", "footstep_metal", "footstep_wood", "footstep_wet", "footstep_grass",
         "ambience_wind", "ambience_rain", "ambience_city", "ambience_station", "ambience_market",
+        "ambience_meadow", "ambience_forest", "ambience_cave", "ambience_room", "ambience_spring", "ambience_village",
+        "ambience_water",
         "music_calm", "music_tension", "music_companion",
-        "ui_move", "ui_select", "ui_back", "ui_shutter", "ui_error"
+        "music_bed", "music_town", "music_route", "music_indoors", "music_dark", "music_alert", "music_title",
+        "music_battle", "music_battle_trainer",
+        "sting_spotted", "sting_victory", "sting_caught",
+        "ui_move", "ui_select", "ui_back", "ui_shutter", "ui_error",
+        "ui_notepad_open", "ui_notepad_close", "ui_page_turn", "ui_tab_flip", "ui_scribble"
     ];
 
     /**
@@ -497,6 +994,78 @@ lantern:::synth :: namespace {
         }
         if name == "ui_shutter" {
             return Shutter();
+        }
+        if name == "ambience_meadow" {
+            return AmbienceMeadow();
+        }
+        if name == "ambience_forest" {
+            return AmbienceForest();
+        }
+        if name == "ambience_cave" {
+            return AmbienceCave();
+        }
+        if name == "ambience_room" {
+            return AmbienceRoom();
+        }
+        if name == "ambience_spring" {
+            return AmbienceSpring();
+        }
+        if name == "ambience_village" {
+            return AmbienceVillage();
+        }
+        if name == "ambience_water" {
+            return AmbienceWater();
+        }
+        if name == "music_bed" {
+            return MusicBed();
+        }
+        if name == "music_town" {
+            return MusicTown();
+        }
+        if name == "music_route" {
+            return MusicRoute();
+        }
+        if name == "music_indoors" {
+            return MusicIndoors();
+        }
+        if name == "music_dark" {
+            return MusicDark();
+        }
+        if name == "music_alert" {
+            return MusicAlert();
+        }
+        if name == "music_title" {
+            return MusicTitle();
+        }
+        if name == "music_battle" {
+            return MusicBattle();
+        }
+        if name == "music_battle_trainer" {
+            return MusicBattleTrainer();
+        }
+        if name == "sting_spotted" {
+            return StingSpotted();
+        }
+        if name == "sting_victory" {
+            return StingVictory();
+        }
+        if name == "sting_caught" {
+            return StingCaught();
+        }
+        if name == "ui_notepad_open" {
+            return NotepadOpen();
+        }
+        if name == "ui_notepad_close" {
+            return NotepadClose();
+        }
+        if name == "ui_page_turn" {
+            return PageTurn();
+        }
+        if name == "ui_tab_flip" {
+            return TabFlip();
+        }
+        if name == "ui_scribble" {
+            return Scribble();
         }
         return [];
     }
