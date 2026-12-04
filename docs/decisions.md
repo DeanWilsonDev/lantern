@@ -3543,3 +3543,145 @@ them; he asked for the cut-away effect of a top-down role-playing game, with an 
 **Why:** a hole through only what is in the way keeps the town readable, which fading whole buildings or moving the camera
 doesn't. Not reviewed by Dean: the radius (2 m at the player), the edge's look and that the whole area is marked.
 
+## D-371: UI icons are pixel-art PNGs in the game project, baked into one picture and drawn from the font atlas
+
+Dean (2026-12-03) asked for icons to carry information the text chips spelled out, and chose little pixel-art PNGs for
+them. The engine now draws Chaos's `<icon icon="name" />`:
+
+- **Where they live.** A game's icons are the PNG files under its `icons/` folder, named by their path without `.png`
+  (`icons/coin.png` is `coin`, `icons/german/essen.png` is `german/essen`). The collector's are 16 by 16, drawn by hand
+  in a script kept in the project files (`collector-ui/icons/tools/`).
+- **The bake.** Running a game bakes them, as it bakes Calamus content, into `assets/icons.png` (every icon side by side)
+  and `assets/icons.json` (each name and place), writing only what changed (`lantern:::icons:::BakeGameIcons`). The game
+  reads only the bake, per the asset rule. The committed bake is checked by
+  `the-committed-baked-icons-match-the-icon-files`.
+- **Drawing.** At start the engine packs the baked icons into the overlay font's atlas, below the glyphs, each blown up
+  four times with hard edges (`lantern:::renderer:::AddIcons`), and keeps them for any font chosen later. The overlay
+  stays one texture and one draw call, and the linear filtering the font needs doesn't blur the pixel art at the sizes
+  the UI uses. An icon is a square the size of its `font-size`. An unknown name draws nothing. The overflow check
+  (D-365) covers icons.
+- **The collector.** A pack names each topic's icon (`topicIcons`); a topic chip in a row, card, button or health card
+  shows just the icon in the topic's colour, and a detail pane the icon with the name (the team screen's short name,
+  the compendium's whole one). The items list shows an icon for heal, words and boost items, and the HUD shows coins,
+  caught and badges as icons with their numbers.
+
+Not chosen: a second overlay texture with nearest sampling for icons, which would need a second draw call and pipeline
+state; and `<image src>` with a file path, which would read PNGs at run time.
+
+## D-372: Long lists scroll inside a `<scroll>` that keeps the chosen row in view
+
+Dean (2026-12-03) asked for menus that hold more. The engine now draws Chaos's `<scroll>`:
+
+- **Layout.** A scroll is a column whose children keep their own heights; it takes the height its style gives it
+  (`height`, or `flex-grow` in a column), or at most the room around it, and keeps room at its right for its bar.
+- **Clipping.** The overlay clips what it draws to a rectangle (`Overlay.PushClip`), cutting triangles on the CPU, so it
+  stays one draw call. Everything inside a scroll is clipped to it, nested scrolls to their overlap. Rows scrolled out
+  of sight don't count as overflowing (D-365), and the mouse can't click them.
+- **The bar.** When the children are taller than the scroll, a track and a thumb are drawn at its right, coloured by
+  Cosmos's `scrollbar-color` and sized by `scrollbar-width`.
+- **What it shows.** The mouse wheel scrolls the innermost scroll under the pointer. `keepInView={index}`, a prop added
+  to Chaos's `<scroll>` for this (Dean's choice), scrolls that child into view whenever the number changes, and focus
+  moving to a button inside a scroll brings that button into view. In between the wheel moves it freely.
+- **The collector.** The team screen's words, learnset and items lists hold every row in a scroll that keeps the cursor
+  in view, instead of a window of six or eight rows. The team panel now takes 92% of the window's height so the list
+  has room.
+
+Not chosen: following a Cosmos class such as `team-move-selected`, which would tie the engine to a game's class names;
+and scrolling only with the mouse and focus, which would leave the keyboard-driven lists paged.
+
+## D-374: Words of different colours flow and wrap inside an `<inline>`
+
+The dialog box coloured each word, so each word was its own `<text>`, and the game split a page into rows by counting
+characters (62 to a row, with a margin for wide letters). The engine now draws Chaos's `<inline>`:
+
+- **Layout.** An inline's children go left to right, `gap` apart, and the next one that would pass the inline's width
+  starts a new line, `gap` below. A child wider than the inline takes a line to itself. Each child is centred in its
+  line's height, so an icon beside words sits in the middle of the line.
+- **Text only.** An `<inline>` holding only text, with no elements inside, is drawn as a `<text>`.
+- **Shrinking.** In a row that is too narrow, an inline gives up width like wrapping text does (it can shrink).
+- **The collector.** The dialog box hands the whole page's words to one `<inline>`, which wraps them at the box's real
+  width, so a line is never cut short by the count's safety margin and never runs past the box.
+
+Not chosen: one `<text>` with colour runs inside it, which would need a markup in the text and a change to how Chaos
+passes text; and keeping the character count, which can't know how wide a word draws.
+
+## D-375: The collector's screens look like a field guide
+
+Dean (2026-12-04) picked a light, paper-like look for the restyle and liked the field guide idea. Every panel the
+collector draws over the world (the team screen, the compendium, battles and the shop, the dialog box, the title menu
+and the HUD) is now cream paper with a brown binding, ink-brown text and an ochre accent for what the player does:
+
+- **Tokens.** `global.cosmos` names the palette (`--paper-top`, `--paper-bottom`, `--text`, `--muted`, `--accent`,
+  `--raise`, `--line`, `--binding`, `--shadow`, `--card-top`) and the four word colours, darkened so they read on paper.
+  Screens use the tokens instead of white-on-dark literals.
+- **What is picked.** A selected card or row is a white card with an ochre border, like a marked page; a focused button
+  takes a pale ochre wash.
+- **Kept.** The topic chips keep their eight tones, the main battle menu its four coloured buttons (now with white
+  labels set inside them), and the table screen its wooden host plate, dark speech box and chalkboard, which belong to
+  the room rather than the book.
+
+Not chosen: tidying the dark look (Dean's other options were that and a pixel-art frame).
+
+
+## D-376: A notepad pause list opens the field guide at the page picked, and every menu uses one set of keys
+
+Dean (2026-12-04) found that too many keyboard shortcuts were doing what menus should. He chose a plain pause list
+that looks like a notepad: picking a line opens the field guide at that page, and the guide's tabs flip from there.
+He didn't want a menu that opens at a fixed page and makes you tab to the one you want, because it is slow.
+
+- **Keys.** Esc or Start opens the notepad (`MENU`). Enter, Space or gamepad South confirms. Esc or gamepad East goes
+  back one level everywhere, and from a guide page returns to the notepad. Q and E, or the shoulder buttons, flip the
+  guide's tabs (`TAB_PREVIOUS`, `TAB_NEXT`). Pages turn with A and D or the triggers, so the shoulders no longer do two
+  jobs. The per-screen "done" keys (W, I, L, X) are gone, and so is the C key that switched the compendium's book.
+- **The notepad** (`modes/pause-mode.nyx`) lists Team, Monsters, Words, Save, and Title screen or Quit. Each line says
+  how many you have, and the cursor comes back to the line you last used.
+- **The field guide** (`modes/guide.nyx`) keeps one page per tab, built once, so opening a page or flipping to it
+  builds nothing new. A page asks for a tab change by naming it in `guideRequest` and closing itself; the mode below
+  opens the page it names.
+- **Shortcuts.** Tab and C still open the Team and Monsters pages from the world. No hint lists them.
+- **Engine.** A Chaos button with `autofocus={1}` takes focus when nothing has focus, so the notepad opens with its
+  remembered line focused.
+
+Not chosen: a book that opens at its last page with tabs to reach the others, which Dean found slow.
+
+## D-377: The engine eases Cosmos transitions and starts new nodes from `@starting-style`
+
+Dean (2026-12-04) wanted the menus to feel nicer to open and use. The engine now plays Cosmos's `transition` and
+`@starting-style`, which Cosmos already resolved:
+
+- **What eases.** Opacity, the offsets (`top`, `left`, `right`, `bottom`, `inset`, in pixels) and the background, border
+  and text colours, each over its transition's duration along `ease`, `linear`, `ease-in`, `ease-out` or
+  `ease-in-out` (`engine/src/chaosui/Motion.nox`).
+- **New nodes.** A node that appears with a `@starting-style` starts from it and eases to its style. A node without
+  one appears as it is.
+- **Following nodes.** Each node's motion is kept by its id from frame to frame, so a style change (focus moving to a
+  row) eases from where the last change had reached. An offset moves the node and everything inside it; it doesn't
+  change the layout around it.
+- **Input never waits.** Animations only change how a frame is drawn. The collector's menus open in 0.12 to 0.18
+  seconds, and the keys work from the first frame.
+
+Not chosen: easing `transform: scale`, which would need scaled text; it can follow.
+
+## D-378: Icons are illustrations, baked at up to 64 px and drawn on the paper
+
+Dean (2026-12-04) moved the icons from 16 px pixel art (D-371) to an illustrated field-guide look, and supplied the
+drawings as one atlas picture. It stays in the project files, with the script that slices it
+(`collector-ui/illustrated-icons/tools/slice-icon-atlas.py`). The script finds each drawing against the picture's
+background, cuts it out and writes a 128 px PNG into `games/collector/icons/` under the icon's existing name.
+
+- **The bake.** A drawing bigger than 64 px is shrunk by the smallest whole number of times that fits, averaging
+  colours by alpha so edges don't darken (`lantern:::icons:::ShrunkToFit`). The baked picture is 512 px wide.
+- **The atlas.** Icons up to 32 px are pixel art and are still blown up 4 times with hard edges. Bigger ones go in at
+  their own size, and the atlas's mip levels shrink them smoothly. Icons were already drawn in their own colours.
+- **The collector.** A topic in a row or on a button is its drawing straight on the paper, 32 px, with no coloured
+  pill; with its name (a detail pane) it is still a chip in the topic's colour. A compendium status is its drawing
+  alone. `german/freizeit`, `item-gear` and `status-caught` keep their pixel icons until Dean has drawings for them.
+
+Not chosen: keeping the coloured pills behind the drawings, which clashed with their own colours.
+
+## D-379: The collector's text is set in Kalam, a handwritten face
+
+Dean (2026-12-04) chose Kalam (Indian Type Foundry, SIL Open Font License 1.1) for the field guide's illustrated look.
+`games/collector/assets/fonts/Kalam-Regular.ttf` replaces Fira Sans in the collector's `game.json`, with its licence
+beside it as `Kalam-LICENSE.txt`, and the text-fit tests measure in it. It covers `ä ö ü ß`. The platformer keeps Fira
+Sans. Only the regular weight is used, since the overlay draws one font.

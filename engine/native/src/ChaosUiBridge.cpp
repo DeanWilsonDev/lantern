@@ -104,6 +104,7 @@ public:
     void ApplyPropDiff(const Equinox::ChaosPropDiff& Diff) override {
         if (Diff.ClassName) ClassName_ = *Diff.ClassName;
         if (Diff.Text) Text_ = *Diff.Text;
+        if (Diff.Icon) Icon_ = *Diff.Icon;
         if (Diff.OnPress) OnPress = *Diff.OnPress;
         if (Diff.OnRelease) OnRelease = *Diff.OnRelease;
         if (Diff.OnFocus) OnFocus = *Diff.OnFocus;
@@ -148,6 +149,8 @@ public:
     std::uint64_t            Id() const { return Id_; }
     Chaos::ChaosElementTag   Tag() const { return Tag_; }
     const std::string&       Text() const { return Text_; }
+    const std::string&       Icon() const { return Icon_; }
+    void                     SetIcon(std::string Name) { Icon_ = std::move(Name); }
     void                     SetClassName(std::string Name) { ClassName_ = std::move(Name); }
     void                     SetText(std::string Text) { Text_ = std::move(Text); }
 
@@ -166,6 +169,7 @@ private:
     UiNode*                                      Parent_{nullptr};
     std::string                                  ClassName_;
     std::string                                  Text_;
+    std::string                                  Icon_;
     std::vector<std::unique_ptr<Equinox::IWidget>> Children_;
 };
 
@@ -181,6 +185,7 @@ std::unique_ptr<UiNode> BuildNode(NodeRegistry& Registry, const Chaos::Component
     auto Built = std::make_unique<UiNode>(Registry, Node.Tag, ComponentRoot);
     if (const auto* Class = PropAs<std::string>(Node.Props, "class")) Built->SetClassName(*Class);
     if (const auto* Text = PropAs<std::string>(Node.Props, "text")) Built->SetText(*Text);
+    if (const auto* Icon = PropAs<std::string>(Node.Props, "icon")) Built->SetIcon(*Icon);
     if (const auto* Handler = PropAs<std::function<void()>>(Node.Props, "onPress")) Built->OnPress = *Handler;
     if (const auto* Handler = PropAs<std::function<void()>>(Node.Props, "onRelease")) Built->OnRelease = *Handler;
     if (const auto* Handler = PropAs<std::function<void()>>(Node.Props, "onFocus")) Built->OnFocus = *Handler;
@@ -238,6 +243,17 @@ void BindNumberAttributes(Cosmos::ResolvedStyle& Style, const std::unordered_map
         else if (Property == "bottom") Style.Bottom = Offset;
         else if (Property == "left") Style.Left = Offset;
     }
+}
+
+int32_t ToEasing(Cosmos::Easing Curve) {
+    switch (Curve) {
+        case Cosmos::Easing::Linear: return LANTERN_CHAOS_UI_LINEAR;
+        case Cosmos::Easing::EaseIn: return LANTERN_CHAOS_UI_EASE_IN;
+        case Cosmos::Easing::EaseOut: return LANTERN_CHAOS_UI_EASE_OUT;
+        case Cosmos::Easing::EaseInOut: return LANTERN_CHAOS_UI_EASE_IN_OUT;
+        case Cosmos::Easing::Ease: return LANTERN_CHAOS_UI_EASE;
+    }
+    return LANTERN_CHAOS_UI_EASE;
 }
 
 lantern_chaos_ui_style ExportStyle(const Cosmos::ResolvedStyle& Style) {
@@ -364,11 +380,43 @@ lantern_chaos_ui_style ExportStyle(const Cosmos::ResolvedStyle& Style) {
         Out.text_overflow = *Style.TextOverflowMode == Cosmos::TextOverflow::Ellipsis ? LANTERN_CHAOS_UI_ELLIPSIS : LANTERN_CHAOS_UI_CLIP;
         Mark(LANTERN_CHAOS_UI_SET_TEXT_OVERFLOW);
     }
+    if (Style.ScrollbarThumbColor) {
+        Out.scrollbar_thumb = ToColor(*Style.ScrollbarThumbColor);
+        Mark(LANTERN_CHAOS_UI_SET_SCROLLBAR_THUMB);
+    }
+    if (Style.ScrollbarTrackColor) {
+        Out.scrollbar_track = ToColor(*Style.ScrollbarTrackColor);
+        Mark(LANTERN_CHAOS_UI_SET_SCROLLBAR_TRACK);
+    }
+    if (Style.ScrollbarWidthLogical) {
+        Out.scrollbar_width = *Style.ScrollbarWidthLogical;
+        Mark(LANTERN_CHAOS_UI_SET_SCROLLBAR_WIDTH);
+    }
+    for (const Cosmos::Transition& Entry : Style.Transitions) {
+        const lantern_chaos_ui_transition Timing{Entry.DurationSeconds, ToEasing(Entry.Curve)};
+        const bool All = Entry.Property == "all";
+        if (All || Entry.Property == "opacity") {
+            Out.opacity_transition = Timing;
+            Out.set |= static_cast<std::uint64_t>(LANTERN_CHAOS_UI_SET_OPACITY_TRANSITION);
+        }
+        if (All || Entry.Property == "top" || Entry.Property == "right" || Entry.Property == "bottom" ||
+            Entry.Property == "left" || Entry.Property == "inset") {
+            Out.offset_transition = Timing;
+            Out.set |= static_cast<std::uint64_t>(LANTERN_CHAOS_UI_SET_OFFSET_TRANSITION);
+        }
+        if (All || Entry.Property == "background-color" || Entry.Property == "border-color" || Entry.Property == "color") {
+            Out.color_transition = Timing;
+            Out.set |= static_cast<std::uint64_t>(LANTERN_CHAOS_UI_SET_COLOR_TRANSITION);
+        }
+    }
     return Out;
 }
 
 lantern_chaos_ui_style MergeStyle(lantern_chaos_ui_style Base, const lantern_chaos_ui_style& Over) {
     auto Has = [&Over](lantern_chaos_ui_style_bits Bit) { return (Over.set & static_cast<std::uint64_t>(Bit)) != 0; };
+    if (Has(LANTERN_CHAOS_UI_SET_OPACITY_TRANSITION)) Base.opacity_transition = Over.opacity_transition;
+    if (Has(LANTERN_CHAOS_UI_SET_OFFSET_TRANSITION)) Base.offset_transition = Over.offset_transition;
+    if (Has(LANTERN_CHAOS_UI_SET_COLOR_TRANSITION)) Base.color_transition = Over.color_transition;
     if (Has(LANTERN_CHAOS_UI_SET_BACKGROUND)) Base.background = Over.background;
     if (Has(LANTERN_CHAOS_UI_SET_GRADIENT)) {
         Base.gradient_top    = Over.gradient_top;
@@ -404,6 +452,9 @@ lantern_chaos_ui_style MergeStyle(lantern_chaos_ui_style Base, const lantern_cha
     }
     if (Has(LANTERN_CHAOS_UI_SET_WHITE_SPACE)) Base.white_space = Over.white_space;
     if (Has(LANTERN_CHAOS_UI_SET_TEXT_OVERFLOW)) Base.text_overflow = Over.text_overflow;
+    if (Has(LANTERN_CHAOS_UI_SET_SCROLLBAR_THUMB)) Base.scrollbar_thumb = Over.scrollbar_thumb;
+    if (Has(LANTERN_CHAOS_UI_SET_SCROLLBAR_TRACK)) Base.scrollbar_track = Over.scrollbar_track;
+    if (Has(LANTERN_CHAOS_UI_SET_SCROLLBAR_WIDTH)) Base.scrollbar_width = Over.scrollbar_width;
     Base.set |= Over.set;
     return Base;
 }
@@ -511,11 +562,29 @@ struct lantern_chaos_ui {
         switch (Node->Tag()) {
             case Chaos::ChaosElementTag::Frame: Out.kind = LANTERN_CHAOS_UI_FRAME; break;
             case Chaos::ChaosElementTag::Text: Out.kind = LANTERN_CHAOS_UI_TEXT; break;
+            case Chaos::ChaosElementTag::Icon: Out.kind = LANTERN_CHAOS_UI_ICON; break;
+            case Chaos::ChaosElementTag::Scroll: Out.kind = LANTERN_CHAOS_UI_SCROLL; break;
+            case Chaos::ChaosElementTag::Inline:
+                Out.kind = Node->GetChildCount() == 0 && !Node->Text().empty() ? LANTERN_CHAOS_UI_TEXT : LANTERN_CHAOS_UI_INLINE;
+                break;
             default: Out.kind = LANTERN_CHAOS_UI_UNSUPPORTED; break;
         }
+        Out.keep_in_view = -1;
+        if (Out.kind == LANTERN_CHAOS_UI_SCROLL) {
+            const auto KeepInView = Node->Numbers.find("keepInView");
+            if (KeepInView != Node->Numbers.end() && KeepInView->second >= 0.0F) {
+                Out.keep_in_view = static_cast<int32_t>(KeepInView->second);
+            }
+        }
+        const auto Autofocus = Node->Numbers.find("autofocus");
+        Out.autofocus = Autofocus != Node->Numbers.end() && Autofocus->second > 0.0F ? 1 : 0;
         if (Out.kind == LANTERN_CHAOS_UI_TEXT) {
             Out.text        = Node->Text().data();
             Out.text_length = Node->Text().size();
+        }
+        if (Out.kind == LANTERN_CHAOS_UI_ICON) {
+            Out.text        = Node->Icon().data();
+            Out.text_length = Node->Icon().size();
         }
         if (Node->OnPress) Out.events |= LANTERN_CHAOS_UI_HAS_PRESS;
         if (Node->OnRelease) Out.events |= LANTERN_CHAOS_UI_HAS_RELEASE;
@@ -534,6 +603,12 @@ struct lantern_chaos_ui {
             BindNumberAttributes(Active, Node->Numbers);
             Out.has_active = 1;
             Out.active     = MergeStyle(Out.has_hover ? Out.hover : Out.style, ExportStyle(Active));
+        }
+        if (Resolved.Starting) {
+            Cosmos::ResolvedStyle Starting = *Resolved.Starting;
+            BindNumberAttributes(Starting, Node->Numbers);
+            Out.has_starting = 1;
+            Out.starting     = MergeStyle(Out.style, ExportStyle(Starting));
         }
 
         const auto ThisIndex = static_cast<int32_t>(Snapshot.size());

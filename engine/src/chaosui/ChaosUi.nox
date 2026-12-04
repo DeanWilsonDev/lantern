@@ -24,6 +24,8 @@ lantern:::chaosui :: namespace {
         pressed~ bool = false;
         released~ bool = false;
         held~ bool = false;
+        /** How far the wheel turned this frame; positive is away from the user, which scrolls up. */
+        wheel~ f32 = 0.0f;
     }
 
     /**
@@ -76,6 +78,19 @@ lantern:::chaosui :: namespace {
         directionMoveTo~ u64? = null;
         directionMoveX~ f32 = 0.0f;
         directionMoveY~ f32 = 0.0f;
+        /** Each scroll's offset, kept from frame to frame by its node id. */
+        scrollIds~ Array<u64>! = [];
+        scrollOffsets~ Array<f32>! = [];
+        /** The `keepInView` each scroll last scrolled to, so the wheel can move away from it until it changes. */
+        scrollKeeps~ Array<i32>! = [];
+        /** The focused button the scrolls last brought into view. */
+        focusScrolledTo~ u64? = null;
+        /** The UI scale of the last Draw, for wheel steps and hit tests between draws. */
+        lastScale~ f32 = 1.0f;
+        /** Where each node with transitions has got to, in node order, by id. */
+        motions~ Array<NodeMotion>! = [];
+        /** The time passed since the last Draw, for the transitions. */
+        pendingSeconds~ f32 = 0.0f;
 
         ChaosUi~: (made: raw ChaosUiC:::lantern_chaos_ui~*) {
             handle = made;
@@ -84,6 +99,10 @@ lantern:::chaosui :: namespace {
         !ChaosUi~: () {
             nodes.freeAll();
             delete rects;
+            delete scrollIds;
+            delete scrollOffsets;
+            delete scrollKeeps;
+            delete motions;
             unsafe {
                 ChaosUiC:::lantern_chaos_ui_destroy(handle);
                 chaosUiRunning = false;
@@ -212,10 +231,14 @@ lantern:::chaosui :: namespace {
             if rects.length() != nodes.length() {
                 return null;
             }
+            styles: Array<Style>! = ChosenStyles();
+            defer delete styles;
+            clips: Array<NodeClip>! = NodeClips(nodes, styles, rects, lastScale);
+            defer delete clips;
             index~ usize = nodes.length();
             while index > 0 {
                 index -= 1;
-                if nodes[index].focusable && rects[index].Contains(point) {
+                if nodes[index].focusable && rects[index].Contains(point) && (!clips[index].clipped || clips[index].rect.Contains(point)) {
                     return nodes[index].id;
                 }
             }
@@ -260,7 +283,7 @@ lantern:::chaosui :: namespace {
         }
 
         /**
-         * Handles a frame of input. The first focusable button gets focus if nothing has it. A direction moves focus to
+         * Handles a frame of input. The first focusable button (or the one marked `autofocus`) gets focus if nothing has it. A direction moves focus to
          * the nearest button that way (NearestButton), or straight back where the last direction came from when it is
          * the opposite one, and then previous and next are ignored for the frame; previous
          * and next move focus around the buttons, wrapping; the mouse follows FollowPointer; confirm presses and releases the focused
@@ -268,6 +291,11 @@ lantern:::chaosui :: namespace {
          */
         Navigate~: (uiNavigation: Navigation) -> void {
             pressed = false;
+            if pointer := uiNavigation.pointer {
+                if pointer.wheel != 0.0f {
+                    ScrollWheelAt(pointer.position, pointer.wheel);
+                }
+            }
             buttons~ Array<u64>! = [];
             defer delete buttons;
             for node in nodes {
@@ -295,8 +323,19 @@ lantern:::chaosui :: namespace {
                 }
             }
             if focusedPosition == null {
-                focused = buttons[0];
-                focusedPosition = 0;
+                firstPosition~ usize = 0;
+                position~ usize = 0;
+                for node in nodes {
+                    if node.focusable {
+                        if node.autofocus {
+                            firstPosition = position;
+                            break;
+                        }
+                        position += 1;
+                    }
+                }
+                focused = buttons[firstPosition];
+                focusedPosition = firstPosition;
             }
             stepX: f32 = (uiNavigation.right ? 1.0f : 0.0f) - (uiNavigation.left ? 1.0f : 0.0f);
             stepY: f32 = (uiNavigation.down ? 1.0f : 0.0f) - (uiNavigation.up ? 1.0f : 0.0f);
@@ -375,6 +414,161 @@ lantern:::chaosui :: namespace {
                 }
             }
             LinkChildren(nodes.borrow().mutable());
+            for index~ usize = 0; index < nodes.length(); index++ {
+                if nodes[index].kind == NodeKind:::Scroll {
+                    if position := ScrollPosition(nodes[index].id) {
+                        nodes[index].scrollOffset = scrollOffsets[position];
+                    }
+                }
+            }
+        }
+
+        /** Where a scroll's id is in `scrollIds`, or null for a scroll not seen before. */
+        ScrollPosition :: (id: u64) -> usize? {
+            for position~ usize = 0; position < scrollIds.length(); position++ {
+                if scrollIds[position] == id {
+                    return position;
+                }
+            }
+            return null;
+        }
+
+        /**
+         * Moves each scroll so that what it should show is in view, then remembers every scroll's offset by id. A scroll
+         * brings its `keepInView` child into view when that number changes (or it first appears), and the focused
+         * button into view when focus moves to one inside it; between those the wheel moves it freely. Every offset is
+         * kept between the top and the last screenful. Inner scrolls go first, and an outer scroll places its target where
+         * the inner scrolls' new offsets put it. True when an offset changed, so the tree must be laid out again.
+         */
+        ScrollIntoView~: (styles: Array<Style>, laidOut: Array<Rect>, scale: f32) -> bool {
+            changed~ bool = false;
+            keptIds~ Array<u64>! = [];
+            keptOffsets~ Array<f32>! = [];
+            keptKeeps~ Array<i32>! = [];
+            focusMoved~ bool = false;
+            if current := focused {
+                focusMoved = (focusScrolledTo ?? 0) != current || focusScrolledTo == null;
+            }
+            movedScrolls~ Array<usize>! = [];
+            defer delete movedScrolls;
+            movedBy~ Array<f32>! = [];
+            defer delete movedBy;
+            for reversed~ usize = nodes.length(); reversed > 0; reversed-- {
+                index: usize = reversed - 1;
+                if nodes[index].kind != NodeKind:::Scroll {
+                    continue;
+                }
+                shown: Rect = ContentRect(nodes[index].kind == NodeKind:::Scroll, styles[index], laidOut[index], scale);
+                viewport: f32 = shown.Size().y;
+                extent: f32 = ScrollExtent(nodes, styles, laidOut, index, scale);
+                offset~ f32 = nodes[index].scrollOffset;
+                previousKeep~ i32 = -2;
+                if position := ScrollPosition(nodes[index].id) {
+                    previousKeep = scrollKeeps[position];
+                }
+                keep: i32 = nodes[index].keepInView;
+                target~ usize? = null;
+                if keep >= 0 && keep != previousKeep {
+                    flowNumber~ i32 = 0;
+                    for child in nodes[index].children {
+                        if !styles[child].IsOutOfFlow() {
+                            if flowNumber == keep {
+                                target = child;
+                            }
+                            flowNumber++;
+                        }
+                    }
+                }
+                if focusMoved {
+                    if current := focused {
+                        for candidate~ usize = index + 1; candidate < nodes.length(); candidate++ {
+                            if nodes[candidate].id == current && IsInside(candidate, index) {
+                                target = candidate;
+                            }
+                        }
+                    }
+                }
+                if shownChild := target {
+                    margin: Insets = styles[shownChild].margin.Scaled(scale);
+                    innerShift~ f32 = 0.0f;
+                    for moved~ usize = 0; moved < movedScrolls.length(); moved++ {
+                        if movedScrolls[moved] != index && IsInside(shownChild, movedScrolls[moved]) && shownChild != movedScrolls[moved] {
+                            innerShift += movedBy[moved];
+                        }
+                    }
+                    top: f32 = laidOut[shownChild].min.y + innerShift - margin.top - shown.min.y + offset;
+                    bottom: f32 = laidOut[shownChild].max.y + innerShift + margin.bottom - shown.min.y + offset;
+                    if top < offset {
+                        offset = top;
+                    } else if bottom > offset + viewport {
+                        offset = bottom - viewport;
+                    }
+                }
+                offset = Math:::clamp(offset, 0.0f, Math:::max(extent - viewport, 0.0f));
+                if offset != nodes[index].scrollOffset {
+                    movedScrolls.push(index);
+                    movedBy.push(nodes[index].scrollOffset - offset);
+                    nodes[index].scrollOffset = offset;
+                    changed = true;
+                }
+                keptIds.push(nodes[index].id);
+                keptOffsets.push(offset);
+                keptKeeps.push(keep);
+            }
+            if focusMoved {
+                focusScrolledTo = focused;
+            }
+            delete scrollIds;
+            delete scrollOffsets;
+            delete scrollKeeps;
+            scrollIds = keptIds!;
+            scrollOffsets = keptOffsets!;
+            scrollKeeps = keptKeeps!;
+            return changed;
+        }
+
+        /** True when node `index` is `ancestor` or sits somewhere inside it. */
+        IsInside :: (index: usize, ancestor: usize) -> bool {
+            current~ usize? = index;
+            while true {
+                guard at := current return false;
+                if at == ancestor {
+                    return true;
+                }
+                current = nodes[at].parent;
+            }
+            return false;
+        }
+
+        /**
+         * Turns the wheel over the innermost scroll under the point: WHEEL_STEP logical pixels a notch, away from the user
+         * scrolling up. The offset is kept in range at the next Draw.
+         */
+        ScrollWheelAt~: (point: Vec2, wheel: f32) -> void {
+            if rects.length() != nodes.length() {
+                return;
+            }
+            styles: Array<Style>! = ChosenStyles();
+            defer delete styles;
+            clips: Array<NodeClip>! = NodeClips(nodes, styles, rects, lastScale);
+            defer delete clips;
+            index~ usize = nodes.length();
+            while index > 0 {
+                index -= 1;
+                if nodes[index].kind != NodeKind:::Scroll {
+                    continue;
+                }
+                shown: Rect = ContentRect(nodes[index].kind == NodeKind:::Scroll, styles[index], rects[index], lastScale);
+                if !shown.Contains(point) || (clips[index].clipped && !clips[index].rect.Contains(point)) {
+                    continue;
+                }
+                offset: f32 = Math:::max(nodes[index].scrollOffset - wheel * WHEEL_STEP * lastScale, 0.0f);
+                nodes[index].scrollOffset = offset;
+                if position := ScrollPosition(nodes[index].id) {
+                    scrollOffsets[position] = offset;
+                }
+                return;
+            }
         }
 
         /**
@@ -407,6 +601,8 @@ lantern:::chaosui :: namespace {
             defer delete styles;
             shown~ Array<bool>! = [];
             defer delete shown;
+            clips: Array<NodeClip>! = NodeClips(nodes, styles, rects, scale);
+            defer delete clips;
             for index~ usize = 0; index < nodes.length(); index++ {
                 visible~ bool = styles[index].opacity > 0.0f;
                 if parent := nodes[index].parent {
@@ -417,12 +613,22 @@ lantern:::chaosui :: namespace {
                     continue;
                 }
                 isText: bool = nodes[index].kind == NodeKind:::Text && nodes[index].text.length() > 0;
-                if !isText && !DrawsBox(styles[index]) {
+                isIcon: bool = nodes[index].kind == NodeKind:::Icon;
+                if !isText && !isIcon && !DrawsBox(styles[index]) {
                     continue;
                 }
                 drawn~ Rect = rects[index];
                 if isText {
                     drawn = DrawnTextRect(font, nodes[index].text, styles[index], rects[index], scale);
+                } else if isIcon {
+                    square: Rect = DrawnIconRect(styles[index], rects[index], scale);
+                    drawn = square;
+                    if DrawsBox(styles[index]) {
+                        drawn = Rect {
+                            min: Vec2 { x: Math:::min(square.min.x, rects[index].min.x), y: Math:::min(square.min.y, rects[index].min.y) },
+                            max: Vec2 { x: Math:::max(square.max.x, rects[index].max.x), y: Math:::max(square.max.y, rects[index].max.y) }
+                        };
+                    }
                 }
                 panel~ Rect = Rect:::FromSize(Vec2 { x: 0.0f, y: 0.0f }, screen);
                 panelName~ string = "the screen";
@@ -442,10 +648,22 @@ lantern:::chaosui :: namespace {
                         searching = false;
                     }
                 }
+                if clips[index].clipped {
+                    clip: Rect = clips[index].rect;
+                    if drawn.max.y <= clip.min.y || drawn.min.y >= clip.max.y {
+                        continue;
+                    }
+                }
                 right: f32 = drawn.max.x - panel.max.x;
                 left: f32 = panel.min.x - drawn.min.x;
-                bottom: f32 = drawn.max.y - panel.max.y;
-                top: f32 = panel.min.y - drawn.min.y;
+                visibleTop~ f32 = drawn.min.y;
+                visibleBottom~ f32 = drawn.max.y;
+                if clips[index].clipped {
+                    visibleTop = Math:::max(visibleTop, clips[index].rect.min.y);
+                    visibleBottom = Math:::min(visibleBottom, clips[index].rect.max.y);
+                }
+                bottom: f32 = visibleBottom - panel.max.y;
+                top: f32 = panel.min.y - visibleTop;
                 worst: f32 = Math:::max(Math:::max(right, left), Math:::max(bottom, top));
                 if worst > OVERFLOW_TOLERANCE {
                     side~ string = "top";
@@ -456,7 +674,9 @@ lantern:::chaosui :: namespace {
                     } else if worst == bottom {
                         side = "bottom";
                     }
-                    if isText {
+                    if isIcon {
+                        found.push(`the icon "${nodes[index].text}" passes ${panelName} on the ${side} by ${i32(Math:::ceil(worst))} px`);
+                    } else if isText {
                         found.push(`"${nodes[index].text}" passes ${panelName} on the ${side} by ${i32(Math:::ceil(worst))} px`);
                     } else {
                         found.push(`the box of "${FirstText(nodes, index)}" passes ${panelName} on the ${side} by ${i32(Math:::ceil(worst))} px`);
@@ -530,12 +750,96 @@ lantern:::chaosui :: namespace {
          * everything into the overlay.
          */
         Draw~: (overlay: lantern:::renderer:::Overlay~*, screen: Vec2, scale: f32) -> void {
-            styles: Array<Style>! = ChosenStyles();
-            laidOut: Array<Rect>! = LayOut(nodes, styles, screen, scale, overlay->font);
+            styles~ Array<Style>! = ChosenStyles();
+            offsets: Array<Vec2>! = Animate(styles);
+            defer delete offsets;
+            lastScale = scale;
+            laidOut~ Array<Rect>! = LayOut(nodes, styles, screen, scale, overlay->font);
+            if ScrollIntoView(styles, laidOut, scale) {
+                delete laidOut;
+                laidOut = LayOut(nodes, styles, screen, scale, overlay->font);
+            }
+            MoveByOffsets(laidOut, styles, offsets, scale);
             DrawNodes(nodes, styles, laidOut, overlay, scale);
             delete rects;
             rects = laidOut!;
             delete styles;
+        }
+
+        /**
+         * Lets the transitions run on by `seconds` at the next Draw.
+         */
+        Advance~: (seconds: f32) -> void {
+            pendingSeconds += Math:::max(seconds, 0.0f);
+        }
+
+        /**
+         * Runs every node's transitions on by the time passed since the last Draw: each eases toward its chosen style
+         * (and a node seen for the first time starts from its `@starting-style`). Puts the eased opacity and colours into
+         * `styles`, and returns how far each node is moved from where layout puts it, in logical pixels.
+         */
+        Animate~: (styles: Array<Style>!~*) -> Array<Vec2>! {
+            frameSeconds: f32 = pendingSeconds;
+            pendingSeconds = 0.0f;
+            offsets~ Array<Vec2>! = [];
+            kept~ Array<NodeMotion>! = [];
+            searchFrom~ usize = 0;
+            for index~ usize = 0; index < nodes.length(); index++ {
+                nodeId: u64 = nodes[index].id;
+                starting: Style? = nodes[index].starting;
+                target: Style = styles[index];
+                previous~ NodeMotion? = null;
+                for step~ usize = 0; step < motions.length(); step++ {
+                    position: usize = (searchFrom + step) % motions.length();
+                    if motions[position].id == nodeId {
+                        previous = motions[position];
+                        searchFrom = position + 1;
+                        break;
+                    }
+                }
+                motion~ NodeMotion? = null;
+                if earlier := previous {
+                    motion = MotionToward(earlier, target, frameSeconds);
+                } else if start := starting {
+                    motion = MotionToward(StartingMotion(nodeId, start, target), target, 0.0f);
+                } else if HasTransitions(target) {
+                    motion = StartingMotion(nodeId, target, target);
+                }
+                if moving := motion {
+                    styles[index] = StyleInMotion(target, moving);
+                    offsets.push(Vec2 { x: moving.offsetX.Value() - OffsetXOf(target), y: moving.offsetY.Value() - OffsetYOf(target) });
+                    kept.push(moving);
+                } else {
+                    offsets.push(Vec2 { x: 0.0f, y: 0.0f });
+                }
+            }
+            delete motions;
+            motions = kept!;
+            return offsets!;
+        }
+
+        /**
+         * Moves each node, and everything inside it, by its transition offset (logical pixels at `scale`). A fixed node is
+         * placed against the screen, so it moves by its own offset only, not its parent's.
+         */
+        MoveByOffsets :: (laidOut: Array<Rect>!~*, styles: Array<Style>, offsets: Array<Vec2>, scale: f32) -> void {
+            total~ Array<Vec2>! = [];
+            defer delete total;
+            for index~ usize = 0; index < nodes.length(); index++ {
+                moved~ Vec2 = Vec2 { x: offsets[index].x * scale, y: offsets[index].y * scale };
+                if parent := nodes[index].parent {
+                    if styles[index].position != Position:::Fixed {
+                        moved = Vec2 { x: moved.x + total[parent].x, y: moved.y + total[parent].y };
+                    }
+                }
+                total.push(moved);
+                if moved.x != 0.0f || moved.y != 0.0f {
+                    laidOut[index] = Rect {
+                        min: Vec2 { x: laidOut[index].min.x + moved.x, y: laidOut[index].min.y + moved.y },
+                        max: Vec2 { x: laidOut[index].max.x + moved.x, y: laidOut[index].max.y + moved.y }
+                    };
+                }
+            }
         }
 
         /**
@@ -582,6 +886,9 @@ lantern:::chaosui :: namespace {
      * How many pixels text may pass its panel before TextOverflows reports it: a pixel, for rounding.
      */
     OVERFLOW_TOLERANCE: f32 : 1.0f;
+
+    /** How far one notch of the mouse wheel scrolls a scroll, in logical pixels. */
+    WHEEL_STEP: f32 : 48.0f;
 
     /**
      * True when a style draws a box people see: a background, a gradient or a border.

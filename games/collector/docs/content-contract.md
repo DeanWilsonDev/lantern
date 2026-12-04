@@ -92,6 +92,7 @@ Defaults are in brackets. A field left out takes its default.
 | `meaningSortKinds` | list of text [] | The `kind`s an item in a sort by meaning may be; any when empty. |
 | `meaningSortAlsoAllowed` | list of text [] | Item texts a sort by meaning takes whatever their kind. |
 | `meaningSortAmbiguous` | list of text [] | Item texts that fit more than one meaning, which no sort by meaning may use. |
+| `topicIcons` | list of `{ topic, icon }` [] | Each topic's icon, by its name in the game's icons (`german/essen` is `icons/german/essen.png`). A chip in a row, card or button then shows just the icon, and a detail pane the icon and the name. |
 | `topicShortNames` | list of `{ topic, short }` [] | A shorter name for a topic in the chips of rows, cards and buttons ("Gesell." for "Gesellschaft"). Detail panes show the whole name. |
 
 ### Definition
