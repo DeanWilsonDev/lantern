@@ -3831,3 +3831,18 @@ Dean (2026-12-04): "finish everything that was started", the team page slice of 
 
 **Why:** the plan's principles 2 and 3: actions live in a menu on the thing you picked, and details sit a step away.
 Not reviewed by Dean: the menu sitting in the middle of the page rather than beside the card.
+
+## D-387: The bag is a page of the field guide, and asks who an item is for
+
+Dean (2026-12-04): "finish everything that was started", the Bag slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../bag-page-with-who-for`.
+
+- The field guide's tabs are Team, Bag, Monsters, Words, and the pause list has a Bag line after Team.
+- The page lists everything carried, pocket by pocket (Food, Boosts, Scrolls, Nets, Gear), with the item under the
+  cursor on the right: its pocket, how many, its description and what Enter does with it.
+- **Enter on food, a boost or a scroll asks "who for?"**: a small notepad (the team page's action menu, now
+  `action-menu.chaos`) lists the team with their health, and the monster picked gets the item, with the same rules as
+  the team page's Items. Enter on the bike gets on or off it; on a net or the running shoes it says how they're used.
+- The battle keeps its own Bag menu for now. Making it the same page is its own card.
+
+**Why:** the plan's principle 2: you have an apple, who needs it. Not reviewed by Dean: the pocket names and order.
