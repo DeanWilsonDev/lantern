@@ -26,10 +26,16 @@ WordColours :: import WordColours;
 //   (a monster knows it) or learnt (a monster knows it at the top word level): the colours the text boxes use. By
 //   default it lists only the words met; the status filter can show the rest as "???".
 //
-// Up and down move along the list, and left and right (or A and D, or the triggers) turn a page. Q and E (the shoulder
-// buttons) flip to the tab beside it. X opens the filters: left and right choose one, up and down change it. S (Y on a
-// gamepad) searches: letter keys type, Backspace takes one off; on a gamepad, up and down pick a letter, A adds it and X
-// takes one off. Esc leaves the filters or the search, and from the list goes back.
+// The list scrolls: up and down move along it, and left and right (or A and D, or the triggers) jump ten entries. Only
+// the entries near the cursor are built, so a book of thousands of words opens as fast as a short one. A run of entries
+// not met yet is one row ("No. 004–009, not seen yet"). The position shows once, at the top right ("12 of 177").
+//
+// Above the list is one Filter button that says what is filtered ("Filter: Caught, Essen"). Up from the first entry
+// reaches it and Enter opens the filter panel: left and right choose a filter, up and down change it, and the last
+// chip, Search, takes letters (Enter on it starts typing; Backspace takes one off; on a gamepad, up and down pick a
+// letter, A adds it and X takes one off). Esc leaves the panel or the search, and from the list goes back. X and S
+// (Y on a gamepad) are quiet shortcuts to the panel and the search. Q and E (the shoulder buttons) flip to the tab
+// beside it.
 CompendiumMode :: class : lantern:::modes:::Mode {
 public:
     game~ CollectorGame;
@@ -42,11 +48,15 @@ public:
     wordChoices~ Array<i32> = [0, 0, 0, 0, 0];
     search~ string = "";
     letterCursor~ i32 = 0;
+    // Where Esc or Enter leaves the search for: the filter panel when it was opened from there, else the list.
+    searchReturn~ string = "list";
     tab~ string = "";
 
     static BOOK_MONSTERS :: "monsters";
     static BOOK_WORDS :: "words";
     static PAGE_SIZE :: 10;
+    static ROW_WINDOW_STEP :: 20;
+    static FILTER_BUTTON :: -1;
     static ROW_GLOSS_CHARACTERS :: 26;
 
     static MONSTER_STATUSES :: ["All", "Seen", "Caught", "Not caught", "Not seen"];
@@ -104,6 +114,10 @@ public:
 
 private:
     matches~ Array<i32> = [];
+    // Where each entry of `matches` ends: the same position for one entry, the last of a run not met yet for a row
+    // standing for several.
+    runEnds~ Array<i32> = [];
+    runCounts~ Array<i32> = [];
     knownLevels~ Dictionary<string, i32> = {};
     closing~ bool = false;
 
@@ -122,25 +136,33 @@ private:
         if lantern:::input:::IsPressed(InputSettings:::COMPENDIUM_SEARCH) {
             UiSound:::Play(UiSound:::SELECT);
             focus = "search";
+            searchReturn = "list";
             return true;
         }
-        guard matches.length() > 0 return false;
+        if cursor == FILTER_BUTTON && lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
+            UiSound:::Play(UiSound:::SELECT);
+            focus = "filters";
+            filterCursor = 0;
+            return true;
+        }
         before := cursor;
         paged~ bool = false;
+        last := matches.length() - 1;
         if lantern:::input:::IsPressed(InputSettings:::MENU_UP) {
-            cursor = (cursor + matches.length() - 1) % matches.length();
+            cursor = cursor == FILTER_BUTTON ? last : cursor - 1;
         }
         if lantern:::input:::IsPressed(InputSettings:::MENU_DOWN) {
-            cursor = (cursor + 1) % matches.length();
+            cursor = cursor >= last ? FILTER_BUTTON : cursor + 1;
         }
         if lantern:::input:::IsPressed(InputSettings:::PAGE_PREVIOUS) || lantern:::input:::IsPressed(InputSettings:::MENU_LEFT) {
             cursor = Math:::max(cursor - PAGE_SIZE, 0);
             paged = true;
         }
         if lantern:::input:::IsPressed(InputSettings:::PAGE_NEXT) || lantern:::input:::IsPressed(InputSettings:::MENU_RIGHT) {
-            cursor = Math:::min(cursor + PAGE_SIZE, matches.length() - 1);
+            cursor = Math:::min(cursor + PAGE_SIZE, Math:::max(last, 0));
             paged = true;
         }
+        cursor = Math:::clamp(cursor, FILTER_BUTTON, Math:::max(last, 0));
         if cursor != before {
             UiSound:::Play(paged ? UiSound:::PAGE_TURN : UiSound:::MOVE);
         }
@@ -148,12 +170,19 @@ private:
     }
 
     UpdateFilters~: () -> bool {
+        onSearch := filterCursor == FilterCount();
+        if onSearch && lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
+            UiSound:::Play(UiSound:::SELECT);
+            focus = "search";
+            searchReturn = "filters";
+            return true;
+        }
         if lantern:::input:::IsPressed(InputSettings:::BACK) || lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
             UiSound:::Play(UiSound:::BACK);
             focus = "list";
             return true;
         }
-        count := FilterCount();
+        count := FilterCount() + 1;
         guard count > 0 return false;
         if lantern:::input:::IsPressed(InputSettings:::MENU_LEFT) {
             UiSound:::Play(UiSound:::MOVE);
@@ -172,7 +201,7 @@ private:
         if lantern:::input:::IsPressed(InputSettings:::MENU_DOWN) {
             step = 1;
         }
-        guard step != 0 return false;
+        guard step != 0 && !onSearch return false;
         choiceCount := FilterOptions(filterCursor).length();
         guard choiceCount > 0 return false;
         UiSound:::Play(UiSound:::MOVE);
@@ -184,11 +213,11 @@ private:
 
     UpdateSearch~: () -> bool {
         if lantern:::input:::IsPressed(InputSettings:::BACK) {
-            focus = "list";
+            focus = searchReturn;
             return true;
         }
         if !game.ui.gamepad && lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
-            focus = "list";
+            focus = searchReturn;
             return true;
         }
         typed~ string = InputSettings:::PressedLetter();
@@ -292,8 +321,33 @@ private:
     // ---- matching
 
     Refilter~: () -> void {
-        matches = book == BOOK_MONSTERS ? MonsterMatches() : WordMatches();
-        cursor = Math:::clamp(cursor, 0, Math:::max(matches.length() - 1, 0));
+        found := book == BOOK_MONSTERS ? MonsterMatches() : WordMatches();
+        entries~ Array<i32> = [];
+        ends~ Array<i32> = [];
+        counts~ Array<i32> = [];
+        place~ i32 = 0;
+        while place < found.length() {
+            runEnd~ i32 = place;
+            if IsHidden(found[place]) {
+                while runEnd + 1 < found.length() && IsHidden(found[runEnd + 1]) {
+                    runEnd++;
+                }
+            }
+            entries.add(found[place]);
+            ends.add(found[runEnd]);
+            counts.add(runEnd - place + 1);
+            place = runEnd + 1;
+        }
+        matches = entries;
+        runEnds = ends;
+        runCounts = counts;
+        cursor = Math:::clamp(cursor, FILTER_BUTTON, Math:::max(matches.length() - 1, 0));
+    }
+
+    // Whether the entry at `position` hasn't been met: a monster not seen, or a word not met.
+    IsHidden :: (position: i32) -> bool {
+        guard book == BOOK_MONSTERS return WordStatus(game.compendium.wordIds[position]) == WordColours:::UNKNOWN;
+        return !game.progress.seen.contains(game.compendium.monsterIds[position]);
     }
 
     MonsterMatches~: () -> Array<i32> {
@@ -411,32 +465,75 @@ private:
         ];
         filters~ Array<CompendiumFilterView> = [];
         names := FilterNames();
+        active~ Array<string> = [];
         for place~ i32 = 0; place < FilterCount(); place++ {
             options := FilterOptions(place);
             choice := Math:::clamp(Choice(place), 0, Math:::max(options.length() - 1, 0));
+            value := options.length() > 0 ? options[choice] : "";
             filters.add({
                 label: names[FilterAt(place)],
-                value: options.length() > 0 ? options[choice] : "",
+                value: value,
                 selected: focus == "filters" && place == filterCursor,
                 active: choice != 0
             });
+            if choice != 0 {
+                active.add(value);
+            }
         }
-        first := (cursor / PAGE_SIZE) * PAGE_SIZE;
-        last := Math:::min(first + PAGE_SIZE, matches.length());
+        filters.add({ label: "Search", value: search == "" ? "…" : search, selected: focus == "filters" && filterCursor == FilterCount(), active: search != "" });
+        if search != "" {
+            active.add(`"${search}"`);
+        }
+        filterText := active.length() == 0 ? "Filter: none" : `Filter: ${Joined(active, ", ")}`;
+        shownCursor := Math:::max(cursor, 0);
+        first := Math:::max((shownCursor / ROW_WINDOW_STEP - 1) * ROW_WINDOW_STEP, 0);
+        last := Math:::min(first + ROW_WINDOW_STEP * 3, matches.length());
         rows~ Array<CompendiumRowView> = [];
         for place~ i32 = first; place < last; place++ {
-            rows.add(book == BOOK_MONSTERS ? MonsterRow(matches[place], place == cursor) : WordRow(matches[place], place == cursor));
+            rows.add(Row(place, place == cursor));
         }
         detail: CompendiumDetailView = matches.length() == 0
             ? { name: "Nothing here", lines: Add([], "", book == BOOK_WORDS && wordChoices[0] == 0 && search == "" ? "No words met yet: talk to people and read signs." : "Nothing matches these filters.") }
-            : (book == BOOK_MONSTERS ? MonsterDetail(matches[cursor]) : WordDetail(matches[cursor]));
-        pages := Math:::max(1, (matches.length() + PAGE_SIZE - 1) / PAGE_SIZE);
-        pageText := matches.length() == 0 ? "" : `${cursor + 1:d} / ${matches.length():d}   Page ${cursor / PAGE_SIZE + 1:d} / ${pages:d}`;
+            : Detail(shownCursor);
+        pageText := matches.length() == 0 || cursor == FILTER_BUTTON ? "" : `${cursor + 1:d} of ${matches.length():d}`;
         searchText := focus == "search"
             ? (game.ui.gamepad ? `Search: ${search}[${InputSettings:::LETTERS.substring(letterCursor, 1)}]` : `Search: ${search}_`)
             : (search == "" ? "" : `Search: ${search}`);
         game.ui.SetGuideTabs(GuideTab:::Views(book));
         game.ui.SetCompendium("Compendium", Subtitle(), pageText, books, filters, searchText, rows, detail, Hints());
+        game.ui.SetCompendiumFilter(filterText, cursor == FILTER_BUTTON || focus != "list", focus == "filters" || focus == "search", shownCursor - first);
+    }
+
+    // The row for entry `place`: one monster or word, or a run not met yet.
+    Row :: (place: i32, selected: bool) -> CompendiumRowView {
+        position := matches[place];
+        runEnd := runEnds[place];
+        guard runEnd != position return book == BOOK_MONSTERS ? MonsterRow(position, selected) : WordRow(position, selected);
+        count := RunLength(place);
+        return {
+            number: book == BOOK_MONSTERS ? `No. ${Padded(position + 1, 3)}–${Padded(runEnd + 1, 3)}` : "",
+            name: "???",
+            gloss: book == BOOK_MONSTERS ? "not seen yet" : `${count:d} words not met yet`,
+            hidden: true,
+            selected: selected
+        };
+    }
+
+    Detail~: (place: i32) -> CompendiumDetailView {
+        position := matches[place];
+        guard runEnds[place] == position return {
+            number: book == BOOK_MONSTERS ? `No. ${Padded(position + 1, 3)}–${Padded(runEnds[place] + 1, 3)}` : "",
+            name: "???",
+            hidden: true,
+            lines: Add([], "", book == BOOK_MONSTERS
+                ? `${RunLength(place):d} monsters not seen yet. Look in tall grass, caves and water.`
+                : `${RunLength(place):d} words not met yet. Talk to people, read signs, battle and catch monsters.`)
+        };
+        return book == BOOK_MONSTERS ? MonsterDetail(position) : WordDetail(position);
+    }
+
+    RunLength :: (place: i32) -> i32 {
+        return runCounts[place];
     }
 
     Subtitle :: () -> string {
@@ -464,7 +561,7 @@ private:
 
     Hints :: () -> Array<KeyHint> {
         if focus == "filters" {
-            return [{ key: "Left/Right", action: "filter" }, { key: "Up/Down", action: "change" }, { key: "Esc", action: "done" }];
+            return [{ key: "Left/Right", action: "choose" }, { key: "Up/Down", action: "change" }, { key: "Esc", action: "done" }];
         }
         if focus == "search" && game.ui.gamepad {
             return [{ key: "Up/Down", action: "letter" }, { key: "Enter", action: "add" }, { key: "Backspace", action: "erase" }, { key: "Esc", action: "done" }];
@@ -472,13 +569,10 @@ private:
         if focus == "search" {
             return [{ key: "A-Z", action: "type" }, { key: "Backspace", action: "erase" }, { key: "Enter", action: "done" }];
         }
-        return [
-            { key: "Up/Down", action: "choose" },
-            { key: "A/D", action: "page" },
-            { key: "X", action: "filters" },
-            { key: "S", action: "search" },
-            { key: "Esc", action: "close" }
-        ];
+        if cursor == FILTER_BUTTON {
+            return [{ key: "Enter", action: "filter" }, { key: "Esc", action: "back" }];
+        }
+        return [{ key: "Up/Down", action: "choose" }, { key: "Esc", action: "back" }];
     }
 
     MonsterRow :: (position: i32, selected: bool) -> CompendiumRowView {

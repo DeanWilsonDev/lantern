@@ -3814,6 +3814,57 @@ Dean (2026-12-04) approved layered audio and paper sounds for the field guide. C
 every area has sound now and the packs stay unchanged. Not reviewed by Dean: every placeholder's sound, the layer levels,
 the five-tile alert distance, the half-volume duck for the guide, and which weather maps to which bed.
 
+## D-386: A monster's actions are a menu on it, and the team page is short
+
+Dean (2026-12-04): "finish everything that was started", the team page slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../team-page-action-menu-and-summary`.
+
+- **Enter on a monster opens its action menu**, a small notepad over the page titled with its name: Summary, Words,
+  Items, What it learns, and Make lead (a party member that isn't first) or Bring along (someone waiting at the inn).
+  The lines are buttons, as on the pause list, so the arrows, Enter and the mouse all work; Esc closes it. It reopens on
+  the line picked last.
+- **The page's right side is short:** health, experience and the words in use. **Summary** adds the description, attack
+  and speed, the next word and evolution. Esc goes back from it to the page.
+- Enter no longer makes a monster lead straight away. W, I and L stay as quiet shortcuts to Words, Items and What it
+  learns, and the hints list only Enter, A/D when there are pages, and Esc.
+- The header's seen, caught, words and badges stay until the Player page takes them (the Map and Player slice).
+
+**Why:** the plan's principles 2 and 3: actions live in a menu on the thing you picked, and details sit a step away.
+Not reviewed by Dean: the menu sitting in the middle of the page rather than beside the card.
+
+## D-387: The bag is a page of the field guide, and asks who an item is for
+
+Dean (2026-12-04): "finish everything that was started", the Bag slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../bag-page-with-who-for`.
+
+- The field guide's tabs are Team, Bag, Monsters, Words, and the pause list has a Bag line after Team.
+- The page lists everything carried, pocket by pocket (Food, Boosts, Scrolls, Nets, Gear), with the item under the
+  cursor on the right: its pocket, how many, its description and what Enter does with it.
+- **Enter on food, a boost or a scroll asks "who for?"**: a small notepad (the team page's action menu, now
+  `action-menu.chaos`) lists the team with their health, and the monster picked gets the item, with the same rules as
+  the team page's Items. Enter on the bike gets on or off it; on a net or the running shoes it says how they're used.
+- The battle keeps its own Bag menu for now. Making it the same page is its own card.
+
+**Why:** the plan's principle 2: you have an apple, who needs it. Not reviewed by Dean: the pocket names and order.
+
+## D-388: The compendium scrolls, folds what isn't met, and has one Filter button
+
+Dean (2026-12-04): "finish everything that was started", the compendium slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../compendium-filter-button-and-collapsed-unseen`.
+
+- **The list scrolls** instead of paging. Only the entries near the cursor are built (up to 60, in steps of 20), so the
+  words book, with thousands of entries, opens as fast as a short list. Left and right (A and D) jump ten entries.
+- **A run of entries not met yet is one row**: "No. 014–022 ??? not seen yet" for monsters, "??? 278 words not met yet"
+  for words. Its detail says how many there are and where to look.
+- **The position shows once**, at the top right: "12 of 29", counting rows.
+- **One Filter button** above the list says what is filtered ("Filter: Caught, Essen", or "none"). Up from the first
+  entry reaches it, Enter opens the panel of filter chips under it, and the panel's last chip is Search: Enter on it
+  starts typing, and Esc goes back to the panel. X and S stay as quiet shortcuts.
+- The hints are Up/Down and Esc, or Enter and Esc on the Filter button.
+
+**Why:** the plan's principle 3 and its speed rules. Not reviewed by Dean: the window size and folding the words book's
+unknown words as well as the monsters.
+
 ## D-389: Large UI drawings are pictures, loaded when drawn, not icons
 
 Dean (2026-12-04) wants monster entries in the compendium drawn as field sketches. Card
