@@ -3933,3 +3933,18 @@ Dean (2026-12-04): "finish everything that was started", the paper backing card 
 - The battle's icons already sat on its paper cards and needed nothing.
 
 **Why:** the illustrated look (D-383): ink drawings belong on paper. Not reviewed by Dean.
+
+## D-394: The pause list and the guide tabs show a drawing beside each name
+
+Dean (2026-12-04): "finish everything that was started", the menu icons card of the illustrated icons story. Card
+`illustrated-icons/.../icons-for-menus-and-guide-tabs`.
+
+- Each pause list line has a drawing before its name, from `GuideTab:::Icon`: Team the crown, Bag the first-aid kit,
+  Monsters the net, Words the scroll, Player the medal. They come from the atlas Dean already drew; nothing new was
+  drawn. Along the guide's tabs only the open one wears its drawing: six would not fit a 1024 wide window.
+- Map, Save and Quit have no drawing yet and keep a blank space on the pause list, so the names still line up. They
+  wait for Dean's drawings, as do a bag for the Bag tab and a redrawn net.
+- The bag's pockets needed nothing: each row already shows its pocket's drawing.
+
+**Why:** the plan's icon pass, so a page can be found by its picture. Not reviewed by Dean: which drawing stands for
+each page.
