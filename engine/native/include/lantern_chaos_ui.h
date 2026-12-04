@@ -39,7 +39,10 @@ typedef enum lantern_chaos_ui_kind {
     LANTERN_CHAOS_UI_ICON = 3,
     /* <scroll>: a column of children clipped to its box, which the engine scrolls and draws a
      * scroll bar beside. */
-    LANTERN_CHAOS_UI_SCROLL = 4
+    LANTERN_CHAOS_UI_SCROLL = 4,
+    /* <inline>: children that flow left to right and wrap onto new lines at the box's width.
+     * An <inline> holding only text comes as LANTERN_CHAOS_UI_TEXT. */
+    LANTERN_CHAOS_UI_INLINE = 5
 } lantern_chaos_ui_kind;
 
 /* Which event props a node has, as bits of lantern_chaos_ui_node.events. */

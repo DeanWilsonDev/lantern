@@ -533,6 +533,9 @@ struct lantern_chaos_ui {
             case Chaos::ChaosElementTag::Text: Out.kind = LANTERN_CHAOS_UI_TEXT; break;
             case Chaos::ChaosElementTag::Icon: Out.kind = LANTERN_CHAOS_UI_ICON; break;
             case Chaos::ChaosElementTag::Scroll: Out.kind = LANTERN_CHAOS_UI_SCROLL; break;
+            case Chaos::ChaosElementTag::Inline:
+                Out.kind = Node->GetChildCount() == 0 && !Node->Text().empty() ? LANTERN_CHAOS_UI_TEXT : LANTERN_CHAOS_UI_INLINE;
+                break;
             default: Out.kind = LANTERN_CHAOS_UI_UNSUPPORTED; break;
         }
         Out.keep_in_view = -1;

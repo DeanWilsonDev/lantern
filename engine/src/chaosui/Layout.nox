@@ -260,6 +260,52 @@ lantern:::chaosui :: namespace {
     }
 
     /**
+     * Where an inline's children go: left to right, `gap` apart, starting a new line, `gap` below the last, when the next
+     * child would pass `room`. A child wider than `room` gets a line to itself. Each child is centred in its line's
+     * height. `corners` gets each child's top left corner inside the content box, margins included; the result is the
+     * size the lines take.
+     */
+    FlowInline :: (sizes: Array<Vec2>, margins: Array<Insets>, room: f32, gap: f32, corners: Array<Vec2>!~*) -> Vec2 {
+        lineOf~ Array<usize>! = [];
+        defer delete lineOf;
+        lineHeights~ Array<f32>! = [];
+        defer delete lineHeights;
+        lineTops~ Array<f32>! = [];
+        defer delete lineTops;
+        x~ f32 = 0.0f;
+        y~ f32 = 0.0f;
+        widest~ f32 = 0.0f;
+        lineHeight~ f32 = 0.0f;
+        for position~ usize = 0; position < sizes.length(); position++ {
+            width: f32 = sizes[position].x + margins[position].Horizontal();
+            height: f32 = sizes[position].y + margins[position].Vertical();
+            if x > 0.0f && x + width > room + FIT_TOLERANCE {
+                lineTops.push(y);
+                lineHeights.push(lineHeight);
+                y += lineHeight + gap;
+                x = 0.0f;
+                lineHeight = 0.0f;
+            }
+            corners->push(Vec2 { x: x + margins[position].left, y: margins[position].top });
+            lineOf.push(lineTops.length());
+            widest = Math:::max(widest, x + width);
+            x += width + gap;
+            lineHeight = Math:::max(lineHeight, height);
+        }
+        lineTops.push(y);
+        lineHeights.push(lineHeight);
+        for position~ usize = 0; position < sizes.length(); position++ {
+            line: usize = lineOf[position];
+            height: f32 = sizes[position].y + margins[position].Vertical();
+            corners[position].y += lineTops[line] + (lineHeights[line] - height) / 2.0f;
+        }
+        if sizes.length() == 0 {
+            return Vec2 { x: 0.0f, y: 0.0f };
+        }
+        return Vec2 { x: widest, y: y + lineHeight };
+    }
+
+    /**
      * The size a box wants, given the room its parent offers. A text box is as big as its text. Any other box is as big
      * as its in-flow children along the main direction (plus gaps and margins), and as the biggest of them across it.
      * A fixed width or height overrides. It recurses into the children, so the cost is the size of the tree.
@@ -287,6 +333,21 @@ lantern:::chaosui :: namespace {
         } else if nodes[index].kind == NodeKind:::Icon {
             side: f32 = IconSide(style, pass.scale);
             content = Vec2 { x: side, y: side };
+        } else if nodes[index].kind == NodeKind:::Inline {
+            inner: Vec2 = Vec2 { x: Math:::max(pass.ClampWidth(style, fixedWidth ?? container.x, container) - edge.x, 0.0f), y: Math:::max((fixedHeight ?? container.y) - edge.y, 0.0f) };
+            flow: Array<usize>! = FlowChildren(nodes, styles, index);
+            sizes~ Array<Vec2>! = [];
+            margins~ Array<Insets>! = [];
+            for child in flow {
+                sizes.push(Measure(pass, nodes, styles, child, inner));
+                margins.push(styles[child].margin.Scaled(pass.scale));
+            }
+            corners~ Array<Vec2>! = [];
+            content = FlowInline(sizes, margins, inner.x, style.gap * pass.scale, corners);
+            delete corners;
+            delete sizes;
+            delete margins;
+            delete flow;
         } else {
             inner: Vec2 = Vec2 { x: Math:::max(pass.ClampWidth(style, fixedWidth ?? container.x, container) - edge.x, 0.0f), y: Math:::max((fixedHeight ?? container.y) - edge.y, 0.0f) };
             direction: Direction = style.StackDirection();
@@ -361,6 +422,10 @@ lantern:::chaosui :: namespace {
         childContaining~ Rect = containing;
         if style.position != Position:::Static {
             childContaining = rect.Inset(border, border, border, border);
+        }
+        if nodes[index].kind == NodeKind:::Inline {
+            ArrangeInline(pass, nodes, styles, rects, index, content, childContaining);
+            return;
         }
         direction: Direction = style.StackDirection();
         flow: Array<usize>! = FlowChildren(nodes, styles, index);
@@ -468,6 +533,40 @@ lantern:::chaosui :: namespace {
             }
             Arrange(pass, nodes, styles, rects, child, childRect, childContaining);
             cursor += marginMainStart + main + marginMainEnd + gap + between;
+        }
+        positioned: Array<usize>! = PositionedChildren(nodes, styles, index);
+        for child in positioned {
+            PlacePositioned(pass, nodes, styles, rects, child, childContaining, content.min);
+        }
+        delete positioned;
+    }
+
+    /**
+     * Places an inline's children where `FlowInline` puts them, each at its own measured size, then its out-of-flow
+     * children.
+     */
+    ArrangeInline :: (pass: LayoutPass, nodes: Array<UiNode>, styles: Array<Style>, rects: Array<Rect~>, index: usize, content: Rect, childContaining: Rect) -> void {
+        contentSize: Vec2 = content.Size();
+        flow: Array<usize>! = FlowChildren(nodes, styles, index);
+        defer delete flow;
+        sizes~ Array<Vec2>! = [];
+        defer delete sizes;
+        margins~ Array<Insets>! = [];
+        defer delete margins;
+        for child in flow {
+            sizes.push(Measure(pass, nodes, styles, child, contentSize));
+            margins.push(styles[child].margin.Scaled(pass.scale));
+        }
+        corners~ Array<Vec2>! = [];
+        defer delete corners;
+        FlowInline(sizes, margins, contentSize.x, styles[index].gap * pass.scale, corners);
+        for position~ usize = 0; position < flow.length(); position++ {
+            child: usize = flow[position];
+            childRect~ Rect = Rect:::FromSize(content.min + corners[position], sizes[position]);
+            if styles[child].position == Position:::Relative || styles[child].position == Position:::Sticky {
+                childRect = Nudged(pass, styles[child], childRect, contentSize);
+            }
+            Arrange(pass, nodes, styles, rects, child, childRect, childContaining);
         }
         positioned: Array<usize>! = PositionedChildren(nodes, styles, index);
         for child in positioned {

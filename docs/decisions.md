@@ -3542,3 +3542,19 @@ Dean (2026-12-03) asked for menus that hold more. The engine now draws Chaos's `
 
 Not chosen: following a Cosmos class such as `team-move-selected`, which would tie the engine to a game's class names;
 and scrolling only with the mouse and focus, which would leave the keyboard-driven lists paged.
+
+## D-373: Words of different colours flow and wrap inside an `<inline>`
+
+The dialog box coloured each word, so each word was its own `<text>`, and the game split a page into rows by counting
+characters (62 to a row, with a margin for wide letters). The engine now draws Chaos's `<inline>`:
+
+- **Layout.** An inline's children go left to right, `gap` apart, and the next one that would pass the inline's width
+  starts a new line, `gap` below. A child wider than the inline takes a line to itself. Each child is centred in its
+  line's height, so an icon beside words sits in the middle of the line.
+- **Text only.** An `<inline>` holding only text, with no elements inside, is drawn as a `<text>`.
+- **Shrinking.** In a row that is too narrow, an inline gives up width like wrapping text does (it can shrink).
+- **The collector.** The dialog box hands the whole page's words to one `<inline>`, which wraps them at the box's real
+  width, so a line is never cut short by the count's safety margin and never runs past the box.
+
+Not chosen: one `<text>` with colour runs inside it, which would need a markup in the text and a change to how Chaos
+passes text; and keeping the character count, which can't know how wide a word draws.

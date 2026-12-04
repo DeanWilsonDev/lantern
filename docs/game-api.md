@@ -313,6 +313,9 @@ Keep class names unique across the folder.
   with a scroll bar at its right (`scrollbar-color`, `scrollbar-width`). Give it a height or `flex-grow`. The mouse wheel
   scrolls it; `keepInView` scrolls a child into view whenever the number changes, and a focused button inside it is
   brought into view too. Put the scroll inside a `<slot>` so `keepInView` follows a signal (D-372).
+- **Flowing text**: `<inline>` lays its children out like words: left to right, `gap` apart, wrapping onto a new line
+  (also `gap` below) when the next would pass its width. Use it for a sentence whose words are coloured one by one, each
+  its own `<text>`. An `<inline>` holding only text is drawn as a `<text>` (D-373).
 - Errors in a component or a handler are reported as `UI: ...` like a failed hook. Stylesheet
   problems are logged as warnings.
 

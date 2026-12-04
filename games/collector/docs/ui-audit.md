@@ -80,9 +80,8 @@ After these, both checks pass at both sizes.
 
 These aren't overflows, but the audit showed where the screens are cramped. They belong to the next slices:
 
-- The dialog box, the battle prompt and the HUD still wrap by character count, with a safety margin. They should hand
-  whole text to the UI too, once the dialog's per-word colours can flow inside one wrapping line. Chaos already has
-  `<inline>` for that; Lantern's engine draws only `<frame>` and `<text>` so far.
+- The dialog box's words flow in an `<inline>` that wraps them at the box's width (D-373). The battle prompt and the HUD
+  still wrap by character count, with a safety margin; they could hand whole text to a wrapping `<text>` the same way.
 - The team screen's words, learnset and items lists scroll with a bar (D-372). The compendium still shows a page of
   rows with a counter; it could scroll the same way.
 - The battle buttons switch to 16 px for labels over 16 characters; now that they wrap they could keep one size.
