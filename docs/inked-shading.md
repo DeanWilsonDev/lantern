@@ -30,7 +30,8 @@ its light's band too. Ambient and sky light aren't banded: they are the shade th
 The light that reaches the unlit side (ambient and sky light) is moved towards `shadowTint` by how deep the shade is, the
 share of every light the surface doesn't get. Only the tint's hue counts: the shader divides it by its own brightness, so
 shadows keep the brightness they had and only change colour. `shadowWarmth` is how far they move, 0 (grey, as before) to
-1. The collector uses an orange-brown at 0.4, so green grass in shade goes olive and white walls go buff.
+1. A warm hue (an orange-brown at 0.4) turns green grass in shade olive and white walls buff, a sepia look; the collector
+keeps its shadows neutral (warmth 0) and draws its hatching in black ink.
 
 ## Pen hatching
 

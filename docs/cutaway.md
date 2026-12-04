@@ -50,7 +50,7 @@ like a cutaway in an illustration (`CutawayEdge`):
 - **A paper wash and hatching.** Beyond the lines the surface is washed towards the paper colour, keeping its brightness
   so it reads at night as well as by day, with thin diagonal pen lines in screen space. Both fade out over a short band.
 
-The ink and paper colours are settings (`Cutaway.ink`, `Cutaway.paper`); the defaults are a brown ink and a cream paper.
+The ink and paper colours are settings (`Cutaway.ink`, `Cutaway.paper`, from Nyx `lantern:::camera:::SetCutawayInk(ink, paper)`); the defaults are a brown ink and a cream paper. The collector draws it in black ink on near-white paper, to match its ink outlines.
 
 ## What it costs
 

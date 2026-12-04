@@ -3760,3 +3760,17 @@ Dean (2026-12-04), as D-381. Cards `field-guide-colour-grade` and `paper-grain-a
 
 **Why:** the per-area grades stay a game's tool for each place's mood, and the paper look sits on top of all of them. Not
 reviewed by Dean: the tone colours, the black point and the grain strength.
+
+## D-383: The collector's illustrated look is drawn in black ink
+
+Dean (2026-12-04), after comparing all four layers in brown and in black: "the black looks way better". Card
+`renderer-visuals/illustrated-field-guide-look`.
+
+- The collector's outlines and hatching use ink `"030303"`, its shadows are neutral (shadow warmth 0) and its paper tones
+  neutral with a faint cream in the highlights and a black black point. Grain stays at 0.5.
+- The cutaway's edge matches: new Nyx `lantern:::camera:::SetCutawayInk(ink, paper)` sets `Cutaway.ink` and
+  `Cutaway.paper`, and the collector sets black ink on near-white paper (`"F5F2EB"`). It lasts until set again; `LookAt`
+  doesn't clear it.
+- The engine's defaults (brown ink, cream paper) don't change, so the platformer and the reference screenshots are as before.
+
+**Why:** Dean's choice; black is what you write in. Not reviewed by Dean: the paper colour of the cutaway's wash.
