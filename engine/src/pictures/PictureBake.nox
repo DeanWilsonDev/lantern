@@ -1,0 +1,547 @@
+lantern:::picturebake :: namespace {
+    /** The folder, inside a game's folder, that holds its drawn pictures as PNG files. */
+    PICTURES_FOLDER: string : "pictures";
+
+    /**
+     * The folder inside the pictures folder that holds pictures a tool made rather than someone drew. Each stands in
+     * for a drawn picture of the same name until one exists: `pictures/generated/monsters/fox.png` is used as
+     * `monsters/fox` only while there is no `pictures/monsters/fox.png`.
+     */
+    GENERATED_FOLDER: string : "generated";
+
+    /** The folder, inside a game's assets folder, that the bake writes each picture into. */
+    BAKED_PICTURES_FOLDER: string : "pictures";
+
+    /** The name, size and source of each baked picture, which the bake writes into the assets folder. */
+    BAKED_PICTURES_INDEX_FILE: string : "pictures.json";
+
+    /** The version of the index's own layout, written as its `format`. */
+    BAKED_PICTURES_FORMAT: i32 : 1;
+
+    /** The largest side a picture keeps in the bake. */
+    BAKED_PICTURE_MAXIMUM_SIDE: u32 : 256;
+
+    /** Empty pixels kept round a picture's drawing when the bake crops it. */
+    BAKED_PICTURE_MARGIN: u32 : 4;
+
+    /** How far, in 0..255 per channel, the four corners of a picture may differ and still be one paper colour. */
+    PAPER_CORNER_TOLERANCE: i32 : 24;
+
+    /** How far from the paper colour a pixel starts to show, and how much further it is fully drawn. */
+    PAPER_KEY_START: i32 : 14;
+    PAPER_KEY_RANGE: i32 : 40;
+
+    /** The grey of a picture drawn as ink only, or as a dotted outline. */
+    GRAPHITE_RED: u8 : 46;
+    GRAPHITE_GREEN: u8 : 42;
+    GRAPHITE_BLUE: u8 : 38;
+
+    /** How much of a picture's shape still shows, faintly, where it has no ink, when drawn as ink only. */
+    INK_ONLY_SHADING: f32 : 0.1f;
+
+    /** The baked pictures of a game: each one's name, size and the hash of the file it was baked from. */
+    PictureIndex :: class {
+    public:
+        names~ Array<string!>! = [];
+        widths~ Array<u32>! = [];
+        heights~ Array<u32>! = [];
+        sourceHashes~ Array<u32>! = [];
+
+        PictureIndex~: () { }
+
+        !PictureIndex~: () {
+            names.freeAll();
+            delete widths;
+            delete heights;
+            delete sourceHashes;
+        }
+
+        Add~: (pictureName: string, width: u32, height: u32, sourceHash: u32) -> void {
+            names.push(`${pictureName}`);
+            widths.push(width);
+            heights.push(height);
+            sourceHashes.push(sourceHash);
+        }
+
+        /** Where a picture is in the index, or null. */
+        Find :: (pictureName: string) -> usize? {
+            for index~ usize = 0; index < names.length(); index++ {
+                if names[index] == pictureName {
+                    return index;
+                }
+            }
+            return null;
+        }
+    }
+
+    /** The pictures a game has, each by name with the file it comes from: a drawing, or a generated stand-in. */
+    PictureSources :: class {
+    public:
+        names~ Array<string!>! = [];
+        paths~ Array<string!>! = [];
+
+        PictureSources~: () { }
+
+        !PictureSources~: () {
+            names.freeAll();
+            paths.freeAll();
+        }
+
+        Has :: (pictureName: string) -> bool {
+            for existing in names {
+                if existing == pictureName {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /** True when a game has a pictures folder for the bake to read. */
+    HasGamePictures :: (gameDirectory: string) -> bool {
+        folder: string! = `${gameDirectory}/${PICTURES_FOLDER}`;
+        defer delete folder;
+        return directoryExists(folder);
+    }
+
+    /** True when a bake has written pictures into an assets folder. */
+    HasBakedPictures :: (assetsDirectory: string) -> bool {
+        indexPath: string! = `${assetsDirectory}/${BAKED_PICTURES_INDEX_FILE}`;
+        defer delete indexPath;
+        return pathExists(indexPath);
+    }
+
+    /** `relative` without its `.png`. */
+    NameOf :: (relative: string) -> string! {
+        return `${relative.substring(0, relative.length() - lantern:::icons:::PNG_FILE_EXTENSION.length())}`;
+    }
+
+    /**
+     * Every picture of a game in name order: each drawing under `<gameDirectory>/pictures`, then each generated stand-in
+     * under `pictures/generated` that no drawing replaces.
+     */
+    GamePictureSources :: (gameDirectory: string) -> Result<PictureSources*!, string!> {
+        folder: string! = `${gameDirectory}/${PICTURES_FOLDER}`;
+        defer delete folder;
+        sources := new PictureSources();
+        drawnFiles~ Array<string!>! = [];
+        defer drawnFiles.freeAll();
+        when lantern:::icons:::IconFiles(folder, "") {
+            Result:::Err(message) -> {
+                delete sources;
+                return Result<PictureSources*!, string!>:::Err(message!);
+            },
+            Result:::Ok(listed) -> {
+                drawnFiles.freeAll();
+                drawnFiles = listed!;
+            }
+        }
+        generatedPrefix: string! = `${GENERATED_FOLDER}/`;
+        defer delete generatedPrefix;
+        for file in drawnFiles {
+            if !file.startsWith(generatedPrefix) {
+                sources->names.push(NameOf(file));
+                sources->paths.push(`${folder}/${file}`);
+            }
+        }
+        for file in drawnFiles {
+            if file.startsWith(generatedPrefix) {
+                standIn: string = file.substring(generatedPrefix.length(), file.length() - generatedPrefix.length());
+                pictureName: string! = NameOf(standIn);
+                if sources->Has(pictureName) {
+                    delete pictureName;
+                } else {
+                    sources->names.push(pictureName!);
+                    sources->paths.push(`${folder}/${file}`);
+                }
+            }
+        }
+        return Result<PictureSources*!, string!>:::Ok(sources!);
+    }
+
+    /** The larger of the three channel differences between two pixels. */
+    ColourDistance :: (picture: lantern:::renderer:::TextureData*, offset: usize, red: i32, green: i32, blue: i32) -> i32 {
+        redDistance: i32 = Math:::abs(i32(picture->rgba8[offset]) - red);
+        greenDistance: i32 = Math:::abs(i32(picture->rgba8[offset + 1]) - green);
+        blueDistance: i32 = Math:::abs(i32(picture->rgba8[offset + 2]) - blue);
+        return Math:::max(redDistance, Math:::max(greenDistance, blueDistance));
+    }
+
+    /**
+     * Makes a drawing's paper see-through, when it has paper: its four corners are opaque and one colour. Pixels close
+     * to that colour fade out, and a faded pixel's colour is pulled away from the paper's, so the drawing keeps no
+     * pale halo over a dark background.
+     */
+    KeyOutPaper :: (picture: lantern:::renderer:::TextureData~*) -> void {
+        if picture->width < 2 || picture->height < 2 {
+            return;
+        }
+        corners: usize[4] = [
+            picture->PixelOffset(0, 0),
+            picture->PixelOffset(picture->width - 1, 0),
+            picture->PixelOffset(0, picture->height - 1),
+            picture->PixelOffset(picture->width - 1, picture->height - 1)
+        ];
+        redSum~ i32 = 0;
+        greenSum~ i32 = 0;
+        blueSum~ i32 = 0;
+        for corner in corners {
+            if picture->rgba8[corner + 3] < 255 {
+                return;
+            }
+            redSum += i32(picture->rgba8[corner]);
+            greenSum += i32(picture->rgba8[corner + 1]);
+            blueSum += i32(picture->rgba8[corner + 2]);
+        }
+        paperRed: i32 = redSum / 4;
+        paperGreen: i32 = greenSum / 4;
+        paperBlue: i32 = blueSum / 4;
+        for corner in corners {
+            if ColourDistance(picture, corner, paperRed, paperGreen, paperBlue) > PAPER_CORNER_TOLERANCE {
+                return;
+            }
+        }
+        for y~ u32 = 0; y < picture->height; y += 1 {
+            for x~ u32 = 0; x < picture->width; x += 1 {
+                offset: usize = picture->PixelOffset(x, y);
+                distance: i32 = ColourDistance(picture, offset, paperRed, paperGreen, paperBlue);
+                shown: f32 = Math:::clamp(f32(distance - PAPER_KEY_START) / f32(PAPER_KEY_RANGE), 0.0f, 1.0f);
+                if shown <= 0.0f {
+                    picture->rgba8[offset] = u8(paperRed);
+                    picture->rgba8[offset + 1] = u8(paperGreen);
+                    picture->rgba8[offset + 2] = u8(paperBlue);
+                    picture->rgba8[offset + 3] = 0;
+                } else if shown < 1.0f {
+                    picture->rgba8[offset] = PulledFromPaper(picture->rgba8[offset], paperRed, shown);
+                    picture->rgba8[offset + 1] = PulledFromPaper(picture->rgba8[offset + 1], paperGreen, shown);
+                    picture->rgba8[offset + 2] = PulledFromPaper(picture->rgba8[offset + 2], paperBlue, shown);
+                    picture->rgba8[offset + 3] = u8(Math:::round(f32(picture->rgba8[offset + 3]) * shown));
+                }
+            }
+        }
+    }
+
+    /** A channel of a pixel that was `shown` parts drawing over paper, with the paper taken out. */
+    PulledFromPaper :: (channel: u8, paper: i32, shown: f32) -> u8 {
+        unmixed: f32 = f32(paper) + (f32(channel) - f32(paper)) / shown;
+        return u8(Math:::clamp(Math:::round(unmixed), 0.0f, 255.0f));
+    }
+
+    /** The picture cut down to the box round everything not see-through, with a small margin. */
+    CroppedToContent :: (picture: lantern:::renderer:::TextureData*!) -> lantern:::renderer:::TextureData*! {
+        left~ u32 = picture->width;
+        top~ u32 = picture->height;
+        right~ u32 = 0;
+        bottom~ u32 = 0;
+        for y~ u32 = 0; y < picture->height; y += 1 {
+            for x~ u32 = 0; x < picture->width; x += 1 {
+                if picture->rgba8[picture->PixelOffset(x, y) + 3] > 8 {
+                    left = x < left ? x : left;
+                    top = y < top ? y : top;
+                    right = x + 1 > right ? x + 1 : right;
+                    bottom = y + 1 > bottom ? y + 1 : bottom;
+                }
+            }
+        }
+        if right <= left || bottom <= top {
+            return picture!;
+        }
+        left = left > BAKED_PICTURE_MARGIN ? left - BAKED_PICTURE_MARGIN : 0;
+        top = top > BAKED_PICTURE_MARGIN ? top - BAKED_PICTURE_MARGIN : 0;
+        right = right + BAKED_PICTURE_MARGIN < picture->width ? right + BAKED_PICTURE_MARGIN : picture->width;
+        bottom = bottom + BAKED_PICTURE_MARGIN < picture->height ? bottom + BAKED_PICTURE_MARGIN : picture->height;
+        if left == 0 && top == 0 && right == picture->width && bottom == picture->height {
+            return picture!;
+        }
+        cropped := new lantern:::renderer:::TextureData(right - left, bottom - top, lantern:::renderer:::TextureFilter:::Linear, lantern:::renderer:::TextureWrap:::Clamp);
+        for y~ u32 = top; y < bottom; y += 1 {
+            for x~ u32 = left; x < right; x += 1 {
+                from: usize = picture->PixelOffset(x, y);
+                cropped->rgba8.push(picture->rgba8[from]);
+                cropped->rgba8.push(picture->rgba8[from + 1]);
+                cropped->rgba8.push(picture->rgba8[from + 2]);
+                cropped->rgba8.push(picture->rgba8[from + 3]);
+            }
+        }
+        delete picture;
+        return cropped!;
+    }
+
+    /** A drawing as the game gets it: its paper keyed out, cropped to the drawing, and shrunk to the baked size. */
+    BakedPicture :: (picture: lantern:::renderer:::TextureData*!) -> lantern:::renderer:::TextureData*! {
+        keyed~ lantern:::renderer:::TextureData*! = picture!;
+        KeyOutPaper(keyed);
+        cropped: lantern:::renderer:::TextureData*! = CroppedToContent(keyed!);
+        return lantern:::icons:::ShrunkToFit(cropped!, BAKED_PICTURE_MAXIMUM_SIDE);
+    }
+
+    /** The folder part of a path, or null when it has none. */
+    FolderOf :: (path: string) -> string!? {
+        lastSlash~ usize? = null;
+        for position~ usize = 0; position < path.length(); position++ {
+            if path.byteAt(position) == u8(47) {
+                lastSlash = position;
+            }
+        }
+        guard slash := lastSlash return null;
+        return `${path.substring(0, slash)}`;
+    }
+
+    /**
+     * Bakes every picture under `<gameDirectory>/pictures` (`GamePictureSources`) into `<assetsDirectory>/pictures/` and
+     * `pictures.json`, which is what the game reads: the drawings stay in the game project. A picture whose file hasn't
+     * changed since the last bake isn't read again, and a baked picture with no source any more is removed. The Ok
+     * value is whether anything was out of date; a game with no pictures folder is never out of date.
+     */
+    BakeGamePictures :: (gameDirectory: string, assetsDirectory: string) -> Result<bool, string!> {
+        if !HasGamePictures(gameDirectory) {
+            return Result<bool, string!>:::Ok(false);
+        }
+        sources~ PictureSources*! = new PictureSources();
+        defer delete sources;
+        when GamePictureSources(gameDirectory) {
+            Result:::Err(message) -> {
+                return Result<bool, string!>:::Err(message!);
+            },
+            Result:::Ok(found) -> {
+                delete sources;
+                sources = found!;
+            }
+        }
+        previous~ PictureIndex*! = new PictureIndex();
+        defer delete previous;
+        if HasBakedPictures(assetsDirectory) {
+            when LoadBakedPictureIndex(assetsDirectory) {
+                Result:::Err(message) -> {
+                    delete message;
+                },
+                Result:::Ok(loaded) -> {
+                    delete previous;
+                    previous = loaded!;
+                }
+            }
+        }
+        bakedFolder: string! = `${assetsDirectory}/${BAKED_PICTURES_FOLDER}`;
+        defer delete bakedFolder;
+        index := new PictureIndex();
+        defer delete index;
+        changed~ bool = false;
+        for sourceIndex~ usize = 0; sourceIndex < sources->names.length(); sourceIndex++ {
+            pictureName: string = sources->names[sourceIndex];
+            sourcePath: string = sources->paths[sourceIndex];
+            sourceHash~ u32 = 0;
+            when readFileBytes(sourcePath) {
+                Result:::Err(error) -> {
+                    message: string! = `${sourcePath}: ${error.message()}`;
+                    delete error;
+                    return Result<bool, string!>:::Err(message!);
+                },
+                Result:::Ok(bytes) -> {
+                    sourceHash = lantern:::icons:::PictureHash(bytes);
+                    delete bytes;
+                }
+            }
+            bakedPath: string! = `${bakedFolder}/${pictureName}.png`;
+            defer delete bakedPath;
+            if found := previous->Find(pictureName) {
+                if previous->sourceHashes[found] == sourceHash && pathExists(bakedPath) {
+                    index->Add(pictureName, previous->widths[found], previous->heights[found], sourceHash);
+                    continue;
+                }
+            }
+            loaded := lantern:::renderer:::TextureData:::LoadPng(sourcePath);
+            when loaded! {
+                Result:::Err(message) -> {
+                    failure: string! = `${sourcePath}: ${message}`;
+                    delete message;
+                    return Result<bool, string!>:::Err(failure!);
+                },
+                Result:::Ok(picture) -> {
+                    baked: lantern:::renderer:::TextureData*! = BakedPicture(picture!);
+                    width: u32 = baked->width;
+                    height: u32 = baked->height;
+                    bytes: Array<u8>! = baked->ToPngBytes();
+                    delete baked;
+                    bakedPathFolder: string!? = FolderOf(bakedPath);
+                    if folder := bakedPathFolder {
+                        when createDirectories(folder) {
+                            Result:::Ok(created) -> { },
+                            Result:::Err(error) -> { delete error; }
+                        }
+                    }
+                    delete bakedPathFolder;
+                    written: bool = lantern:::core:::WriteBytes(bakedPath, bytes);
+                    delete bytes;
+                    if !written {
+                        return Result<bool, string!>:::Err(`writing ${bakedPath} failed`);
+                    }
+                    index->Add(pictureName, width, height, sourceHash);
+                    changed = true;
+                }
+            }
+        }
+        if directoryExists(bakedFolder) {
+            when lantern:::icons:::IconFiles(bakedFolder, "") {
+                Result:::Err(message) -> {
+                    delete message;
+                },
+                Result:::Ok(listed) -> {
+                    bakedFiles~ Array<string!>! = listed!;
+                    for file in bakedFiles {
+                        pictureName: string! = NameOf(file);
+                        if index->Find(pictureName) == null {
+                            stalePath: string! = `${bakedFolder}/${file}`;
+                            when removeFile(stalePath) {
+                                Result:::Ok(removed) -> { changed = true; },
+                                Result:::Err(error) -> { delete error; }
+                            }
+                            delete stalePath;
+                        }
+                        delete pictureName;
+                    }
+                    bakedFiles.freeAll();
+                }
+            }
+        }
+        indexText: string! = PictureIndexText(index);
+        indexBytes~ Array<u8>! = [];
+        for byteIndex~ usize = 0; byteIndex < indexText.length(); byteIndex += 1 {
+            indexBytes.push(indexText.byteAt(byteIndex));
+        }
+        delete indexText;
+        indexSynced := lantern:::icons:::SyncBytes(assetsDirectory, BAKED_PICTURES_INDEX_FILE, indexBytes);
+        delete indexBytes;
+        when indexSynced! {
+            Result:::Err(message) -> {
+                return Result<bool, string!>:::Err(message!);
+            },
+            Result:::Ok(indexChanged) -> {
+                return Result<bool, string!>:::Ok(changed || indexChanged);
+            }
+        }
+    }
+
+    /** The index the bake writes: its `format`, then each picture's name, size and source hash. */
+    PictureIndexText :: (index: PictureIndex*) -> string! {
+        document := Json:::makeObject();
+        defer delete document;
+        Json:::insert(document, "format", Json:::fromInt(i64(BAKED_PICTURES_FORMAT)));
+        entries := Json:::makeArray();
+        for position~ usize = 0; position < index->names.length(); position++ {
+            entry := Json:::makeObject();
+            Json:::insert(entry, "name", Json:::fromString(index->names[position]));
+            Json:::insert(entry, "width", Json:::fromInt(i64(index->widths[position])));
+            Json:::insert(entry, "height", Json:::fromInt(i64(index->heights[position])));
+            Json:::insert(entry, "sourceHash", Json:::fromInt(i64(index->sourceHashes[position])));
+            Json:::pushBack(entries, entry!);
+        }
+        Json:::insert(document, "pictures", entries!);
+        text~ string! = Json:::toPrettyString(document);
+        text += "\n";
+        return text!;
+    }
+
+    /** Reads the index a bake wrote into `assetsDirectory` (check `HasBakedPictures` first). */
+    LoadBakedPictureIndex :: (assetsDirectory: string) -> Result<PictureIndex*!, string!> {
+        indexPath: string! = `${assetsDirectory}/${BAKED_PICTURES_INDEX_FILE}`;
+        defer delete indexPath;
+        when readTextFile(indexPath) {
+            Result:::Err(error) -> {
+                message: string! = `${indexPath}: ${error.message()}`;
+                delete error;
+                return Result<PictureIndex*!, string!>:::Err(message!);
+            },
+            Result:::Ok(text) -> {
+                defer delete text;
+                when Json:::parse(text) {
+                    Result:::Err(failure) -> {
+                        return Result<PictureIndex*!, string!>:::Err(`${indexPath}: ${failure.message}`);
+                    },
+                    Result:::Ok(document) -> {
+                        index := new PictureIndex();
+                        if entries := Json:::get(document, "pictures") {
+                            for position~ usize = 0; position < Json:::size(entries); position += 1 {
+                                entry: JsonValue* = Json:::at(entries, position);
+                                if nameValue := Json:::get(entry, "name") {
+                                    index->Add(Json:::asString(nameValue), lantern:::icons:::WholeField(entry, "width"), lantern:::icons:::WholeField(entry, "height"), lantern:::icons:::WholeField(entry, "sourceHash"));
+                                }
+                            }
+                        }
+                        delete document;
+                        return Result<PictureIndex*!, string!>:::Ok(index!);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The picture as ink only: its dark lines in graphite grey, its colour gone, and the rest of its shape left as a
+     * faint shading, as if sketched in pencil.
+     */
+    InkOnly :: (picture: lantern:::renderer:::TextureData*!) -> lantern:::renderer:::TextureData*! {
+        sketched~ lantern:::renderer:::TextureData*! = picture!;
+        for offset~ usize = 0; offset < sketched->rgba8.length(); offset += 4 {
+            lightness: f32 = (0.3f * f32(sketched->rgba8[offset]) + 0.59f * f32(sketched->rgba8[offset + 1]) + 0.11f * f32(sketched->rgba8[offset + 2])) / 255.0f;
+            ink: f32 = Math:::max(Math:::clamp((0.55f - lightness) / 0.35f, 0.0f, 1.0f), INK_ONLY_SHADING);
+            sketched->rgba8[offset] = GRAPHITE_RED;
+            sketched->rgba8[offset + 1] = GRAPHITE_GREEN;
+            sketched->rgba8[offset + 2] = GRAPHITE_BLUE;
+            sketched->rgba8[offset + 3] = u8(Math:::round(f32(sketched->rgba8[offset + 3]) * ink));
+        }
+        return sketched!;
+    }
+
+    /** True when the pixel is inside the picture's shape, at least half opaque. */
+    Inside :: (picture: lantern:::renderer:::TextureData*, x: i32, y: i32) -> bool {
+        if x < 0 || y < 0 || x >= i32(picture->width) || y >= i32(picture->height) {
+            return false;
+        }
+        return picture->rgba8[picture->PixelOffset(u32(x), u32(y)) + 3] >= 128;
+    }
+
+    /** A dotted graphite outline of the picture's shape, with nothing inside it: something not seen yet. */
+    DottedOutline :: (picture: lantern:::renderer:::TextureData*!) -> lantern:::renderer:::TextureData*! {
+        outline := new lantern:::renderer:::TextureData(picture->width, picture->height, picture->filter, picture->wrap);
+        for y~ i32 = 0; y < i32(picture->height); y++ {
+            for x~ i32 = 0; x < i32(picture->width); x++ {
+                edge: bool = Inside(picture, x, y) && (!Inside(picture, x - 2, y) || !Inside(picture, x + 2, y) || !Inside(picture, x, y - 2) || !Inside(picture, x, y + 2));
+                dotted: bool = ((x + y) / 4) % 2 == 0;
+                outline->rgba8.push(GRAPHITE_RED);
+                outline->rgba8.push(GRAPHITE_GREEN);
+                outline->rgba8.push(GRAPHITE_BLUE);
+                outline->rgba8.push(edge && dotted ? 140 : 0);
+            }
+        }
+        delete picture;
+        return outline!;
+    }
+
+    /**
+     * The pixels to draw for a picture name as `Overlay.Picture` takes it: the baked picture, or with `@ink` its ink
+     * only, or with `@outline` a dotted outline of it.
+     */
+    LoadPictureForDrawing :: (assetsDirectory: string, pictureName: string) -> Result<lantern:::renderer:::TextureData*!, string!> {
+        baseName: string! = lantern:::renderer:::PictureBaseName(pictureName);
+        defer delete baseName;
+        path: string! = `${assetsDirectory}/${BAKED_PICTURES_FOLDER}/${baseName}.png`;
+        defer delete path;
+        loaded := lantern:::renderer:::TextureData:::LoadPng(path);
+        when loaded! {
+            Result:::Err(message) -> {
+                return Result<lantern:::renderer:::TextureData*!, string!>:::Err(message!);
+            },
+            Result:::Ok(picture) -> {
+                picture->filter = lantern:::renderer:::TextureFilter:::Linear;
+                picture->wrap = lantern:::renderer:::TextureWrap:::Clamp;
+                if pictureName.endsWith(lantern:::renderer:::PICTURE_INK_SUFFIX) {
+                    return Result<lantern:::renderer:::TextureData*!, string!>:::Ok(InkOnly(picture!));
+                }
+                if pictureName.endsWith(lantern:::renderer:::PICTURE_OUTLINE_SUFFIX) {
+                    return Result<lantern:::renderer:::TextureData*!, string!>:::Ok(DottedOutline(picture!));
+                }
+                return Result<lantern:::renderer:::TextureData*!, string!>:::Ok(picture!);
+            }
+        }
+    }
+}
