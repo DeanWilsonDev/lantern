@@ -5,6 +5,14 @@ void main() {
     if (surface.opacity_mask < 0.5) {
         discard;
     }
+    // The cutaway: a marked draw standing between the camera and the player leaves a hole (lit-common.glsl).
+    float cutaway_reach = CUTAWAY_OUTSIDE;
+    if (material.flags.x > 0.5) {
+        cutaway_reach = CutawayReach(world_position);
+        if (cutaway_reach < 1.0) {
+            discard;
+        }
+    }
     vec4 albedo = vec4(surface.base_color, 1.0) * surface_color * material.color;
     // Interpolating unit normals across a triangle shortens them, so normalise again per pixel.
     vec3 normal = normalize(world_normal);
@@ -77,6 +85,7 @@ void main() {
 
     // The surface's own light, then the draw's (which a game can raise past 1 with SetGlow).
     lit += max(surface.emissive, vec3(0.0)) + material.emissive.rgb;
+    lit = CutawayEdge(lit, cutaway_reach, world_position);
 
     float distance_to_camera = distance(world_position, light.camera_position.xyz);
     float fog_range = max(light.fog_and_output.y - light.fog_and_output.x, 0.001);

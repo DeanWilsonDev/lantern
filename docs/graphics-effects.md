@@ -21,6 +21,7 @@ frame.
 | Normal maps | `normal-maps.md` | one sample for draws that have a map |
 | Screen-space reflections | `screen-space-reflections.md` | one full-screen pass, glossy pixels only |
 | Wet surfaces and puddles | `wet-surfaces.md` | a few ALU ops and a noise lookup for wet draws |
+| Cutaway round the player | `cutaway.md` | a few dozen ALU ops for marked draws, nothing for the rest |
 
 ## What each quality level sets
 

@@ -3520,3 +3520,26 @@ Leuchtenburg, Dunkelwald, Hammerstadt and Weisenburg. They now grade at contrast
 **Why:** a game-side fix leaves the engine's grade, and the platformer's night look Dean approved, untouched. Not
 reviewed by Dean: whether the engine's contrast should pivot in display space instead (the card
 `grade-contrast-in-display-space` in `engine-follow-ups` asks), and the six areas' new contrast.
+
+## D-373: A cone-shaped cutaway with an inked edge keeps the player in view
+
+Dean (2026-12-04): in the collector, buildings, walls and trees often stand between the camera and the player and hide
+them; he asked for the cut-away effect of a top-down role-playing game, with an edge that fits the illustrated look.
+
+- The hole is cut in the lit shader, not in a pass of its own: a draw marked `DrawItem.cutaway` discards its pixels inside a
+  cone from the camera through `RenderWorld.cutaway.focus`, so the hole is the same size on screen at any depth. It stops a
+  little before the focus and never reaches below a floor height. `LightUniforms` grows by four vec4s (240 bytes) and
+  `MaterialUniforms` by one (96 bytes, `flags.x` is the mark).
+- Only marked draws are cut, rather than everything near the line, so characters and anything a game wants solid stay.
+- The edge is a ragged outline from world-space value noise (fixed to the wall, not crawling), a pen stroke of varying
+  width, a fainter second stroke with gaps, and a paper wash with screen-space hatching. Colours are settings, brown ink
+  and cream paper by default.
+- Nyx: `lantern:::world:::SetCutaway(entity, bool)` and `lantern:::camera:::SetCutawayFocus(focus, radius, strength,
+  floorHeight)`. `LookAt` clears the cutaway, so a camera placed by another mode (a battle) never carries a stale hole.
+- The collector marks every area piece and its follow camera keeps the hole on the player's chest, opening it like an iris
+  when an area loads. The platformer doesn't use it yet; its photo mode would set the strength to 0.
+- Guide: `docs/cutaway.md`. Tests: `the-cutaway-opens-an-inked-hole-to-the-focus`, `the-cutaway-matches-its-screenshot`.
+
+**Why:** a hole through only what is in the way keeps the town readable, which fading whole buildings or moving the camera
+doesn't. Not reviewed by Dean: the radius (2 m at the player), the edge's look and that the whole area is marked.
+
