@@ -683,8 +683,38 @@ lantern:::renderer :: namespace {
     }
 
     /**
+     * A run of overlay vertices drawn with one texture: the font's atlas when `picture` is -1, otherwise the picture
+     * the overlay asked for at that place in `Overlay.drawnPictures`.
+     */
+    OverlayBatch :: struct {
+        firstVertex~ u32 = 0;
+        picture~ i32 = -1;
+    }
+
+    /** A picture a game baked (see `lantern:::picturebake`): its name and its size in pixels. */
+    KnownPicture :: struct {
+        width~ u32 = 0;
+        height~ u32 = 0;
+    }
+
+    /** The suffixes a picture's name may carry to draw it another way: its ink lines only, or a dotted outline. */
+    PICTURE_INK_SUFFIX: string : "@ink";
+    PICTURE_OUTLINE_SUFFIX: string : "@outline";
+
+    /** A picture name without its `@ink` or `@outline` suffix. */
+    PictureBaseName :: (pictureName: string) -> string! {
+        for position~ usize = 0; position < pictureName.length(); position++ {
+            if pictureName.byteAt(position) == u8(64) {
+                return `${pictureName.substring(0, position)}`;
+            }
+        }
+        return `${pictureName}`;
+    }
+
+    /**
      * This frame's 2D overlay: HUD, menus and text, built from textured triangles in screen pixels and drawn on top of
-     * everything in one draw call.
+     * everything. Everything samples the font's atlas in one draw call, except pictures, which each take a draw of
+     * their own between the atlas's runs, so the order things were drawn in is kept.
      */
     Overlay :: class {
     public:
@@ -702,6 +732,18 @@ lantern:::renderer :: namespace {
          */
         clipMinimums~ Array<Vec2>! = [];
         clipMaximums~ Array<Vec2>! = [];
+        /** Where the texture changes in `vertices`, in draw order. Empty means the whole overlay samples the atlas. */
+        batches~ Array<OverlayBatch>! = [];
+        /** The pictures drawn this frame, one per picture batch, by the name `Picture` was given. */
+        drawnPictures~ Array<string!>! = [];
+        /**
+         * The texture of each of `drawnPictures`, filled in before the frame renders by whoever loads pictures (the
+         * engine state). A picture it couldn't load stays null and draws white.
+         */
+        drawnPictureTextures~ Array<lantern:::core:::Handle<TextureTag>?>! = [];
+        /** The pictures the game has baked, by name, with their sizes (`KnowPicture`). */
+        knownPictureNames~ Array<string!>! = [];
+        knownPictureSizes~ Array<KnownPicture>! = [];
 
         /** An empty overlay drawing in the built-in 8x8 font. */
         Overlay~: () {
@@ -713,7 +755,74 @@ lantern:::renderer :: namespace {
             delete vertices;
             delete clipMinimums;
             delete clipMaximums;
+            delete batches;
+            drawnPictures.freeAll();
+            delete drawnPictureTextures;
+            knownPictureNames.freeAll();
+            delete knownPictureSizes;
             delete font;
+        }
+
+        /** Records that a picture with this name was baked at this size, so `Picture` can draw it. */
+        KnowPicture~: (pictureName: string, width: u32, height: u32) -> void {
+            for index~ usize = 0; index < knownPictureNames.length(); index++ {
+                if knownPictureNames[index] == pictureName {
+                    knownPictureSizes[index] = KnownPicture { width: width, height: height };
+                    return;
+                }
+            }
+            knownPictureNames.push(`${pictureName}`);
+            knownPictureSizes.push(KnownPicture { width: width, height: height });
+        }
+
+        /** The size of a baked picture, whatever suffix its name has, or null when the game baked none by that name. */
+        PictureSize :: (pictureName: string) -> KnownPicture? {
+            baseName: string! = PictureBaseName(pictureName);
+            defer delete baseName;
+            for index~ usize = 0; index < knownPictureNames.length(); index++ {
+                if knownPictureNames[index] == baseName {
+                    return knownPictureSizes[index];
+                }
+            }
+            return null;
+        }
+
+        /**
+         * A baked picture, as large as fits inside the rectangle with its own shape kept, centred in it and tinted by
+         * `color`. `name@ink` draws only its ink lines in grey and `name@outline` a dotted outline of its shape. A
+         * picture the game didn't bake draws nothing; the answer says whether it drew.
+         */
+        Picture~: (pictureName: string, minimum: Vec2, maximum: Vec2, color: lantern:::core:::Color) -> bool {
+            guard size := PictureSize(pictureName) return false;
+            if size.width == 0 || size.height == 0 {
+                return false;
+            }
+            room: Vec2 = Vec2 { x: maximum.x - minimum.x, y: maximum.y - minimum.y };
+            fit: f32 = Math:::min(room.x / f32(size.width), room.y / f32(size.height));
+            drawn: Vec2 = Vec2 { x: f32(size.width) * fit, y: f32(size.height) * fit };
+            corner: Vec2 = Vec2 { x: minimum.x + (room.x - drawn.x) * 0.5f, y: minimum.y + (room.y - drawn.y) * 0.5f };
+            StartBatch(i32(drawnPictures.length()));
+            drawnPictures.push(`${pictureName}`);
+            drawnPictureTextures.push(null);
+            Quad(corner, corner + drawn, Vec2 { x: 0.0f, y: 0.0f }, Vec2 { x: 1.0f, y: 1.0f }, color);
+            StartBatch(-1);
+            return true;
+        }
+
+        /** Starts a run of vertices drawn with the atlas (-1) or one of `drawnPictures`. */
+        StartBatch~: (picture: i32) -> void {
+            first: u32 = u32(vertices.length());
+            if batches.length() > 0 && batches[batches.length() - 1].firstVertex == first {
+                batches[batches.length() - 1] = OverlayBatch { firstVertex: first, picture: picture };
+                return;
+            }
+            if batches.length() == 0 && picture == -1 {
+                return;
+            }
+            if batches.length() == 0 && first > 0 {
+                batches.push(OverlayBatch { firstVertex: 0, picture: -1 });
+            }
+            batches.push(OverlayBatch { firstVertex: first, picture: picture });
         }
 
         /** Makes `replacement` the font from now on and hands back the one it replaces, for the caller to keep or delete. */
@@ -828,6 +937,10 @@ lantern:::renderer :: namespace {
             vertices.clear();
             clipMinimums.clear();
             clipMaximums.clear();
+            batches.clear();
+            drawnPictures.freeAll();
+            drawnPictures = [];
+            drawnPictureTextures.clear();
         }
     }
 
