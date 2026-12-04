@@ -18,6 +18,12 @@ lantern:::picturebake :: namespace {
     /** The version of the index's own layout, written as its `format`. */
     BAKED_PICTURES_FORMAT: i32 : 1;
 
+    /**
+     * The version of how the bake treats a picture (keying, cropping, shrinking). A bake written by another version is
+     * baked again in full, since its files came out differently even where their sources haven't changed.
+     */
+    BAKE_RECIPE: i32 : 3;
+
     /** The largest side a picture keeps in the bake. */
     BAKED_PICTURE_MAXIMUM_SIDE: u32 : 256;
 
@@ -46,6 +52,7 @@ lantern:::picturebake :: namespace {
         widths~ Array<u32>! = [];
         heights~ Array<u32>! = [];
         sourceHashes~ Array<u32>! = [];
+        recipe~ i32 = BAKE_RECIPE;
 
         PictureIndex~: () { }
 
@@ -170,7 +177,7 @@ lantern:::picturebake :: namespace {
     /**
      * Makes a drawing's paper see-through, when it has paper: its four corners are opaque and one colour. Pixels close
      * to that colour fade out, and a faded pixel's colour is pulled away from the paper's, so the drawing keeps no
-     * pale halo over a dark background.
+     * pale halo over a dark background, and its edge is cleaned (`CleanKeyedEdge`).
      */
     KeyOutPaper :: (picture: lantern:::renderer:::TextureData~*) -> void {
         if picture->width < 2 || picture->height < 2 {
@@ -216,6 +223,96 @@ lantern:::picturebake :: namespace {
                     picture->rgba8[offset + 1] = PulledFromPaper(picture->rgba8[offset + 1], paperGreen, shown);
                     picture->rgba8[offset + 2] = PulledFromPaper(picture->rgba8[offset + 2], paperBlue, shown);
                     picture->rgba8[offset + 3] = u8(Math:::round(f32(picture->rgba8[offset + 3]) * shown));
+                }
+            }
+        }
+        CleanKeyedEdge(picture, paperRed, paperGreen, paperBlue);
+    }
+
+    /** True when a pixel within `reach` of this one is fully see-through. */
+    NearSeeThrough :: (picture: lantern:::renderer:::TextureData*, x: u32, y: u32, reach: u32) -> bool {
+        left: u32 = x > reach ? x - reach : 0;
+        top: u32 = y > reach ? y - reach : 0;
+        right: u32 = x + reach < picture->width ? x + reach : picture->width - 1;
+        bottom: u32 = y + reach < picture->height ? y + reach : picture->height - 1;
+        for nearY~ u32 = top; nearY <= bottom; nearY += 1 {
+            for nearX~ u32 = left; nearX <= right; nearX += 1 {
+                if picture->rgba8[picture->PixelOffset(nearX, nearY) + 3] == 0 {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** How far a key colour's strongest channel must stand above the others for it to count as a chroma key. */
+    CHROMA_KEY_MARGIN: i32 : 64;
+
+    /**
+     * How much of a key colour's own tint a pixel has: how far its channels that are strong in the key stand above its
+     * other channels. Grey, white and black have none.
+     */
+    KeyTint :: (red: i32, green: i32, blue: i32, keyRed: i32, keyGreen: i32, keyBlue: i32) -> i32 {
+        keyChannels: i32[3] = [keyRed, keyGreen, keyBlue];
+        channels: i32[3] = [red, green, blue];
+        strongest~ i32 = 0;
+        for index~ usize = 0; index < 3; index++ {
+            strongest = Math:::max(strongest, keyChannels[index]);
+        }
+        lowestStrong~ i32 = 255;
+        highestWeak~ i32 = 0;
+        for index~ usize = 0; index < 3; index++ {
+            if keyChannels[index] >= strongest - CHROMA_KEY_MARGIN / 2 {
+                lowestStrong = Math:::min(lowestStrong, channels[index]);
+            } else {
+                highestWeak = Math:::max(highestWeak, channels[index]);
+            }
+        }
+        return lowestStrong - highestWeak;
+    }
+
+    /**
+     * Cleans the edge of a drawing keyed off a strongly tinted background (a chroma key, such as the sketch studio's
+     * green): a pixel beside the see-through part with some of the key's tint is partly background, by how much of the
+     * tint it has, and that tint is taken out of its colour. Without this, an outline keeps a fringe of the key colour.
+     * A paper background has no tint of its own, so its drawings are left as keyed.
+     */
+    CleanKeyedEdge :: (picture: lantern:::renderer:::TextureData~*, keyRed: i32, keyGreen: i32, keyBlue: i32) -> void {
+        keyTint: i32 = KeyTint(keyRed, keyGreen, keyBlue, keyRed, keyGreen, keyBlue);
+        if keyTint < CHROMA_KEY_MARGIN {
+            return;
+        }
+        edgeAlphas~ Array<u8>! = [];
+        defer delete edgeAlphas;
+        for y~ u32 = 0; y < picture->height; y += 1 {
+            for x~ u32 = 0; x < picture->width; x += 1 {
+                offset: usize = picture->PixelOffset(x, y);
+                alpha~ u8 = picture->rgba8[offset + 3];
+                if alpha > 0 && NearSeeThrough(picture, x, y, 2) {
+                    tint: i32 = KeyTint(i32(picture->rgba8[offset]), i32(picture->rgba8[offset + 1]), i32(picture->rgba8[offset + 2]), keyRed, keyGreen, keyBlue);
+                    covered: f32 = Math:::clamp(1.0f - f32(tint) / f32(keyTint), 0.0f, 1.0f);
+                    edgeAlpha: u8 = u8(Math:::round(covered * 255.0f));
+                    if edgeAlpha < alpha {
+                        alpha = edgeAlpha;
+                    }
+                }
+                edgeAlphas.push(alpha);
+            }
+        }
+        for y~ u32 = 0; y < picture->height; y += 1 {
+            for x~ u32 = 0; x < picture->width; x += 1 {
+                offset: usize = picture->PixelOffset(x, y);
+                alpha: u8 = edgeAlphas[usize(y * picture->width + x)];
+                if alpha < picture->rgba8[offset + 3] {
+                    shown: f32 = f32(alpha) / 255.0f;
+                    if shown <= 0.0f {
+                        picture->rgba8[offset + 3] = 0;
+                    } else {
+                        picture->rgba8[offset] = PulledFromPaper(picture->rgba8[offset], keyRed, shown);
+                        picture->rgba8[offset + 1] = PulledFromPaper(picture->rgba8[offset + 1], keyGreen, shown);
+                        picture->rgba8[offset + 2] = PulledFromPaper(picture->rgba8[offset + 2], keyBlue, shown);
+                        picture->rgba8[offset + 3] = alpha;
+                    }
                 }
             }
         }
@@ -316,8 +413,12 @@ lantern:::picturebake :: namespace {
                     delete message;
                 },
                 Result:::Ok(loaded) -> {
-                    delete previous;
-                    previous = loaded!;
+                    if loaded->recipe == BAKE_RECIPE {
+                        delete previous;
+                        previous = loaded!;
+                    } else {
+                        delete loaded;
+                    }
                 }
             }
         }
@@ -421,11 +522,12 @@ lantern:::picturebake :: namespace {
         }
     }
 
-    /** The index the bake writes: its `format`, then each picture's name, size and source hash. */
+    /** The index the bake writes: its `format` and `recipe`, then each picture's name, size and source hash. */
     PictureIndexText :: (index: PictureIndex*) -> string! {
         document := Json:::makeObject();
         defer delete document;
         Json:::insert(document, "format", Json:::fromInt(i64(BAKED_PICTURES_FORMAT)));
+        Json:::insert(document, "recipe", Json:::fromInt(i64(index->recipe)));
         entries := Json:::makeArray();
         for position~ usize = 0; position < index->names.length(); position++ {
             entry := Json:::makeObject();
@@ -459,6 +561,7 @@ lantern:::picturebake :: namespace {
                     },
                     Result:::Ok(document) -> {
                         index := new PictureIndex();
+                        index->recipe = i32(lantern:::icons:::WholeField(document, "recipe"));
                         if entries := Json:::get(document, "pictures") {
                             for position~ usize = 0; position < Json:::size(entries); position += 1 {
                                 entry: JsonValue* = Json:::at(entries, position);

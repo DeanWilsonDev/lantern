@@ -1,0 +1,262 @@
+lantern:::renderer :: namespace {
+    /** How far back a match may reach, in bytes: DEFLATE's window. */
+    DEFLATE_WINDOW: usize : 32768;
+
+    /** The shortest and longest match DEFLATE can say. */
+    DEFLATE_MINIMUM_MATCH: usize : 3;
+    DEFLATE_MAXIMUM_MATCH: usize : 258;
+
+    /** How many earlier places with the same three bytes are tried for each match. More finds longer matches, slower. */
+    DEFLATE_CHAIN_LIMIT: u32 : 48;
+
+    /** The size of the table that finds earlier places by their first three bytes. */
+    DEFLATE_HASH_SIZE: usize : 65536;
+
+    /** Bits written least significant first, as DEFLATE packs them. */
+    BitWriter :: class {
+    public:
+        bytes~ Array<u8>! = [];
+        pending~ u32 = 0;
+        pendingCount~ u32 = 0;
+
+        BitWriter~: () { }
+
+        !BitWriter~: () {
+            delete bytes;
+        }
+
+        /** The low `count` bits of `value`, least significant first. */
+        Bits~: (value: u32, count: u32) -> void {
+            pending = pending | (value << pendingCount);
+            pendingCount += count;
+            while pendingCount >= 8 {
+                bytes.push(u8(pending & 255));
+                pending = pending >> 8;
+                pendingCount -= 8;
+            }
+        }
+
+        /** A Huffman code of `count` bits, most significant first. */
+        Code~: (code: u32, count: u32) -> void {
+            reversed~ u32 = 0;
+            for bit~ u32 = 0; bit < count; bit += 1 {
+                reversed = (reversed << 1) | ((code >> bit) & 1);
+            }
+            Bits(reversed, count);
+        }
+
+        /** Writes any bits left over, padded with zeros to a whole byte. */
+        Flush~: () -> void {
+            if pendingCount > 0 {
+                bytes.push(u8(pending & 255));
+                pending = 0;
+                pendingCount = 0;
+            }
+        }
+
+        TakeBytes~: () -> Array<u8>! {
+            taken: Array<u8>! = bytes!;
+            bytes = [];
+            return taken!;
+        }
+    }
+
+    /** The first length of each length symbol, 257 to 285, and how many extra bits follow it. */
+    LengthBases :: () -> Array<u32>! {
+        return [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+    }
+
+    LengthExtraBits :: () -> Array<u32>! {
+        return [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+    }
+
+    /** The first distance of each distance symbol, 0 to 29, and how many extra bits follow it. */
+    DistanceBases :: () -> Array<u32>! {
+        return [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+    }
+
+    DistanceExtraBits :: () -> Array<u32>! {
+        return [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+    }
+
+    /** A literal byte or a length symbol in DEFLATE's fixed Huffman code. */
+    WriteFixedSymbol :: (writer: BitWriter~*, symbol: u32) -> void {
+        if symbol < 144 {
+            writer->Code(48 + symbol, 8);
+        } else if symbol < 256 {
+            writer->Code(400 + symbol - 144, 9);
+        } else if symbol < 280 {
+            writer->Code(symbol - 256, 7);
+        } else {
+            writer->Code(192 + symbol - 280, 8);
+        }
+    }
+
+    /** The hash of the three bytes at `position`. */
+    TripleHash :: (data: Array<u8>, position: usize) -> usize {
+        value: u32 = (u32(data[position]) << 16) | (u32(data[position + 1]) << 8) | u32(data[position + 2]);
+        return usize((value.wrappingMultiply(2654435761) >> 16) & 65535);
+    }
+
+    /**
+     * The bytes as a zlib stream (RFC 1950) of one DEFLATE block (RFC 1951) in the fixed Huffman code, with repeats
+     * found by a hash chain over the last 32 KiB. Pictures with flat colour or see-through areas shrink to a small part
+     * of their size; any decoder reads it.
+     */
+    DeflateZlibStream :: (data: Array<u8>) -> Array<u8>! {
+        lengthBases: Array<u32>! = LengthBases();
+        defer delete lengthBases;
+        lengthExtra: Array<u32>! = LengthExtraBits();
+        defer delete lengthExtra;
+        distanceBases: Array<u32>! = DistanceBases();
+        defer delete distanceBases;
+        distanceExtra: Array<u32>! = DistanceExtraBits();
+        defer delete distanceExtra;
+        heads~ Array<i64>! = [];
+        defer delete heads;
+        for slot~ usize = 0; slot < DEFLATE_HASH_SIZE; slot += 1 {
+            heads.push(-1);
+        }
+        previous~ Array<i64>! = [];
+        defer delete previous;
+        for slot~ usize = 0; slot < DEFLATE_WINDOW; slot += 1 {
+            previous.push(-1);
+        }
+        writer := new BitWriter();
+        defer delete writer;
+        writer->Bits(120, 8);
+        writer->Bits(1, 8);
+        writer->Bits(1, 1);
+        writer->Bits(1, 2);
+        length: usize = data.length();
+        position~ usize = 0;
+        while position < length {
+            bestLength~ usize = 0;
+            bestDistance~ usize = 0;
+            if position + DEFLATE_MINIMUM_MATCH <= length {
+                hash: usize = TripleHash(data, position);
+                candidate~ i64 = heads[hash];
+                tries~ u32 = 0;
+                longest: usize = length - position < DEFLATE_MAXIMUM_MATCH ? length - position : DEFLATE_MAXIMUM_MATCH;
+                while candidate >= 0 && tries < DEFLATE_CHAIN_LIMIT && position - usize(candidate) <= DEFLATE_WINDOW {
+                    start: usize = usize(candidate);
+                    matched~ usize = 0;
+                    while matched < longest && data[start + matched] == data[position + matched] {
+                        matched += 1;
+                    }
+                    if matched > bestLength {
+                        bestLength = matched;
+                        bestDistance = position - start;
+                        if matched == longest {
+                            break;
+                        }
+                    }
+                    candidate = previous[start % DEFLATE_WINDOW];
+                    tries += 1;
+                }
+            }
+            if bestLength >= DEFLATE_MINIMUM_MATCH {
+                symbol~ usize = 0;
+                while symbol + 1 < lengthBases.length() && lengthBases[symbol + 1] <= u32(bestLength) {
+                    symbol += 1;
+                }
+                WriteFixedSymbol(writer, 257 + u32(symbol));
+                writer->Bits(u32(bestLength) - lengthBases[symbol], lengthExtra[symbol]);
+                distanceSymbol~ usize = 0;
+                while distanceSymbol + 1 < distanceBases.length() && distanceBases[distanceSymbol + 1] <= u32(bestDistance) {
+                    distanceSymbol += 1;
+                }
+                writer->Code(u32(distanceSymbol), 5);
+                writer->Bits(u32(bestDistance) - distanceBases[distanceSymbol], distanceExtra[distanceSymbol]);
+            } else {
+                bestLength = 1;
+                WriteFixedSymbol(writer, u32(data[position]));
+            }
+            for step~ usize = 0; step < bestLength; step += 1 {
+                at: usize = position + step;
+                if at + DEFLATE_MINIMUM_MATCH <= length {
+                    hash: usize = TripleHash(data, at);
+                    previous[at % DEFLATE_WINDOW] = heads[hash];
+                    heads[hash] = i64(at);
+                }
+            }
+            position += bestLength;
+        }
+        WriteFixedSymbol(writer, 256);
+        writer->Flush();
+        adler: u32 = Adler32(data);
+        writer->bytes.push(u8((adler >> 24) & 255));
+        writer->bytes.push(u8((adler >> 16) & 255));
+        writer->bytes.push(u8((adler >> 8) & 255));
+        writer->bytes.push(u8(adler & 255));
+        return writer->TakeBytes();
+    }
+
+    /** PNG's Paeth predictor: whichever of left, up and up-left is nearest to left + up - up-left. */
+    PaethPredictor :: (left: i32, up: i32, upLeft: i32) -> i32 {
+        estimate: i32 = left + up - upLeft;
+        toLeft: i32 = Math:::abs(estimate - left);
+        toUp: i32 = Math:::abs(estimate - up);
+        toUpLeft: i32 = Math:::abs(estimate - upLeft);
+        if toLeft <= toUp && toLeft <= toUpLeft {
+            return left;
+        }
+        if toUp <= toUpLeft {
+            return up;
+        }
+        return upLeft;
+    }
+
+    /**
+     * The rows of RGBA8 pixels as PNG stores them before compression: each row led by its filter type, filtered with
+     * whichever of None, Sub, Up and Paeth leaves the smallest sum of differences, the usual choice.
+     */
+    FilteredRows :: (texture: TextureData*) -> Array<u8>! {
+        rowLength: usize = usize(texture->width) * 4;
+        filtered~ Array<u8>! = [];
+        candidate~ Array<u8>! = [];
+        defer delete candidate;
+        best~ Array<u8>! = [];
+        defer delete best;
+        for row~ usize = 0; row < usize(texture->height); row += 1 {
+            rowStart: usize = row * rowLength;
+            bestFilter~ u8 = 0;
+            bestCost~ u64 = 0;
+            for filter~ u8 = 0; filter < 5; filter += 1 {
+                if filter == 3 {
+                    continue;
+                }
+                candidate.clear();
+                cost~ u64 = 0;
+                for column~ usize = 0; column < rowLength; column += 1 {
+                    value: i32 = i32(texture->rgba8[rowStart + column]);
+                    left: i32 = column >= 4 ? i32(texture->rgba8[rowStart + column - 4]) : 0;
+                    up: i32 = row > 0 ? i32(texture->rgba8[rowStart - rowLength + column]) : 0;
+                    upLeft: i32 = row > 0 && column >= 4 ? i32(texture->rgba8[rowStart - rowLength + column - 4]) : 0;
+                    predicted: i32 = when filter {
+                        1 -> left,
+                        2 -> up,
+                        4 -> PaethPredictor(left, up, upLeft),
+                        default -> 0
+                    };
+                    difference: u8 = u8((value - predicted + 256) & 255);
+                    candidate.push(difference);
+                    cost += difference < 128 ? u64(difference) : u64(256 - i32(difference));
+                }
+                if filter == 0 || cost < bestCost {
+                    bestFilter = filter;
+                    bestCost = cost;
+                    best.clear();
+                    for byte in candidate {
+                        best.push(byte);
+                    }
+                }
+            }
+            filtered.push(bestFilter);
+            for byte in best {
+                filtered.push(byte);
+            }
+        }
+        return filtered!;
+    }
+}
