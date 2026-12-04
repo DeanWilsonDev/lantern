@@ -4046,3 +4046,24 @@ right from tile 1 went to tile 4, whose centre was nearer than tile 2's. He aske
 
 **Why:** a grid the eye reads the same way the keys move. Not reviewed by Dean: other counts (five, seven) keep rows of
 three with a centred short last row.
+
+## D-400: Choices that change the game ask first
+
+Dean (2026-12-04): "are you sure" prompts for things that need them, such as choosing the first monster, doing lessons
+and saving, so the player has some choice in what they do. Card
+`menus-instead-of-shortcuts/ask-before-choices-that-change-the-game-a-partner-a-lesson-saving`.
+
+- **A dialog that takes a monster or starts a challenge asks** after its last page, in the same box: "Take Brotling as
+  your partner?" (a starter, whose once flag is `starter-chosen`), "Take X with you?" (any other monster), or "Start
+  Gegenteile now?", with the yes and "Not yet" as two buttons in place of the page number. Enter takes the focused
+  button, which starts on the yes, so a player pressing Enter through the dialog goes ahead as before. Not yet, or Esc,
+  closes the dialog with nothing run and its once flag unset, so the player can come back and choose.
+- **Battles the game adds itself don't ask**: a trainer who spots the player still challenges them.
+- **The pause list's Save and Title screen (or Quit) ask**: the notepad turns into "Save now" (or "Save and go to the
+  title screen") and "Not yet". Esc goes back to the list, on the line picked. Its lines are keyed by what they do, so
+  the keyboard lands on the right one each way.
+- **Not asked:** shops (each buy is one press per item with its price shown), healing, and gifts of items or coins.
+- Test: `choices-that-change-the-game-ask-first`.
+
+**Why:** a starter is for the whole game, and a lesson is a commitment of a few minutes; the player should get to say
+no. Not reviewed by Dean: yes focused first, and the list of what asks.
