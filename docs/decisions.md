@@ -4009,3 +4009,90 @@ Dean (2026-12-04): "finish everything that was started", the battle and dialog t
 
 **Why:** the plan's principle 4 (say each thing once, where you are looking). Not reviewed by Dean: six pages, and the
 arrow glyph.
+
+## D-398: The cutaway opens only while something marked hides the player, and fades in and out
+
+Dean (2026-12-04): the cutaway was always on. With the player in the open on grass, a large inked hole was cut into the
+building beside them. He wants it only when geometry obstructs the player, fading in from there.
+
+- The cone cut everything marked within 2 m of the line to the chest, whether or not anything hid the player, so a wall
+  beside them was cut. The shape of the hole stays as D-373 made it; what changes is when it opens.
+- Each frame, after the draws are extracted, the game host checks three sight lines from the camera (to the chest, just
+  above the feet and the head) against every marked draw's mesh bounds, in the mesh's own space. A crossing counts only
+  above the floor height and short of `stopBeforeFocus`, where the cut can't reach anyway. Bounds come from a new
+  `RenderBackend.MeshBounds`.
+- `Cutaway.opening` moves towards 1 while a line is blocked and towards 0 once none is, over `fadeSeconds` (0.3 s), and
+  the shader's strength is the game's strength times `opening` eased with a smoothstep (`Cutaway.OpenStrength`). The hole
+  grows and shrinks like an iris; no shader change.
+- `SetCutawayFocus` keeps its signature: the game's strength is now the most the hole may open. The collector's follow
+  camera is unchanged.
+- Guide: `docs/cutaway.md`. Test: `the-cutaway-opens-only-while-something-hides-the-focus`.
+
+**Why:** a hole where nothing is in the way is noise, and cuts the town for no reason. Box bounds are cheap and exact for
+the collector's cubes; a roof or tree canopy's box is a little larger than its shape, so the hole may open a moment early
+at its edge. Not reviewed by Dean: the three sight lines, the 0.3 s fade, and fading by the iris rather than by alpha.
+
+## D-399: Four word tiles sit two by two
+
+Dean (2026-12-04): with four choices the table screen laid three tiles in a row and the fourth centred under them, so
+right from tile 1 went to tile 4, whose centre was nearer than tile 2's. He asked for a 2x2 grid.
+
+- The tile tray takes its columns from the choice count: two when there are four, three otherwise, as before
+  (`CollectorUiModel.TableTilesPerRow` and `TablePosition`). Tile numbers still run along each row, so 1 and 2 are on
+  top and 3 and 4 below them.
+- The arrow keys are unchanged: the engine moves focus to the nearest button that way, which the grid now makes the
+  one beside or under it.
+- Test: `four-word-tiles-sit-in-a-two-by-two-grid`.
+
+**Why:** a grid the eye reads the same way the keys move. Not reviewed by Dean: other counts (five, seven) keep rows of
+three with a centred short last row.
+
+## D-400: Choices that change the game ask first
+
+Dean (2026-12-04): "are you sure" prompts for things that need them, such as choosing the first monster, doing lessons
+and saving, so the player has some choice in what they do. Card
+`menus-instead-of-shortcuts/ask-before-choices-that-change-the-game-a-partner-a-lesson-saving`.
+
+- **A dialog that takes a monster or starts a challenge asks** after its last page, in the same box: "Take Brotling as
+  your partner?" (a starter, whose once flag is `starter-chosen`), "Take X with you?" (any other monster), or "Start
+  Gegenteile now?", with the yes and "Not yet" as two buttons in place of the page number. Enter takes the focused
+  button, which starts on the yes, so a player pressing Enter through the dialog goes ahead as before. Not yet, or Esc,
+  closes the dialog with nothing run and its once flag unset, so the player can come back and choose.
+- **Battles the game adds itself don't ask**: a trainer who spots the player still challenges them.
+- **The pause list's Save and Title screen (or Quit) ask**: the notepad turns into "Save now" (or "Save and go to the
+  title screen") and "Not yet". Esc goes back to the list, on the line picked. Its lines are keyed by what they do, so
+  the keyboard lands on the right one each way.
+- **Not asked:** shops (each buy is one press per item with its price shown), healing, and gifts of items or coins.
+- Test: `choices-that-change-the-game-ask-first`.
+
+**Why:** a starter is for the whole game, and a lesson is a commitment of a few minutes; the player should get to say
+no. Not reviewed by Dean: yes focused first, and the list of what asks.
+
+## D-401: Each move button shows its word level as a chip
+
+Dean (2026-12-04): put the level in a chip next to the type icon, with MAX for the max level, so it's easy to see which
+words need attention. Card `menus-instead-of-shortcuts/each-move-button-shows-its-word-level-in-a-chip-beside-the-topic-drawing-max-when-mastered`.
+
+- `BattleChoice` and `ChoiceView` get a `level`: "Lv 1", "Lv 2" or "MAX" (word level 3, `Growth:::MAXIMUM_WORD_LEVEL`).
+  The move button draws it as a small chip just left of the topic drawing: muted while the word is still being learnt,
+  white on the mastered-word green once it is MAX, the same green the dialog uses for a learnt word.
+- The level leaves the focused move's line ("süß: Pow 7"), so it is said once (D-397).
+- A battle that doesn't check words (no word levels) shows no chip.
+
+**Why:** a glance at the four buttons shows which words still need practice. Not reviewed by Dean: Lv 1 shown on every
+fresh word, and the green for MAX.
+
+## D-402: Time played counts only real play
+
+Dean (2026-12-04): track time played on the save, to see how long the game takes to get through. The save already kept
+`playSeconds`, and the Player page and the title menu's save slots already show it. What it counted was every frame
+while a slot was played, so a paused game, a sleeping laptop or the game left running all added to it.
+
+- A frame counts unless the pause list or the title menu is showing, and at most 0.25 s of it counts, so a hitch or a
+  window that slept doesn't add minutes.
+- The clock stops once nobody has touched the controls for 60 s (`InputSettings:::AnyUsed`: moving, or holding any of
+  the game's buttons), and starts again at the next press. Reading a long page within the minute still counts.
+- Test: `time-played-counts-only-play`.
+
+**Why:** the number is for judging how long the game takes, so it should be time spent playing. Not reviewed by Dean:
+the 60 s idle limit, and the field guide (team, words, map) counting as play.
