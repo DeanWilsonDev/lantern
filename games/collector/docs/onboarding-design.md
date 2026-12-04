@@ -141,8 +141,9 @@ so a shape is never played before its lesson.
 
 ## Choices made provisionally
 
-- **Every host stands in the world from the start**, playing only open shapes (Dean's note: no reason to come back to
-  region 1, so nothing is held back for a return visit).
+- **Every minigame host stands in the world from the start**, playing only open shapes: a returning player knows region
+  1's words already, so no word practice is held back for a return visit. What rewards going back stays as it is: places
+  behind field-skill words (cut, swim, ...) and the German-only wanderers, who make sense once the player knows more.
 - **Hints fade at word level 2**, per word, not by region.
 - **The practice battle can't be lost**: the player's monster can't fall below 1 health in it.
 - **English stays the language of instructions in region 1.** German is always glossed there, as it is today.

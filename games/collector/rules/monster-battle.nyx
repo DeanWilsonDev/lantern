@@ -10,6 +10,8 @@ Growth :: import Growth;
 Item :: import Item;
 JsonRead :: import JsonRead;
 Math :: import standard:::Math;
+AttackAsk :: import AttackAsk;
+Introductions :: import Introductions;
 MoveCheck :: import MoveCheck;
 MoveChecks :: import MoveChecks;
 MoveQuestion :: import MoveQuestion;
@@ -41,7 +43,11 @@ WordEffects :: import WordEffects;
 //    in its line.
 //
 // The challenge's parameters: `opponents` (each a `definitionId` and a `level`), `wild` (it can be caught and run from),
-// `reward` (coins for winning) and `lessonPages` (shown before the first turn).
+// `reward` (coins for winning), `lessonPages` (shown before the first turn) and `practice` (the player's monsters never
+// fall below 1 health, so a first battle can't be lost).
+//
+// The pack's introductions (game/introductions.nyx) decide which kinds of question the move check may ask yet, and
+// whether there is a bonus word ("feature:bonus-word"). A word is hinted while it is new to the monster using it.
 //
 // A catch item works more often the weaker the opponent is, and every failed throw makes the next one likelier.
 // Where the player is in a turn.
@@ -77,6 +83,9 @@ public:
     failedThrows~ i32 = 0;
     moveChoices~ Dictionary<string, BattleChoice> = {};
     itemLabels~ Dictionary<string, string> = {};
+    closedKinds~ Array<string> = [];
+    bonusWords~ bool = true;
+    practice~ bool = false;
 }
 
 MonsterBattle :: class {
@@ -88,6 +97,7 @@ public:
     static TIER_BONUS :: 0.3f;
     static FEATURED_BONUS :: 1.5f;
     static REPEAT_PENALTY :: 0.6f;
+    static BONUS_WORD_FEATURE :: "feature:bonus-word";
 
     Id :: () -> string {
         return "monster-battle";
@@ -102,8 +112,12 @@ public:
         battle.moveCheck = MoveChecks:::Find(library.ReadPack().moveCheckId);
         battle.random = new RandomNumbers(Seed(challenge, progress));
         battle.itemCounts = progress.items;
+        schedule := library.ReadIntroductions();
+        battle.closedKinds = Introductions:::Closed(Introductions:::QUESTION_PREFIX, schedule, progress);
+        battle.bonusWords = Introductions:::IsOpen(BONUS_WORD_FEATURE, schedule, progress);
         if parameters := challenge.parameters {
             battle.wild = JsonRead:::Flag(parameters, "wild", false);
+            battle.practice = JsonRead:::Flag(parameters, "practice", false);
             battle.reward = JsonRead:::Whole(parameters, "reward", 0);
             battle.introPages = JsonRead:::TextList(parameters, "lessonPages");
             for opponent in JsonRead:::Objects(parameters, "opponents") {
@@ -217,7 +231,7 @@ private:
 
     // The same battle against the same progress plays out the same way, which keeps the tests repeatable.
     static Seed :: (challenge: Challenge, progress: Progress) -> i64 {
-        seed~ i64 = i64(progress.nextInstanceId * 7919 + progress.coins * 31 + progress.flags.length() * 131 + 17);
+        seed~ i64 = i64(progress.nextInstanceId * 7919 + progress.coins * 31 + progress.PlayedFlagCount() * 131 + 17);
         for index~ i32 = 0; index < challenge.id.length(); index++ {
             seed = (seed * i64(31) + i64("abcdefghijklmnopqrstuvwxyz-:0123456789".indexOf(challenge.id.substring(index, 1), 0) + 2)) % i64(1000000007);
         }
@@ -261,8 +275,13 @@ private:
         action := FindAction(actionId, library);
         if check := battle.moveCheck {
             fighter := battle.team[battle.active];
-            opened := Math:::max(fighter.definition.stage, Growth:::WordLevel(fighter.instance, actionId));
-            if question := check.Attack(action, opened, actionId == battle.featuredActionId, library, battle.random) {
+            ask: AttackAsk = {
+                opened: Math:::max(fighter.definition.stage, Growth:::WordLevel(fighter.instance, actionId)),
+                hardest: actionId == battle.featuredActionId,
+                closedKinds: battle.closedKinds,
+                hint: Hint(fighter.instance, actionId)
+            };
+            if question := check.Attack(action, ask, library, battle.random) {
                 battle.question = question;
                 battle.pendingActionId = actionId;
                 battle.stage = BattleStage:::AttackQuestion;
@@ -276,8 +295,20 @@ private:
         return ThenOpponent(battle, library, PlayerStrikes(battle, action, true, library, outcome));
     }
 
-    // Picks this turn's featured move: any the active monster knows except the one it just used.
+    // How much the question for a word shows: its answer the first time the monster lands it, its tip until the word
+    // reaches level 2, nothing after.
+    static Hint :: (instance: OwnedInstance, actionId: string) -> i32 {
+        guard instance.Number(`${Growth:::MASTERY}:${actionId}`) > 0.0f return 2;
+        return Growth:::WordLevel(instance, actionId) < 2 ? 1 : 0;
+    }
+
+    // Picks this turn's featured move: any the active monster knows except the one it just used. None until the bonus
+    // word has been introduced.
     static Feature :: (battle~ MonsterBattleSession) -> void {
+        if !battle.bonusWords {
+            battle.featuredActionId = "";
+            return;
+        }
         candidates~ Array<string> = [];
         for actionId in battle.team[battle.active].instance.knownActionIds {
             guard actionId != battle.lastActionId continue;
@@ -514,7 +545,7 @@ private:
         action := FindAction(actionId, library);
         result~ BattleOutcome = outcome;
         if check := battle.moveCheck {
-            if question := check.Defence(action, opponent.definition.stage, library, battle.random) {
+            if question := check.Defence(action, opponent.definition.stage, battle.closedKinds, library, battle.random) {
                 result.messages.add(`${opponent.Name()} uses ${action.displayName}!`);
                 battle.question = question;
                 battle.pendingActionId = actionId;
@@ -542,7 +573,7 @@ private:
         if understood {
             damage = Math:::max(1.0f, Math:::round(damage * 0.5f));
         }
-        player.instance.health = Math:::max(0.0f, player.instance.health - damage);
+        player.instance.health = Math:::max(battle.practice ? 1.0f : 0.0f, player.instance.health - damage);
         heading := understood ? "You understood it, so it hurts less: " : `${opponent.Name()} used ${action.displayName}: `;
         result.messages.add(`${heading}${i32(damage):d} damage.${Effectiveness(multiplier)}`);
         guard player.IsOut() return result;
