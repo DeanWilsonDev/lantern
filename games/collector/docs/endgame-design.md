@@ -166,7 +166,7 @@ always safe, with the way out and a well that heals once per visit.
 1. On entry, the vault takes the player's due words (`DueReviews`, every collected word whose review day has come,
    whatever its topic), oldest due first, **up to 24 per visit** so one visit stays a session, not an evening. The rest
    wait for the next visit.
-2. It groups them by topic and gives each group of two or three words to one **memory monster**: an existing monster of
+2. It groups them by topic and gives each group of one to three words of the same topic to one **memory monster**: an existing monster of
    that topic, drawn as a pale, inked "remembered" version, at the party's average level.
 3. The memory monster attacks with its words (the defence questions: read the word, pick its meaning), and **its words
    are lent to the player's active monster** as bonus words for the battle, whatever that monster's topic. This is the
@@ -182,7 +182,8 @@ Normal experience is given, but because there are only as many fights as due wor
 ### Generation: different every time
 
 - **Seed.** Each entry takes a new seed from the save, the real day and how many times the player has entered.
-- **Size.** One floor per six memory monsters, so 1 to 4 floors. Each floor has 4 to 7 rooms.
+- **Size.** One floor per six memory monsters, so 1 to 4 floors. Each floor has one room per memory monster plus a
+  chest room and the stairs room (and the rest room where there is one): 3 to 9 rooms.
 - **Layout.** Each floor is a random walk on a 5 by 5 grid of cells that makes a tree of rooms (no unreachable rooms),
   plus one extra link for a loop on bigger floors. The stairs down are in the room furthest from the entry.
 - **Rooms** come from hand-drawn **room templates**, the same way the routes are hand drawn (D-363): small tile maps in
@@ -201,7 +202,8 @@ Calamus, it reads the baked templates.
 ### When no words are due
 
 The vault opens into **practice floors** instead: memory monsters built from collected words that aren't mastered yet,
-one floor, with the reward halved and no review credit. The librarian says how many words are due tomorrow. The vault
+one floor, with no review credit. The first practice visit of a real day gives half rewards; later ones that day give
+experience only, so practice can't be farmed for coins. The librarian says how many words are due tomorrow. The vault
 never pulls reviews forward, because reviewing early weakens the spacing.
 
 ### Rewards
@@ -217,16 +219,15 @@ The stamp calendar never punishes missed days, so the vault rewards coming back 
 
 ### When it opens
 
-Recommended: **as soon as the player reaches Sternheim.** Reviews start within the first hours (the first mastered word
-is due the next day), and the hub is reachable early, so the vault helps from the middle of the game, with mythics as
-its endgame. The alternative is to keep it closed until the last gym, which keeps the endgame together but leaves early
-reviews stuck (gap 1).
+**As soon as the player reaches Sternheim** (Dean, 2026-12-04, on a decision card). Reviews start within the first hours
+(the first mastered word is due the next day), and the hub is reachable early, so the vault helps from the middle of
+the game, with mythics as its endgame.
 
 ## Economy and pacing
 
 - **Coins.** A full visit of 24 words is about 8 monsters, about 200 to 400 coins: a little less than a route at the
   same level, so the vault is for memory, not money.
-- **Experience.** Normal, capped by the number of due words.
+- **Experience.** Normal, capped by the number of due words (and one practice floor's worth when nothing is due).
 - **Levels.** Legendaries at 75 to 85 meet a post-game team; mythics at 90.
 - **Topic ranks.** The vault keeps mastered words mastered (a due word doesn't count towards a rank, D-360), so it
   protects ranks rather than adding new words.
@@ -248,11 +249,12 @@ reviews stuck (gap 1).
 
 ## Decisions to make
 
-1. When the vault opens: on reaching Sternheim (recommended) or after the last gym.
-2. The mythic tier: the language itself in the dungeon (recommended), or three more world fields.
-3. The eight fields (Archäologie and Chemie in reserve).
-4. A missed due word drops one step (recommended) or stays due as today.
-5. Up to 24 due words per visit.
+Decided: the vault opens on reaching Sternheim.
+
+1. The mythic tier: the language itself in the dungeon (recommended), or three more world fields.
+2. The eight fields (Archäologie and Chemie in reserve).
+3. A missed due word drops one step (recommended) or stays due as today.
+4. Up to 24 due words per visit.
 
 ## Order of work
 
