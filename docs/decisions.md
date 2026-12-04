@@ -3558,3 +3558,21 @@ characters (62 to a row, with a margin for wide letters). The engine now draws C
 
 Not chosen: one `<text>` with colour runs inside it, which would need a markup in the text and a change to how Chaos
 passes text; and keeping the character count, which can't know how wide a word draws.
+
+## D-374: The collector's screens look like a field guide
+
+Dean (2026-12-04) picked a light, paper-like look for the restyle and liked the field guide idea. Every panel the
+collector draws over the world (the team screen, the compendium, battles and the shop, the dialog box, the title menu
+and the HUD) is now cream paper with a brown binding, ink-brown text and an ochre accent for what the player does:
+
+- **Tokens.** `global.cosmos` names the palette (`--paper-top`, `--paper-bottom`, `--text`, `--muted`, `--accent`,
+  `--raise`, `--line`, `--binding`, `--shadow`, `--card-top`) and the four word colours, darkened so they read on paper.
+  Screens use the tokens instead of white-on-dark literals.
+- **What is picked.** A selected card or row is a white card with an ochre border, like a marked page; a focused button
+  takes a pale ochre wash.
+- **Kept.** The topic chips keep their eight tones, the main battle menu its four coloured buttons (now with white
+  labels set inside them), and the table screen its wooden host plate, dark speech box and chalkboard, which belong to
+  the room rather than the book.
+
+Not chosen: tidying the dark look (Dean's other options were that and a pixel-art frame).
+
