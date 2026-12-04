@@ -22,6 +22,10 @@ the grain over the whole picture, ink included (`PaperTones` and `PaperGrain` in
 The defaults (white tones, a black black point, no grain) change nothing. `SetColorGrade` leaves the paper tones alone, so
 a game can change an area's grade without losing them.
 
+For a sepia plate, use buff shadows, ochre middles, cream highlights and a dark brown black point, as in the example
+below. The collector, drawn in black ink, keeps the tones neutral with the faintest cream in the highlights
+(`"FFFFFF", "FFFFFF", "FFFCF5", "000000", 0.5`), so only the grain says paper.
+
 ## Turning it on
 
 From Nyx:

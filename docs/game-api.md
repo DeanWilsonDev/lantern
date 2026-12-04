@@ -211,6 +211,7 @@ any floor.
 | `lantern:::camera:::LookAt(eye, target)` | this frame's camera |
 | `lantern:::camera:::SetFieldOfView(degrees)` | the lens, 10 to 120 degrees top to bottom (60 by default); `LookAt` keeps it |
 | `lantern:::camera:::SetCutawayFocus(focus, radius, strength, floorHeight)` | cut a hole with an inked edge through cutaway entities between the camera and `focus` (`docs/cutaway.md`): `radius` metres wide at the focus, `strength` 0 (none) to 1 (open), nothing below `floorHeight` cut. `LookAt` clears it, so set it after `LookAt` each frame |
+| `lantern:::camera:::SetCutawayInk(ink, paper)` | the colours of the cutaway's edge (`docs/cutaway.md`): the `"RRGGBB"` ink of its pen line and hatching, and the paper its wash fades towards, both linear. Brown ink on cream paper by default; it lasts until set again |
 | `lantern:::renderer:::SetClearColor(color)`, `lantern:::renderer:::SetFog(start, end)` | |
 | `lantern:::graphics:::SetQuality(level)` | `"low"`, `"medium"` or `"high"`: how much the renderer spends on looks. Low turns bloom, anti-aliasing, ambient occlusion and light shafts off and uses fewer shadow lookups; see `bloom-and-tone-mapping.md` |
 | `lantern:::graphics:::SetAntiAliasing(enabled)` | smooth jagged edges with FXAA (on by default); see `anti-aliasing.md` |
@@ -681,6 +682,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `LookAt` | `(eye: lantern:::math:::Vec3, target: lantern:::math:::Vec3) -> void` |
 | `SetFieldOfView` | `(degrees: f32) -> void` |
 | `SetCutawayFocus` | `(focus: lantern:::math:::Vec3, radius: f32, strength: f32, floorHeight: f32) -> void` |
+| `SetCutawayInk` | `(ink: string, paper: string) -> void` |
 
 ### `lantern:::renderer`
 
