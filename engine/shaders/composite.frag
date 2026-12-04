@@ -24,7 +24,8 @@
 //      contrasty middle and a long shoulder. More cinematic, but it brightens and desaturates pastel colours.
 //
 // After the tone mapping comes the colour grade (saturation, contrast, tint, vignette), a game's hook for a chapter's look,
-// and then, when a game turns them on, ink outlines drawn over the finished picture (InkOutlines below).
+// then the paper tones (a split-tone grade and an ink black point, PaperTones below), then, when a game turns them on, ink
+// outlines drawn over the finished picture (InkOutlines below), and last the paper's grain over everything.
 //
 // The output is encoded to sRGB here when the target can't do it itself (see GpuDevice.nox), so the lit pass can stay in
 // linear light.
@@ -72,6 +73,12 @@ layout(set = 3, binding = 0) uniform CompositeUniforms {
     // x: 1 when outlines are drawn, y: a weight-1 line's width in pixels, z: the depth jump that makes a silhouette, as a
     // fraction of the distance, w: the cosine of the angle between two normals that makes a crease.
     vec4 ink_shape;
+    // Paper tones: what the dark, middle and light tones are multiplied by, and the colour black is lifted to. The first's w is
+    // how strong the paper grain is, the last's w the grain's size in pixels.
+    vec4 tone_shadows_and_grain;
+    vec4 tone_midtones;
+    vec4 tone_highlights;
+    vec4 tone_black_point_and_grain_size;
     // Blob shadows, two vec4s each: xyz the point on the ground it sits on and w its radius in metres, then x its darkness (0
     // to 1) and y how far above and below that point, in metres, it still darkens. flags.w says how many are used.
     vec4 blobs[16];
@@ -231,6 +238,48 @@ vec3 ColorGrade(vec3 color, vec2 uv) {
     return clamp(color, 0.0, 1.0);
 }
 
+// Paper tones: the last of the grade, which makes the picture read as ink and paint on paper. Each pixel's colour is
+// multiplied by a blend of three colours, the shadows' for dark pixels, the midtones' for middling ones and the highlights'
+// for light ones, weighted by how light the pixel looks (the square root of its luma, close to how bright it seems); then
+// black is lifted to the black point's colour, everything else in proportion, so the darkest ink is brown, not black. With
+// white tones and a black black point it changes nothing.
+vec3 PaperTones(vec3 color) {
+    float lightness = sqrt(clamp(dot(color, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0));
+    float shadow_weight = (1.0 - lightness) * (1.0 - lightness);
+    float highlight_weight = lightness * lightness;
+    float midtone_weight = 1.0 - shadow_weight - highlight_weight;
+    color *= settings.tone_shadows_and_grain.rgb * shadow_weight + settings.tone_midtones.rgb * midtone_weight + settings.tone_highlights.rgb * highlight_weight;
+    vec3 black_point = settings.tone_black_point_and_grain_size.rgb;
+    return clamp(black_point + color * (1.0 - black_point), 0.0, 1.0);
+}
+
+float GrainHash(vec2 cell) {
+    return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float GrainNoise(vec2 point) {
+    vec2 cell = floor(point);
+    vec2 within = fract(point);
+    vec2 eased = within * within * (3.0 - 2.0 * within);
+    float bottom = mix(GrainHash(cell), GrainHash(cell + vec2(1.0, 0.0)), eased.x);
+    float top = mix(GrainHash(cell + vec2(0.0, 1.0)), GrainHash(cell + vec2(1.0, 1.0)), eased.x);
+    return mix(bottom, top, eased.y);
+}
+
+// The paper's grain: a fine mottling fixed to the screen, as the paper is fixed under a drawing, made of a fine noise and a
+// coarser one stretched sideways like the fibres in a sheet. Light pixels show it a little more than dark ones, as paper
+// shows through a thin wash more than through thick ink. Its size scales with the picture so it looks the same at any
+// resolution.
+vec3 PaperGrain(vec3 color, vec2 pixel) {
+    float strength = settings.tone_shadows_and_grain.w;
+    float size = settings.tone_black_point_and_grain_size.w;
+    float fine = GrainNoise(pixel / (1.3 * size));
+    float fibres = GrainNoise(pixel / (vec2(9.0, 2.5) * size) + vec2(31.0, 7.0));
+    float grain = (fine - 0.5) * 0.6 + (fibres - 0.5) * 0.4;
+    float lightness = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    return clamp(color * (1.0 + strength * grain * (0.2 + 0.25 * lightness)), 0.0, 1.0);
+}
+
 // Ink outlines: how much ink covers this pixel, 0 to 1. A line goes where something passes in front of something else (a
 // silhouette) and where a surface turns a corner (a crease), the two kinds of line an illustrator draws.
 //
@@ -325,10 +374,14 @@ void main() {
     vec3 exposed = scene * settings.exposure_bloom_tonemap_encode.x;
     vec3 display = ToneMap(exposed, settings.exposure_bloom_tonemap_encode.z);
     display = ColorGrade(display, source_uv);
+    display = PaperTones(display);
     if (settings.ink_shape.x > 0.5) {
         float ink = InkCoverage(source_uv);
         vec3 ink_color = min(settings.ink_color_and_strength.rgb, display * 0.35);
         display = mix(display, ink_color, ink * settings.ink_color_and_strength.w);
+    }
+    if (settings.tone_shadows_and_grain.w > 0.0) {
+        display = PaperGrain(display, gl_FragCoord.xy);
     }
     if (settings.exposure_bloom_tonemap_encode.w > 0.5) {
         display = EncodeSrgb(display);

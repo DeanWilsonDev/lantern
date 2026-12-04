@@ -220,6 +220,9 @@ any floor.
 | `lantern:::graphics:::SetBlobShadows(enabled)` | switch the frame's blob shadows on or off |
 | `lantern:::graphics:::SetColorGrade(saturation, contrast, tint, vignette)` | the look of the finished picture: saturation 0 to 3, contrast 0.2 to 3, an `"RRGGBB"` tint and a vignette 0 to 1; `1, 1, "FFFFFF", 0` is neutral; see `colour-grade.md` |
 | `lantern:::graphics:::SetInkOutlines(enabled, width, ink)` | ink lines round every silhouette and crease, drawn over the finished picture (`ink-outlines.md`): `width` in pixels at 720 pixels high (0.25 to 8), an `"RRGGBB"` ink in linear colour. Off by default |
+| `lantern:::graphics:::SetInkedShading(enabled, bands, softness, shadowTint, shadowWarmth)` | light laid down in flat bands with warm shadows (`inked-shading.md`): 2 to 8 `bands`, `softness` of the step 0 to 0.5, an `"RRGGBB"` shadow hue and how far shadows move to it, 0 to 1. Off by default |
+| `lantern:::graphics:::SetPenHatching(strength, spacing, ink)` | pen lines across shaded sides, crossed in the deepest shade, when inked shading is on (`inked-shading.md`): `strength` 0 to 1 (0 for none), `spacing` in metres, an `"RRGGBB"` ink |
+| `lantern:::graphics:::SetPaperTones(shadows, midtones, highlights, blackPoint, grain)` | the finished picture's split tones, the colour black becomes and the paper's grain 0 to 1 (`paper-tones.md`); `"FFFFFF", "FFFFFF", "FFFFFF", "000000", 0` changes nothing |
 | `lantern:::graphics:::SetWetWorld(wetness, puddles)` | rain on the whole scene: the least wetness every surface has and how much wet ground is puddles, 0 to 1 each; see `wet-surfaces.md` |
 | `lantern:::graphics:::SetBloom(enabled, strength, threshold)` | the glow around bright things: how much is added back and the brightness where it starts (1 is a white wall in full sun) |
 | `lantern:::graphics:::SetExposure(exposure)`, `lantern:::graphics:::SetToneMapper(name)` | a brightness knob applied before the curve, and the curve itself: `"none"`, `"neutral"` or `"aces"` |
@@ -725,6 +728,9 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `SetBlobShadows` | `(enabled: bool) -> void` |
 | `SetColorGrade` | `(saturation: f32, contrast: f32, tint: string, vignette: f32) -> void` |
 | `SetInkOutlines` | `(enabled: bool, width: f32, ink: string) -> void` |
+| `SetInkedShading` | `(enabled: bool, bands: i32, softness: f32, shadowTint: string, shadowWarmth: f32) -> void` |
+| `SetPenHatching` | `(strength: f32, spacing: f32, ink: string) -> void` |
+| `SetPaperTones` | `(shadows: string, midtones: string, highlights: string, blackPoint: string, grain: f32) -> void` |
 | `SetWetWorld` | `(wetness: f32, puddles: f32) -> void` |
 | `SetExposure` | `(exposure: f32) -> void` |
 | `SetToneMapper` | `(name: string) -> void` |

@@ -1,0 +1,166 @@
+// A white ball lit from the right by a white sun, with a flat grey ambient light, seen head on over a blue clear colour.
+// The test reads the row through the ball's middle. Without inked shading the lit half is a smooth ramp of many values
+// and the dark half one flat value with no warm cast. With it on, the lit half falls into a few flat bands; a warm
+// shadow hue moves the dark half towards red; and pen hatching draws dark lines across the dark half.
+lantern :: import lantern;
+
+RED_OFFSET: usize : 0;
+BLUE_OFFSET: usize : 2;
+
+ChannelAt :: (pixels: Array<u8>, width: u32, x: u32, y: u32, channel: usize) -> u8 {
+    return pixels[usize((y * width + x) * 4) + channel];
+}
+
+DistinctValuesBetween :: (pixels: Array<u8>, width: u32, row: u32, firstColumn: u32, endColumn: u32) -> u32 {
+    seen~ bool[256] = filled<bool, 256>(false);
+    count~ u32 = 0;
+    for x~ u32 = firstColumn; x < endColumn; x++ {
+        value: usize = usize(ChannelAt(pixels, width, x, row, RED_OFFSET));
+        if !seen[value] {
+            seen[value] = true;
+            count += 1;
+        }
+    }
+    return count;
+}
+
+SpreadBetween :: (pixels: Array<u8>, width: u32, row: u32, firstColumn: u32, endColumn: u32) -> i32 {
+    lowest~ i32 = 255;
+    highest~ i32 = 0;
+    for x~ u32 = firstColumn; x < endColumn; x++ {
+        value: i32 = i32(ChannelAt(pixels, width, x, row, RED_OFFSET));
+        lowest = Math:::min(lowest, value);
+        highest = Math:::max(highest, value);
+    }
+    return highest - lowest;
+}
+
+WarmthAt :: (pixels: Array<u8>, width: u32, x: u32, y: u32) -> i32 {
+    return i32(ChannelAt(pixels, width, x, y, RED_OFFSET)) - i32(ChannelAt(pixels, width, x, y, BLUE_OFFSET));
+}
+
+main :: () -> i32 {
+    created := lantern:::gpu:::GpuRenderer:::CreateOffscreen(lantern:::gpu:::GpuOptions { debugEnabled: false, vsync: false });
+    when created! {
+        Result:::Ok(renderer) -> {
+            defer delete renderer;
+            ballData := lantern:::renderer:::Sphere(1.5f, 64, 32);
+            defer delete ballData;
+            ball~ lantern:::core:::Handle<lantern:::renderer:::MeshTag> = lantern:::core:::Handle<lantern:::renderer:::MeshTag> { };
+            when renderer->CreateMesh(ballData) {
+                Result:::Ok(handle) -> {
+                    ball = handle;
+                },
+                Result:::Err(message) -> {
+                    print(message);
+                    delete message;
+                    return 1;
+                }
+            }
+            world := new lantern:::renderer:::RenderWorld();
+            defer delete world;
+            world->sky.enabled = false;
+            world->shadows.enabled = false;
+            world->atmosphere.heightFogEnabled = false;
+            world->atmosphere.lightShaftsEnabled = false;
+            world->post.bloomEnabled = false;
+            world->post.ambientOcclusionEnabled = false;
+            world->post.antiAliasingEnabled = false;
+            world->post.blobShadowsEnabled = false;
+            world->post.reflectionsEnabled = false;
+            world->light = lantern:::renderer:::DirectionalLight {
+                direction: Vec3 { x: -1.0f, y: 0.0f, z: 0.0f },
+                color: lantern:::core:::Color:::Rgb(0.8f, 0.8f, 0.8f),
+                ambient: lantern:::core:::Color:::Rgb(0.3f, 0.3f, 0.3f),
+                groundAmbient: lantern:::core:::Color:::Rgb(0.3f, 0.3f, 0.3f)
+            };
+            world->clearColor = lantern:::core:::Color:::Rgb(0.0f, 0.0f, 1.0f);
+            world->camera = lantern:::renderer:::Camera:::LookAt(Vec3 { x: 0.0f, y: 0.0f, z: 6.0f }, Vec3 { x: 0.0f, y: 0.0f, z: 0.0f });
+            pixels~ Array<u8>! = [];
+            defer delete pixels;
+            size: u32 = 256;
+            middle: u32 = size / 2;
+            litStart: u32 = middle + 4;
+            litEnd: u32 = middle + 44;
+            shadeStart: u32 = middle - 44;
+            shadeEnd: u32 = middle - 8;
+
+            smoothValues~ u32 = 0;
+            world->Clear();
+            world->Draw(ball, null, Mat4 { }, lantern:::core:::Color:::White());
+            when renderer->RenderOffscreen(world, size, size, pixels) {
+                Result:::Ok(report) -> {
+                    smoothValues = DistinctValuesBetween(pixels, size, middle, litStart, litEnd);
+                    assert(smoothValues >= 12, "without inked shading the lit side is a smooth ramp");
+                    assert(SpreadBetween(pixels, size, middle, shadeStart, shadeEnd) <= 3, "without inked shading the shaded side is flat");
+                    assert(Math:::abs(WarmthAt(pixels, size, middle - 30, middle)) <= 3, "without inked shading the shaded side is grey");
+                },
+                Result:::Err(message) -> {
+                    print(message);
+                    delete message;
+                    return 1;
+                }
+            }
+
+            world->inkedShading = lantern:::renderer:::InkedShading { enabled: true, bands: 3, softness: 0.02f, shadowWarmth: 0.0f };
+            world->Clear();
+            world->Draw(ball, null, Mat4 { }, lantern:::core:::Color:::White());
+            when renderer->RenderOffscreen(world, size, size, pixels) {
+                Result:::Ok(report) -> {
+                    bandedValues: u32 = DistinctValuesBetween(pixels, size, middle, litStart, litEnd);
+                    if bandedValues * 2 > smoothValues {
+                        print(`distinct values on the lit side: smooth ${smoothValues}, banded ${bandedValues}`);
+                    }
+                    assert(bandedValues * 2 <= smoothValues, "inked shading lays the lit side down in a few flat bands");
+                },
+                Result:::Err(message) -> {
+                    print(message);
+                    delete message;
+                    return 1;
+                }
+            }
+
+            world->inkedShading = lantern:::renderer:::InkedShading { enabled: true, bands: 3, softness: 0.02f, shadowWarmth: 1.0f, shadowTint: lantern:::core:::Color:::Rgb(1.0f, 0.5f, 0.25f) };
+            world->Clear();
+            world->Draw(ball, null, Mat4 { }, lantern:::core:::Color:::White());
+            when renderer->RenderOffscreen(world, size, size, pixels) {
+                Result:::Ok(report) -> {
+                    warmth: i32 = WarmthAt(pixels, size, middle - 30, middle);
+                    if warmth < 20 {
+                        print(`red minus blue on the shaded side: ${warmth}`);
+                    }
+                    assert(warmth >= 20, "a warm shadow hue moves the shaded side towards it");
+                },
+                Result:::Err(message) -> {
+                    print(message);
+                    delete message;
+                    return 1;
+                }
+            }
+
+            world->inkedShading = lantern:::renderer:::InkedShading { enabled: true, bands: 3, softness: 0.02f, shadowWarmth: 0.0f, hatchStrength: 1.0f, hatchSpacing: 0.12f };
+            world->Clear();
+            world->Draw(ball, null, Mat4 { }, lantern:::core:::Color:::White());
+            when renderer->RenderOffscreen(world, size, size, pixels) {
+                Result:::Ok(report) -> {
+                    spread: i32 = SpreadBetween(pixels, size, middle, shadeStart, shadeEnd);
+                    if spread < 40 {
+                        print(`the shaded side's spread of values with hatching: ${spread}`);
+                    }
+                    assert(spread >= 40, "pen hatching draws dark lines across the shaded side");
+                },
+                Result:::Err(message) -> {
+                    print(message);
+                    delete message;
+                    return 1;
+                }
+            }
+        },
+        Result:::Err(message) -> {
+            lantern:::gputest:::Skip(message);
+            delete message;
+        }
+    }
+    print("inked shading bands the light, warms and hatches the shade");
+    return 0;
+}

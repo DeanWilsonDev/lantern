@@ -3715,3 +3715,48 @@ colour grade). This is the first layer. Card `renderer-visuals/illustrated-field
 a pass that already runs keep it well inside 60 fps. Not reviewed by Dean: the width, the thresholds, the darker line at
 night and the weight-2 figures.
 
+
+## D-381: Inked shading and pen hatching are drawn by the lit shader, banding each light separately
+
+Dean (2026-12-04): build the remaining layers of the illustrated look in one go, to judge the whole before tuning. This is
+layers two and three's shading half. Cards `inked-shading-flat-light-bands-and-warm-shadows` and
+`paper-grain-and-pen-hatching-in-shadows` under `renderer-visuals/illustrated-field-guide-look`.
+
+- Each light's share of a surface (cosine times shadow, and for a local light its falloff and cone) is rounded to one of
+  `bands` steps with a soft edge of `softness` of a band (`BandedLight`), and its radiance is scaled so `EvaluateLight`
+  gives that band. Rounding rather than flooring keeps the scene's overall brightness. The sun and each local light band
+  separately, so lamps make rings. Ambient and sky light aren't banded.
+- The shade is one minus the sum of the banded shares. The ambient and sky light move towards the shadow hue by
+  `shadowWarmth` times the shade, keeping their brightness: only the hue counts.
+- Hatching is drawn in world space on the plane a surface faces most, so it doesn't swim as the camera moves; one set
+  below half light, a fainter crossing set in full shade, fading to an even tone where lines would be closer than about
+  three pixels. Its ink never lightens the surface, as with the outlines.
+- All of it sits in `RenderWorld.inkedShading` (`InkedShading`), off by default. `LightUniforms` grows by three vec4s to
+  288 bytes, so every material shader is rebuilt. Nyx: `lantern:::graphics:::SetInkedShading(enabled, bands, softness,
+  shadowTint, shadowWarmth)` and `SetPenHatching(strength, spacing, ink)`.
+- Guide: `docs/inked-shading.md`. Tests: `inked-shading-bands-the-light-warms-and-hatches-the-shade`,
+  `the-illustrated-look-matches-its-screenshot`.
+
+**Why:** the lit shader is the only place that knows how much light each pixel gets, and world-space hatching has to be
+drawn where the world position is. Not reviewed by Dean: three bands, the softness, the hue and warmth, the hatching
+thresholds and spacing.
+
+## D-382: Paper tones and grain are the composite's last steps, apart from the colour grade
+
+Dean (2026-12-04), as D-381. Cards `field-guide-colour-grade` and `paper-grain-and-pen-hatching-in-shadows`.
+
+- A split-tone grade (shadows, midtones and highlights each multiplied by a colour, weighted by the square root of luma)
+  and an ink black point run after `ColorGrade` and before the ink outlines. Grain runs last, over the ink too, as paper
+  shows through ink.
+- They live in `PostSettings.paperTones` (`PaperTones`), not in `ColorGrade`, so `SetColorGrade` (which the collector calls
+  for every area) leaves them alone. The defaults change nothing.
+- Grain is value noise fixed to the screen, a fine layer and a coarser one stretched sideways like paper fibres, sized by
+  the picture's height, a little stronger on light pixels.
+- `CompositeUniforms` grows by four vec4s to 576 bytes. Nyx: `lantern:::graphics:::SetPaperTones(shadows, midtones,
+  highlights, blackPoint, grain)`. The collector uses buff shadows, ochre middles, cream highlights, a dark brown black
+  point and grain 0.5.
+- Guide: `docs/paper-tones.md`. Tests: `paper-tones-tint-lift-and-grain-the-picture`,
+  `the-illustrated-look-matches-its-screenshot`.
+
+**Why:** the per-area grades stay a game's tool for each place's mood, and the paper look sits on top of all of them. Not
+reviewed by Dean: the tone colours, the black point and the grain strength.

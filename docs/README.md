@@ -60,6 +60,8 @@ finding what to turn down when a frame is slow. Each effect has its own guide.
 | [`wet-surfaces.md`](wet-surfaces.md) | Wet and puddled surfaces: darker, glossier, mirror-like. |
 | [`cutaway.md`](cutaway.md) | A hole with an inked edge through what stands between the camera and the player. |
 | [`ink-outlines.md`](ink-outlines.md) | Ink lines round silhouettes and creases, heavier on figures: the first layer of an illustrated look. |
+| [`inked-shading.md`](inked-shading.md) | Light in flat bands, warm shadows and pen hatching: the second and third layers of an illustrated look. |
+| [`paper-tones.md`](paper-tones.md) | Cream, ochre and ink-brown tones, an ink black point and paper grain: the last layer of an illustrated look. |
 | [`material-graphs.md`](material-graphs.md) | Node graphs that describe a material and become a lit shader of its own. |
 
 ## The world editor

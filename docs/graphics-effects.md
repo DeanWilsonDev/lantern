@@ -23,6 +23,8 @@ frame.
 | Wet surfaces and puddles | `wet-surfaces.md` | a few ALU ops and a noise lookup for wet draws |
 | Cutaway round the player | `cutaway.md` | a few dozen ALU ops for marked draws, nothing for the rest |
 | Ink outlines | `ink-outlines.md` | about 26 texture reads per pixel in the composite when on; off by default |
+| Inked shading and pen hatching | `inked-shading.md` | a few ALU ops per lit pixel, two noise lookups for hatching; off by default |
+| Paper tones and grain | `paper-tones.md` | a few ALU ops per pixel in the composite; off by default |
 
 ## What each quality level sets
 
