@@ -3,24 +3,26 @@ AreaAtmosphere :: import AreaAtmosphere;
 AreaScene :: import AreaScene;
 BattleArena :: import BattleArena;
 BattleOutcome :: import BattleOutcome;
+Bike :: import Bike;
 Challenge :: import Challenge;
-CompendiumIndex :: import CompendiumIndex;
 CollectorUiModel :: import CollectorUiModel;
+CompendiumIndex :: import CompendiumIndex;
 ContentCheck :: import ContentCheck;
 ContentLibrary :: import ContentLibrary;
+DateTime :: import standard:::DateTime;
 EncounterEntry :: import EncounterEntry;
 FieldSkill :: import FieldSkill;
-HudChipView :: import HudChipView;
+ControlTip :: import ControlTip;
 FollowCamera :: import FollowCamera;
 GateCheck :: import GateCheck;
 GridWalker :: import GridWalker;
 Growth :: import Growth;
-DateTime :: import standard:::DateTime;
-Json :: import standard:::Json;
-OwnedInstance :: import OwnedInstance;
-JsonRead :: import JsonRead;
+HudChipView :: import HudChipView;
 InputSettings :: import InputSettings;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
 Math :: import standard:::Math;
+OwnedInstance :: import OwnedInstance;
 Pack :: import Pack;
 People :: import People;
 Progress :: import Progress;
@@ -28,11 +30,11 @@ RandomNumbers :: import RandomNumbers;
 SaveFile :: import SaveFile;
 Screen :: import Screen;
 Shapes :: import Shapes;
+SoundDirector :: import SoundDirector;
 StudyTable :: import StudyTable;
+Terrain :: import Terrain;
 TileKind :: import TileKind;
 TileMap :: import TileMap;
-Bike :: import Bike;
-Terrain :: import Terrain;
 WordColours :: import WordColours;
 
 // What reading a word scroll did: whether it taught anything (and so is spent), and what to tell the player.
@@ -79,6 +81,14 @@ public:
     guideRequest~ string = "";
     toast~ string = "";
     toastSeconds~ f32 = 0.0f;
+    // The area plate and the counters beside it show for a few seconds when they change, then fade, so walking shows
+    // only the world. `bannerArea` and `chipsText` are what was last shown, to notice a change.
+    bannerArea~ string = "";
+    bannerSeconds~ f32 = 0.0f;
+    chipsText~ string = "";
+    chipsSeconds~ f32 = 0.0f;
+    // How long the first-time tip on screen (TickTips) has left.
+    tipSeconds~ f32 = 0.0f;
     loadNote~ string = "";
     lastEncounter~ string = "";
     battlesWon~ i32 = 0;
@@ -94,8 +104,15 @@ public:
     lastWordsRead~ string = "";
     // What the compendium looks things up in, built the first time it opens (modes/compendium-mode.nyx).
     compendium~ CompendiumIndex = new CompendiumIndex();
+    // The music, ambience and stingers (audio/sound-director.nyx).
+    sound~ SoundDirector = new SoundDirector();
 
     static TOAST_SECONDS :: 3.5f;
+    static BANNER_SECONDS :: 3.0f;
+    static TIP_SECONDS :: 6.0f;
+    // A slow frame (the first one after loading an area can take seconds) counts as this long for what shows on screen,
+    // so the plate and the tips aren't gone before they were seen.
+    static LONGEST_SHOWN_FRAME_SECONDS :: 0.1f;
     static WALK_STEP_SECONDS :: 0.2f;
     static RUN_STEP_SECONDS :: 0.12f;
     static RIDE_STEP_SECONDS :: 0.075f;
@@ -671,8 +688,72 @@ public:
             toastSeconds = Math:::max(toastSeconds - frameSeconds, 0.0f);
         }
         ui.SetToast(toastSeconds > 0.0f && exploring ? toast : "");
-        ui.SetLocation(exploring ? area.displayName : "", exploring ? StatusChips() : []);
+        shownSeconds := Math:::min(frameSeconds, LONGEST_SHOWN_FRAME_SECONDS);
+        TickLocation(exploring, shownSeconds);
+        TickTips(exploring, shownSeconds);
         ui.SetGamepad(lantern:::input:::UsingGamepad());
+    }
+
+    // The area plate shows for a few seconds after arriving somewhere new, and the counters for a few seconds after one
+    // changes (a coin found, a monster caught). Both then fade out. The plate stays mounted while it fades, so the
+    // stylesheet's transition can ease it away.
+    TickLocation~: (exploring: bool, frameSeconds: f32) -> void {
+        if area.displayName != bannerArea {
+            bannerArea = area.displayName;
+            bannerSeconds = BANNER_SECONDS;
+        }
+        chips := StatusChips();
+        shownChips := chips.map((chip: HudChipView) -> `${chip.icon}:${chip.text}`).reduce((all: string, text: string) -> `${all} ${text}`, "");
+        if shownChips != chipsText {
+            chipsText = shownChips;
+            chipsSeconds = BANNER_SECONDS;
+        }
+        if exploring {
+            bannerSeconds = Math:::max(bannerSeconds - frameSeconds, 0.0f);
+            chipsSeconds = Math:::max(chipsSeconds - frameSeconds, 0.0f);
+        }
+        ui.SetLocation(exploring ? area.displayName : "", exploring && bannerSeconds > 0.0f, exploring ? chips : [], exploring && chipsSeconds > 0.0f);
+    }
+
+    // A control is explained the first time it matters, once per save: walking and the field guide on the first steps,
+    // running once the shoes are in the bag, the bike once there is one, travel once a word takes you places. Each tip
+    // shows for a few seconds in the corner, one at a time, and the save remembers it was shown ("tip:run").
+    TickTips~: (exploring: bool, frameSeconds: f32) -> void {
+        if !exploring || saveSlot == "" {
+            ui.SetControls([]);
+            return;
+        }
+        if tipSeconds > 0.0f {
+            tipSeconds = Math:::max(tipSeconds - frameSeconds, 0.0f);
+            if tipSeconds <= 0.0f {
+                ui.SetControls([]);
+            }
+            return;
+        }
+        for tip in Tips() {
+            guard !progress.HasFlag(`tip:${tip.id}`) continue;
+            progress.SetFlag(`tip:${tip.id}`);
+            tipSeconds = TIP_SECONDS;
+            ui.SetControls(tip.hints);
+            return;
+        }
+    }
+
+    // The tips that matter now, in the order they are worth showing.
+    Tips :: () -> Array<ControlTip> {
+        tips~ Array<ControlTip> = [
+            { id: "walk", hints: [{ key: "WASD", action: "walk" }, { key: "E", action: "talk or look" }, { key: "Esc", action: "field guide" }] }
+        ];
+        if HasGear("run") {
+            tips.add({ id: "run", hints: [{ key: "Shift", action: "hold to run" }] });
+        }
+        if HasGear("ride") {
+            tips.add({ id: "bike", hints: [{ key: "B", action: "get on or off the bike" }] });
+        }
+        if TravelSkills().length() > 0 {
+            tips.add({ id: "travel", hints: [{ key: "F", action: "travel to a place you've been" }] });
+        }
+        return tips;
     }
 
     StatusChips :: () -> Array<HudChipView> {
@@ -715,6 +796,18 @@ public:
             }
         }
         return topic;
+    }
+
+    // Whether a trainer who hasn't been beaten stands within `tiles` steps of the player, for the music's alert layer.
+    TrainerNearby :: (tiles: i32) -> bool {
+        for person in people.people {
+            challengeId := person.character.challengeId;
+            guard challengeId != "" && !progress.HasFlag(`won:${challengeId}`) continue;
+            if Math:::abs(person.tileX - walker.tileX) + Math:::abs(person.tileZ - walker.tileZ) <= tiles {
+                return true;
+            }
+        }
+        return false;
     }
 
     OwnedCount :: () -> i32 {
