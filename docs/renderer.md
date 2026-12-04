@@ -239,6 +239,8 @@ A `RenderWorld` holds only plain values and handles, never GPU objects. That is 
     written, not tone mapped.
 
 A normal map (`normal-maps.md`) is bound beside the draw's texture in step 6 and bends the normal in the lit shader.
+The cutaway (`cutaway.md`) also happens in the lit shader in step 6: a marked draw discards its pixels in a cone between the
+camera and the player and inks the hole's edge.
 
 ### The uniforms
 
@@ -249,8 +251,8 @@ GLSL declares it (std140, so every field is a whole number of 16-byte rows):
 | --- | --- | --- | --- |
 | vertex 0 | `MatrixAndVectorUniforms` (80 bytes) | once per frame | view-projection, camera position |
 | vertex 1 | `ObjectUniforms` (128 bytes) | per draw | model matrix, normal matrix |
-| fragment 0 | `LightUniforms` (176 bytes) | once per frame | direction to the sun, sun colour, sky and ground ambient, fog colour and range, the sRGB flag, camera position, the sky's colours and how strongly it lights the scene |
-| fragment 1 | `MaterialUniforms` (48 bytes) | per draw | tint, metallic and roughness, normal map strength, emissive colour |
+| fragment 0 | `LightUniforms` (240 bytes) | once per frame | direction to the sun, sun colour, sky and ground ambient, fog colour and range, the sRGB flag, camera position, the sky's colours and how strongly it lights the scene, the cutaway's focus, shape and colours (`cutaway.md`) |
+| fragment 1 | `MaterialUniforms` (96 bytes) | per draw | tint, metallic and roughness, normal map strength, wetness, emissive colour, puddles, a material graph's parameters, and whether the cutaway may cut the draw |
 | fragment 2 | `LocalLightUniforms` (528 bytes) | once per frame | how many local lights, then up to eight of them (position, range, colour, kind, direction, cone cosines, first shadow tile) |
 | fragment 3 | `ShadowUniforms` (1024 bytes) | once per frame | each shadow tile's light matrix, where each sun cascade ends, texel sizes, the camera's forward vector, the depth bias, the filter's softness and sample count, the cascade blend |
 
