@@ -3901,3 +3901,22 @@ the whole sketch once caught.
 **Why:** every monster gets a sketch on day one that matches what the player met, and a hand drawing replaces it with
 no code change. Not reviewed by Dean: the camera angle, the stage styles (outline, ink, colour), and showing the
 outline of a monster not yet seen.
+
+## D-392: The field guide gets a Map page and a Player page
+
+Dean (2026-12-04): "finish everything that was started", the Map and Player slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../map-and-player-pages`.
+
+- **Two more tabs**, after the compendium's two books: Team, Bag, Monsters, Words, Map, Player. The pause list gets a
+  line for each, before Save and Leave.
+- **The map** lists where you are first, then every place a travel word can take you that you have been to, grouped
+  by region. The place under the cursor is described on the right. Once you know the travel word, Enter travels there:
+  the guide and the pause list both close and you arrive. Without the word, indoors, or on where you are, it says why
+  not. F still opens the quick travel list from the walk.
+- **The player's card** lists badges, monsters seen and caught, words known and met, coins and time played, with the
+  badges won beside them. The team page's header line of counts is gone; the team page now shows "Your team" or
+  "Waiting at the inn" under the tabs instead.
+- Showcases `map` and `player`, and `COLLECTOR_AREAS` unlocks areas for a screenshot or a test.
+
+**Why:** the plan's principle 1 (one place to look for each thing) and principle 2 (things you can do, not keys). Not
+reviewed by Dean: the facts on the card and the crown for "you are here".

@@ -1,0 +1,170 @@
+BagRowView :: import BagRowView;
+CollectorGame :: import CollectorGame;
+FieldDestination :: import FieldDestination;
+GuideTab :: import GuideTab;
+InputSettings :: import InputSettings;
+KeyHint :: import KeyHint;
+MapDetailView :: import MapDetailView;
+Math :: import standard:::Math;
+Screen :: import Screen;
+UiSound :: import UiSound;
+
+// The map: a page of the field guide (modes/guide.nyx) listing the places you can travel to that you have been to,
+// region by region, with where you are now at the top. The place under the cursor is described on the right.
+//
+// Up and down move along the places. Once you know a word that takes you places, Enter on one travels there: the guide
+// closes and you arrive. Without the word, or indoors, it says why not. F is a quiet shortcut to the same travel list
+// from the walk (modes/travel-mode.nyx). Q and E flip to the tab beside it, and Esc goes back.
+MapMode :: class : lantern:::modes:::Mode {
+public:
+    game~ CollectorGame;
+    cursor~ i32 = 0;
+    notice~ string = "";
+    tab~ string = "";
+
+    MapMode~: (owner~ CollectorGame) {
+        game = owner;
+    }
+
+    OnEnter~: () -> void {
+        game.compendium.Build(game.library, game.pack);
+        notice = "";
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            UiSound:::Play(UiSound:::BACK);
+            lantern:::modes:::Pop();
+            return;
+        }
+        step := tab == "" ? 0 : GuideTab:::PressedStep();
+        if step != 0 {
+            game.guideRequest = GuideTab:::Beside(tab, step);
+            lantern:::modes:::Pop();
+            return;
+        }
+        places := Places();
+        guard places.length() > 0;
+        if lantern:::input:::IsPressed(InputSettings:::MENU_PREVIOUS) {
+            UiSound:::Play(UiSound:::MOVE);
+            cursor = (cursor + places.length() - 1) % places.length();
+            notice = "";
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_NEXT) {
+            UiSound:::Play(UiSound:::MOVE);
+            cursor = (cursor + 1) % places.length();
+            notice = "";
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
+            TravelTo(places[Math:::clamp(cursor, 0, places.length() - 1)]);
+            return;
+        }
+        Show();
+    }
+
+    // Where you are now first, then every travel destination you have been to, in region order.
+    Places :: () -> Array<FieldDestination> {
+        places~ Array<FieldDestination> = [{ areaId: game.area.id, displayName: game.area.displayName }];
+        seen~ Array<string> = [game.area.id];
+        for skillId in game.library.IdsOf("FieldSkill") {
+            guard skill := game.library.FindFieldSkill(skillId) continue;
+            guard skill.use == "travel" continue;
+            for destination in skill.destinations {
+                if !seen.contains(destination.areaId) && game.progress.IsUnlocked(destination.areaId) {
+                    seen.add(destination.areaId);
+                    places.add(destination);
+                }
+            }
+        }
+        return SortedByRegion(places);
+    }
+
+private:
+    SortedByRegion :: (places: Array<FieldDestination>) -> Array<FieldDestination> {
+        sorted~ Array<FieldDestination> = [places[0]];
+        regionCount := game.compendium.regions.length();
+        for region~ i32 = -1; region < regionCount; region++ {
+            for index~ i32 = 1; index < places.length(); index++ {
+                if game.compendium.RegionOf(places[index].areaId) == region {
+                    sorted.add(places[index]);
+                }
+            }
+        }
+        return sorted;
+    }
+
+    TravelTo~: (place: FieldDestination) -> void {
+        if place.areaId == game.area.id {
+            UiSound:::Play(UiSound:::ERROR);
+            notice = "You are here.";
+            Show();
+            return;
+        }
+        skills := game.TravelSkills();
+        if skills.length() == 0 {
+            UiSound:::Play(UiSound:::ERROR);
+            notice = "You don't know a word that takes you places yet.";
+            Show();
+            return;
+        }
+        if game.map.indoors {
+            UiSound:::Play(UiSound:::ERROR);
+            notice = `${skills[0].displayName} only works outside.`;
+            Show();
+            return;
+        }
+        UiSound:::Play(UiSound:::SELECT);
+        game.leaveGuide = true;
+        lantern:::modes:::Pop();
+        game.EnterArea(place.areaId, place.x, place.z);
+        game.ShowToast(skills[0].usedLine != "" ? skills[0].usedLine : `You travel to ${place.displayName}.`);
+    }
+
+    RegionText :: (areaId: string) -> string {
+        name := game.compendium.RegionName(game.compendium.RegionOf(areaId));
+        return name == "" ? "Elsewhere" : name;
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Map);
+        game.ui.SetControls([]);
+        places := Places();
+        cursor = Math:::clamp(cursor, 0, Math:::max(places.length() - 1, 0));
+        rows~ Array<BagRowView> = [];
+        region~ string = "";
+        for index~ i32 = 0; index < places.length(); index++ {
+            place := places[index];
+            here := place.areaId == game.area.id;
+            placeRegion := here ? "You are here" : RegionText(place.areaId);
+            rows.add({
+                heading: placeRegion != region ? placeRegion : "",
+                label: here ? game.area.displayName : place.displayName,
+                count: "",
+                icon: here ? "lead" : "",
+                selected: index == cursor
+            });
+            region = placeRegion;
+        }
+        skills := game.TravelSkills();
+        picked := places[cursor];
+        here := picked.areaId == game.area.id;
+        use := here
+            ? ""
+            : (skills.length() == 0 ? "Travel here once you know a word that takes you places" : `Enter: travel here with ${skills[0].displayName}`);
+        detail: MapDetailView = {
+            name: here ? game.area.displayName : picked.displayName,
+            region: RegionText(picked.areaId),
+            where: here ? "You are here." : `You are in ${game.area.displayName}.`,
+            use: use,
+            notice: notice
+        };
+        hints: Array<KeyHint> = skills.length() > 0 ? [{ key: "Enter", action: "travel" }, { key: "Esc", action: "back" }] : [{ key: "Esc", action: "back" }];
+        game.ui.SetGuideTabs(tab == "" ? [] : GuideTab:::Views(tab));
+        game.ui.SetMap(rows, cursor, detail, hints);
+    }
+}
