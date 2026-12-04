@@ -187,7 +187,8 @@ always safe, with the way out and a well that heals once per visit.
    step (14 days becomes 7, for example) and comes back once more at the end of the same visit to be relearned. This is
    the fix for gap 2, and how card-based review apps treat a lapse.
 
-Normal experience is given, but because there are only as many fights as due words, the vault can't be farmed.
+Normal experience is given, but because there are only as many fights as due words, and only one practice floor a day
+pays anything, the vault can't be farmed.
 
 ### Generation: different every time
 
@@ -212,8 +213,8 @@ Calamus, it reads the baked templates.
 ### When no words are due
 
 The vault opens into **practice floors** instead: memory monsters built from collected words that aren't mastered yet,
-one floor, with no review credit. The first practice visit of a real day gives half rewards; later ones that day give
-experience only, so practice can't be farmed for coins. The librarian says how many words are due tomorrow. The vault
+one floor, with no review credit. The first practice visit of a real day gives half coins and normal experience; later
+ones that day give neither, only the practice, so practice can't be farmed. The librarian says how many words are due tomorrow. The vault
 never pulls reviews forward, because reviewing early weakens the spacing.
 
 ### Rewards
@@ -237,7 +238,7 @@ the game, with mythics as its endgame.
 
 - **Coins.** A full visit of 24 words is about 8 monsters, about 200 to 400 coins: a little less than a route at the
   same level, so the vault is for memory, not money.
-- **Experience.** Normal, capped by the number of due words (and one practice floor's worth when nothing is due).
+- **Experience.** Normal, capped by the number of due words, plus at most one practice floor's worth per real day.
 - **Levels.** Legendaries at 75 to 85 meet a post-game team; mythics at 90.
 - **Topic ranks.** The vault keeps mastered words mastered (a due word doesn't count towards a rank, D-360), so it
   protects ranks rather than adding new words.
