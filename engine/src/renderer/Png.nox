@@ -1,7 +1,4 @@
 lantern:::renderer :: namespace {
-    /** The most bytes one uncompressed deflate block can hold. */
-    PNG_STORED_BLOCK_LIMIT: usize : 65535;
-
     /** The lookup table for PNG's CRC-32 checksum, which every chunk ends with. */
     Crc32Table :: () -> Array<u32>! {
         table~ Array<u32>! = [];
@@ -89,43 +86,7 @@ lantern:::renderer :: namespace {
     }
 
     /**
-     * Wraps bytes in a zlib stream of uncompressed (stored) deflate blocks. Valid PNG without a compressor: the files
-     * are larger, which doesn't matter for screenshots and test goldens.
-     */
-    StoredZlibStream :: (uncompressed: Array<u8>) -> Array<u8>! {
-        stream := new ByteWriter();
-        defer delete stream;
-        stream->Push(120);
-        stream->Push(1);
-        start~ usize = 0;
-        while true {
-            blockLength~ usize = uncompressed.length() - start;
-            if blockLength > PNG_STORED_BLOCK_LIMIT {
-                blockLength = PNG_STORED_BLOCK_LIMIT;
-            }
-            isLast: bool = start + blockLength == uncompressed.length();
-            if isLast {
-                stream->Push(1);
-            } else {
-                stream->Push(0);
-            }
-            complement: usize = PNG_STORED_BLOCK_LIMIT - blockLength;
-            stream->Push(u8(blockLength & 255));
-            stream->Push(u8((blockLength >> 8) & 255));
-            stream->Push(u8(complement & 255));
-            stream->Push(u8((complement >> 8) & 255));
-            stream->PushAll(uncompressed.slice(start, start + blockLength));
-            start += blockLength;
-            if isLast {
-                break;
-            }
-        }
-        stream->PushBigEndian32(Adler32(uncompressed));
-        return stream->TakeBytes();
-    }
-
-    /**
-     * Encodes RGBA8 pixels as a PNG: signature, IHDR (size, 8-bit RGBA), one IDAT of unfiltered rows, IEND. Used to
+     * Encodes RGBA8 pixels as a PNG: signature, IHDR (size, 8-bit RGBA), one IDAT of filtered rows compressed with DEFLATE, IEND. Used to
      * save captured frames.
      */
     EncodePng :: (texture: TextureData*) -> Array<u8>! {
@@ -146,14 +107,9 @@ lantern:::renderer :: namespace {
         header->Push(0);
         header->Push(0);
         png->PushChunk(crcTable, "IHDR", header->bytes);
-        rowLength: usize = usize(texture->width) * 4;
-        filtered := new ByteWriter();
-        defer delete filtered;
-        for row~ usize = 0; row < usize(texture->height); row += 1 {
-            filtered->Push(0);
-            filtered->PushAll(texture->rgba8.slice(row * rowLength, (row + 1) * rowLength));
-        }
-        compressed: Array<u8>! = StoredZlibStream(filtered->bytes);
+        filtered: Array<u8>! = FilteredRows(texture);
+        compressed: Array<u8>! = DeflateZlibStream(filtered);
+        delete filtered;
         png->PushChunk(crcTable, "IDAT", compressed);
         delete compressed;
         ending: Array<u8>! = [];

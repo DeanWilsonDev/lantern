@@ -226,6 +226,14 @@ lantern:::host :: namespace {
         fontAtlas~ lantern:::core:::Handle<lantern:::renderer:::TextureTag> = lantern:::core:::Handle<lantern:::renderer:::TextureTag> { };
         /** The game's baked icons (`UseIcons`), packed into every font's atlas so UI icons draw with the text. Owned. */
         uiIcons~ lantern:::renderer:::IconSheet*!? = null;
+        /** The pictures the game baked (`UsePictures`), which the overlay may draw. */
+        pictureIndex~ lantern:::picturebake:::PictureIndex*!? = null;
+        /** Pictures uploaded so far, by the name they were drawn with, and the frame each was last drawn in. */
+        loadedPictureNames~ Array<string!>! = [];
+        loadedPictureTextures~ Array<lantern:::core:::Handle<lantern:::renderer:::TextureTag>>! = [];
+        loadedPictureLastFrames~ Array<u64>! = [];
+        /** Counts calls to `ResolvePictures`, one a frame, to tell which loaded picture went longest unused. */
+        pictureFrame~ u64 = 0;
         flagNames~ Array<string!>! = [];
         flagValues~ Array<bool>! = [];
         settingNames~ Array<string!>! = [];
@@ -252,6 +260,10 @@ lantern:::host :: namespace {
 
         !EngineState~: () {
             delete uiIcons;
+            delete pictureIndex;
+            loadedPictureNames.freeAll();
+            delete loadedPictureTextures;
+            delete loadedPictureLastFrames;
             delete assetsDirectory;
             delete pendingCapturePath;
             delete entityWorld;
@@ -329,6 +341,99 @@ lantern:::host :: namespace {
                     return message!;
                 }
             }
+        }
+
+        /** The most pictures kept uploaded at once; drawing another unloads the one unused longest. */
+        static LOADED_PICTURE_LIMIT: usize : 24;
+
+        /** Lets the overlay draw the pictures in `index` from now on, loading each the first time it's drawn. */
+        UsePictures~: (index: lantern:::picturebake:::PictureIndex*!) -> void {
+            replaced: lantern:::picturebake:::PictureIndex*!? = pictureIndex!;
+            delete replaced;
+            pictureIndex = index!;
+            TellOverlayAboutPictures();
+        }
+
+        /** Tells the overlay which pictures there are and their sizes. */
+        TellOverlayAboutPictures~: () -> void {
+            if index := pictureIndex {
+                for position~ usize = 0; position < index->names.length(); position++ {
+                    renderWorld->overlay->KnowPicture(index->names[position], index->widths[position], index->heights[position]);
+                }
+            }
+        }
+
+        /**
+         * Gives every picture the overlay drew this frame its texture, uploading each one not yet loaded, so the frame
+         * renders them. Called once a frame, after the UI is drawn and before the frame renders. A picture that won't
+         * load is logged once and draws white.
+         */
+        ResolvePictures~: () -> void {
+            pictureFrame += 1;
+            for drawn~ usize = 0; drawn < renderWorld->overlay->drawnPictures.length(); drawn++ {
+                pictureName: string! = `${renderWorld->overlay->drawnPictures[drawn]}`;
+                loaded: lantern:::core:::Handle<lantern:::renderer:::TextureTag>? = LoadedPicture(pictureName);
+                delete pictureName;
+                if texture := loaded {
+                    renderWorld->overlay->drawnPictureTextures[drawn] = texture;
+                }
+            }
+        }
+
+        /** The texture of a picture by the name it was drawn with, uploading it now if it isn't loaded. */
+        LoadedPicture~: (pictureName: string) -> lantern:::core:::Handle<lantern:::renderer:::TextureTag>? {
+            for position~ usize = 0; position < loadedPictureNames.length(); position++ {
+                if loadedPictureNames[position] == pictureName {
+                    loadedPictureLastFrames[position] = pictureFrame;
+                    return loadedPictureTextures[position];
+                }
+            }
+            guard directory := assetsDirectory return null;
+            when lantern:::picturebake:::LoadPictureForDrawing(directory, pictureName) {
+                Result:::Err(message) -> {
+                    lantern:::core:::LogError("pictures", message);
+                    delete message;
+                    return null;
+                },
+                Result:::Ok(pixels) -> {
+                    created := renderBackend->CreateTexture(pixels);
+                    delete pixels;
+                    when created! {
+                        Result:::Err(message) -> {
+                            lantern:::core:::LogError("pictures", message);
+                            delete message;
+                            return null;
+                        },
+                        Result:::Ok(texture) -> {
+                            if loadedPictureNames.length() >= LOADED_PICTURE_LIMIT {
+                                UnloadLongestUnusedPicture();
+                            }
+                            loadedPictureNames.push(`${pictureName}`);
+                            loadedPictureTextures.push(texture);
+                            loadedPictureLastFrames.push(pictureFrame);
+                            return texture;
+                        }
+                    }
+                }
+            }
+        }
+
+        /** Frees the loaded picture drawn longest ago. */
+        UnloadLongestUnusedPicture~: () -> void {
+            if loadedPictureNames.length() == 0 {
+                return;
+            }
+            oldest~ usize = 0;
+            for position~ usize = 1; position < loadedPictureNames.length(); position++ {
+                if loadedPictureLastFrames[position] < loadedPictureLastFrames[oldest] {
+                    oldest = position;
+                }
+            }
+            renderBackend->RemoveTexture(loadedPictureTextures[oldest]);
+            removedName: string! = loadedPictureNames.remove(oldest);
+            delete removedName;
+            loadedPictureTextures.remove(oldest);
+            loadedPictureLastFrames.remove(oldest);
         }
 
         /**
@@ -675,6 +780,7 @@ lantern:::host :: namespace {
             renderWorld->overlayTexture = overlayTexture;
             unusedFont: lantern:::renderer:::Font*! = renderWorld->overlay->UseFont(keptFont!);
             delete unusedFont;
+            TellOverlayAboutPictures();
         }
     }
 

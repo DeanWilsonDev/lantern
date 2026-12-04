@@ -1,0 +1,148 @@
+// A game's pictures bake into its assets folder: a drawing on paper has the paper keyed out and is cropped to the
+// drawing and shrunk to fit; a generated stand-in is used only where no drawing has its name; a baked picture whose
+// source has gone is removed. The index lists each picture's name and size, and the overlay draws a picture as its own
+// run of vertices between the atlas's, kept to its own shape.
+lantern :: import lantern;
+
+SCRATCH: string : "build/test-scratch/picture-bake";
+GAME: string : "build/test-scratch/picture-bake/game";
+ASSETS: string : "build/test-scratch/picture-bake/game/assets";
+
+PAPER_RED: u8 : 240;
+PAPER_GREEN: u8 : 232;
+PAPER_BLUE: u8 : 214;
+
+// A `side` square of paper with a dark `inkSide` square drawn in its middle.
+DrawingOnPaper :: (side: u32, inkSide: u32) -> lantern:::renderer:::TextureData*! {
+    picture := new lantern:::renderer:::TextureData(side, side, lantern:::renderer:::TextureFilter:::Linear, lantern:::renderer:::TextureWrap:::Clamp);
+    inkStart: u32 = (side - inkSide) / 2;
+    for y~ u32 = 0; y < side; y += 1 {
+        for x~ u32 = 0; x < side; x += 1 {
+            inked: bool = x >= inkStart && x < inkStart + inkSide && y >= inkStart && y < inkStart + inkSide;
+            picture->rgba8.push(inked ? 30 : PAPER_RED);
+            picture->rgba8.push(inked ? 60 : PAPER_GREEN);
+            picture->rgba8.push(inked ? 90 : PAPER_BLUE);
+            picture->rgba8.push(255);
+        }
+    }
+    return picture!;
+}
+
+Save :: (picture: lantern:::renderer:::TextureData*!, path: string) -> void {
+    bytes: Array<u8>! = picture->ToPngBytes();
+    delete picture;
+    assert(lantern:::core:::WriteBytes(path, bytes), "a fixture picture is written");
+    delete bytes;
+}
+
+MakeFolder :: (path: string) -> void {
+    when createDirectories(path) {
+        Result:::Ok(created) -> { },
+        Result:::Err(error) -> { delete error; }
+    }
+}
+
+main :: () -> i32 {
+    MakeFolder("build/test-scratch/picture-bake/game/pictures/monsters");
+    MakeFolder("build/test-scratch/picture-bake/game/pictures/generated/monsters");
+    MakeFolder("build/test-scratch/picture-bake/game/assets/pictures/monsters");
+    Save(DrawingOnPaper(600, 200), "build/test-scratch/picture-bake/game/pictures/monsters/drawn.png");
+    Save(DrawingOnPaper(64, 32), "build/test-scratch/picture-bake/game/pictures/generated/monsters/drawn.png");
+    Save(DrawingOnPaper(64, 32), "build/test-scratch/picture-bake/game/pictures/generated/monsters/standin.png");
+    Save(DrawingOnPaper(16, 8), "build/test-scratch/picture-bake/game/assets/pictures/monsters/gone.png");
+
+    when lantern:::picturebake:::BakeGamePictures(GAME, ASSETS) {
+        Result:::Err(message) -> {
+            print(`the pictures don't bake: ${message}`);
+            delete message;
+            return 1;
+        },
+        Result:::Ok(changed) -> {
+            assert(changed, "a first bake writes the pictures");
+        }
+    }
+    assert(!pathExists("build/test-scratch/picture-bake/game/assets/pictures/monsters/gone.png"), "a baked picture with no source is removed");
+
+    when lantern:::picturebake:::LoadBakedPictureIndex(ASSETS) {
+        Result:::Err(message) -> {
+            print(`the index doesn't load: ${message}`);
+            delete message;
+            return 1;
+        },
+        Result:::Ok(index) -> {
+            defer delete index;
+            assert(index->names.length() == 2, "a drawing and a stand-in are baked");
+            guard drawn := index->Find("monsters/drawn") return 1;
+            assert(index->widths[drawn] == 208 && index->heights[drawn] == 208, "a drawing is cropped to its ink and a margin");
+            guard standIn := index->Find("monsters/standin") return 1;
+            assert(index->widths[standIn] == 40, "a generated stand-in is baked where no drawing has its name");
+        }
+    }
+
+    when lantern:::renderer:::TextureData:::LoadPng("build/test-scratch/picture-bake/game/assets/pictures/monsters/drawn.png") {
+        Result:::Err(message) -> {
+            print(`the baked drawing doesn't load: ${message}`);
+            delete message;
+            return 1;
+        },
+        Result:::Ok(baked) -> {
+            defer delete baked;
+            assert(baked->rgba8[3] == 0, "the paper round a drawing is see-through");
+            middle: usize = baked->PixelOffset(104, 104);
+            assert(baked->rgba8[middle] == 30 && baked->rgba8[middle + 3] == 255, "the drawing itself keeps its colour");
+        }
+    }
+
+    when lantern:::picturebake:::BakeGamePictures(GAME, ASSETS) {
+        Result:::Err(message) -> {
+            delete message;
+            return 1;
+        },
+        Result:::Ok(changed) -> {
+            assert(!changed, "a second bake with nothing changed writes nothing");
+        }
+    }
+
+    when lantern:::picturebake:::LoadPictureForDrawing(ASSETS, "monsters/drawn@ink") {
+        Result:::Err(message) -> {
+            delete message;
+            return 1;
+        },
+        Result:::Ok(inked) -> {
+            defer delete inked;
+            middle: usize = inked->PixelOffset(104, 104);
+            assert(inked->rgba8[middle] == lantern:::picturebake:::GRAPHITE_RED && inked->rgba8[middle + 3] > 200, "ink only keeps the dark lines in graphite");
+        }
+    }
+    when lantern:::picturebake:::LoadPictureForDrawing(ASSETS, "monsters/drawn@outline") {
+        Result:::Err(message) -> {
+            delete message;
+            return 1;
+        },
+        Result:::Ok(outline) -> {
+            defer delete outline;
+            assert(outline->rgba8[outline->PixelOffset(104, 104) + 3] == 0, "an outline leaves the inside empty");
+        }
+    }
+
+    overlay := new lantern:::renderer:::Overlay();
+    defer delete overlay;
+    overlay->KnowPicture("monsters/drawn", 200, 100);
+    zero: Vec2 = Vec2 { x: 0.0f, y: 0.0f };
+    box: Vec2 = Vec2 { x: 100.0f, y: 100.0f };
+    overlay->Rect(zero, box, lantern:::core:::Color:::White());
+    unknownDrew: bool = overlay->Picture("monsters/unknown", zero, box, lantern:::core:::Color:::White());
+    assert(!unknownDrew, "a picture the game didn't bake draws nothing");
+    knownDrew: bool = overlay->Picture("monsters/drawn@ink", zero, box, lantern:::core:::Color:::White());
+    assert(knownDrew, "a baked picture draws, with or without a suffix");
+    overlay->Rect(zero, box, lantern:::core:::Color:::White());
+    assert(overlay->batches.length() == 3, "the picture is a run of its own between the atlas's");
+    assert(overlay->batches[1].firstVertex == 6 && overlay->batches[1].picture == 0 && overlay->batches[2].picture == -1, "runs start where the texture changes");
+    assert(overlay->drawnPictures[0] == "monsters/drawn@ink", "the picture is drawn by the name it was given");
+    assert(overlay->vertices[6].position[1] == 25.0f && overlay->vertices[8].position[1] == 75.0f, "a wide picture keeps its shape, centred in its box");
+    overlay->Clear();
+    assert(overlay->batches.length() == 0 && overlay->drawnPictures.length() == 0, "a cleared overlay draws no pictures");
+
+    print("the picture bake keys out paper, crops, and prefers drawings");
+    return 0;
+}

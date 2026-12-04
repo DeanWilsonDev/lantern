@@ -3832,7 +3832,96 @@ Dean (2026-12-04): "finish everything that was started", the team page slice of 
 **Why:** the plan's principles 2 and 3: actions live in a menu on the thing you picked, and details sit a step away.
 Not reviewed by Dean: the menu sitting in the middle of the page rather than beside the card.
 
-## D-387: The memory vault builds each floor from the due words
+## D-387: The bag is a page of the field guide, and asks who an item is for
+
+Dean (2026-12-04): "finish everything that was started", the Bag slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../bag-page-with-who-for`.
+
+- The field guide's tabs are Team, Bag, Monsters, Words, and the pause list has a Bag line after Team.
+- The page lists everything carried, pocket by pocket (Food, Boosts, Scrolls, Nets, Gear), with the item under the
+  cursor on the right: its pocket, how many, its description and what Enter does with it.
+- **Enter on food, a boost or a scroll asks "who for?"**: a small notepad (the team page's action menu, now
+  `action-menu.chaos`) lists the team with their health, and the monster picked gets the item, with the same rules as
+  the team page's Items. Enter on the bike gets on or off it; on a net or the running shoes it says how they're used.
+- The battle keeps its own Bag menu for now. Making it the same page is its own card.
+
+**Why:** the plan's principle 2: you have an apple, who needs it. Not reviewed by Dean: the pocket names and order.
+
+## D-388: The compendium scrolls, folds what isn't met, and has one Filter button
+
+Dean (2026-12-04): "finish everything that was started", the compendium slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../compendium-filter-button-and-collapsed-unseen`.
+
+- **The list scrolls** instead of paging. Only the entries near the cursor are built (up to 60, in steps of 20), so the
+  words book, with thousands of entries, opens as fast as a short list. Left and right (A and D) jump ten entries.
+- **A run of entries not met yet is one row**: "No. 014–022 ??? not seen yet" for monsters, "??? 278 words not met yet"
+  for words. Its detail says how many there are and where to look.
+- **The position shows once**, at the top right: "12 of 29", counting rows.
+- **One Filter button** above the list says what is filtered ("Filter: Caught, Essen", or "none"). Up from the first
+  entry reaches it, Enter opens the panel of filter chips under it, and the panel's last chip is Search: Enter on it
+  starts typing, and Esc goes back to the panel. X and S stay as quiet shortcuts.
+- The hints are Up/Down and Esc, or Enter and Esc on the Filter button.
+
+**Why:** the plan's principle 3 and its speed rules. Not reviewed by Dean: the window size and folding the words book's
+unknown words as well as the monsters.
+
+## D-389: Large UI drawings are pictures, loaded when drawn, not icons
+
+Dean (2026-12-04) wants monster entries in the compendium drawn as field sketches. Card
+`illustrated-icons/the-field-guide-draws-its-monsters-and-its-map/engine-draws-baked-pictures-in-the-ui`.
+
+- A game's `pictures/` folder bakes into `assets/pictures/` and `pictures.json` (keyed, cropped, at most 256 px), and
+  the game reads only the bake. `pictures/generated/` holds stand-ins that a drawing of the same name replaces.
+- An `<icon>` the atlas doesn't have draws the picture of that name, so no new Chaos element was needed. The overlay
+  draws each picture as a run with its own texture between the atlas's runs; the engine uploads a picture the first
+  time it's drawn and keeps at most 24.
+- `name@ink` and `name@outline` draw a picture's ink lines or a dotted outline, made on the CPU when it loads, so one
+  drawing serves every stage of a compendium entry.
+
+**Why:** 177 sketches at 256 px don't fit the font atlas, and the guide must open in one frame (the speed rules), so a
+picture loads only when shown. Not reviewed by Dean: the suffix spelling, the 24-picture limit, the 256 px size.
+
+## D-390: PNGs the engine writes are compressed
+
+The PNG writer stored rows raw, so a 1280x720 capture was 3.5 MB and 177 sketches would have added 600 MB. It now picks
+a filter per row (None, Sub, Up or Paeth, by the smallest sum) and compresses with DEFLATE's fixed Huffman code and
+LZ77 matches over a 32 KiB window (`engine/src/renderer/Deflate.nox`). A sketch is now about 35 KB and the collector's
+`icons.png` 250 KB.
+
+**Why:** baked pictures and stand-ins are committed. Not reviewed by Dean.
+
+## D-391: Stand-in monster sketches are the monsters' own figures, drawn in the inked look
+
+Card `bake-a-field-sketch-for-every-monster`. Dean draws the final sketches himself; until then each monster's sketch is
+its in-game figure (`Figures:::Monster`, from its `look`) rendered by the sketch studio (`COLLECTOR_SHOWCASE=sketches`,
+`mist run collector-sketches`) in the collector's black-ink look, three-quarter view facing left, against a flat green
+the bake keys out. The compendium shows a dotted outline before a monster is seen, its ink lines once seen (`@ink`) and
+the whole sketch once caught.
+
+**Why:** every monster gets a sketch on day one that matches what the player met, and a hand drawing replaces it with
+no code change. Not reviewed by Dean: the camera angle, the stage styles (outline, ink, colour), and showing the
+outline of a monster not yet seen.
+
+## D-392: The field guide gets a Map page and a Player page
+
+Dean (2026-12-04): "finish everything that was started", the Map and Player slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../map-and-player-pages`.
+
+- **Two more tabs**, after the compendium's two books: Team, Bag, Monsters, Words, Map, Player. The pause list gets a
+  line for each, before Save and Leave.
+- **The map** lists where you are first, then every place a travel word can take you that you have been to, grouped
+  by region. The place under the cursor is described on the right. Once you know the travel word, Enter travels there:
+  the guide and the pause list both close and you arrive. Without the word, indoors, or on where you are, it says why
+  not. F still opens the quick travel list from the walk.
+- **The player's card** lists badges, monsters seen and caught, words known and met, coins and time played, with the
+  badges won beside them. The team page's header line of counts is gone; the team page now shows "Your team" or
+  "Waiting at the inn" under the tabs instead.
+- Showcases `map` and `player`, and `COLLECTOR_AREAS` unlocks areas for a screenshot or a test.
+
+**Why:** the plan's principle 1 (one place to look for each thing) and principle 2 (things you can do, not keys). Not
+reviewed by Dean: the facts on the card and the crown for "you are here".
+
+## D-393: The memory vault builds each floor from the due words
 
 Dean (2026-12-04): a dungeon in the hub city that only spawns monsters for the words due for review, different every
 time, 24 due words a floor with stairs down to fresh floors ("this place is intentionally a grind"), a missed word
