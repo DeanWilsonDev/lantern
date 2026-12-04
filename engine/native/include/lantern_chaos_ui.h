@@ -231,6 +231,10 @@ typedef struct lantern_chaos_ui_node {
     /* A button with `autofocus={1}`: the one that takes focus when nothing has it, in place of
      * the first. 0 for every other node. */
     int32_t autofocus;
+    /* A frame's `turn={radians}`: its background is drawn turned about its centre by that much,
+     * clockwise on screen, for a line drawn at an angle. Its border, corners and children are not
+     * turned. 0 for every other node. */
+    float turn;
 } lantern_chaos_ui_node;
 
 /* Starts Chaos on `runtime`: registers the `Component` base class, the `@signal` decorator,

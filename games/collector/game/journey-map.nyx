@@ -1,0 +1,119 @@
+ContentLibrary :: import ContentLibrary;
+JsonRead :: import JsonRead;
+Pack :: import Pack;
+WorldMap :: import WorldMap;
+WorldMapPlace :: import WorldMapPlace;
+
+// The pack's journey map as the Map page reads it: the places of world-map.calamus with their names and regions, and the
+// routes between them, one for each pair of placed areas an exit joins. Built once per game, since the content doesn't
+// change while it plays.
+//
+// An area that isn't on the map (a room, a gym, a shop) shows as the placed area it opens off: `PlaceFor` walks its exits
+// until it reaches one.
+JourneyMap :: class {
+public:
+    drawing~ WorldMap = {};
+    names~ Array<string> = [];
+    regions~ Array<i32> = [];
+    routeFrom~ Array<i32> = [];
+    routeTo~ Array<i32> = [];
+    built~ bool = false;
+
+    static MOST_ROOMS_DEEP :: 6;
+
+    Build~: (library: ContentLibrary, pack: Pack) -> void {
+        guard !built;
+        built = true;
+        drawing = library.ReadWorldMap();
+        for index~ i32 = 0; index < drawing.places.length(); index++ {
+            areaId := drawing.places[index].areaId;
+            placeIndexById[areaId] = index;
+            names.add(DisplayName(library, areaId));
+            regions.add(pack.RegionOf(areaId));
+        }
+        for index~ i32 = 0; index < drawing.places.length(); index++ {
+            for target in library.ExitAreaIds(MapPathOf(library, drawing.places[index].areaId)) {
+                guard placeIndexById.containsKey(target) continue;
+                AddRoute(index, placeIndexById[target]);
+            }
+        }
+    }
+
+    PlaceCount :: () -> i32 {
+        return drawing.places.length();
+    }
+
+    Place :: (index: i32) -> WorldMapPlace {
+        return drawing.places[index];
+    }
+
+    // The place's index on the map, or -1 when it isn't placed.
+    IndexOf :: (areaId: string) -> i32 {
+        guard placeIndexById.containsKey(areaId) return -1;
+        return placeIndexById[areaId];
+    }
+
+    // The place an area shows as: itself when it is placed, else the nearest placed area its exits lead to (the town a
+    // room opens off). -1 when none is near.
+    PlaceFor :: (library: ContentLibrary, areaId: string) -> i32 {
+        reached~ Array<string> = [areaId];
+        waiting~ Array<string> = [areaId];
+        depth~ i32 = 0;
+        while waiting.length() > 0 && depth <= MOST_ROOMS_DEEP {
+            next~ Array<string> = [];
+            for current in waiting {
+                if placeIndexById.containsKey(current) {
+                    return placeIndexById[current];
+                }
+                for target in library.ExitAreaIds(MapPathOf(library, current)) {
+                    if !reached.contains(target) {
+                        reached.add(target);
+                        next.add(target);
+                    }
+                }
+            }
+            waiting = next;
+            depth++;
+        }
+        return -1;
+    }
+
+    // The places a route joins to `index`.
+    Neighbours :: (index: i32) -> Array<i32> {
+        found~ Array<i32> = [];
+        for route~ i32 = 0; route < routeFrom.length(); route++ {
+            if routeFrom[route] == index {
+                found.add(routeTo[route]);
+            } else if routeTo[route] == index {
+                found.add(routeFrom[route]);
+            }
+        }
+        return found;
+    }
+
+private:
+    placeIndexById~ Dictionary<string, i32> = {};
+
+    AddRoute~: (first: i32, second: i32) -> void {
+        guard first != second;
+        low := first < second ? first : second;
+        high := first < second ? second : first;
+        for route~ i32 = 0; route < routeFrom.length(); route++ {
+            if routeFrom[route] == low && routeTo[route] == high {
+                return;
+            }
+        }
+        routeFrom.add(low);
+        routeTo.add(high);
+    }
+
+    static DisplayName :: (library: ContentLibrary, areaId: string) -> string {
+        guard area := library.Raw("Area", areaId) return areaId;
+        return JsonRead:::Text(area, "displayName", areaId);
+    }
+
+    static MapPathOf :: (library: ContentLibrary, areaId: string) -> string {
+        guard area := library.Raw("Area", areaId) return "";
+        return JsonRead:::Text(area, "mapPath", "");
+    }
+}
