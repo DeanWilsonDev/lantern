@@ -41,6 +41,9 @@ and Vulkan from the machine when it starts, which every SteamOS has.
 
 To check it from Desktop Mode first, run `~/Games/collector-linux-x86_64/collector.sh` in Konsole; its log goes to the
 terminal.
+Started that way, outside Steam, the Deck's controls go through Steam's desktop layout, which sends the D-pad and the
+left stick as arrow keys: the game walks and moves through menus with them, but the hints show keys. Started from Steam
+(Gaming Mode, or Play in the Steam library in Desktop Mode), the game gets a gamepad and shows the Deck's buttons.
 
 ## Updating
 

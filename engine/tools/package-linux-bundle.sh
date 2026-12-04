@@ -75,7 +75,9 @@ both; \`ldd --version\` in a terminal prints the glibc version.
 4. Go back to Gaming Mode. The game is in your library under Non-Steam. It plays on the controller;
    the on-screen hints show the Deck's buttons once you press one.
 
-To check it from a terminal first, run \`~/Games/$bundle_name/$game_name.sh\` in Konsole.
+To check it from a terminal first, run \`~/Games/$bundle_name/$game_name.sh\` in Konsole. Started that way, outside
+Steam, the Deck's D-pad and stick reach the game as arrow keys through Steam's desktop layout, and the hints show keys.
+Start it from Steam (Gaming Mode, or Play in the library in Desktop Mode) to get the Deck's buttons.
 README
 
 (cd "$output_directory" && tar -czf "$bundle_name.tar.gz" "$bundle_name")

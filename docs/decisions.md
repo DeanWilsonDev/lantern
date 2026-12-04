@@ -4162,3 +4162,15 @@ The build made in a cloud session (Ubuntu 24.04) needs glibc 2.38; SteamOS 3.8 h
 gamescope, Wayland, the Deck's own Vulkan driver and Steam Input's virtual gamepad.
 
 **Why:** Dean (2026-12-04): "Can you please create a Linux build for me so I can try this on my Steam Deck?"
+
+## D-408: The arrow keys walk in the collector
+
+**Decision:** the collector's move action also takes the arrow keys, beside WASD, the left stick and the D-pad.
+
+Started outside Steam, as from Konsole in Desktop Mode, a Steam Deck's controls reach the game through Steam's desktop
+layout, which sends the D-pad and the left stick as arrow keys. The menus already took the arrows, so they moved, but
+the player didn't walk. Started from Steam, Steam Input hands the game a gamepad and the D-pad and stick work as
+gamepad input, as before. Nothing in the overworld used the arrows for anything else.
+
+**Why:** Dean (2026-12-04), on the first Deck build: "I can move the menu with the stick, but I can't seem to move the
+player character around with the stick or the D-pad. Ideally, it should work for both."
