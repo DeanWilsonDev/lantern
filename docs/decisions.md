@@ -3615,3 +3615,20 @@ Dean (2026-12-04) wanted the menus to feel nicer to open and use. The engine now
   seconds, and the keys work from the first frame.
 
 Not chosen: easing `transform: scale`, which would need scaled text; it can follow.
+
+## D-377: Icons are illustrations, baked at up to 64 px and drawn on the paper
+
+Dean (2026-12-04) moved the icons from 16 px pixel art (D-371) to an illustrated field-guide look, and supplied the
+drawings as one atlas picture. It stays in the project files, with the script that slices it
+(`collector-ui/illustrated-icons/tools/slice-icon-atlas.py`). The script finds each drawing against the picture's
+background, cuts it out and writes a 128 px PNG into `games/collector/icons/` under the icon's existing name.
+
+- **The bake.** A drawing bigger than 64 px is shrunk by the smallest whole number of times that fits, averaging
+  colours by alpha so edges don't darken (`lantern:::icons:::ShrunkToFit`). The baked picture is 512 px wide.
+- **The atlas.** Icons up to 32 px are pixel art and are still blown up 4 times with hard edges. Bigger ones go in at
+  their own size, and the atlas's mip levels shrink them smoothly. Icons were already drawn in their own colours.
+- **The collector.** A topic in a row or on a button is its drawing straight on the paper, 32 px, with no coloured
+  pill; with its name (a detail pane) it is still a chip in the topic's colour. A compendium status is its drawing
+  alone. `german/freizeit`, `item-gear` and `status-caught` keep their pixel icons until Dean has drawings for them.
+
+Not chosen: keeping the coloured pills behind the drawings, which clashed with their own colours.

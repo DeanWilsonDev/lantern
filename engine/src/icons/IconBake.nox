@@ -12,12 +12,64 @@ lantern:::icons :: namespace {
     BAKED_ICONS_FORMAT: i32 : 2;
 
     /** How wide the baked picture is. Icons fill it in rows, left to right. */
-    BAKED_ICONS_WIDTH: u32 : 256;
+    BAKED_ICONS_WIDTH: u32 : 512;
+
+    /**
+     * The largest side an icon keeps in the bake. A bigger drawing is shrunk by a whole number of times until it fits,
+     * each baked pixel the average of the square of drawn pixels it covers.
+     */
+    BAKED_ICON_MAXIMUM_SIDE: u32 : 64;
 
     /** Empty pixels between icons in the baked picture. */
     BAKED_ICONS_PADDING: u32 : 1;
 
     PNG_FILE_EXTENSION: string : ".png";
+
+    /**
+     * `picture` shrunk by the smallest whole number of times that brings both sides to `maximumSide` or less. Colours
+     * are averaged weighted by their alpha, so a drawing's transparent surroundings don't darken its edges.
+     */
+    ShrunkToFit :: (picture: lantern:::renderer:::TextureData*!, maximumSide: u32) -> lantern:::renderer:::TextureData*! {
+        largestSide: u32 = picture->width > picture->height ? picture->width : picture->height;
+        if largestSide <= maximumSide {
+            return picture!;
+        }
+        factor: u32 = (largestSide + maximumSide - 1) / maximumSide;
+        shrunkWidth: u32 = picture->width / factor;
+        shrunkHeight: u32 = picture->height / factor;
+        shrunk := new lantern:::renderer:::TextureData(shrunkWidth, shrunkHeight, picture->filter, picture->wrap);
+        for y~ u32 = 0; y < shrunkHeight; y += 1 {
+            for x~ u32 = 0; x < shrunkWidth; x += 1 {
+                redSum~ u32 = 0;
+                greenSum~ u32 = 0;
+                blueSum~ u32 = 0;
+                alphaSum~ u32 = 0;
+                for sampleY~ u32 = 0; sampleY < factor; sampleY += 1 {
+                    for sampleX~ u32 = 0; sampleX < factor; sampleX += 1 {
+                        from: usize = picture->PixelOffset(x * factor + sampleX, y * factor + sampleY);
+                        alpha: u32 = u32(picture->rgba8[from + 3]);
+                        redSum += u32(picture->rgba8[from]) * alpha;
+                        greenSum += u32(picture->rgba8[from + 1]) * alpha;
+                        blueSum += u32(picture->rgba8[from + 2]) * alpha;
+                        alphaSum += alpha;
+                    }
+                }
+                if alphaSum == 0 {
+                    shrunk->rgba8.push(0);
+                    shrunk->rgba8.push(0);
+                    shrunk->rgba8.push(0);
+                    shrunk->rgba8.push(0);
+                } else {
+                    shrunk->rgba8.push(u8((redSum + alphaSum / 2) / alphaSum));
+                    shrunk->rgba8.push(u8((greenSum + alphaSum / 2) / alphaSum));
+                    shrunk->rgba8.push(u8((blueSum + alphaSum / 2) / alphaSum));
+                    shrunk->rgba8.push(u8((alphaSum + factor * factor / 2) / (factor * factor)));
+                }
+            }
+        }
+        delete picture;
+        return shrunk!;
+    }
 
     /** Names in byte order, so a bake lays icons out the same way on every machine. */
     Sorted :: (names: Array<string!>!) -> Array<string!>! {
@@ -112,7 +164,7 @@ lantern:::icons :: namespace {
                     return Result<lantern:::renderer:::IconSheet*!, string!>:::Err(message!);
                 },
                 Result:::Ok(picture) -> {
-                    pictures.push(picture!);
+                    pictures.push(ShrunkToFit(picture!, BAKED_ICON_MAXIMUM_SIDE));
                 }
             }
         }
