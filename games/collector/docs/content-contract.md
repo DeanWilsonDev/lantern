@@ -337,7 +337,25 @@ A tree. Every node has a `kind` and an optional `description`, the line the gate
 
 Effects: `setFlag` (`flag`), `collect` (`definitionId`, `level`), `startChallenge` (`challengeId`), `heal` (the whole
 team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveCoins` (`count`),
-`shop` (`itemIds` for sale) and `team` (swap who travels with the player).
+`shop` (`itemIds` for sale), `team` (swap who travels with the player) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
+
+### Introduction
+
+One idea the game teaches once, and what it opens. A pack with none plays with everything open.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `title` | text | The card's title, and its name in the toast. |
+| `order` | number | Introductions are read in this order; each is unique. |
+| `region` | number [1] | Where the pack means it to open, for the docs. |
+| `speaker` | text | Who says the card. |
+| `pages` | list of text | The card, one page each. |
+| `opens` | list of text | Keys: `question:<kind>` (a kind of move question), `shape:<name>` (a minigame round, item or question that names it) and `feature:<name>` (a screen feature such as `bonus-word`). |
+| `automatic` | yes or no [no] | Opens on its own when `opensWhen` holds, checked whenever the player is walking. Without it only an `introduce` effect opens it. |
+| `opensWhen` | requirement | As a gate's. |
+
+A key is closed while some introduction lists it and none listing it is open; a key nothing lists is open. Opening sets
+the flag `introduced:<id>`.
 
 ## The rules contract
 

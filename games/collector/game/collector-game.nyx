@@ -16,6 +16,8 @@ ControlTip :: import ControlTip;
 FollowCamera :: import FollowCamera;
 GateCheck :: import GateCheck;
 GridWalker :: import GridWalker;
+Introduction :: import Introduction;
+Introductions :: import Introductions;
 Growth :: import Growth;
 HudChipView :: import HudChipView;
 InputSettings :: import InputSettings;
@@ -112,6 +114,10 @@ public:
     journey~ JourneyMap = new JourneyMap();
     // The music, ambience and stingers (audio/sound-director.nyx).
     sound~ SoundDirector = new SoundDirector();
+    // The pack's onboarding schedule (game/introductions.nyx), and whether the walk should look for an introduction
+    // that is due to open on its own (set on arriving somewhere and whenever a screen closes).
+    schedule~ Array<Introduction> = [];
+    checkIntroductions~ bool = true;
 
     static TOAST_SECONDS :: 3.5f;
     static BANNER_SECONDS :: 3.0f;
@@ -129,6 +135,9 @@ public:
     static BIKE_NEED :: "bike";
     static WILD_PREFIX :: "wild:";
     static TRAINER_WORDS :: 2;
+    // Set in every game that started with the onboarding schedule. A save without it is from before, and opens every
+    // introduction as it loads, so nothing its player had goes away.
+    static SCHEDULED_FLAG :: "introductions:scheduled";
     static GYM_WORDS :: 3;
 
     // Loads a pack and the player's progress in it: the save in `slot` unless `startNew`, else a new game.
@@ -146,6 +155,7 @@ public:
         shapes.Load();
         library.Load(packId);
         pack = library.ReadPack();
+        schedule = library.ReadIntroductions();
         compendium = new CompendiumIndex();
         journey = new JourneyMap();
         badgeChallenges = ReadBadgeChallenges();
@@ -167,6 +177,9 @@ public:
         LeaveBike();
         if loaded ~= saved {
             progress = loaded;
+            if !progress.HasFlag(SCHEDULED_FLAG) {
+                IntroduceAll();
+            }
             progress.RecordWhatIsOwned(library);
             missed := TeachMissedWords();
             if missed > 0 {
@@ -224,6 +237,7 @@ public:
         progress.tileX = -1;
         progress.tileZ = -1;
         progress.healAreaId = pack.startAreaId;
+        progress.SetFlag(SCHEDULED_FLAG);
         progress.coins = pack.startingCoins;
         progress.AddStartingItems(pack.startingItems);
         for definitionId in pack.startingCollection {
@@ -234,6 +248,7 @@ public:
 
     // Builds an area and puts the player on tile (x, z), or on the map's spawn tile when x is below 0.
     EnterArea~: (areaId: string, x: i32, z: i32) -> void {
+        checkIntroductions = true;
         guard nextArea := library.FindArea(areaId) throw Error:::NotFound(`area '${areaId}' doesn't exist`);
         guard nextMap := library.FindTileMap(nextArea.mapPath) throw Error:::NotFound(`map '${nextArea.mapPath}' doesn't exist`);
         area = nextArea;
@@ -611,6 +626,33 @@ public:
     RefreshPeople~: () -> void {
         guard people.HasHiddenSince(progress);
         people.Build(map, progress, library, shapes);
+    }
+
+    // Whether a key of the onboarding schedule ("feature:bonus-word") is open in this game.
+    IsOpen :: (key: string) -> bool {
+        return Introductions:::IsOpen(key, schedule, progress);
+    }
+
+    // Opens an introduction, and says what is new. False when it was open already or the pack has none by that id.
+    Introduce~: (introductionId: string) -> bool {
+        guard introduction := Introductions:::Find(introductionId, schedule) return false;
+        guard !Introductions:::IsIntroduced(introduction, progress) return false;
+        progress.SetFlag(Introductions:::Flag(introduction.id));
+        ShowToast(`New in your field guide: ${introduction.title}`);
+        return true;
+    }
+
+    // Opens every introduction: for a save from before the schedule, and for tests that play past the start.
+    IntroduceAll~: () -> void {
+        for introduction in schedule {
+            progress.SetFlag(Introductions:::Flag(introduction.id));
+        }
+        progress.SetFlag(SCHEDULED_FLAG);
+    }
+
+    // The introduction due to open on its own now, if any.
+    DueIntroduction :: () -> Introduction? {
+        return Introductions:::Due(schedule, progress, library);
     }
 
     // Heals the whole team and remembers this spot as the place to come back to after losing a battle.
