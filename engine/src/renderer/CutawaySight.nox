@@ -1,0 +1,132 @@
+lantern:::renderer :: namespace {
+    /** How far above and below the focus, in metres at most, the cutaway also checks that the character can be seen. */
+    CUTAWAY_SIGHT_REACH: f32 : 1.0f;
+    /** How much of the focus's height above the floor the low sight line drops, so it aims just above the feet. */
+    CUTAWAY_FEET_SHARE: f32 : 0.8f;
+
+    /**
+     * The points of a character the cutaway keeps in sight: the focus (their chest), a point just above their feet and
+     * one at their head. Each is as far from the focus as the focus is above the floor, up to `CUTAWAY_SIGHT_REACH`.
+     */
+    CutawaySightTargets :: (cutaway: Cutaway) -> Vec3[3] {
+        aboveFloor: f32 = Math:::clamp(cutaway.focus.y - cutaway.floorHeight, 0.0f, CUTAWAY_SIGHT_REACH);
+        up: Vec3 = lantern:::core:::WorldUp();
+        return [cutaway.focus, cutaway.focus - up * (aboveFloor * CUTAWAY_FEET_SHARE), cutaway.focus + up * aboveFloor];
+    }
+
+    /**
+     * Where the segment from `start` (0) to `end` (1) is inside the box, as the fractions it enters (x) and leaves (y)
+     * at, or null when it misses the box.
+     */
+    SegmentSpanInBox :: (start: Vec3, end: Vec3, bounds: lantern:::core:::Aabb) -> Vec2? {
+        starts: f32[3] = [start.x, start.y, start.z];
+        ends: f32[3] = [end.x, end.y, end.z];
+        minimums: f32[3] = [bounds.min.x, bounds.min.y, bounds.min.z];
+        maximums: f32[3] = [bounds.max.x, bounds.max.y, bounds.max.z];
+        enter~ f32 = 0.0f;
+        leave~ f32 = 1.0f;
+        for axis~ usize = 0; axis < 3; axis++ {
+            delta: f32 = ends[axis] - starts[axis];
+            if Math:::abs(delta) < 0.000001f {
+                if starts[axis] < minimums[axis] || starts[axis] > maximums[axis] {
+                    return null;
+                }
+                continue;
+            }
+            near~ f32 = (minimums[axis] - starts[axis]) / delta;
+            far~ f32 = (maximums[axis] - starts[axis]) / delta;
+            if near > far {
+                swapped: f32 = near;
+                near = far;
+                far = swapped;
+            }
+            enter = Math:::max(enter, near);
+            leave = Math:::min(leave, far);
+            if enter > leave {
+                return null;
+            }
+        }
+        return Vec2 { x: enter, y: leave };
+    }
+
+    /**
+     * Whether a draw whose mesh has `localBounds`, placed by `transform`, stands between the camera and the character
+     * the cutaway keeps in view: whether it crosses a sight line from the camera to one of `CutawaySightTargets`, above
+     * the floor height and short of the last `stopBeforeFocus` metres, where the cut never reaches either. The test is
+     * made in the mesh's own space, so a turned or stretched box is as tight as an upright one.
+     */
+    CutawaySightBlockedBy :: (cutaway: Cutaway, cameraPosition: Vec3, transform: Mat4, localBounds: lantern:::core:::Aabb) -> bool {
+        if localBounds.IsEmpty() {
+            return false;
+        }
+        worldBounds: lantern:::core:::Aabb = localBounds.Transformed(transform);
+        targets: Vec3[3] = CutawaySightTargets(cutaway);
+        for targetIndex~ usize = 0; targetIndex < 3; targetIndex++ {
+            towardsTarget: Vec3 = targets[targetIndex] - cameraPosition;
+            distanceToTarget: f32 = towardsTarget.length();
+            reach: f32 = distanceToTarget - Math:::max(cutaway.stopBeforeFocus, 0.0f);
+            if reach <= 0.0f {
+                continue;
+            }
+            sightEnd: Vec3 = cameraPosition + towardsTarget * (reach / distanceToTarget);
+            if SegmentSpanInBox(cameraPosition, sightEnd, worldBounds) == null {
+                continue;
+            }
+            if inverse := transform.inverse() {
+                localStart: Vec3 = lantern:::core:::TransformPoint3(inverse, cameraPosition);
+                localEnd: Vec3 = lantern:::core:::TransformPoint3(inverse, sightEnd);
+                if span := SegmentSpanInBox(localStart, localEnd, localBounds) {
+                    entering: Vec3 = lantern:::core:::Lerp3(cameraPosition, sightEnd, span.x);
+                    leaving: Vec3 = lantern:::core:::Lerp3(cameraPosition, sightEnd, span.y);
+                    if Math:::max(entering.y, leaving.y) > cutaway.floorHeight {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether any draw marked for the cutaway stands between the camera and the focus this frame, by its mesh's bounds
+     * as `backend` holds them. False while the cutaway is off (strength 0).
+     */
+    CutawaySightBlocked :: (world: RenderWorld*, backend: RenderBackend*) -> bool {
+        cutaway: Cutaway = world->cutaway;
+        if cutaway.strength <= 0.0f {
+            return false;
+        }
+        cameraPosition: Vec3 = world->camera.position;
+        for drawIndex~ usize = 0; drawIndex < world->draws.length(); drawIndex++ {
+            draw: DrawItem = world->draws[drawIndex];
+            if !draw.cutaway {
+                continue;
+            }
+            if bounds := backend->MeshBounds(draw.mesh) {
+                if CutawaySightBlockedBy(cutaway, cameraPosition, draw.transform, bounds) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The cutaway's `opening` after `seconds` more: it moves towards 1 while the view of the focus is `blocked` and
+     * towards 0 while it is clear, at a steady rate that takes `fadeSeconds` from one end to the other.
+     */
+    OpenedCutaway :: (opening: f32, blocked: bool, seconds: f32, fadeSeconds: f32) -> f32 {
+        wanted: f32 = blocked ? 1.0f : 0.0f;
+        step: f32 = fadeSeconds > 0.0f ? Math:::max(seconds, 0.0f) / fadeSeconds : 1.0f;
+        return Math:::clamp(opening + Math:::clamp(wanted - opening, -step, step), 0.0f, 1.0f);
+    }
+
+    /**
+     * Checks whether marked draws hide the focus this frame and fades the cutaway's `opening` towards open or shut by
+     * `seconds`. The game host calls it every frame once the draws are in the world.
+     */
+    UpdateCutawayOpening :: (world: RenderWorld~*, backend: RenderBackend*, seconds: f32) -> void {
+        blocked: bool = CutawaySightBlocked(world, backend);
+        world->cutaway.opening = OpenedCutaway(world->cutaway.opening, blocked, seconds, world->cutaway.fadeSeconds);
+    }
+}

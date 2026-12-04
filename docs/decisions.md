@@ -4009,3 +4009,25 @@ Dean (2026-12-04): "finish everything that was started", the battle and dialog t
 
 **Why:** the plan's principle 4 (say each thing once, where you are looking). Not reviewed by Dean: six pages, and the
 arrow glyph.
+
+## D-398: The cutaway opens only while something marked hides the player, and fades in and out
+
+Dean (2026-12-04): the cutaway was always on. With the player in the open on grass, a large inked hole was cut into the
+building beside them. He wants it only when geometry obstructs the player, fading in from there.
+
+- The cone cut everything marked within 2 m of the line to the chest, whether or not anything hid the player, so a wall
+  beside them was cut. The shape of the hole stays as D-373 made it; what changes is when it opens.
+- Each frame, after the draws are extracted, the game host checks three sight lines from the camera (to the chest, just
+  above the feet and the head) against every marked draw's mesh bounds, in the mesh's own space. A crossing counts only
+  above the floor height and short of `stopBeforeFocus`, where the cut can't reach anyway. Bounds come from a new
+  `RenderBackend.MeshBounds`.
+- `Cutaway.opening` moves towards 1 while a line is blocked and towards 0 once none is, over `fadeSeconds` (0.3 s), and
+  the shader's strength is the game's strength times `opening` eased with a smoothstep (`Cutaway.OpenStrength`). The hole
+  grows and shrinks like an iris; no shader change.
+- `SetCutawayFocus` keeps its signature: the game's strength is now the most the hole may open. The collector's follow
+  camera is unchanged.
+- Guide: `docs/cutaway.md`. Test: `the-cutaway-opens-only-while-something-hides-the-focus`.
+
+**Why:** a hole where nothing is in the way is noise, and cuts the town for no reason. Box bounds are cheap and exact for
+the collector's cubes; a roof or tree canopy's box is a little larger than its shape, so the hole may open a moment early
+at its edge. Not reviewed by Dean: the three sight lines, the 0.3 s fade, and fading by the iris rather than by alpha.
