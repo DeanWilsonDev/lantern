@@ -171,7 +171,7 @@ Dean (2026-12-04) chose the language itself, with each mythic found a different 
 
 | Field | Mythic | How it is found |
 | --- | --- | --- |
-| Redewendungen (idioms) | Redensartrabe, a raven made of speech bubbles | **In the vault.** It waits in the deepest room once the player has 40 words at the 14-day review step or later. |
+| Redewendungen (idioms) | Redensartrabe, a raven made of speech bubbles | **In the vault.** It waits in the last room of the floor where the due words run out, once the player has 40 words at the 14-day review step or later. |
 | Sprichwörter (proverbs) | Spruchdrache, a dragon whose scales are written lines | **Roaming.** After the last gym it lives in one random outdoor area, and moves to another random one every time the player enters a new area. |
 | Wortbildung (how words are built: Vorsilbe, Wortstamm, Lehnwort, Umlaut, compounds) | Silbenschlange, a snake whose segments are syllables | **The reward for every word.** It comes to the player once every lexicon and field word in the game has been mastered at least once. |
 
@@ -214,9 +214,10 @@ always safe, with the way out and a well that heals once per visit.
 
 ### What spawns: only the words that are due
 
-1. On entry, the vault takes the player's due words (`DueReviews`, every collected word whose review day has come,
-   whatever its topic), oldest due first, **up to 24 per visit** so one visit stays a session, not an evening. The rest
-   wait for the next visit.
+1. Each floor takes the player's next due words (`DueReviews`, every collected word whose review day has come,
+   whatever its topic), oldest due first, **up to 24 per floor** (Dean, 2026-12-04). A player who wants only a handful
+   does one floor and leaves; one who wants to grind takes the stairs down, and the next floor is built fresh from the
+   next 24. The vault is meant to be a place to grind.
 2. It groups them by topic and gives each group of one to three words of the same topic to one **memory monster**: an existing monster of
    that topic, drawn as a pale, inked "remembered" version, at the party's average level.
 3. The memory monster attacks with its words (the defence questions: read the word, pick its meaning), and **its words
@@ -225,27 +226,31 @@ always safe, with the way out and a well that heals once per visit.
 4. A memory monster takes damage only from its own lent words. It faints once each of them has been landed, so every
    battle is exactly the due words, no more.
 5. **Passing and failing.** Landing a lent word passes its review, as now. Missing it fails it: the word drops one review
-   step (14 days becomes 7, for example) and comes back once more at the end of the same visit to be relearned. This is
+   step (14 days becomes 7, for example; Dean agreed, 2026-12-04) and comes back once more on the next floor to be
+   relearned. This is
    the fix for gap 2, and how card-based review apps treat a lapse.
 
-Normal experience is given, but because there are only as many fights as due words, and only one practice floor a day
-pays anything, the vault can't be farmed.
+Normal experience is given on every floor, so the vault is a good place to train a team. Coins are limited (see
+Rewards) so it doesn't replace the routes for money.
 
 ### Generation: different every time
 
-- **Seed.** Each entry takes a new seed from the save, the real day and how many times the player has entered.
-- **Size.** One floor per six memory monsters, so 1 to 4 floors. Each floor has one room per memory monster plus a
-  chest room and the stairs room (and the rest room where there is one): 3 to 9 rooms.
+- **Seed.** Each floor takes a new seed from the save, the real day, how many times the player has entered and the
+  floor's number, so a floor is never the same twice.
+- **Floors without end.** The stairs always lead down to a new floor. Floors keep taking due words while there are
+  any, then become practice floors (below).
+- **Size.** Up to 24 words in groups of one to three makes 8 to 24 memory monsters. A battle room holds up to three of
+  them, so a floor has 3 to 8 battle rooms, a chest room and the stairs room: 5 to 10 rooms.
 - **Layout.** Each floor is a random walk on a 5 by 5 grid of cells that makes a tree of rooms (no unreachable rooms),
   plus one extra link for a loop on bigger floors. The stairs down are in the room furthest from the entry.
 - **Rooms** come from hand-drawn **room templates**, the same way the routes are hand drawn (D-363): small tile maps in
   sizes (corridor, small, hall, crossing) with doors on marked edges. The generator picks a template that fits each
   cell's doors, and may mirror or rotate it.
-- **Room kinds.** Battle rooms (one memory monster each), a chest room per floor, a rest room on floors 3 and 4 (heals
-  once), and the stairs room.
+- **Room kinds.** Battle rooms (up to three memory monsters each), a chest room per floor, a rest room on every
+  third floor (heals once), and the stairs room.
 - **The look follows the words.** Each floor takes its look from the topic most of its words belong to: a pantry for
   Essen, roots and moss for Natur, bookshelves for Wissen, platforms for Reisen, and so on for all 15 topics plus the
-  fields. The light also varies per visit (torches, crystals, water light, the paper-lantern glow), through the
+  fields. The light also varies per floor (torches, crystals, water light, the paper-lantern glow), through the
   existing area looks and weather (D-321, D-369).
 
 Rooms and looks are baked content; the game only assembles them. That keeps the asset rule: the game binary never reads
@@ -253,10 +258,11 @@ Calamus, it reads the baked templates.
 
 ### When no words are due
 
-The vault opens into **practice floors** instead: memory monsters built from collected words that aren't mastered yet,
-one floor, with no review credit. The first practice visit of a real day gives half coins and normal experience; later
-ones that day give neither, only the practice, so practice can't be farmed. The librarian says how many words are due tomorrow. The vault
-never pulls reviews forward, because reviewing early weakens the spacing.
+Once the due words run out, on entry or further down, floors become **practice floors**: memory monsters built from
+collected words that aren't mastered yet (so practice still moves words towards mastery), with no review credit. They
+give normal experience, and half coins on the first three practice floors of a real day, nothing after that, so the
+grind is for words and levels, not money. The librarian says how many words are due tomorrow. The vault never pulls
+reviews forward, because reviewing early weakens the spacing.
 
 ### Rewards
 
@@ -277,9 +283,10 @@ the game, with mythics as its endgame.
 
 ## Economy and pacing
 
-- **Coins.** A full visit of 24 words is about 8 monsters, about 200 to 400 coins: a little less than a route at the
-  same level, so the vault is for memory, not money.
-- **Experience.** Normal, capped by the number of due words, plus at most one practice floor's worth per real day.
+- **Coins.** A floor of 24 due words is 8 to 24 monsters, about 200 to 400 coins: a little less than a route at the
+  same level. Practice floors pay half on the first three of a day, then nothing, so the vault is for memory, not money.
+- **Experience.** Normal on every floor. The vault is meant to be a grind, so a player can train a team there for as
+  long as they like.
 - **Levels.** Legendaries at 75 to 85 meet a post-game team; mythics at 90.
 - **Topic ranks.** The vault keeps mastered words mastered (a due word doesn't count towards a rank, D-360), so it
   protects ranks rather than adding new words.
@@ -301,12 +308,15 @@ the game, with mythics as its endgame.
 
 ## Decisions to make
 
-Decided: the vault opens on reaching Sternheim, and the mythics teach the language itself (one in the vault, one
-roaming, one for mastering every word), and the Klartext switch starts on.
+Decided by Dean on 2026-12-04:
 
-1. The eight fields (Tiefsee, Heilkräuter and Baukunst in reserve).
-2. A missed due word drops one step (recommended) or stays due as today.
-3. Up to 24 due words per visit.
+- The vault opens on reaching Sternheim.
+- The mythics teach the language itself: one in the vault, one roaming, one for mastering every word.
+- The Klartext switch starts on.
+- A missed due word drops one step.
+- 24 due words per floor, with new floors built fresh for as long as the player keeps going down.
+
+Still to confirm: the eight fields (Tiefsee, Heilkräuter and Baukunst in reserve).
 
 ## Order of work
 
