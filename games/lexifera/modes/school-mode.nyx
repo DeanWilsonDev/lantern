@@ -1,0 +1,148 @@
+ChoiceView :: import ChoiceView;
+InputSettings :: import InputSettings;
+KeyHint :: import KeyHint;
+LexiferaGame :: import LexiferaGame;
+School :: import School;
+SchoolPerson :: import SchoolPerson;
+Schools :: import Schools;
+Screen :: import Screen;
+
+// The language schools' letters, at the start of a new game, after the pen-pal agency (game/schools.nyx). They are in
+// English, because the player hasn't learned any German yet. Two steps, on the notice board's screen:
+// 1. The schools in Sternheim, one button each with a line about it.
+// 2. One school's letter in full: how it teaches, its teacher, who else applied and who would be in the player's class,
+//    with "Apply to <school>" and Back.
+//
+// Applying is for good: the school sets the player's rival and classmates. Esc goes back a step, but never past the
+// list, so a new game can't walk off without a school.
+SchoolMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    stage~ string = STAGE_SCHOOLS;
+    schools~ Array<School> = [];
+    // The school shown in full (step 2), from 0.
+    opened~ i32 = -1;
+    actions~ Array<string> = [];
+
+    static STAGE_SCHOOLS :: "schools";
+    static STAGE_SCHOOL :: "school";
+    static APPLY :: "apply";
+    static BACK :: "back";
+    static TITLE :: "Language schools in Sternheim";
+
+    SchoolMode~: (owner~ LexiferaGame) {
+        game = owner;
+    }
+
+    OnEnter~: () -> void {
+        schools = game.library.ReadSchools();
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            Back();
+            return;
+        }
+        tapped := game.ui.TakePick();
+        index := tapped >= 0 ? tapped : InputSettings:::PressedChoice();
+        guard index >= 0 && index < actions.length();
+        Act(index);
+    }
+
+    // For screenshots: `school` (from 0) is open, or the list when it is below 0.
+    Open~: (school: i32) -> void {
+        schools = game.library.ReadSchools();
+        if school >= 0 && school < schools.length() {
+            opened = school;
+            stage = STAGE_SCHOOL;
+        }
+    }
+
+private:
+    Act~: (index: i32) -> void {
+        action := actions[index];
+        if action == BACK {
+            Back();
+            return;
+        }
+        if action == APPLY {
+            Apply();
+            return;
+        }
+        opened = index;
+        stage = STAGE_SCHOOL;
+        Show();
+    }
+
+    Back~: () -> void {
+        stage = STAGE_SCHOOLS;
+        Show();
+    }
+
+    Apply~: () -> void {
+        school := schools[opened];
+        Schools:::Choose(game.progress, school.id);
+        game.Save();
+        lantern:::modes:::Pop();
+        game.ShowToast(`You applied to the ${school.displayName}. Classes start when you reach Sternheim.`);
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Board);
+        game.ui.SetControls([]);
+        game.ui.SetBattleSides(TITLE, {}, {});
+        options~ Array<ChoiceView> = [];
+        actions = [];
+        prompt~ string = "";
+        detail~ string = "";
+        if stage == STAGE_SCHOOLS {
+            prompt = "Which school will you apply to?";
+            detail = "Three language schools in Sternheim have written back. Each teaches German its own way, and the people you study with will be on the road with you. Read their letters and apply to one.";
+            for index~ i32 = 0; index < schools.length(); index++ {
+                school := schools[index];
+                options.add({ index: index, label: school.displayName, note: school.headline });
+                actions.add(school.id);
+            }
+        } else {
+            school := schools[opened];
+            prompt = `${school.displayName}: ${school.headline}`;
+            detail = Letter(school);
+            options.add({ index: 0, label: `Apply to the ${school.displayName}` });
+            actions.add(APPLY);
+            options.add({ index: 1, label: "Back", kind: "back" });
+            actions.add(BACK);
+        }
+        picks := stage == STAGE_SCHOOLS ? options.length() : options.length() - 1;
+        keys := picks == 1 ? "1" : `1-${picks:d}`;
+        hints: Array<KeyHint> = stage == STAGE_SCHOOLS
+            ? [{ key: keys, action: "choose" }]
+            : [{ key: keys, action: "choose" }, { key: "Esc", action: "back" }];
+        game.ui.SetBattleBody(prompt, detail, "", options, "", hints);
+    }
+
+    // The school's letter: its profile, then its teacher, the rival and the classmates, by name and a line each.
+    Letter :: (school: School) -> string {
+        text~ string = school.profile.reduce((all: string, line: string) -> all == "" ? line : `${all} ${line}`, "");
+        if teacher := game.library.FindSchoolPerson(school.teacherId) {
+            text = `${text} Your teacher: ${Introduced(teacher)}.`;
+        }
+        if rival := game.library.FindSchoolPerson(school.rivalId) {
+            text = `${text} Also starting this term: ${Introduced(rival)}.`;
+        }
+        classmates := Schools:::PeopleOf(school.id, Schools:::CLASSMATE, game.library);
+        if classmates.length() > 0 {
+            names := classmates.map((person: SchoolPerson) -> Introduced(person)).reduce((all: string, name: string) -> all == "" ? name : `${all}; ${name}`, "");
+            text = `${text} In your class: ${names}.`;
+        }
+        return text;
+    }
+
+    static Introduced :: (person: SchoolPerson) -> string {
+        return person.age > 0 ? `${person.displayName}, ${person.age:d}, ${person.headline}` : `${person.displayName}, ${person.headline}`;
+    }
+}

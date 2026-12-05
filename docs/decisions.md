@@ -5047,6 +5047,46 @@ idioms from the Trickster and proverbs from the Wise Old Man. Story
 
 **Why:** idioms and proverbs are the part of German that a word list never reaches, and the archetypes are where the
 game teaches the language itself. Not reviewed by Dean: which idioms and proverbs, their gaps and the German meanings.
+## D-448: Three language schools, chosen by letter after the pen-pal agency
+
+A new game asks, after the pen-pal agency, which of three language schools in Sternheim the player applies to: the
+Volkshochschule Sternheim (evening classes, community-minded), the Akademie Grammatica (strict grammar) or the Sprachhaus
+am Markt (German only). Their letters are English, on the notice board's screen, and name each school's teacher, the
+rival and the classmates. Applying is for good, kept as the flag `school:<id>`; no save-format change. A game without one,
+new or saved before the schools, asks when it loads (provisional). Schools are content (`School`, `schools/`) and every
+name and line is placeholder text from `games/lexifera/tools/school_texts.py`, for Dean to rewrite.
+
+**Why:** the school is where the player's people come from, so it has to be chosen before the road starts. Data files
+keep the writing swappable without touching code (Dean, 2026-12-05: writing must not block the gameplay).
+
+## D-449: School people are Sonder-shaped content, standing in their schools
+
+Each school has five people (teacher, rival, three classmates), type `Person` in `people/`, read as the Nyx type
+`SchoolPerson` (not `Person` or `SonderPerson`, so it can't clash with the world's `Person` class or Sonder's types).
+They carry Sonder's fields: languages by half-CEFR level, `germanOnly`, the nine personality values, `homeAreaId`. Sonder
+P2 copies them into its own people. Everyone stands in their school's building through a MapExtras file, so the other
+schools' people can be met from the start; recruiting them waits for Sonder. The immersion school stands in the
+Sternheim café until it has a building (provisional).
+
+## D-450: The rival meets the player on the Field Lane and returns after badges
+
+The rival of the player's school stands on the Field Lane, the first road out of Maplebrook, and speaks first when the
+player arrives there. A new `showFlag` on map characters shows them to that school's players only; they leave the road
+once the first badge is won. Later scenes play on the next arrival after badges 1, 3, 6, 9 and 12, anywhere. The latest
+unseen scene whose badges are won plays and counts those before it as seen, so a save that went past one never gets it
+late. No region 1 to 3 content was edited: the rival comes from a MapExtras file and the scene from the rival's data.
+
+## D-451: School effects live on the school
+
+The school's effects are fields on its content, read through `game/schools.nyx`. The Sprachhaus drops a dialog line's
+last bracketed English gloss once one badge is won (provisional: region 1 stays readable) and pays 125% experience; the
+Akademie keeps a word's tip until the word is mastered (word level 3) instead of
+level 2, and a question with no tip of its own (the Präteritum, plurals, the Perfekt and the rest) shows the rule its kind
+tests, without the answer; the Volkshochschule's allies assist at 150% and its classes
+are in the evening, for when allies and day parts exist. The experience and tip effects went into the battle rules once
+the Schatten's first slice had landed, as agreed with that thread, so the two didn't edit them at once: the session
+takes both from the school when a battle begins.
+
 
 
 ## D-442: The road from the English land: English names that fade into German
