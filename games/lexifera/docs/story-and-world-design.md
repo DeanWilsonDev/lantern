@@ -121,7 +121,7 @@ Each school teaches differently, so the choice matters to a learner. A first ske
 | --- | --- | --- |
 | A Volkshochschule (adult evening classes, a real German institution) | workers and older learners, community-minded | stronger ally bonuses; classes in the evening, which fits Sonder's schedules |
 | A strict grammar academy | ambitious students | rule hints |
-| An immersion school, German only from day one | travellers and artists | more experience, fewer glosses |
+| An immersion school, German only from day one | travellers and artists | more experience, fewer glosses; its students speak only German, however little they know |
 
 ### The rival
 
@@ -164,6 +164,31 @@ is meant to make every playthrough unique, which suits a game where everyone lea
   to keep learning.
 - **Bonds deepen the Schatten.** Getting close to Ida the trainee nurse strengthens the player's Körper side;
   Meisterköchin Würze is the way to master Essen.
+
+### Classmates learning alongside you
+
+Dean (2026-12-05), from living in Tokyo: classmates from other parts of the world often shared no language but the one
+they were all learning, so they talked in Japanese, and how far a friendship could go depended on how much of it both
+sides had. Lexifera's classmates work the same way.
+
+- **Every character knows languages, each at a level.** Natives know German fully. Classmates come from many places:
+  some share English with the player, many share only German.
+- **A conversation runs in the best language both share.** With no English in common, it is German, at the level of
+  whichever of the two knows less. That level is the ceiling on what the relationship can reach: familiarity and the
+  kinds of talk it opens (small talk, plans, feelings, a confession) wait until both can say it.
+- **Everyone learns at their own pace.** Each classmate's German grows over time from their own schedule (classes
+  attended, people met, their personality), whatever the player does. Sometimes the player is ahead and has to wait for
+  a classmate to catch up; sometimes the classmate is ahead.
+- **Talking together helps both.** Studying or going out together is a shared experience in Sonder's terms: it raises
+  the relationship and both people's German. Helping a classmate who is behind is one way to bring a friendship closer
+  sooner.
+- **It's good practice.** A classmate at the player's own level speaks German the player can just follow, which is the
+  easiest German in the game to learn from. The first real conversation with someone, once both can manage it, is a
+  moment the game can mark.
+- **The immersion school speaks only German** (Dean). Its students use German with everyone, however good or bad
+  theirs is, even with someone who shares their English.
+- **Shared English is a temptation.** A classmate who also speaks English is easy to talk to from day one. Choosing to
+  speak German with them anyway is slower but teaches more, and the Schatten notices which the player chooses.
 
 ### Problems foreseen, and their fixes
 
