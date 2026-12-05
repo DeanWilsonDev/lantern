@@ -18,6 +18,7 @@ FollowCamera :: import FollowCamera;
 GateCheck :: import GateCheck;
 GridWalker :: import GridWalker;
 Introduction :: import Introduction;
+Item :: import Item;
 Introductions :: import Introductions;
 Growth :: import Growth;
 HudChipView :: import HudChipView;
@@ -110,6 +111,8 @@ public:
     // The battle on screen, for the debug window and the tests: its phase ("" with no battle) and the choice the rule
     // set expects (-1 when it doesn't say).
     battlePhase~ string = "";
+    // Who stands on the player's side of the battle on screen: "<name>|<badge>|<definition id>", for the tests.
+    battlePlayer~ string = "";
     battleExpectedChoice~ i32 = -1;
     battleExpectedTyped~ string = "";
     battleTyped~ string = "";
@@ -145,6 +148,7 @@ public:
     static RUN_STEP_SECONDS :: 0.12f;
     static RIDE_STEP_SECONDS :: 0.075f;
     static BIKE_NEED :: "bike";
+    static KEEPSAKE_KIND :: "keepsake";
     static WILD_PREFIX :: "wild:";
     static TRAINER_WORDS :: 2;
     // Set in every game that started with the onboarding schedule. A save without it is from before, and opens every
@@ -191,7 +195,7 @@ public:
         LeaveBike();
         if loaded ~= saved {
             progress = loaded;
-            progress.UsePack(pack.selfDefinitionId, pack.partySize);
+            progress.UsePack(pack.selfDefinitionId, pack.partySize, BadgeChallengeIds());
             if !progress.HasFlag(SCHEDULED_FLAG) {
                 IntroduceAll();
             }
@@ -217,7 +221,7 @@ public:
         LeaveBike();
         if shown ~= backdrop {
             progress = shown;
-            progress.UsePack(pack.selfDefinitionId, pack.partySize);
+            progress.UsePack(pack.selfDefinitionId, pack.partySize, BadgeChallengeIds());
         } else {
             NewProgress();
         }
@@ -269,7 +273,7 @@ public:
     NewProgress~: () -> void {
         progress = new Progress();
         progress.packId = pack.id;
-        progress.UsePack(pack.selfDefinitionId, pack.partySize);
+        progress.UsePack(pack.selfDefinitionId, pack.partySize, BadgeChallengeIds());
         progress.currentAreaId = pack.startAreaId;
         progress.tileX = -1;
         progress.tileZ = -1;
@@ -319,6 +323,7 @@ public:
         scene.hiddenPieces = HiddenPieces();
         terrain.Load(map);
         scene.Build(map, progress, shapes, atmosphere);
+        scene.BuildDisplays(map, OwnedKeepsakeIds(), shapes);
         people.Build(map, progress, library, shapes);
         walker.Place(startX, startZ);
         UpdateRide();
@@ -515,6 +520,7 @@ public:
         atmosphere.Apply(map.look);
         scene.hiddenPieces = HiddenPieces();
         scene.Build(map, progress, shapes, atmosphere);
+        scene.BuildDisplays(map, OwnedKeepsakeIds(), shapes);
     }
 
     // The tiles whose scenery piece isn't drawn: those that need a skill that removes its piece, once they can be passed
@@ -694,14 +700,15 @@ public:
         return { taught: true, message: `You learned ${names}. ${definition.type} monsters can use them now. Press ${InputSettings:::ShownKey("W", lantern:::input:::UsingGamepad())} to choose which words it fights with.` };
     }
 
-    // A word scroll read by a self: `count` lexicon words up to its band, one from each topic in turn, starting with the
+    // A word scroll read by a self: `count` lexicon words, each up to its topic's band, one from each topic in turn, starting with the
     // topic the player has collected fewest words of.
     ReadWordScrollForSelf~: (instance: OwnedInstance, definition: Definition, count: i32) -> WordScrollResult {
-        band := Growth:::SelfPoolLevel(instance.level);
+        bands := progress.SelfBands(library);
         topics := library.PoolTypes().sort((first: string, second: string) -> CollectedOf(first) < CollectedOf(second));
         words~ Array<string> = [];
         for step~ i32 = 0; step < count * Math:::max(topics.length(), 1) && words.length() < count && topics.length() > 0; step++ {
-            for wordId in progress.CollectNext(library, topics[step % topics.length()], band, 1, "scroll") {
+            topic := topics[step % topics.length()];
+            for wordId in progress.CollectNext(library, topic, bands.containsKey(topic) ? bands[topic] : 1, 1, "scroll") {
                 words.add(wordId);
             }
         }
@@ -788,9 +795,10 @@ public:
         }
     }
 
-    // Takes away anyone whose `hideFlag` was just set, such as a monster the player took home.
+    // Takes away anyone whose `hideFlag` was just set, such as a monster the player took home, and brings anyone whose
+    // `showFlag` was.
     RefreshPeople~: () -> void {
-        guard people.HasHiddenSince(progress);
+        guard people.HasChangedSince(map, progress);
         people.Build(map, progress, library, shapes);
     }
 
@@ -821,6 +829,50 @@ public:
     DueIntroduction :: () -> Introduction? {
         guard !vault.IsVaultArea(area.id) return null;
         return Introductions:::Due(schedule, progress, library);
+    }
+
+    // Brings the player's Fassung back to full. Fassung is der Schatten's health; until the Schatten replaces the team,
+    // it is the team's health, so this heals the team. This is the one seam the Schatten work points at Fassung.
+    RestoreFassung~: () -> void {
+        progress.HealAll(library);
+    }
+
+    // Rests at home (the dialog effect `rest`): Fassung comes back, and home is where the player wakes after losing.
+    RestAtHome~: () -> void {
+        RestoreFassung();
+        progress.healAreaId = area.id;
+        progress.healX = walker.tileX;
+        progress.healZ = walker.tileZ;
+        ShowToast("You rest at home. Your Fassung is whole again.");
+    }
+
+    // The keepsakes the player owns (items of kind "keepsake"), in the pack's order.
+    OwnedKeepsakes :: () -> Array<Item> {
+        owned~ Array<Item> = [];
+        for itemId in library.IdsOf("Item") {
+            guard progress.ItemCount(itemId) > 0 continue;
+            guard item := library.FindItem(itemId) continue;
+            if item.kind == KEEPSAKE_KIND {
+                owned.add(item);
+            }
+        }
+        return owned;
+    }
+
+    OwnedKeepsakeIds :: () -> Array<string> {
+        return OwnedKeepsakes().map((item: Item) -> item.id);
+    }
+
+    // A page for each keepsake the player owns, as the dialog effect `keepsakes` tells them.
+    KeepsakeLines :: () -> Array<string> {
+        lines~ Array<string> = [];
+        for item in OwnedKeepsakes() {
+            lines.add(item.description == "" ? item.displayName : `${item.displayName}: ${item.description}`);
+        }
+        if lines.length() == 0 {
+            lines.add("The shelf is empty. Keepsakes from your journey will stand here.");
+        }
+        return lines;
     }
 
     // Heals the whole team and remembers this spot as the place to come back to after losing a battle.
@@ -862,6 +914,11 @@ public:
             }
         }
         return found;
+    }
+
+    // The ids of the badge challenges, the milestones a self grows a word slot at.
+    BadgeChallengeIds :: () -> Array<string> {
+        return badgeChallenges.map((challenge: Challenge) -> challenge.id);
     }
 
     BadgeOf :: (challengeId: string) -> string {
@@ -1051,6 +1108,27 @@ public:
     // How many moves the whole team has learned: what a gate that asks for moves known counts.
     KnownCount :: () -> i32 {
         return progress.CountKnown(library, "", "", 0.0f);
+    }
+
+    // The self's band in each topic above band 1, "Essen:2 Tiere:3", for the debug window and the tests.
+    SelfBandsText :: () -> string {
+        guard selfInstance := progress.Self() return "";
+        text~ string = "";
+        for name in selfInstance.numbers.keys() {
+            guard name.startsWith(Growth:::TOPIC_BAND_PREFIX) continue;
+            band := i32(selfInstance.numbers[name]);
+            guard band > 1 continue;
+            entry := `${name.substring(Growth:::TOPIC_BAND_PREFIX.length(), name.length() - Growth:::TOPIC_BAND_PREFIX.length())}:${band:d}`;
+            text = text == "" ? entry : `${text} ${entry}`;
+        }
+        return text;
+    }
+
+    // How many words the lead fights with, for the debug window and the tests.
+    WordSlotsText :: () -> string {
+        guard progress.party.length() > 0 return "";
+        guard lead := progress.Instance(progress.party[0]) return "";
+        return `${Growth:::SlotsOf(lead):d}`;
     }
 
     // The words the self picked up from opponents it beat, space-separated, for the debug window and the tests.

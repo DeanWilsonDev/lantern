@@ -22,7 +22,12 @@ how they learn it.
   player gets to the German land. That gives the game its ramp, simple at the start and harder later, without
   needing a reason for it.
 - **Town names teach.** Early towns have English names that translate the German ones (Ahorn means maple, so
-  Ahornbach could start as Maplebrook). The exact names don't matter yet (Dean).
+  Ahornbach is Maplebrook). The exact names don't matter yet (Dean).
+- **Built for regions 1 to 3 (D-442).** Maplebrook, Field Lane, Lindentown, Meadow Path and Darkwood are the English
+  land; Steinburg is the border town. Maplebrook's people and signs are English only; signs are English first with the
+  German in brackets to Darkwood, German first with the English in brackets from Steinburg through region 2, and German
+  only in region 3. English text uses the English names and German text the German ones, so Germans further on still
+  say Lindenstadt.
 - **The land is never named as a real country.** It is English-speaking and the player is new to the German land;
   that is all the game needs to say.
 
@@ -277,15 +282,13 @@ The endgame designed before this direction (`endgame-design.md`) assumed monster
 3. Which personality dimensions the Schatten has, and how play maps onto them.
 4. ~~The other pen-pal profiles and their letters.~~ Built (D-439 to D-441).
 5. The three schools: names, teachers, and each one's pool of characters (rival, classmates).
-6. The English land: its town names, and where German starts in the first region.
+6. The English land: answered for regions 1 to 3 by D-442 (names, the fade and the border at Steinburg), not yet
+   reviewed by Dean.
 7. The house: what owning it opens up.
 8. Which Sonder pieces the first slice needs in code (the technical plan, `technical-plan-schatten-and-sonder.md`,
    covers this).
 9. The Leerstellen's real look and how many there will be in the end.
-10. The game's title.
+10. The game's title. The pack's subtitle is now just "Deutsch" (D-443); Lexifera is still on hold.
 11. Who teaches each specialist field, and which archetypes guard the vault's depths besides the Trickster and the Wise
     Old Man.
 
-## Inconsistency to fix
-
-Kalle's sister is Oma Lene in `quests-design.md` and Oma Hilde on the middle boards.

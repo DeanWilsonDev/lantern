@@ -88,6 +88,10 @@ Defaults are in brackets. A field left out takes its default.
 | `description` | text | One sentence about it. |
 | `startAreaId` | Area id | Where a new game starts. |
 | `startingCollection` | list of Definition ids | What a new game owns. |
+| `selfDefinitionId` | Definition id [""] | The player's self: a pack with one plays it alone instead of a team of caught monsters. It fights with words of every topic (its band in each from the words of it mastered), has four word slots and one more per badge won (up to 16), picks up a word from each opponent it beats, and can't catch. Empty for a collector pack. |
+| `partySize` | whole number [6] | How many travel with the player; 1 for a self pack. |
+| `healthName` | text ["HP"] | What health is called on cards, in battle and on the team page ("Fassung"). |
+| `loseLine` | text [""] | What losing a battle says; a standard line when empty. |
 | `startingLevel` | whole number [5] | The level of a definition collected without one. |
 | `startingCoins` | whole number [0] | A new game's coins. |
 | `startingItems` | list of `itemId`, `count` | A new game's bag. |
@@ -113,13 +117,18 @@ Defaults are in brackets. A field left out takes its default.
 | `color`, `accent` | hex RGB | Its body colour and the colour of its details. |
 | `meshPath` | asset path [""] | A model to draw it with instead of shapes. |
 | `tags` | list of text | Words a requirement or a rule set can select it by. The game gives no tag a meaning. |
-| `attributes` | map of text to number | `health`, `attack` and `speed` at level 1, which grow with the level. |
+| `attributes` | map of text to number | `health`, `attack` and `speed` at level 1, which grow with the level; a self may add `understanding` (Verständnis), which takes a share of the damage of words aimed at it. |
 | `learnset` | list of `level`, `actionId` | The actions it learns as it levels up, at levels from 1 to 100 (the level cap). An instance fights with up to four of everything it has learned: a new one takes a free slot, and the player chooses the four on the team screen. An instance can't reach the level of its next learnset action until it has mastered every learnset action it has; its experience waits there. |
 | `catchRate` | number [0.5] | How easily a weakened one is caught. |
 | `experience` | whole number [40] | Experience it gives when beaten at level 5; more at higher levels and from a trainer. |
 | `stage` | whole number [1] | Its place in its evolution line, from 1. A move check may ask more of a later stage. |
 | `evolvesTo` | Definition id [""] | What it becomes on reaching `evolveLevel`; none when empty. |
 | `evolveLevel` | whole number [0] | The level it evolves at, at most 100. It keeps its level, experience, numbers and chosen moves; moves the new definition teaches by then take any free slots. |
+
+A pack may give a definition fields of its own. The German pack gives every definition but its self a
+`leerstelleName` (German, with its article: "Der Schalter") and a `leerstelleDescription` (one or two English
+sentences): the Leerstelle, the blank in the player's German, that the definition stands in for until the Leerstellen get
+their own look.
 
 ### Action
 
@@ -370,12 +379,16 @@ A character is `id`, `displayName`, `x`, `z`, `color`, `accent`, `hair`, `facing
 - `route`: a loop of tiles they walk, waiting when someone is in the way.
 - `definitionId`: drawn as that definition instead of a person.
 - `hideFlag`: gone once the progress has this flag.
-- `showFlag`: there only while the progress has this flag (the rival of the player's school: `school:<id>`).
+- `showFlag`: there only while the progress has this flag (the rival of the player's school, `school:<id>`, or someone who comes once the story reaches them).
 - `remembered` [false]: drawn pale, most of the way to the paper's white, as the memory vault's monsters are. Walking
   into one starts its challenge.
 
 A tile map may also have `pickups`: bags lying on the ground, each `id` (unique in the map), `x`, `z`, `itemId` and
 `count` [1]. Stepping onto one puts the items in the bag once and sets the flag `picked:<map>:<id>`.
+
+A sign (`signs`: `x`, `z`, `text`, on a wall tile) with a `dialogId` opens that dialog when read, and its `text` is then
+the hint, so a bed or a shelf can be used. `displays` are wall tiles (`x`, `z`, `room` [3]) where the player's keepsakes
+stand on show, one small framed picture each, filled in the order the map lists them.
 
 ### MapExtras
 
@@ -408,7 +421,8 @@ pack's first region has been moved by hand.
 `monster-battle` reads `opponents` (a list of `definitionId`, `level`), `reward` (coins for a win), `wild` and
 `lessonPages` (shown before the first turn).
 
-`memory-recall` is the memory vault's battle (below): the player alone against one memory, typing its words. It reads
+`memory-recall` is the memory vault's battle (below): the player alone against one memory, typing its words (in a pack
+with a self, the self stands on the player's side, and its health is never touched). It reads
 `opponents` (one `definitionId` and its `words`), `keepsakes` and `currencyName` (what clearing it pays) and
 `fokusMaximum`. Winning sets no flag.
 
@@ -477,7 +491,9 @@ A tree. Every node has a `kind` and an optional `description`, the line the gate
 
 Effects: `setFlag` (`flag`), `collect` (`definitionId`, `level`), `startChallenge` (`challengeId`), `heal` (the whole
 team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveGarment` (`itemId`: a Garment, added to the wardrobe once), `giveCoins` (`count`),
-`shop` (`itemIds` for sale), `team` (swap who travels with the player) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
+`shop` (`itemIds` for sale), `team` (swap who travels with the player), `buy` (`count` coins for `label`, setting
+`flag`; asked first, and nothing runs when the player can't pay), `rest` (at home: Fassung, today the team's health,
+comes back and this spot becomes where the player wakes), `keepsakes` (a page for each keepsake the player owns) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
 
 ### Introduction
 
@@ -514,12 +530,12 @@ anywhere may lead to it (`toX` and `toZ` are ignored: the player always starts i
 | `keepsakesPerMemory`, `keepsakesPerBand` | number [10], [4] | A memory's keepsakes, the vault's own currency: the first, plus the second for each band of its words. Coins are never paid in the vault. |
 | `currencyName` | text ["keepsakes"] | What the vault's currency is called. |
 | `shopkeeper`, `shopLine` | text | Who keeps the shop in the vault's first room (none when empty), and what they say before it opens. |
-| `offers` | list of `kind`, `id`, `level`, `price` | What the shop sells for keepsakes: an Item (`kind` "item"), a Definition joining at `level` (`kind` "monster") or a Garment (`kind` "garment"); a monster or a garment can be bought once. The shop lists them items first, then clothes, then monsters. |
+| `offers` | list of `kind`, `id`, `level`, `price` | What the shop sells for keepsakes: an Item (`kind` "item"), a Definition joining at `level` (`kind` "monster") or a Garment (`kind` "garment"); a monster or a garment can be bought once. The shop lists them items first, then clothes, then monsters. A pack with a self may not offer monsters. |
 | `ruleSetId` | text ["memory-recall"] | The rule set a memory's battle uses: `memory-recall`, the player alone, recalling the words. |
 | `fokus` | number [10] | The player's Fokus on entering: a wrong answer costs one, the well and spring refill it, and at none the player wakes at the exit. |
 | `wokeLine` | text | Shown on waking at the exit with no Fokus left. |
-| `chestItemIds` | list of Item ids | One is picked for each floor's chest. |
-| `stampRewards` | list of `stamps`, `itemId`, `count` | What reaching a stamp count gives. A stamp is given once a day, when no due word is left. |
+| `chestItemIds` | list of Item ids | One is picked for each floor's chest. No catch item in a pack with a self. |
+| `stampRewards` | list of `stamps`, `itemId`, `count` | What reaching a stamp count gives. A stamp is given once a day, when no due word is left. No catch item in a pack with a self. |
 | `looks` | list | A floor's look by the topic most of its words belong to: `topic`, `wallColor`, `floorColor`, `decoration` (a piece), `decorationColor`, `rugColor` and `look` (an AreaLook). |
 | `defaultLook` | as one of `looks` | The look for a topic `looks` doesn't name. |
 | `lights` | list of `piece`, `pieceColor`, `tint`, `exposure` | One is picked for each floor: the light piece and how it changes the look. |
