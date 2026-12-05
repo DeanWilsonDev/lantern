@@ -312,7 +312,8 @@ in parallel) and P2's people model. Contract: `Person.teaches` (a lexicon id and
 
 **E3. Words that come from closeness (S, after E2 and P6).** The same mechanism keyed on the relationship's kind:
 slang and swearing from close friends, relationship and sex words from a romantic partner. A person teaches them only
-when the relationship is that kind, so they can't be farmed.
+when the relationship is that kind, so they can't be farmed. Built: D-481 (a `lessons` block on each closeness field, read by
+`game/field-lessons.nyx`; any friend or partner teaches, by the relationship's kind).
 
 **E4. Archetypes in the vault's depths (M, after E1).** Deep vault floors end in an archetype (the Trickster, the Wise
 Old Man) fought as a self, which teaches idioms and proverbs on its first defeat. Needs the idiom and proverb lexicons

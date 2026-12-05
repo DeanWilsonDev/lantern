@@ -159,8 +159,9 @@ what its learnset teaches.
 A field lexicon holds the words of one field that the ordinary lexicon leaves out: a specialist field a person teaches
 through Sonder, a close friend's or a partner's words, or the idioms and proverbs an archetype teaches in the vault's
 depths. A field whose `teacher` is `archetype` or `person` has its words loaded as Actions too (in no pool): its
-archetype teaches them (MemoryVault `archetypes`), or the person whose `teaches` names it (Person). The close friend's
-and the partner's fields are read by nothing yet. A field's words are never pool words, so they are never collected or
+archetype teaches them (MemoryVault `archetypes`), or the person whose `teaches` names it (Person). So does a
+`close-friend` or `romantic-partner` field: nobody's people file names it, and anyone whose relationship with the player
+is of that kind teaches it, as its `lessons` say (`game/field-lessons.nyx`). A field's words are never pool words, so they are never collected or
 asked until something teaches them, and the Schatten never fights with them: they are practised in the memory vault.
 
 | Field | Kind | Meaning |
@@ -169,6 +170,7 @@ asked until something teaches them, and the Schatten never fights with them: the
 | `teacher` | text | Who teaches it: `person` (a specialist field), `close-friend`, `romantic-partner` or `archetype`. |
 | `teachers` | text | Who could teach it, a suggestion until the people are settled. |
 | `about` | text | One line on what the field covers. |
+| `lessons` | object | For a `close-friend` or `romantic-partner` field: `tier` (1 to 4), `wordsPerLesson`, `minimumFamiliarity` (0 to 1), `minimumAffinity` (-1 to 1) and `offer`, as `contract/field-teaching.nyx` says. |
 | `words` | list | Words written like a lexicon's, each with an `example`. |
 
 On top of a lexicon word's fields, a field word can carry:

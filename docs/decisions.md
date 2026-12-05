@@ -5660,3 +5660,36 @@ three questions are answered provisionally with the recommendations.
 is into the player, and who the player is in German is what people react to. Not reviewed by Dean: every number, the
 trait tags each person has, who is looking for romance, that people ask the player out rather than the other way round,
 and the lines. All the writing is placeholder.
+
+## D-481: Close friends and partners teach the words that come from closeness
+
+2026-12-05, slice E3 of the endgame (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`, Track C), after E2
+(D-479) and P6 (D-480). Story `e3-words-that-come-from-closeness`; its questions q1 to q6 are answered provisionally with
+the recommendations.
+
+- **Nobody's people file says who teaches these.** The three closeness fields (Umgangssprache and Schimpfwörter, whose
+  `teacher` is `close-friend`; Liebe und Sexualität, `romantic-partner`) are taught by whoever's relationship with the
+  player is of that kind, as Sonder keeps it: a friend or a partner for the first two, a partner only for the third. An
+  acquaintance or a rival teaches none of them, and a person stops as soon as the relationship stops being of the kind.
+  Words already taught stay collected.
+- **Each closeness field carries a `lessons` block** (`contract/field-teaching.nyx`, the same shape as a person's
+  `teaches` plus `minimumFamiliarity` and `minimumAffinity`), written by the field lexicon tool from a `# lessons:` line:
+  Umgangssprache at tier 3, familiarity 50%, affinity 40%, four words; Schimpfwörter at tier 3, familiarity 65% (just
+  under the tier's 70% ceiling), affinity 50%, three words; Liebe und Sexualität at tier 4, familiarity 60%, affinity 50%,
+  four words. Offer lines are placeholder. Their words load as Actions in no pool, like E2's.
+- **One lesson a visit with each person, from the open field the player has the smallest share of.** On a tie the
+  partner's field comes first, then a close friend's (the one needing less closeness first), then the person's own
+  specialist field. So a close friend who is also a teacher alternates between slang and their field.
+- **Mildest first.** A closeness field's words are taught plain, clinical and neutral first, then casual, rude and
+  offensive, in the field's order within each. A page names the register after the word when it is casual, rude or
+  offensive: "die Knete (casual): the dough, the cash".
+- **Sources:** `friend:<personId>` and `partner:<personId>`, beside E2's `person:<personId>`.
+- **The People page** adds a line for each closeness field a friend or partner teaches ("Umgangssprache, from
+  closeness: you have 4 of its 59 words."), followed by what it still waits for. The content check reports a closeness
+  field without lessons or with a tier, lesson size or closeness out of range.
+- **No setting to keep rude and offensive words out** for now: they only come when a friend or partner offers, and the
+  player can say Not now.
+
+**Why:** the plan's E3 says the same mechanism as E2, keyed on the relationship's kind, so the words can't be farmed.
+Not reviewed by Dean: the thresholds, that a partner also teaches the close-friend fields, the smallest-share rule and
+its tie order, mildest-first order, and no content setting.
