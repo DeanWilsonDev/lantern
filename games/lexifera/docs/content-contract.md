@@ -53,6 +53,7 @@ content/
     skills/<id>.calamus       @type FieldSkill
     dialogs/<id>.calamus      @type Dialog
     garments/<id>.calamus     @type Garment: a piece of clothing for the wardrobe
+    backdrops/<id>.calamus    @type BattleBackdrop: what stands around the battle arena
 ```
 
 - Every file is Calamus. The build bakes the whole `content/` folder into `assets/content.json`, with each file's `@base`
@@ -198,11 +199,35 @@ lists a garment that breaks these rules, and a job, dialog or vault offer that n
 | `displayName` | text | Shown when the area is entered. |
 | `mapPath` | content path | Its tile map. |
 | `zones` | list of Zone | Its encounter zones. |
+| `backdrop` | BattleBackdrop id | What its battles are fought in front of; "" lets the game choose (see BattleBackdrop). |
 
 A zone is `id`, `encounterRatePerStep` (0 to 1, the chance a step onto one of its tiles rolls the table) and `table`, a
 list of encounter entries. An entry is `kind`, `targetId`, `weight` (relative to the table's total) and, for `wild` and
 `collect`, `minLevel` and `maxLevel`. Kinds: `wild` (a battle with one wild definition at a level in the range, which
 can be caught), `collect` (the definition joins at once), `battle` (a Challenge id) and `dialog` (a Dialog id).
+
+### BattleBackdrop
+
+What stands around the round patch of ground a battle is seen on, so the fight looks like the place it started in. Every
+part is a scenery piece a map's legend can name, so a backdrop is drawn in the areas' own look, coloured by the area's
+look (its leaves, grass and water) and lit by its light and weather.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `ground` | hex colour | The patch's colour; "" for the area's ground (its water on a `water` surface). |
+| `surface` | text | "" for earth, `water` (glossy, the monsters on rafts) or `ice`. |
+| `pad` | hex colour | The rings under the two monsters; "" for none. Default `C9B98A`. |
+| `rings` | list | Pieces spread around the patch: `piece`, `color`, `count`, `distance`, `spread` (metres further out at most), `fromAngle` and `toAngle` (degrees; 0 east, 90 south; the camera sees about 200 to 380). |
+| `patches` | list | Flat shapes on the patch: `round` (a disc, else a box), `x`, `z`, `width`, `depth`, `height`, `color` ("" for the ground, or the area's water on water) and `surface`. |
+| `wallColor` | hex colour | Raises a hall's four walls; `map:wall` takes the area's wall colour. |
+| `wallHeight` | number | Their height. Default 4. |
+| `lamp` | hex colour | A light over the monsters where the area is dark. |
+
+A ring's `piece` can also take from the area the battle started in: `map:wall` its walls, `map:scenery` the three pieces
+it has most of, `map:light` its torches, crystals, lamps or mushrooms. A battle's backdrop is, in order: `water`,
+`grotto` or `ice` when the player stood on a water, coral or ice tile; the area's `backdrop`; `hall` indoors, `cave`
+somewhere dark, `town` in a haven; else `meadow`. A pack without the one chosen gets a meadow ringed with trees. The
+content check wants every outdoor area that isn't dark or a town to name one, once a pack has backdrops.
 
 ### TileMap
 

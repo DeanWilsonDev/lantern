@@ -94,7 +94,7 @@ player already had goes away.
 ### The field guide
 
 A page in the field guide, the Notes, lists every open introduction by title under its region, the latest first, shows
-the card under the cursor in full, and shows it again in the dialog box on Enter (D-437).
+the card under the cursor in full, and shows it again in the dialog box on Enter (D-438).
 
 ## The schedule
 
@@ -140,7 +140,7 @@ with the player until they build whole sentences.
 Regions 4 onward already teach their grammar in their own lessons; the work there is to name the shape on each round,
 so a shape is never played before its lesson.
 
-Built for regions 2 to 4 (D-436): every round and grammar sort there names its shape. Verb-last clauses (weil, dass,
+Built for regions 2 to 4 (D-437): every round and grammar sort there names its shape. Verb-last clauses (weil, dass,
 wenn, `satzbau-subordinate`) open with the Nadelstadt badge, at the start of region 3, because region 3's route tables
 are made of them; `sort-helper`, `sort-separable` and `sort-case` open with the Perfekt, separable verbs and the Dativ.
 The four route tables on the way to Nadelstadt got three easy rounds each, so they have something open when the player
