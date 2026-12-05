@@ -1,0 +1,179 @@
+# Quests that teach vocabulary
+
+Dean (2026-12-05), after the learning-content audit: the game is meant to close a vocabulary gap (grammar around B1,
+vocabulary behind), so teaching words in an enjoyable way comes first. The game should change a lot as the player goes:
+harder language, less hand-holding, more interesting things to do and see. He suggested quests that give a stack of words
+to learn, or send the player to do something specific and learn a topic's words on the way. Quests should be creative,
+not mostly fetch quests, with unique rewards, and a character customisation and clothing system is coming that quests can
+reward. Region 1 stays as it is: it still teaches, and it is the game's tutorial.
+
+This note is the plan: why quests, what a quest is, the kinds of quest, how they change from region 1 to 12, rewards,
+the word budget, and the mechanism.
+
+## Why
+
+The audit (project files `lexifera-learning-audit/2026-12-05-german-content-audit.md`) found:
+
+- The lexicon is big enough: 10,562 words, and the lexicon with the learnset words covers about 78% of the 3,000 most
+  common German lemmas.
+- Hardly any of it reaches the player. Trainers teach 2 words, gym leaders 3 and scrolls 3, so a full run collects about
+  850 lexicon words plus the 427 learnset words: an A2 vocabulary, while the grammar climbs to C2.
+- Only 32 lexicon words have an example sentence, so most words are only ever asked on their own.
+
+Quests fix the first and the third at once: each one hands out a set of words chosen for a reason, and puts them in a
+situation where they mean something.
+
+## What a quest is
+
+A quest is pack content, like a challenge or a dialog. It has
+
+- **a giver** (a person, a notice board, a letter) and a short German setup, glossed as much as the region allows;
+- **a word stack**: the 8 to 25 lexicon words it is about, collected when the quest starts or as the player meets them
+  along the way;
+- **steps**, each one of a small set of kinds (below), done in order or in any order;
+- **a finish** that asks for the words: some steps only pass when the player understands the German, and a word-stack job
+  pays out once enough of its words are mastered;
+- **rewards**, often unique to that quest.
+
+Words are the point: every quest says which words it teaches, and the content check makes sure those words exist, fit the
+region's band and aren't all already handed out elsewhere.
+
+## Kinds of step
+
+These are the building blocks. Most reuse what the game already has.
+
+| Step | What the player does | Built on |
+| --- | --- | --- |
+| Talk | talks to a person, often to hear the next clue | dialogs, flags |
+| Find | finds a thing in the world: a pickup, a person, a place | pickups, map positions |
+| Name | stands at something (a market stall, a boat, a body part on a doctor's chart) and picks its German name | new, small: an inspect spot with a question |
+| Understand | answers a question about German they just read or heard: a notice, a letter, a timetable, an announcement | gap-fill and quiz rule sets |
+| Choose | picks what to say or do; choices can change the outcome | dialog choices |
+| Play | wins a minigame built from the quest's words: a sort, a sentence table, a quiz | existing rule sets |
+| Battle | wins a fight whose opponent uses the quest's words | monster-battle |
+| Master | masters N of the stack's words (in battles, the vault or the quest's own practice) | word landings |
+| Deliver | brings something back | items, flags |
+
+## Kinds of quest
+
+The point is variety. Fetching is one kind among many, and even errands get a twist.
+
+### A1 to A2 (regions 1 to 4)
+
+- **Errands with a twist.** Mama's shopping list in German; the shop labels its goods only in German; the baker in
+  Mühlental sells only what you ask for by name. Food, household and shop words.
+- **Lost and found.** "Ich habe meinen Schal verloren. Er ist rot und lang." The player picks the right one out of
+  similar things: colours, sizes, materials, clothing. A natural fit with the clothing system.
+- **Directions.** Someone gives the way in German (links, rechts, geradeaus, an der Kirche vorbei) and there's no marker.
+  Later, the player gives a lost tourist the way, picking each step.
+- **Word-stack jobs** on each town's board (the Schwarzes Brett): "Gärtnerei sucht Hilfe: 15 Pflanzenwörter". The job
+  pays out when the words are mastered.
+- **Naming the world.** A child at Möwenhafen asks what everything on the boat is called; a field guide page fills in as
+  the player names things.
+
+### A2 to B1 (regions 3 to 6)
+
+- **A day at work.** Serve customers who order in German at the Mühlental bakery, the Nadelstadt clothes shop or the
+  Hammerstadt smithy. Each order is a sentence to understand; the shift is a stack of job words.
+- **Recipes.** Cook from a recipe in German: ingredients and kitchen verbs (schneiden, rühren, braten). The reward is a
+  food item with a real effect.
+- **Interpreter.** A tourist and a local can't understand each other at the doctor's, the station or the bank, and the
+  player picks the right words both ways.
+- **Timetables and announcements.** Which train, which platform, what changed (Gleiswechsel, Verspätung): the player has
+  to understand the board and the announcement to catch the right train at Uhrenberg or Gastheim.
+- **Festival chains.** A whole region gets ready for a festival (Erntefest, Weinfest in Kelterburg): several givers, one
+  shared reward such as a festival costume.
+
+### B1 to C2 (regions 5 to 12)
+
+- **Mysteries.** Something went missing in Weisenburg's library. The player reads clues, questions German-only
+  witnesses, checks alibis (times, places, descriptions) and names the culprit. A wrong accusation costs something.
+- **Reporter.** Interview people about a town problem, choose the headline and build the article from sentence pieces;
+  the town paper prints it. Society and politics words.
+- **Research.** The museum or the library wants facts found in exhibit texts and books. Specialist words, and a natural
+  lead-in to the legendaries' fields.
+- **Debate** in Rechtsburg's Debattierklub: win an argument by choosing the right connectors, register and counterpoint.
+- **Theatre** in Sternheim: learn lines, fill in missing words, and keep the play going when an actor forgets an idiom.
+- **Riddles and treasure hunts.** German riddles lead to hidden places; later ones use wordplay and idioms.
+
+### All the way through
+
+- **A pen pal.** Someone the player met in region 1 writes after every badge. The letters grow with the player, from
+  three-word sentences to a C-level letter, and each one brings a postcard and a few words. Replying is a choice of
+  answers that also gets harder.
+
+## From hand-holding to none
+
+| Regions | Quest log | Way-finding | German in the setup | Shape |
+| --- | --- | --- | --- | --- |
+| 1 to 2 | the stack shown with English and pictures | a marker | glossed | one or two steps |
+| 3 to 4 | English shown after a word is met | a hint ("near the bakery") | glossed on request | two or three steps |
+| 5 to 8 | German only; English after the quest | none; German directions | German, simpler German to explain | several steps, choices |
+| 9 to 12 | German only | none; notices, letters, overheard talk | German only | chains, choices with outcomes, failure possible |
+
+Late regions lead by reading: a notice, a letter or an announcement says where to go next, and only understanding it
+gets the player there. That is "less hand-holding, more to do and see" in one rule.
+
+## Rewards
+
+Rewards should be things the player can't get any other way:
+
+- **Clothing and accessories** for the coming character customisation: a festival costume, a fisherman's jacket from
+  Möwenhafen, a scholar's scarf from Weisenburg. Each piece has its German name, article and colour, so dressing up is
+  vocabulary too.
+- **Things for the monsters**: a monster that only joins after a quest, a cosmetic for a monster, an evolution item.
+- **Ways around the world**: a ferry ticket, a train pass, a key to a closed garden, a shortcut.
+- **Collections**: the pen pal's postcards, recipe cards, field guide pages, music for a jukebox, a title on the save card.
+- **Learning rewards**: a scroll of a chosen topic, a word stack's words pre-landed once, a vault floor of the quest's
+  topic.
+
+## The word budget
+
+To match the region labels, a player should have about 2,500 words collected by the end of region 6 (B1) and about 4,500
+by the end of region 8 (B2). Trainers and scrolls give about 850 in a whole run, so quests need to hand out about 3,000 to
+3,500 more:
+
+| Source per region | Count | Words each | Words per region |
+| --- | --- | --- | --- |
+| Word-stack jobs | 6 to 8 | 15 to 20 | 100 to 150 |
+| Story quests | 5 to 8 | 10 to 15 | 60 to 100 |
+| Minigame prizes and people (the open story in the lexicon epic) | | | 30 to 50 |
+| **Total** | | | **about 200 to 300** |
+
+Words come from the frequency list first (`lexifera-learning-audit/2026-12-05-word-frequency-list.md`): the common words
+of a quest's topic before the rare ones, and the common words the lexicon is still missing get written in as quests need
+them. Every quest word gets an example sentence from its quest, which also closes the "words without context" gap.
+
+Mastering 3,000 more words takes many more answers than the trainers give, so every word-stack job comes with its own
+short practice (a sort, a quiz and a sentence table of its words) and the memory vault can build a floor from a stack.
+
+## The mechanism (content-neutral)
+
+- A pack file type `Quest`: `id`, `title`, `giver`, `region`, `setup` pages, `words` (lexicon ids), `steps`, `rewards`,
+  and `opensWhen` (the same requirements gates use).
+- A step is a kind plus what it needs (`challengeId`, `areaId` and position, `itemId`, `count`, a question). Steps pass
+  through flags (`quest:<id>:<step>`), so saves only gain flags and a list of active quests.
+- Starting a quest collects its words with the source `quest:<id>`, through the same collection trainers use.
+- A field guide tab lists active and finished quests, their words and how many are mastered.
+- The content check: every quest's words exist, every step's challenge, item and place exists, every region has its
+  quota, and no quest word is above the region's band.
+- The German content stays in the generator scripts in project files (`collector/tools/`), as every other region's does.
+
+## Decisions to make
+
+- Does a word-stack job pay on collecting its words, or on mastering them? Recommended: on mastering about two thirds of
+  them, so the job is real practice but doesn't stall on the last few.
+- Can quests be failed? Recommended: early quests never; from region 5 a quest with choices can end badly but can be
+  tried again another way.
+- Should the clothing system come before or with the first quests? Recommended: quests first with other rewards, clothing
+  rewards added when the customisation epic lands.
+
+## Order of work
+
+1. This plan and the cards (lantern board, epic `lexifera-quests-that-teach-vocabulary`; the gaps from the audit are in
+   epic `lexifera-learning-gaps-from-the-2026-12-05-audit`, clothing in `lexifera-character-customisation-and-clothing`).
+2. The mechanism: `Quest` in the contract, steps, the quest log tab, the content check, tests.
+3. Word-stack jobs on every town board, regions 1 to 4, with their practice minigames.
+4. Story quests for regions 1 to 4, then the middle and late kinds region by region.
+5. Reading-led way-finding in regions 9 to 12.
+6. The pen pal, then rewards as customisation arrives.
