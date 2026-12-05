@@ -5527,3 +5527,19 @@ answered provisionally with the recommendation: it waits for S7, which can read 
 somewhere because their week says so, and classmates who get better whatever the player does. Not reviewed by Dean:
 the weeks, the class times' effect on who is where, the pace of learning, the busy rule's numbers, that only classes and
 sleep move time, and the busy line. All the writing is placeholder.
+
+## D-476: A self pack's party is the Schatten alone: no inn storage, no lead, no swapping
+
+2026-12-05, slice S6 of the Schatten (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`).
+
+- **The party paths stay, guarded by the pack's `partySize`.** The team screen opened as an inn's storage lists only the
+  party when `partySize` is 1, and its action menu has no Make lead or Bring along. A battle already offers no switch
+  to a party of one, and the self's form replaces the evolution line (D-468), so neither changes.
+- **The German pack has no team storage.** The keeper of each inn's team cupboard (Herr Kasten and his colleagues, 15
+  inns) and their dialogs are gone; the landlords, guests and practice fights stay. Nets went in S4 (D-469). The
+  content check now reports a dialog that opens the team storage in a pack with a self.
+- **The example pack keeps collecting** (the plan's question 1, its recommendation taken provisionally), so the party
+  code is guarded rather than deleted.
+
+**Why:** the plan's S6: the code paths a self pack no longer reaches are fenced off and its German-only content is
+removed, while the example pack keeps its monster party. Not reviewed by Dean: keeping the example pack a collector.
