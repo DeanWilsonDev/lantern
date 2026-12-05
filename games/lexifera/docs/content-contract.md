@@ -280,10 +280,21 @@ MapExtras file), so the player can meet the other schools' people too.
 | `personality` | object of numbers | Sonder's nine personality values by name, 0 to 1 [0.5]. |
 | `homeAreaId` | Area id | Where they are found. |
 | `scenes` | list | A rival's turns on the journey, in order: `id`, `areaId` ("" anywhere), `afterBadges`, `lines`. |
+| `schedule` | list of tasks [none] | Their week; the first task that covers now is what they are doing (below). |
+| `languageGrowth` | list | How they learn from classes: `language`, `classesPerStep` [8] (classes for each half-CEFR step), `cap` [12]. |
+
+A task has `weekdays` (`monday` … `sunday`; none for every day), `dayParts` (`morning`, `afternoon`, `evening`,
+`night`; none for all), `areaId`, `spot` (the id of a map character in that area's map), `activity` (`class`, `work`,
+`out` or `home`), `doing` (what they're busy with in a few words, for when they're too busy to talk), `teaches` (the language a class teaches, ""), and `urgency` and `importance` (0 to 1 [0.5]: the higher
+is how hard it is to pull them away to talk). A map character named as a spot stands there only while that task is the
+person's task now; with no task covering now, they are at home and can't be met. Characters no schedule names are always
+there. Talking to someone in class at the player's own school asks the player in; someone whose task won't let them
+stop says they are busy. Time passes in parts of the day: a class takes one, and sleeping at home lasts until morning.
 
 The latest scene not yet seen whose badges are won plays the next time the player arrives where it happens, and counts
 every scene before it as seen (flags `rival:<id>`). The content check lists a school or person that breaks these rules.
-`tools/schools.py` writes the German pack's schools, people, their dialogs and where they stand from placeholder text.
+`tools/schools.py` writes the German pack's schools, people (with their weeks), their dialogs and where they stand from
+placeholder text.
 
 ### TypeChart
 
@@ -504,7 +515,9 @@ Effects: `setFlag` (`flag`), `collect` (`definitionId`, `level`), `startChalleng
 team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveGarment` (`itemId`: a Garment, added to the wardrobe once), `giveCoins` (`count`),
 `shop` (`itemIds` for sale), `team` (swap who travels with the player), `buy` (`count` coins for `label`, setting
 `flag`; asked first, nothing runs when the player can't pay, and a dialog has at most one), `rest` (at home: the pack's health, Fassung for der Schatten,
-comes back and this spot becomes where the player wakes), `keepsakes` (a page for each keepsake the player owns) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
+comes back, the player sleeps until the next morning, and this spot becomes where the player wakes), `attendClass` (the
+player joins the class going on here at their school, after a question, and a part of the day goes by; the game adds it
+when the player talks to someone in class at their school), `keepsakes` (a page for each keepsake the player owns) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
 
 ### Introduction
 
