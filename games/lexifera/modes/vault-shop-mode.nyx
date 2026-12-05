@@ -1,0 +1,104 @@
+ChoiceView :: import ChoiceView;
+Definition :: import Definition;
+InputSettings :: import InputSettings;
+Item :: import Item;
+KeyHint :: import KeyHint;
+LexiferaGame :: import LexiferaGame;
+Screen :: import Screen;
+VaultOffer :: import VaultOffer;
+
+// The memory vault's shop, kept by the shopkeeper in its first room. It sells the vault's `offers` for keepsakes, the
+// vault's own currency, never coins: items, and monsters that join at their offer's level. A monster can be bought once
+// (the flag `vault-bought:<id>` remembers it). It shares the battle screen's layout, with no health cards.
+VaultShopMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    offers~ Array<VaultOffer> = [];
+    message~ string = "";
+
+    static MAXIMUM_OFFERS :: 6;
+    static BOUGHT_PREFIX :: "vault-bought:";
+
+    VaultShopMode~: (owner~ LexiferaGame) {
+        game = owner;
+        for offer in owner.vault.settings.offers {
+            if offers.length() < MAXIMUM_OFFERS && NameOf(offer) != "" {
+                offers.add(offer);
+            }
+        }
+        message = "What would you like?";
+    }
+
+    OnEnter~: () -> void {
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        picked := game.ui.TakePick();
+        index := picked >= 0 ? picked : InputSettings:::PressedChoice();
+        if lantern:::input:::IsPressed(InputSettings:::BACK) || index == offers.length() {
+            lantern:::modes:::Pop();
+            return;
+        }
+        if index >= 0 && index < offers.length() {
+            Buy(offers[index]);
+        }
+        Show();
+    }
+
+private:
+    Buy~: (offer: VaultOffer) -> void {
+        name := NameOf(offer);
+        currency := game.vault.settings.currencyName;
+        if offer.kind == "monster" && game.progress.HasFlag(`${BOUGHT_PREFIX}${offer.id}`) {
+            message = `${name} has already gone with you.`;
+            return;
+        }
+        if game.progress.keepsakes < offer.price {
+            message = `You need ${offer.price:d} ${currency} for ${name}.`;
+            return;
+        }
+        game.progress.keepsakes -= offer.price;
+        if offer.kind == "monster" {
+            game.progress.SetFlag(`${BOUGHT_PREFIX}${offer.id}`);
+            game.Collect(offer.id, offer.level, "vault");
+            message = `${name} remembers you and comes along, at level ${offer.level:d}.`;
+            return;
+        }
+        game.progress.ChangeItem(offer.id, 1);
+        message = `You bought a ${name}. You have ${game.progress.ItemCount(offer.id):d} now.`;
+    }
+
+    NameOf :: (offer: VaultOffer) -> string {
+        if offer.kind == "monster" {
+            return game.library.FindDefinition(offer.id)?.displayName ?? "";
+        }
+        return game.library.FindItem(offer.id)?.displayName ?? "";
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Shop);
+        game.ui.SetControls([]);
+        game.ui.SetBattleSides(game.vault.settings.shopkeeper, {}, {});
+        currency := game.vault.settings.currencyName;
+        options~ Array<ChoiceView> = [];
+        for index~ i32 = 0; index < offers.length(); index++ {
+            offer := offers[index];
+            gone := offer.kind == "monster" && game.progress.HasFlag(`${BOUGHT_PREFIX}${offer.id}`);
+            label := offer.kind == "monster" ? `${NameOf(offer)} (Lv ${offer.level:d})` : NameOf(offer);
+            options.add({ index: index, label: label, note: gone ? "gone" : `${offer.price:d}` });
+        }
+        options.add({ index: offers.length(), label: "Leave", kind: "back" });
+        hints: Array<KeyHint> = [{ key: `1-${offers.length():d}`, action: "buy" }, { key: "Enter", action: "pick" }];
+        game.ui.SetBattleBody(message, `You have ${game.progress.keepsakes:d} ${currency}.`, "", options, "", hints);
+        texts~ Array<string> = [message];
+        for offer in offers {
+            texts.add(NameOf(offer));
+        }
+        game.SeeWordsIn(texts);
+    }
+}

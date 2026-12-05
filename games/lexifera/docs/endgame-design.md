@@ -237,8 +237,9 @@ always safe, with the way out and a well that refills Fokus once per visit.
    on the next floor to be relearned. This is
    the fix for gap 2, and how card-based review apps treat a lapse.
 
-Coins are limited (see Rewards) so the vault doesn't replace the routes for money. The vault will pay its own currency
-and have its own shop (card `the-vault-pays-its-own-currency-and-has-its-own-shop`).
+The vault pays no coins, so it doesn't replace the routes for money. It pays its own currency, **keepsakes**, spent at
+the shop the Archivarin keeps in the first room (D-416): word scrolls and packs, and late-game monsters that join at
+level 1, each once, for 1500 to 3500 keepsakes. Unique clothing joins the shop once the wardrobe exists.
 
 ### Generation: different every time
 
@@ -275,7 +276,7 @@ reviews forward, because reviewing early weakens the spacing.
 
 | What | Reward |
 | --- | --- |
-| A memory monster beaten | Coins: 10 plus 4 per band of its words |
+| A memory monster beaten | Keepsakes: 10 plus 4 per band of its words |
 | A chest | A Wortrolle of a topic with due words, an item, or a Fachbuch page (once a legendary is caught) |
 | Every due word of the visit passed | A stamp on the Gedächtniskalender, shown in the field guide |
 | Stamps | 7 give a Goldbrezel, 30 a Meisternetz, 100 a Sternennetz. Missing a day never takes stamps away. |
