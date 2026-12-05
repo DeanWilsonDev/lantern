@@ -402,7 +402,7 @@ anywhere may lead to it (`toX` and `toZ` are ignored: the player always starts i
 | `keepsakesPerMemory`, `keepsakesPerBand` | number [10], [4] | A memory's keepsakes, the vault's own currency: the first, plus the second for each band of its words. Coins are never paid in the vault. |
 | `currencyName` | text ["keepsakes"] | What the vault's currency is called. |
 | `shopkeeper`, `shopLine` | text | Who keeps the shop in the vault's first room (none when empty), and what they say before it opens. |
-| `offers` | list of `kind`, `id`, `level`, `price` | What the shop sells for keepsakes: an Item (`kind` "item"), a Definition joining at `level` (`kind` "monster") or a Garment (`kind` "garment"); a monster or a garment can be bought once. The shop shows five offers a page. |
+| `offers` | list of `kind`, `id`, `level`, `price` | What the shop sells for keepsakes: an Item (`kind` "item"), a Definition joining at `level` (`kind` "monster") or a Garment (`kind` "garment"); a monster or a garment can be bought once. The shop lists them items first, then clothes, then monsters. |
 | `ruleSetId` | text ["memory-recall"] | The rule set a memory's battle uses: `memory-recall`, the player alone, recalling the words. |
 | `fokus` | number [10] | The player's Fokus on entering: a wrong answer costs one, the well and spring refill it, and at none the player wakes at the exit. |
 | `wokeLine` | text | Shown on waking at the exit with no Fokus left. |
