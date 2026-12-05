@@ -1,0 +1,103 @@
+ContentLibrary :: import ContentLibrary;
+Job :: import Job;
+PenPal :: import PenPal;
+Progress :: import Progress;
+
+// Who the player writes to, and who the player is. A new game starts with the pen-pal agency still to answer
+// (modes/agency-mode.nyx); answering it says whether the player is a woman or a man and picks a pen pal, and the
+// letter jobs after each badge then come from that pen pal (Jobs.OpenJobs).
+//
+// Everything is kept in progress flags, so a save holds nothing new:
+// - `agency:waiting` is set by a new game until the agency is answered.
+// - `penpal:<id>` is the chosen pen pal.
+// - `player:woman` or `player:man` is who the player said they are.
+//
+// A save with none of them is from before the agency. Its pen pal was always Paulina, so it still is, and its letters
+// greet the player with both forms, as they did then.
+PenPals :: namespace {
+    WAITING_FLAG :: "agency:waiting";
+    CHOSEN_PREFIX :: "penpal:";
+    PLAYER_PREFIX :: "player:";
+    WOMAN :: "woman";
+    MAN :: "man";
+    FIRST_PEN_PAL :: "paulina";
+
+    // The id of the player's pen pal: the one chosen at the agency, Paulina for a save from before it, or "" while the
+    // agency is still waiting for an answer.
+    Chosen :: (progress: Progress) -> string {
+        for flag in progress.flags {
+            if flag.startsWith(CHOSEN_PREFIX) {
+                return flag.substring(CHOSEN_PREFIX.length(), flag.length() - CHOSEN_PREFIX.length());
+            }
+        }
+        return progress.HasFlag(WAITING_FLAG) ? "" : FIRST_PEN_PAL;
+    }
+
+    // Whether the agency still waits for the player to answer it.
+    IsWaiting :: (progress: Progress) -> bool {
+        return Chosen(progress) == "";
+    }
+
+    // Leaves a new game waiting for the agency's answer.
+    Wait :: (progress~ Progress) -> void {
+        progress.SetFlag(WAITING_FLAG);
+    }
+
+    // Answers the agency: the player is `sex` ("woman" or "man") and writes to `penPalId`.
+    Choose :: (progress~ Progress, sex: string, penPalId: string) -> void {
+        progress.ClearFlagsStartingWith(CHOSEN_PREFIX);
+        progress.ClearFlagsStartingWith(PLAYER_PREFIX);
+        progress.ClearFlagsStartingWith(WAITING_FLAG);
+        progress.SetFlag(`${PLAYER_PREFIX}${sex}`);
+        progress.SetFlag(`${CHOSEN_PREFIX}${penPalId}`);
+    }
+
+    // "woman", "man", or "" for a save from before the agency.
+    PlayerSex :: (progress: Progress) -> string {
+        guard !progress.HasFlag(`${PLAYER_PREFIX}${WOMAN}`) return WOMAN;
+        guard !progress.HasFlag(`${PLAYER_PREFIX}${MAN}`) return MAN;
+        return "";
+    }
+
+    // Whether the board shows this job to the player: a letter only when it is from their pen pal.
+    IsForPlayer :: (job: Job, progress: Progress) -> bool {
+        return job.penPal == "" || job.penPal == Chosen(progress);
+    }
+
+    // The player's pen pal, or null while the agency waits.
+    Find :: (progress: Progress, library: ContentLibrary) -> PenPal? {
+        chosen := Chosen(progress);
+        guard chosen != "" return null;
+        return library.FindPenPal(chosen);
+    }
+
+    // A job's reading as the player sees it. A letter can greet the player in two ways, "{Liebe Freundin|Lieber
+    // Freund}": the first is for a woman and the second for a man, and a player who never said gets both, joined as
+    // "Liebe Freundin, lieber Freund".
+    Reading :: (job: Job, progress: Progress) -> Array<string> {
+        sex := PlayerSex(progress);
+        pages~ Array<string> = [];
+        for page in job.reading {
+            pages.add(Addressed(page, sex));
+        }
+        return pages;
+    }
+
+    Addressed :: (text: string, sex: string) -> string {
+        opening := text.indexOf("{", 0);
+        guard opening >= 0 return text;
+        middle := text.indexOf("|", opening);
+        closing := text.indexOf("}", opening);
+        guard middle > opening && closing > middle return text;
+        forWoman := text.substring(opening + 1, middle - opening - 1);
+        forMan := text.substring(middle + 1, closing - middle - 1);
+        chosen := when sex {
+            "woman" -> forWoman,
+            "man" -> forMan,
+            default -> `${forWoman}, ${forMan.substring(0, 1).toLower()}${forMan.substring(1, forMan.length() - 1)}`
+        };
+        before := text.substring(0, opening);
+        after := text.substring(closing + 1, text.length() - closing - 1);
+        return Addressed(`${before}${chosen}${after}`, sex);
+    }
+}
