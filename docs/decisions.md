@@ -4735,3 +4735,53 @@ lexicon words with example sentences.
 **Why:** these words are in every sentence the game shows, and the hard part of them is telling them apart, not what
 they mean, so the question is about the look-alikes. Not reviewed by Dean: which words, the boards and stories, and that
 a question word and its look-alikes are asked without a lesson first.
+
+## D-436: Regions 2 to 4 play only the grammar taught so far
+
+The onboarding plan (D-403..D-406) tagged region 1's minigames with shapes; regions 2 to 4 were left untagged, so every
+round there was always open and a route table on the Bergpass asked for the Perfekt and modal verbs before Nadelstadt
+taught them. Dean asked (2026-12-05) for the rest of the onboarding leftovers. Story
+`tag-region-2-and-3-hosts-and-question-kinds`.
+
+- **Every round and sort is tagged.** All 30 sentence tables and the 11 grammar sorts of regions 2 to 4 name a shape.
+  A round takes the shape of the latest grammar it needs, read off its words: relative clause, zu with an infinitive,
+  a modal verb, a verb-last clause (weil, dass, wenn, ob, als, obwohl, nachdem, bevor, an indirect question), a
+  separable verb, the Perfekt, mein and dein, den and einen, wir and ihr, a fronted time or place, a question, nicht,
+  and plain subject-verb-object last. The wo-or-wohin and wann-wie-wo tables take their own shapes whole. Article sorts
+  are `sort-article`, the plural sort `sort-plural`, the haben-or-sein sorts `sort-helper`, the separable sort
+  `sort-separable`, the accusative-or-dative sort `sort-case` and Wanda's sort `sort-wo-wohin`. Topic sorts sort by
+  meaning and stay untagged, so always open.
+- **Five new introductions open the new shapes.** "weil, dass, wenn" (`satzbau-subordinate`) opens with the Nadelstadt
+  badge, at the start of region 3, not region 4 as the plan said, because region 3's route tables (Sonnenfeld,
+  Mühlental, Nebelmoor) are all verb-last sentences. "der Mann, der ..." (`satzbau-relative`) and "zu + the verb"
+  (`satzbau-zu`) open with the Uhrenberg badge, at the start of region 4. "wo or wohin?" (`sort-wo-wohin`,
+  `satzbau-wechsel`) opens with Möwenhafen's lesson, and Wanda introduces it as she offers her sort on the Wolkenhang,
+  which comes first. "wann, wie, wo" (`satzbau-tekamolo`) opens with Möwenhafen's lesson, and Schüler Paul introduces it
+  as he offers his table. The Perfekt, separable verbs and the Dativ introductions also open their sorts.
+- **Easy rounds for the way to Nadelstadt.** The Bergpass, Quellbad, Uferweg and Nadelstadt route tables were written
+  ahead of region 2's lessons and would have had nothing open on the way. Each gets three rounds in what region 1 and
+  Frau Steiner's badge taught (`Heute ist der Weg steil`, `Seid ihr müde?`, `Im Wasser schwimmen Fische`). The route
+  builders say "Want to build some with me?" in place of "five", since how many are open now varies.
+- Written by `german_round_shapes.py` in the project files' `collector/tools`; `--arrival` prints how many rounds of each
+  table are open when the player first gets there.
+
+**Why:** a learner should never be asked a structure before it is taught, and region 1 already works that way. Not
+reviewed by Dean: where the verb-last idea opens, the classifier's reading of each sentence, and the new easy rounds'
+German.
+
+## D-437: The field guide keeps every introduction as a note
+
+The onboarding plan promised a page where an introduction can be read again. Story
+`a-field-guide-page-lists-every-open-introduction`.
+
+- **A Notes tab** is the field guide's eighth page, after the wardrobe, with a Notes line in the pause list ("30 ideas").
+  The list holds every open introduction, the latest first, under a heading for its region. The card under the cursor
+  shows on the right with who taught it and all its pages; Enter shows it again in the dialog box, which opens nothing.
+- To fit eight tabs in a 1024 wide window, the tab labels went from 24 to 22 px and their padding down by two pixels.
+- To fit eleven lines on the pause notepad at 720 high, each line's padding went from 10/8 to 9/7 px; with ten it ran 12 px
+  past the top of the screen.
+- The tab's drawing is a stand-in notepad and pencil (`icons/tab-notes.png`, drawn by
+  `lexifera-leftovers/tools/draw-tab-notes.py` in the project files) until Dean draws one.
+
+**Why:** an idea taught once in a card is easy to miss or forget, and the notes are where a learner looks it up again.
+Not reviewed by Dean: the tab's name and place, and the stand-in drawing.

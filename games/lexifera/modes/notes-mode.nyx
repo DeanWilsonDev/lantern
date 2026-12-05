@@ -1,0 +1,119 @@
+LexiferaGame :: import LexiferaGame;
+Dialog :: import Dialog;
+DialogEffect :: import DialogEffect;
+DialogMode :: import DialogMode;
+GuideTab :: import GuideTab;
+InputSettings :: import InputSettings;
+Introduction :: import Introduction;
+Introductions :: import Introductions;
+KeyHint :: import KeyHint;
+Math :: import standard:::Math;
+NoteDetailView :: import NoteDetailView;
+NoteRowView :: import NoteRowView;
+Screen :: import Screen;
+UiSound :: import UiSound;
+
+// The notes: a page of the field guide (modes/guide.nyx) listing every introduction the player has met
+// (game/introductions.nyx), the latest first, each under the region it belongs to. The card under the cursor is shown in
+// full on the right, so an idea taught once ("einen, den, kein") can be read again whenever it is needed.
+//
+// Up and down move along the notes. Enter shows the card again as it was first shown, in the dialog box; it opens
+// nothing new. Esc goes back, and Q and E flip to the tab beside it. The page reads only the schedule and the progress,
+// so it opens at once.
+NotesMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    cursor~ i32 = 0;
+    tab~ string = "";
+
+    NotesMode~: (owner~ LexiferaGame) {
+        game = owner;
+    }
+
+    OnEnter~: () -> void {
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            UiSound:::Play(UiSound:::BACK);
+            lantern:::modes:::Pop();
+            return;
+        }
+        step := tab == "" ? 0 : GuideTab:::PressedStep();
+        if step != 0 {
+            game.guideRequest = GuideTab:::Beside(tab, step);
+            lantern:::modes:::Pop();
+            return;
+        }
+        notes := Notes();
+        if notes.length() > 0 {
+            if lantern:::input:::IsPressed(InputSettings:::MENU_PREVIOUS) {
+                UiSound:::Play(UiSound:::MOVE);
+                cursor = (cursor + notes.length() - 1) % notes.length();
+            }
+            if lantern:::input:::IsPressed(InputSettings:::MENU_NEXT) {
+                UiSound:::Play(UiSound:::MOVE);
+                cursor = (cursor + 1) % notes.length();
+            }
+            if lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
+                UiSound:::Play(UiSound:::SELECT);
+                ShowCard(notes[Math:::clamp(cursor, 0, notes.length() - 1)]);
+                return;
+            }
+        }
+        Show();
+    }
+
+    // The introductions the page lists: every open one, the latest opened first.
+    Notes :: () -> Array<Introduction> {
+        return Introductions:::Opened(game.schedule, game.progress);
+    }
+
+private:
+    // The card again, in the dialog box. Its id starts with the card prefix, so the dialog adds nothing to it and opens
+    // nothing as it closes.
+    ShowCard~: (introduction: Introduction) -> void {
+        card: Dialog = { id: `${Introductions:::CARD_PREFIX}${introduction.id}`, speaker: introduction.speaker, lines: introduction.pages };
+        none: Array<DialogEffect> = [];
+        lantern:::modes:::Push(new DialogMode(game, card, [], none));
+    }
+
+    // Who taught it, for the detail pane.
+    FromText :: (introduction: Introduction) -> string {
+        return introduction.speaker == "" ? "From your field guide" : `From ${introduction.speaker}`;
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Notes);
+        game.ui.SetControls([]);
+        notes := Notes();
+        cursor = Math:::clamp(cursor, 0, Math:::max(notes.length() - 1, 0));
+        rows~ Array<NoteRowView> = [];
+        region~ i32 = 0;
+        for index~ i32 = 0; index < notes.length(); index++ {
+            note := notes[index];
+            rows.add({
+                heading: note.region != region ? `Region ${note.region:d}` : "",
+                label: note.title,
+                selected: index == cursor
+            });
+            region = note.region;
+        }
+        detail: NoteDetailView = notes.length() == 0
+            ? { title: "Nothing yet", pages: ["Each new idea the game teaches you is kept here, to read again."] }
+            : {
+                title: notes[cursor].title,
+                from: FromText(notes[cursor]),
+                pages: notes[cursor].pages,
+                use: "Enter: show the card again"
+            };
+        hints: Array<KeyHint> = [{ key: "Enter", action: "show" }, { key: "Esc", action: "back" }];
+        game.ui.SetGuideTabs(tab == "" ? [] : GuideTab:::Views(tab));
+        game.ui.SetNotes(rows, cursor, detail, hints);
+    }
+}
