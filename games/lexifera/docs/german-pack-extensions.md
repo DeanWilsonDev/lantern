@@ -125,10 +125,14 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   Versuch) and the n-Deklination (Frau Kunde), with Märchenerzähler Jakob's fairy-tale sentences in the library;
   region 6's school temporal clauses (Frau Sobald), indirect questions (Herr Ob) and lassen and werden (Frau Lass), with
   Vorarbeiterin Greta's sentences in the Werkhalle. Written by `german_grammar_gaps.py`.
+- More to do in regions 5 to 12 (D-429): route trainers on every wild area, two trainers and a sentence table in
+  every cave, two sparring partners in every inn, a word quiz on lexicon words of the area's topics, a meaning sort from
+  region 9, an article sort in every town, and five C2.2 lessons with a sentence table in region 12's Zeitenweg,
+  Kanalviertel and Katakomben. Written by `german_late_content.py`.
 
 All of it is written by `generate_german_pack.py`, `german_maps.py`, `german_regions.py`, `german_minigames.py`,
 `german_words.py`, `german_words_more.py`, `german_grammar.py`, `german_extras.py`, `german_caves.py`,
-`german_biomes.py`, `german_looks.py`, `german_ramp.py`, `german_density.py`, `german_traversal.py`, `german_gear.py` and `german_grammar_gaps.py` in the project files (`lexifera/tools/`); edit those
+`german_biomes.py`, `german_looks.py`, `german_ramp.py`, `german_density.py`, `german_late_content.py`, `german_traversal.py`, `german_gear.py` and `german_grammar_gaps.py` in the project files (`lexifera/tools/`); edit those
 and run them again rather than editing the files by hand. Then bake with the
 `the-committed-baked-content-matches-the-calamus-files` test and `LANTERN_UPDATE_BAKED_CONTENT=1`.
 
