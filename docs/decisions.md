@@ -4262,3 +4262,16 @@ drops a step, open from reaching Sternheim. Design in `games/lexifera/docs/endga
 by Dean: the eight room templates, the 15 topic looks and four lights, a lapsed word's next gap being its new step's
 (not one day), the stamp needing a day with no due word left, the battle arena staying the usual meadow, and the void
 past the vault's edge being black.
+
+## D-413: A practice floor in the vault takes the words of jobs under way first
+
+Dean (2026-12-05): a job's words must be reviewable in the vault too, not only at the job's practice. Card
+`collector-endgame.../job-words-come-back-in-the-vault-like-any-collected-word`.
+
+- Job words already come back like any collected word: due reviews on a floor, and unmastered words on practice floors.
+- A practice floor now fills from the unmastered words of every job taken and not yet finished (`Jobs:::WordsUnderWay`)
+  first, shuffled, then from the other unmastered words, so a floor helps finish the jobs the player is on.
+- Test: `a-practice-floor-puts-the-words-of-jobs-under-way-first`.
+
+**Why:** the player took the job to learn those words, and finishing it pays. Not reviewed by Dean: job words taking the
+whole floor when a job has 24 or more left.
