@@ -60,7 +60,9 @@ mist run deck
 ```
 
 If `ssh-copy-id` fails with "Undefined error: 0", macOS blocked the connection: turn on your terminal app in System
-Settings, Privacy & Security, Local Network, and reopen it. If `steamdeck.local` doesn't resolve, use the Deck's IP
+Settings, Privacy & Security, Local Network, and reopen it. If it fails with "Too many authentication failures", the SSH agent offered every key first: run
+`ssh-copy-id -o PubkeyAuthentication=no -i ~/.ssh/id_rsa.pub deck@steamdeck.local`, then add a `Host steamdeck.local`
+entry to `~/.ssh/config` with `IdentityFile ~/.ssh/id_rsa` and `IdentitiesOnly yes`. If `steamdeck.local` doesn't resolve, use the Deck's IP
 address (`ip -4 addr` in Konsole on the Deck) in place of the name.
 
 The Deck has to be awake and on the same network. Settings: `LANTERN_DECK_HOST` (default `deck@steamdeck.local`; use
