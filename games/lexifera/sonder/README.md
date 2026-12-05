@@ -52,14 +52,18 @@ game so it can later move out and be rewritten in Nox as an engine system.
 
 `game/relationships.nyx` is the one place the game talks to Sonder: it builds the world from the pack's people files and
 pen pals, fires a conversation when the player answers someone's German question, a gift when they give what someone
-wanted, and a conversation when they read a letter from their pen pal, and copies each changed edge into the progress
-for the save (save format 10). The field guide's People page reads it.
+wanted, a conversation when they read a letter from their pen pal, and a shared experience with everyone in a class the
+player joins, and copies each changed edge into the progress for the save. The clock is saved too (save format 13): a
+class takes a part of the day and sleeping at home lasts until morning. People's weeks come from their files, and a map
+character named as a task's spot stands there only while that task is theirs. A loaded game replays the clock from the
+start before putting the edges back, so what classmates learned needs no save data. The field guide's People page reads
+it.
 
 ## What isn't here yet
 
-The game using the clock (the clock in the save, activities that move it, people standing where their task says, the
-classmates and their classes), allies (P5), attraction and preferences (P6), the background and warming-up tiers, and
-propagation between towns. The plan is `games/lexifera/docs/technical-plan-schatten-and-sonder.md`.
+Shared English as a temptation the Schatten notices (S7), allies (P5), attraction and preferences (P6), the background
+and warming-up tiers, and propagation between towns. The plan is
+`games/lexifera/docs/technical-plan-schatten-and-sonder.md`.
 
 ## Tests
 

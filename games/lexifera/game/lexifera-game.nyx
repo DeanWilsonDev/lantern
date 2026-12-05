@@ -35,6 +35,7 @@ People :: import People;
 Progress :: import Progress;
 RandomNumbers :: import RandomNumbers;
 SaveFile :: import SaveFile;
+Schools :: import Schools;
 Screen :: import Screen;
 Relationships :: import Relationships;
 SelfForm :: import SelfForm;
@@ -303,7 +304,7 @@ public:
     // floor from anywhere else, the next floor from the vault itself (its stairs), and the player always starts at its way in.
     EnterArea~: (areaId: string, x: i32, z: i32) -> void {
         checkIntroductions = true;
-        relationships.Arrived();
+        relationships.Arrived(areaId);
         enteringVault := vault.IsVaultArea(areaId);
         if enteringVault {
             if area.id == areaId {
@@ -334,7 +335,7 @@ public:
         terrain.Load(map);
         scene.Build(map, progress, shapes, atmosphere);
         scene.BuildDisplays(map, OwnedKeepsakeIds(), shapes);
-        people.Build(map, progress, library, shapes);
+        BuildPeople();
         walker.Place(startX, startZ);
         UpdateRide();
         RememberTile();
@@ -659,13 +660,13 @@ public:
         if vault.IsArchetype(challengeId) {
             vault.Beaten(challengeId);
             map = vault.WithoutBeaten(map);
-            people.Build(map, progress, library, shapes);
+            BuildPeople();
             return notes;
         }
         if memory {
             vault.Beaten(challengeId);
             map = vault.WithoutBeaten(map);
-            people.Build(map, progress, library, shapes);
+            BuildPeople();
             return WithVaultStamp(notes);
         }
         guard !challengeId.startsWith(WILD_PREFIX) return notes;
@@ -815,12 +816,17 @@ public:
     }
 
     // The player talked with someone (game/relationships.nyx), understanding them as well as `intensity` says. A toast
-    // says when it brought them closer.
+    // says when it brought them closer, or when it was the first time the two really talked.
     TalkWith~: (personId: string, intensity: f32) -> void {
         relationships.SetBadges(BadgesWon().length());
         guard relationships.Talk(progress, personId, intensity);
+        name := relationships.world.people[personId].displayName;
+        if relationships.FirstRealTalkJustNow(progress, personId) {
+            ShowToast(`You and ${name} really talked for the first time.`);
+            return;
+        }
         if intensity >= Relationships:::RIGHT_REPLY {
-            ShowToast(`You understood each other. ${relationships.world.people[personId].displayName} feels a little closer.`);
+            ShowToast(`You understood each other. ${name} feels a little closer.`);
         }
     }
 
@@ -846,8 +852,30 @@ public:
     // Takes away anyone whose `hideFlag` was just set, such as a monster the player took home, and brings anyone whose
     // `showFlag` was.
     RefreshPeople~: () -> void {
+        people.away = relationships.AwaySpots();
         guard people.HasChangedSince(map, progress);
+        BuildPeople();
+    }
+
+    // Puts the map's people in the world: everyone whose flags say so, except whoever's schedule has them elsewhere now.
+    BuildPeople~: () -> void {
+        people.away = relationships.AwaySpots();
         people.Build(map, progress, library, shapes);
+    }
+
+    // `parts` parts of the day go by (game/relationships.nyx): people go where their schedules say, and a toast tells the
+    // time, after `what` happened.
+    PassTime~: (parts: i32, what: string) -> void {
+        relationships.PassTime(progress, parts);
+        BuildPeople();
+        ShowToast(`${what} It is ${relationships.Now()} now.`);
+    }
+
+    // The player joins the class at their school, which takes a part of the day.
+    AttendClass~: () -> void {
+        schoolId := Schools:::Chosen(progress);
+        together := relationships.AttendClass(progress, schoolId);
+        PassTime(1, together > 0 ? `You joined the class with ${together:d} others.` : "You joined the class.");
     }
 
     // Whether a key of the onboarding schedule ("feature:bonus-word") is open in this game.
@@ -891,7 +919,9 @@ public:
         progress.healAreaId = area.id;
         progress.healX = walker.tileX;
         progress.healZ = walker.tileZ;
-        ShowToast(`You rest at home. Your ${pack.healthName} is whole again.`);
+        relationships.SleepUntilMorning(progress);
+        BuildPeople();
+        ShowToast(`You sleep at home until ${relationships.Now()}. Your ${pack.healthName} is whole again.`);
     }
 
     // The keepsakes the player owns (items of kind "keepsake"), in the pack's order.

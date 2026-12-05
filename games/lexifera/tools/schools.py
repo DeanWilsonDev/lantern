@@ -7,6 +7,10 @@
 - content/packs/german/dialogs/school-<id>.calamus: what each of them says when the player talks to them.
 - content/packs/german/extras/school-<school>.calamus: everyone from a school, standing in its building in Sternheim,
   so the player can meet the other schools' people too.
+- content/packs/german/extras/rival-<id>-outing.calamus: each rival where they go when they aren't at their school.
+- Each person's week (contract/person-task.nyx): class at their school on weekdays at its class time, a rival's outing,
+  and otherwise around the school until night, when they're at home and nowhere to be met. Students learn German class
+  by class (`languageGrowth`).
 - content/packs/german/extras/rival-on-the-road.calamus: the three rivals on the Field Lane, each shown only to a
   player of their school and gone once the first badge is won.
 
@@ -66,6 +70,44 @@ def render_school(school):
     lines.append(f"* classTime : {quoted(school['classTime'])}")
     lines.append(f"* areaId : {quoted(school['areaId'])}")
     lines.append(f"* order : {school['order']}")
+    return lines
+
+
+WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday"]
+DAYTIME = ["morning", "afternoon", "evening"]
+
+
+def render_task(weekdays, day_parts, area_id, spot, activity, teaches, urgency, importance, doing=""):
+    lines = ["*   -"]
+    lines.append("*     weekdays : [" + ", ".join(quoted(day) for day in weekdays) + "]")
+    lines.append("*     dayParts : [" + ", ".join(quoted(part) for part in day_parts) + "]")
+    lines.append(f"*     areaId : {quoted(area_id)}")
+    lines.append(f"*     spot : {quoted(spot)}")
+    lines.append(f"*     activity : {quoted(activity)}")
+    if doing:
+        lines.append(f"*     doing : {quoted(doing)}")
+    if teaches:
+        lines.append(f"*     teaches : {quoted(teaches)}")
+    lines.append(f"*     urgency : {urgency:.1f}")
+    lines.append(f"*     importance : {importance:.1f}")
+    return lines
+
+
+def render_schedule(person, school):
+    spot = f"school-{person['id']}"
+    lines = ["* schedule:"]
+    if person["id"] in school_texts.RIVAL_OUTINGS:
+        area_id, _, weekdays, day_parts, activity, urgency, importance, doing, _ = school_texts.RIVAL_OUTINGS[person["id"]]
+        lines += render_task(weekdays, day_parts, area_id, f"rival-{person['id']}-outing", activity, "", urgency, importance, doing)
+    lines += render_task(WEEKDAYS, [school["classTime"]], school["areaId"], spot, "class", "de", 0.6, 0.9)
+    lines += render_task([], DAYTIME, school["areaId"], spot, "out", "", 0.2, 0.3)
+    if person["role"] != "teacher":
+        per_step = person.get("classesPerStep", school_texts.CLASSES_PER_STEP[school["id"]])
+        lines.append("* languageGrowth:")
+        lines.append("*   -")
+        lines.append('*     language : "de"')
+        lines.append(f"*     classesPerStep : {per_step}")
+        lines.append("*     cap : 12")
     return lines
 
 
@@ -192,7 +234,7 @@ def main():
         map_path = map_path_of(school["areaId"])
         characters = []
         for index, (person, (x, z)) in enumerate(zip(cast, free_tiles(map_path, extras_name, len(cast)))):
-            write(PACK_DIRECTORY / "people" / f"{person['id']}.calamus", render_person(person, school["areaId"]))
+            write(PACK_DIRECTORY / "people" / f"{person['id']}.calamus", render_person(person, school["areaId"]) + render_schedule(person, school))
             write(PACK_DIRECTORY / "dialogs" / f"school-{person['id']}.calamus", render_dialog(person["name"], person["lines"], person["id"] if "reply" in person else "", person.get("reply")))
             colour, accent, hair = look_of(person, index)
             characters.append({"id": f"school-{person['id']}", "displayName": person["name"], "x": x, "z": z,
@@ -210,6 +252,12 @@ def main():
                      "dialogId": f"rival-{rival['id']}-road", "showFlag": f"school:{school['id']}",
                      "hideFlag": FIRST_BADGE_FLAG})
     write(PACK_DIRECTORY / "extras" / "rival-on-the-road.calamus", render_extras(map_path_of(ROAD_AREA), road))
+    for rival_id, (area_id, (x, z), _, _, _, _, _, _, facing) in school_texts.RIVAL_OUTINGS.items():
+        rival = next(person for person in school_texts.PEOPLE if person["id"] == rival_id)
+        colour, accent, hair = school_texts.RIVAL_LOOKS[rival_id]
+        outing = {"id": f"rival-{rival_id}-outing", "displayName": rival["name"], "x": x, "z": z, "color": colour,
+                  "accent": accent, "hair": hair, "facing": facing, "dialogId": f"school-{rival_id}"}
+        write(PACK_DIRECTORY / "extras" / f"rival-{rival_id}-outing.calamus", render_extras(map_path_of(area_id), [outing]))
 
 
 if __name__ == "__main__":

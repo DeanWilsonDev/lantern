@@ -195,3 +195,19 @@ RIVAL_LOOKS = {
     "victoria": ("8A2A3A", "F0E6D2", "B05A2A"),
     "noa": ("D8A030", "3A3A4A", "1E1A18"),
 }
+
+# How many classes a student needs for each half-CEFR step of German, by school: the immersion school is quickest.
+# A person may set their own "classesPerStep".
+CLASSES_PER_STEP = {
+    "abendschule": 6,
+    "akademie": 5,
+    "sprachhaus": 4,
+}
+
+# Where each rival is when they aren't at their school: (areaId, (x, z), weekdays, dayParts, activity, urgency,
+# importance, what they're doing, facing). A high importance means they're hard to pull away.
+RIVAL_OUTINGS = {
+    "noa": ("sternheim-hafen", (5, 5), ["saturday", "sunday"], ["morning", "afternoon"], "out", 0.3, 0.8, "painting the harbour", "east"),
+    "tomasz": ("sternheim-bahnhof", (20, 17), ["monday", "tuesday", "wednesday", "thursday", "friday"], ["morning", "afternoon"], "work", 0.6, 0.7, "loading parcels", "south"),
+    "victoria": ("sternheim-markt", (42, 12), ["saturday", "sunday"], ["afternoon", "evening"], "out", 0.2, 0.4, "reading on the market square", "west"),
+}
