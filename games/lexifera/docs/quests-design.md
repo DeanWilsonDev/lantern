@@ -221,8 +221,16 @@ Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tut
   - Rechtsburg (region 11, 210 words): two Debattierklub debates (a car-free old town, then the great debate on a
     citizens' budget, where the player builds the speech), the painted scales of Justitia, Lena's poll, a letter to the
     editor, the lost minutes of 1848 to find in the Wacholderheide, the town's history and the food bank.
+  - Sternheim (region 12, about 200 words): the capital's landmarks, registering at the Bürgeramt, the diversion at
+    the Hauptbahnhof, the town hall clock, Pjotr the violinist's lost music book (a trail to Geigerin Johanna in the
+    Kanalviertel), the Zeitenweg, Lena's front page of the Rundschau and, once that is printed, the theatre premiere.
+    Its keeper is Zeitungsverkäufer Gustav.
+- **Paulina's letters (D-432).** The pen pal writes from Sternheim after every badge. Each letter is a `Brief` job on
+  the board of the town the player reaches next, opening with the badge, about ten words and as hard as that board
+  (the first is held to band 2). Letters 1 to 3 and 8 to 12 are in; 4 to 7 go on the regions 5 to 8 boards. Mastering
+  the last one gives Paulina's bundle of letters, a keepsake.
   - Rewards are unique: clothing (a chef's apron, a conductor's cap, a straw garden hat, a bathrobe, a judge's robe, a
-    speaker's scarf) and keepsakes (a return ticket, a postcard, a press card, a bottle of spring water, a newspaper
+    speaker's scarf, a feathered theatre hat, pilgrim's boots) and keepsakes (a return ticket, a postcard, a press card, a bottle of spring water, a newspaper
     cutting, Ida's spare key, a ballot, a copy of the 1848 minutes) in a new Keepsakes pocket of the bag.
   - Their words never repeat a middle board's: levels 1 to 3 go to the regions 5 to 8 boards first, and the late
     generator picks its fill again when one of its frozen stacks shares a word with them.

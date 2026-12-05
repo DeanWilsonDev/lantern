@@ -4520,3 +4520,20 @@ Keepsakes pocket of the bag and can't be used ("A keepsake: yours to keep"). Gas
 three, beside two pieces of clothing (a white chef's apron and a blue conductor's cap).
 
 **Why:** rewards should be unique and worth looking at again, not more coins. Not reviewed by Dean.
+
+## D-432: Paulina's letters are jobs on the next badge town's board
+
+The pen pal from the quest plan is Paulina from Sternheim. After each badge a letter from her is posted on the board of
+the town the player reaches next, as a `Brief` job (order 100 plus its number, `opensWhen` the badge's
+`won:gym-<id>`), so it waits there like any other job. Its words are picked with the late boards' and never repeat a
+word of another job. Letters 1, 2, 3 and 8 to 12 are in; letters 4 to 7 wait for the regions 5 to 8 boards, which they
+are posted on. The last letter's mastered reward is a keepsake, Paulina's bundle of letters.
+
+- A letter's band is its board's, except the first, which is held to band 2 so the player can read it in Nadelstadt.
+- Sternheim's board (region 12, about 200 words) has the last two letters, beside its own eight jobs: the landmarks,
+  the Bürgeramt, the station diversion, the town hall clock, Pjotr the violinist's lost music book (a trail to Geigerin
+  Johanna in the Kanalviertel), the Zeitenweg, Lena's front page and the premiere at the theatre, which opens after it.
+
+**Why:** a letter that arrives after every badge, harder each time, shows the player how far they have come, and a board
+is where the player already looks for work. Not reviewed by Dean: the letters' boards, that letter 1 is held to band 2,
+and that the replies are the job's practice rather than a written answer.
