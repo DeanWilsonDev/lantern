@@ -85,8 +85,9 @@ the monster's. The Schatten is, in code terms, the one instance that every colle
   - It has a **stage per Shadow milestone** (12), which sets how developed the form is.
   - **Within a stage it shifts live** whenever the strongest topics change: subtly at early stages, when the self is
     not yet developed, and drastically at the last.
-  - **Mastering every topic unlocks the ultimate Schatten**, a unique form as a reward (proposed name: das Selbst,
-    Jung's whole Self). What counts as every topic mastered is still being settled (proposed: rank 10 in all 13).
+  - **Mastering every word in the lexicon unlocks the ultimate Schatten**, a unique form as a reward (proposed name:
+    das Selbst, Jung's whole Self). It replaces the endgame's word-building mythic, which no longer makes sense without
+    monsters to collect.
 - **Word slots grow with it**, past four, shown in an ability list (one row per word, scrolling, grouped by topic)
   instead of the two-by-two grid. Four, plus one a milestone, up to sixteen.
 - **No catching.**
@@ -131,13 +132,13 @@ nothing else.
   current topic ranks and the personality from play whenever a rank changes, so the form shifts within a stage. How far
   one shift can move the look grows with the stage: a small weight at stage 1, the whole look at stage 12. The stage and
   layers are saved, so loading shows the same form.
-- The ultimate form: once every topic is mastered (the threshold Dean settles), the Schatten takes a unique form of its
-  own, whatever its layers were.
+- The ultimate form: once every lexicon word is mastered, the Schatten takes a unique form of its own, whatever its
+  layers were. The endgame's word-building mythic (`endgame-design.md`) is retired with it.
 - Look: until Dean's art exists, `world/figures.nyx` builds the Schatten from its shapes, one part per layer and rank
   band (a placeholder that shows growth, not a design). The rules live in pack data (topic, rank band, part), so the art
   replaces the parts without code.
 - Tests: two players with different strongest topics get different cores; the core changes within a stage when the
-  strongest topic changes, by less at stage 1 than at stage 12; every topic mastered gives the ultimate form.
+  strongest topic changes, by less at stage 1 than at stage 12; every lexicon word mastered gives the ultimate form.
 
 **S4. Catching becomes collecting words; the compendium's Leerstellen (M, save version 11).** What Leerstellen are is
 still being settled with Dean (his item 5), so this slice waits for that.
@@ -342,10 +343,12 @@ Each has a recommendation; threads will take the recommendation provisionally wh
 
 Settled by Dean on 2026-12-05 (the story thread's item 4): levels drive stats (Fassung, Ausdruck, Verständnis,
 Tempo), topic ranks drive the look and which words each topic can take on, the form has three layers with a stage per
-milestone and shifts within a stage (subtle early, drastic late), mastering every topic unlocks a unique ultimate form,
-four word slots plus one a milestone up to sixteen in an ability list, no catching, no save migration. Still being
-settled there: what counts as every topic mastered, what Leerstellen are (item 5) and where Sonder lives (item 6,
-question 7 here).
+milestone and shifts within a stage (subtle early, drastic late), a unique ultimate form for mastering every lexicon word,
+four word slots plus one a milestone up to sixteen in an ability list, no catching, no save migration. The ultimate form
+replaces the word-building mythic. Dean asked for building to start on this (2026-12-05): S1, S2 and S3 are
+unblocked, taking the recommendations for questions 1, 3 and 5 provisionally. Still being settled there: what
+Leerstellen are (item 5, which S4 and S5 wait for) and where Sonder lives (item 6, question 7 here, which Track B waits
+for).
 
 The story doc's own open questions (the twelve milestones, the look, the personality dimensions, the pen pals, the
 schools, the English land, the house, the title) stay open; slices S3, S7, P4 and P6 need their answers before they
