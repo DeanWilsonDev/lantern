@@ -4940,6 +4940,210 @@ word scroll read by the Schatten collects one word from each topic in turn, the 
 **Why:** a stand-in so S1 plays fairly; slice S2 replaces it with a band per topic from the topic ranks (Dean,
 2026-12-05: ranks decide how hard the words of a topic can be).
 
+## D-453: Close friends and a partner teach the taboo fields, with a register on every word
+
+Dean (2026-12-04, kept on 2026-12-05): a learner meets slang, swearing and the words for sex in films, on the street and
+at the doctor's, and textbooks skip them. They come from closeness: slang and swearing from close friends, relationship
+and sex words from a romantic partner, and only from one. Story `field-lexicons-that-never-repeat-a-lexicon-word`.
+
+- **Three fields**, written like D-452's: Umgangssprache (`close-friend`, 59 words: money, food, sleep, drink, people and
+  the body as friends say them), Schimpfwörter (`close-friend`, 42 words: curses, insults and slurs, from "verflixt" to
+  the words that end a friendship) and Liebe und Sexualität (`romantic-partner`, 59 words: dating, contraception, the
+  body, sexual health, identity and consent, with the clinical, everyday and vulgar words side by side).
+- **Every word has a `register`**: `clinical`, `neutral`, `casual`, `rude` or `offensive`, so a question can ask how strong
+  a word is, which is the useful part (Mist is fine at work, Arschloch is not).
+- **Matter-of-fact examples.** The rude and offensive words, slurs above all, are shown in sentences that say what they
+  are or how they land ("Schwuchtel ist ein Schimpfwort gegen schwule Männer"), never aimed at anyone in the game. Sex
+  words sit in a clinic, a counselling session or a conversation between partners, never in a scene.
+- The 2026-12-04 design's fourth plain-speech field, the hard topics (death, addiction, violence, where to get help), is
+  not written: Dean's endgame decision names three taboo fields. A few of its words are here where they belong (Übergriff,
+  Einwilligung, Schwangerschaftsabbruch).
+
+**Why:** a learner needs to recognise these words and know how strong they are long before they would use them.
+Not reviewed by Dean: the words, their registers and the example sentences.
+## D-462: Sonder's core is content-neutral Nyx in games/lexifera/sonder
+
+Dean settled where Sonder lives on 2026-12-05 (the story thread's item 6): with the game, as a Nyx prototype to be
+rewritten in Nox as an engine system once it settles. Story `p1-sonder-core-in-content-neutral-nyx`.
+
+- **Its own folder, no game imports.** `games/lexifera/sonder/` names no Lexifera content and imports nothing from the
+  game; the game will talk to one object, `SonderWorld`. Nothing in the game uses it yet.
+- **`Sonder` in generic names.** The game imports from the same search path, so a bare `Person` would clash with
+  `world/people.nyx`. Sonder's own people are `SonderPerson`, its rule namespaces `SonderEdges`, `SonderLanguages` and
+  `SonderFlagRules`. The design's own type names stay where nothing clashes (`RelationshipEdge`, `PersonalityProfile`).
+- **The design's types, cut to the slice.** `PersonalityProfile` (nine dimensions, 0.5 is neutral), `RelationshipEdge`
+  (affinity, trust, familiarity, exclusivity, kind, the last 8 events of intensity 0.3 or more), `InteractionEvent`,
+  `LanguageLevel` (half-CEFR steps 0 to 12, question 8's recommendation, provisional), `ConversationTier` and
+  `SonderFlags`. Kinds are Acquaintance, Friend, Rival and Romantic; professional and family wait for a use.
+- **Edges are one-way and the player has none.** An event moves the target's feelings about the instigator, and for a
+  conversation, shared experience or conflict the instigator's too. The player is only ever the other end of an edge.
+- **Flags fall back, and a bad combination is listed.** Personality off weighs everyone as the neutral profile;
+  relationships off ignores events; `Problems()` lists combinations that can't run (relationships without personality,
+  romance without relationships, the scheduler or attraction, which aren't built), and events are refused while any is
+  listed. Romance is off by default until P6.
+- Tested by `sonder-people-feel-an-event-by-who-they-are` and
+  `sonder-how-close-two-people-get-is-capped-by-the-language-they-share`, with made-up people only.
+
+**Why:** a content-neutral folder with a small surface is what makes the later Nox rewrite a port, not a redesign.
+Not reviewed by Dean: the `Sonder` prefix, the base numbers in `SonderEdges:::Change`, and the log's size and threshold.
+
+## D-463: Closeness costs language, and the shared language caps it
+
+From the story direction (closeness costs German; classmates who share only German with you are only as close as the
+weaker speaker's German allows). Story `p1-sonder-core-in-content-neutral-nyx`.
+
+- **Shared level** is, over the languages both speak, the lower of the two levels, and the best of those. A person who
+  speaks only one language (`speaksOnly`, the immersion school) counts only that one; two people insisting on different
+  languages share nothing. It works both ways: a classmate whose German is weaker than the player's caps it too.
+- **Conversation tiers** are the game's list: each has a shared level that opens it, a familiarity ceiling, and the
+  kinds it opens. Familiarity stops at the best open tier's ceiling (0.1 when even the first tier is out of reach), but
+  never goes down when the shared level does. Becoming friends or romantic needs a tier that opens that kind; falling
+  out needs no words.
+- **Intensity is how well it was understood.** Affinity and trust scale with intensity; a conversation at intensity 0
+  still teaches a quarter of its familiarity and wins no affinity.
+- **A kind changes at a moment, not by drift.** `EligibleKinds` says what the numbers and the language allow;
+  `ChangeKind` is the moment, and refuses a kind that isn't eligible.
+
+**Why:** it makes learning the language the way to get close to people, in both directions. Not reviewed by Dean: the
+quarter-familiarity floor and the 0.1 ceiling without a tier.
+
+## D-464: Sonder is coarse, people away from the player sleep, and a test times it
+
+Dean is wary of Sonder's cost in Nyx (2026-12-05). Story `p1-sonder-core-in-content-neutral-nyx`.
+
+- **Two tiers.** People who live in the player's area are active; everyone else is dormant. The design's background and
+  warming-up tiers aren't needed at Lexifera's scale.
+- **No per-frame work.** Sonder runs only when the game calls it: an event, `EnterArea`, `AdvanceDayPart`. A new part of
+  the day moves on only the active people.
+- **Catching up is one step.** Between events, affinity fades towards neutral by a rate per part of the day (0.01 for a
+  middle-of-the-scale person, scaled by `1.5 - stabilityNeed`), so `n` parts multiply it by `(1 - rate)^n`. A dormant
+  person is caught up in one step when they wake, when an event reaches them (a letter), or when anyone reads their
+  feelings, and ends where stepping every part of the day would have. Trust, familiarity and exclusivity don't fade.
+- **A timing test.** `sonder-a-day-part-over-hundreds-of-people-stays-within-its-time-budget` builds 300 people in ten
+  areas (about 10,000 relationships) and times, best of five: a new part of the day (budget 4 ms), arriving in an area
+  after a week away (6 ms) and a burst of 100 events (16 ms). On a four-core cloud machine they took about 1.8, 2.6
+  and 7.4 ms. Stepping every person each part of the day instead of the active ones took 20 ms and fails it.
+- **Commitment** is a new interaction kind (the design has nothing that raises exclusivity, which Friend to Romantic
+  needs): the instigator's promise, weighed by the receiver's `partnerExclusivity`. Provisional, on the story's
+  `exclusivity-how-a-friendship-can-become-romance` task.
+
+**Why:** cost problems should show up as a failing test, not as a hitch in play. Not reviewed by Dean: the fade rate,
+the budgets, and the Commitment kind.
+
+## D-454: The Trickster teaches idioms and the Wise Old Man proverbs, each with a phrase gap
+
+Dean's endgame decision (2026-12-05): the language's own fields come from Jung's archetypes in the vault's depths,
+idioms from the Trickster and proverbs from the Wise Old Man. Story
+`idiom-proverb-and-word-building-content-with-phrase-questions`.
+
+- **Two `archetype` fields**: Redewendungen (54 idioms, from "die Daumen drücken" to "Tacheles reden") and Sprichwörter
+  (42 proverbs, from "Übung macht den Meister" to "Gelegenheit macht Diebe"), bands 4 and 5.
+- **Each is one `other` word** whose `displayName` is the whole phrase, with `phrase.gap` (the word a complete-the-phrase
+  question blanks, one that keeps its form in the example) and `phrase.blanked`, `literal` (word-for-word English),
+  `english` (the English idiom that means the same), `meaning` (what it means in plain German, for a "what does it
+  mean" question with four plain-German choices) and an example of it in use.
+- Word building (Wortbildung), the third language field the old design planned, isn't written: no archetype teaches it
+  yet.
+
+**Why:** idioms and proverbs are the part of German that a word list never reaches, and the archetypes are where the
+game teaches the language itself. Not reviewed by Dean: which idioms and proverbs, their gaps and the German meanings.
+## D-448: Three language schools, chosen by letter after the pen-pal agency
+
+A new game asks, after the pen-pal agency, which of three language schools in Sternheim the player applies to: the
+Volkshochschule Sternheim (evening classes, community-minded), the Akademie Grammatica (strict grammar) or the Sprachhaus
+am Markt (German only). Their letters are English, on the notice board's screen, and name each school's teacher, the
+rival and the classmates. Applying is for good, kept as the flag `school:<id>`; no save-format change. A game without one,
+new or saved before the schools, asks when it loads (provisional). Schools are content (`School`, `schools/`) and every
+name and line is placeholder text from `games/lexifera/tools/school_texts.py`, for Dean to rewrite.
+
+**Why:** the school is where the player's people come from, so it has to be chosen before the road starts. Data files
+keep the writing swappable without touching code (Dean, 2026-12-05: writing must not block the gameplay).
+
+## D-449: School people are Sonder-shaped content, standing in their schools
+
+Each school has five people (teacher, rival, three classmates), type `Person` in `people/`, read as the Nyx type
+`SchoolPerson` (not `Person` or `SonderPerson`, so it can't clash with the world's `Person` class or Sonder's types).
+They carry Sonder's fields: languages by half-CEFR level, `germanOnly`, the nine personality values, `homeAreaId`. Sonder
+P2 copies them into its own people. Everyone stands in their school's building through a MapExtras file, so the other
+schools' people can be met from the start; recruiting them waits for Sonder. The immersion school stands in the
+Sternheim café until it has a building (provisional).
+
+## D-450: The rival meets the player on the Field Lane and returns after badges
+
+The rival of the player's school stands on the Field Lane, the first road out of Maplebrook, and speaks first when the
+player arrives there. A new `showFlag` on map characters shows them to that school's players only; they leave the road
+once the first badge is won. Later scenes play on the next arrival after badges 1, 3, 6, 9 and 12, anywhere. The latest
+unseen scene whose badges are won plays and counts those before it as seen, so a save that went past one never gets it
+late. No region 1 to 3 content was edited: the rival comes from a MapExtras file and the scene from the rival's data.
+
+## D-451: School effects live on the school
+
+The school's effects are fields on its content, read through `game/schools.nyx`. The Sprachhaus drops a dialog line's
+last bracketed English gloss once one badge is won (provisional: region 1 stays readable) and pays 125% experience; the
+Akademie keeps a word's tip until the word is mastered (word level 3) instead of
+level 2, and a question with no tip of its own (the Präteritum, plurals, the Perfekt and the rest) shows the rule its kind
+tests, without the answer; the Volkshochschule's allies assist at 150% and its classes
+are in the evening, for when allies and day parts exist. The experience and tip effects went into the battle rules once
+the Schatten's first slice had landed, as agreed with that thread, so the two didn't edit them at once: the session
+takes both from the school when a battle begins.
+## D-455: The residence permit is three notice-board jobs, all in flags
+
+The story direction (`games/lexifera/docs/story-and-world-design.md`, "The paperwork") puts the residence permit around
+the sixth milestone (B1). Feature `the-residence-permit-and-a-home-in-sternheim`. Every word of the lexicon was already
+in a job, so the paperwork brings fifteen new Behörden words (Ausländerbehörde, Aufenthaltstitel, Bürgeramt, Passfoto,
+Reisepass, Wartenummer, Sachbearbeiterin, Familienstand, Meldeadresse, stempeln, Bescheid, bewilligen,
+Meldebescheinigung, Kaufvertrag, Aufenthaltserlaubnis; Gesellschaft, bands 3 and 4) and teaches them through the jobs
+the game already has:
+
+- **A letter** (`amt-einladung`, Brief) from the Ausländerbehörde Sternheim, on Kelterburg's board once
+  `won:gym-amboss` (the sixth badge) is won: go to the Bürgeramt in Sternheim's Rathaus with a passport and a photo.
+- **The form** (`amt-antrag`, Formular) on the Bürgeramt's own board, which Frau Siegel opens from a new counter in
+  Sternheim's Rathaus once the letter is paid. Its reading is the form and its tasks are its fields (marital status,
+  registered address, reason for the stay, the signature).
+- **The Bescheid** (`amt-bescheid`, Brief) on Sternheim's board once the form is paid: "by post" to the city where the
+  player applied. Paying it gives the Aufenthaltstitel, a keepsake, and `job:paid:amt-bescheid` is the permit.
+
+No save-format change: jobs already keep their state in flags, so versions 9 to 13 stay free for the Schatten, Sonder
+and Leerstellen work. All the writing is placeholder for Dean to rewrite.
+
+**Why:** a paperwork beat in a language game should teach the language of paperwork, and the board's read-answer-learn
+loop is exactly the shape of a letter and a form. Rejected: a dialog-only beat (it teaches no words and can't ask the
+form's questions). Not reviewed by Dean: the trigger (the sixth badge, not a Shadow milestone yet), the boards, the
+words and all the German.
+
+## D-456: A house in the Brunnengasse, bought with the `buy` dialog effect
+
+Once the permit is through, Maklerin Frau Wohlfahrt sells the little house at Brunnengasse 2, beside the carpenter's
+workshop (Fabian's last letter offers the house next door to his), for 4000 coins.
+
+- **People who come and go by flag.** A map character's new `showFlag` puts them there only once the progress has it,
+  beside `hideFlag`. Two Maklerinnen stand on the house's doorstep: one, until the permit, says she may not sell
+  without it; the other, from the permit until `home:sternheim`, sells. Standing on the doorstep, she is the door's
+  lock, so the house needs no gate.
+- **`buy`** (a dialog effect) pays `count` coins for `label` and sets `flag`. The dialog asks first, as taking a monster
+  does; when the player can't pay, none of the dialog's effects run and its once flag isn't set, so they can come back.
+- 4000 coins is about what the jobs of one region pay (about 240 coins a job on average).
+
+**Why:** buying is a story beat, not a shop line, and a lock that is a person reads better than a gate bar on a front
+door. Not reviewed by Dean: the price, the street and the Maklerin.
+
+## D-457: Home is an area with keepsakes on show and a bed that restores Fassung
+
+`sternheim-zuhause` is a one-room haven. Started small, as the story doc's open question 7 (what owning it opens up)
+is still open.
+
+- **Keepsakes on show.** A map's new `displays` list tiles (here four tables along the back wall) that hold `room`
+  keepsakes each; the scene stands one small framed picture on them for each keepsake the player owns, in the pack's
+  order. A sign's new `dialogId` makes a tile usable (its `text` is then the hint), and the shelf's dialog runs the new
+  `keepsakes` effect, which tells each keepsake owned on a page of its own.
+- **Resting restores Fassung.** The bed's dialog runs the new `rest` effect: `LexiferaGame.RestoreFassung`, then home
+  is where the player wakes after a lost fight. Fassung is the Schatten's health and doesn't exist yet, so today
+  `RestoreFassung` heals the team; it is the one seam the Schatten work changes.
+- `LEXIFERA_COINS` gives coins for tests and screenshots.
+
+**Why:** the home makes the move real, and keepsakes from the whole journey give it a reason to come back to. Not
+reviewed by Dean: the room, the pictures standing in for each keepsake's look, and that resting heals the team until
+the Schatten lands.
 ## D-458: Every German definition stands in for a Leerstelle
 
 Slice S4's content pass in `games/lexifera/docs/technical-plan-schatten-and-sonder.md`. Story

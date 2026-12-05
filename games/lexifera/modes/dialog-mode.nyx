@@ -7,6 +7,7 @@ DialogEffect :: import DialogEffect;
 InputSettings :: import InputSettings;
 JobBoardMode :: import JobBoardMode;
 Introductions :: import Introductions;
+Schools :: import Schools;
 Screen :: import Screen;
 ShopMode :: import ShopMode;
 TeamMode :: import TeamMode;
@@ -14,15 +15,17 @@ VaultShopMode :: import VaultShopMode;
 WordColours :: import WordColours;
 
 // A dialog box over the world: one line per page, Enter for the next. When the last page closes the dialog's effects run
-// in order (contract/dialog.nyx): setting a flag, giving a monster, an item or coins, healing the team, or opening a
+// in order (contract/dialog.nyx): setting a flag, giving a monster, an item or coins, buying, healing the team, resting
+// at home, telling the keepsakes, or opening a
 // battle, a shop, a notice board or the team screen in the dialog's place. `extraLines` are pages the game adds after the content's
 // own, such as what a locked gate still wants, and `extraEffects` run after the content's, such as a trainer's battle.
 //
 // A dialog with a `onceFlag` that is already set shows its `repeatLines` and runs no effects: a gift is given once.
+// At the immersion school, a line's English gloss in brackets drops away once the player has its badges (game/schools.nyx).
 // A dialog that introduces something new (an `introduce` effect, game/introductions.nyx) adds that introduction's
 // pages after its own lines, the first time.
 //
-// A dialog whose own effects take a monster or start a challenge asks before it runs them: after the last page comes a
+// A dialog whose own effects take a monster, start a challenge or buy something asks before it runs them: after the last page comes a
 // question ("Take Brotling as your partner?") with a yes and a "Not yet". Not yet, or Esc, closes the dialog with nothing
 // run and no once flag set, so the player can come back. Effects the game adds (a trainer's battle) don't ask.
 //
@@ -47,6 +50,10 @@ public:
         dialog = shown;
         repeating := shown.onceFlag != "" && owner.progress.HasFlag(shown.onceFlag);
         pages = repeating && shown.repeatLines.length() > 0 ? shown.repeatLines : shown.lines;
+        if !shown.id.startsWith(Introductions:::CARD_PREFIX) {
+            badgesWon := owner.BadgesWon().length();
+            pages = pages.map((line: string) -> Schools:::Glossed(line, badgesWon, owner.progress, owner.library));
+        }
         for line in extraLines {
             pages.add(line);
         }
@@ -129,6 +136,11 @@ private:
                 yesLabel = `Take ${name}`;
                 return;
             }
+            if effect.kind == "buy" {
+                question = `Buy ${effect.label} for ${effect.count:d} coins? You have ${game.progress.coins:d}.`;
+                yesLabel = "Buy it";
+                return;
+            }
             if effect.kind == "startChallenge" {
                 name := game.library.FindChallenge(effect.challengeId)?.displayName ?? effect.challengeId;
                 question = `Start ${name} now?`;
@@ -155,6 +167,12 @@ private:
 
     Finish~: () -> void {
         lantern:::modes:::Pop();
+        price := Price(effects);
+        if price > game.progress.coins {
+            game.ShowToast(`That costs ${price:d} coins, and you have ${game.progress.coins:d}.`);
+            game.RefreshPeople();
+            return;
+        }
         if dialog.onceFlag != "" && effects.length() > 0 {
             game.progress.SetFlag(dialog.onceFlag);
         }
@@ -162,6 +180,17 @@ private:
             Run(effect);
         }
         game.RefreshPeople();
+    }
+
+    // What the dialog's `buy` effects cost together.
+    static Price :: (shownEffects: Array<DialogEffect>) -> i32 {
+        total~ i32 = 0;
+        for effect in shownEffects {
+            if effect.kind == "buy" {
+                total += effect.count;
+            }
+        }
+        return total;
     }
 
     Run~: (effect: DialogEffect) -> void {
@@ -187,6 +216,17 @@ private:
             },
             "giveGarment" -> {
                 game.GiveGarment(effect.itemId, `gift:${dialog.id}`);
+            },
+            "buy" -> {
+                game.progress.coins -= effect.count;
+                game.progress.SetFlag(effect.flag);
+                game.ShowToast(`You bought ${effect.label}.`);
+            },
+            "rest" -> {
+                game.RestAtHome();
+            },
+            "keepsakes" -> {
+                lantern:::modes:::Push(new DialogMode(game, { id: "keepsakes", speaker: dialog.speaker, lines: game.KeepsakeLines() }, [], []));
             },
             "giveCoins" -> {
                 game.progress.coins += effect.count;

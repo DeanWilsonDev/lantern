@@ -55,6 +55,8 @@ content/
     dialogs/<id>.calamus      @type Dialog
     garments/<id>.calamus     @type Garment: a piece of clothing for the wardrobe
     pen-pals/<id>.calamus     @type PenPal: someone the pen-pal agency offers to write to
+    schools/<id>.calamus      @type School: a language school the player can apply to
+    people/<id>.calamus       @type Person: a school's teacher, rival or classmate
     backdrops/<id>.calamus    @type BattleBackdrop: what stands around the battle arena
 ```
 
@@ -236,6 +238,45 @@ the same words; the content check refuses any other job that shares a word.
 A letter's `reading` may greet the player with `{Liebe Freundin|Lieber Freund}`: the first form for a woman, the second
 for a man, and both for a save from before the agency.
 
+### School
+
+A language school in the pack's capital. After the pen-pal agency, a new game lists the pack's schools and the player
+applies to one, for good (the flag `school:<id>`). A game without a school, new or saved before the schools, asks.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName`, `headline` | text | Its name, and the line beside it in the list. |
+| `kind` | `evening`, `academy` or `immersion` | How it teaches. |
+| `profile` | list of text | Its letter, read as one paragraph, followed by its teacher, rival and classmates. |
+| `teacherId`, `rivalId` | Person id | Its teacher and the player's rival, both of this school. |
+| `experiencePercent` | whole number [100] | Experience from battles, in percent of the usual. |
+| `tipWordLevel` | whole number [2] | A word's question shows its tip until the word reaches this level; above 2, a question without a tip shows the rule its kind tests. |
+| `glossesUntilBadges` | whole number [-1] | Dialogs drop a line's last bracketed English gloss once this many badges are won; -1 never. |
+| `allyBonusPercent` | whole number [100] | How strongly allies assist, once there are allies. |
+| `classTime` | text | When its classes are held, once there are day parts. |
+| `areaId` | Area id | Its building. |
+| `order` | whole number | Its place in the list. |
+
+### Person
+
+Someone from a school, in the shape Sonder reads its people in. Everyone stands in their school's building (a MapExtras
+file), so the player can meet the other schools' people too.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName`, `sex`, `age`, `headline` | text, `woman` or `man`, whole number, text | Who they are. |
+| `role` | `teacher`, `rival` or `classmate` | What they are at their school. |
+| `school` | School id | Their school. |
+| `languages` | object of whole numbers | Each language they know ("de", "en" …) at a half-CEFR level, 0 to 12; natives 12. |
+| `germanOnly` | true or false [false] | Speaks only German with everyone (the immersion school). |
+| `personality` | object of numbers | Sonder's nine personality values by name, 0 to 1 [0.5]. |
+| `homeAreaId` | Area id | Where they are found. |
+| `scenes` | list | A rival's turns on the journey, in order: `id`, `areaId` ("" anywhere), `afterBadges`, `lines`. |
+
+The latest scene not yet seen whose badges are won plays the next time the player arrives where it happens, and counts
+every scene before it as seen (flags `rival:<id>`). The content check lists a school or person that breaks these rules.
+`tools/schools.py` writes the German pack's schools, people, their dialogs and where they stand from placeholder text.
+
 ### TypeChart
 
 `matchups`, a list of `attacker`, `defender` and `multiplier`. A pair not listed is 1.
@@ -334,11 +375,16 @@ A character is `id`, `displayName`, `x`, `z`, `color`, `accent`, `hair`, `facing
 - `route`: a loop of tiles they walk, waiting when someone is in the way.
 - `definitionId`: drawn as that definition instead of a person.
 - `hideFlag`: gone once the progress has this flag.
+- `showFlag`: there only while the progress has this flag (the rival of the player's school, `school:<id>`, or someone who comes once the story reaches them).
 - `remembered` [false]: drawn pale, most of the way to the paper's white, as the memory vault's monsters are. Walking
   into one starts its challenge.
 
 A tile map may also have `pickups`: bags lying on the ground, each `id` (unique in the map), `x`, `z`, `itemId` and
 `count` [1]. Stepping onto one puts the items in the bag once and sets the flag `picked:<map>:<id>`.
+
+A sign (`signs`: `x`, `z`, `text`, on a wall tile) with a `dialogId` opens that dialog when read, and its `text` is then
+the hint, so a bed or a shelf can be used. `displays` are wall tiles (`x`, `z`, `room` [3]) where the player's keepsakes
+stand on show, one small framed picture each, filled in the order the map lists them.
 
 ### MapExtras
 
@@ -440,7 +486,9 @@ A tree. Every node has a `kind` and an optional `description`, the line the gate
 
 Effects: `setFlag` (`flag`), `collect` (`definitionId`, `level`), `startChallenge` (`challengeId`), `heal` (the whole
 team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveGarment` (`itemId`: a Garment, added to the wardrobe once), `giveCoins` (`count`),
-`shop` (`itemIds` for sale), `team` (swap who travels with the player) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
+`shop` (`itemIds` for sale), `team` (swap who travels with the player), `buy` (`count` coins for `label`, setting
+`flag`; asked first, and nothing runs when the player can't pay), `rest` (at home: Fassung, today the team's health,
+comes back and this spot becomes where the player wakes), `keepsakes` (a page for each keepsake the player owns) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
 
 ### Introduction
 
