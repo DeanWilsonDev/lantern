@@ -4861,6 +4861,32 @@ a man, and both ("Liebe Freundin, lieber Freund") to a save from before the agen
 always said. Every pen pal's second letter opens this way.
 
 **Why:** the greeting is the first place German marks who the reader is, and it is a small, true lesson in itself.
+## D-452: Field lexicons are pack data the endgame's teachers will read
+
+Dean settled the endgame on 2026-12-05: specialist fields come from people through Sonder, the taboo fields from close
+friends and a romantic partner, and idioms and proverbs from archetypes in the vault's depths. Their word lists can be
+written before any of that is built. Stories `field-lexicons-that-never-repeat-a-lexicon-word` and
+`idiom-proverb-and-word-building-content-with-phrase-questions`.
+
+- **A new content type, `FieldLexicon`**, one file per field in `content/packs/german/fields/`. Its words are written
+  like lexicon words (gender, plural, present, Perfekt and Präteritum forms, comparison, an example sentence with its
+  gap), but they are not actions or pool words, so nothing collects or asks them until a person or an archetype teaches
+  them. The file says who teaches it (`teacher`: `person`, `close-friend`, `romantic-partner` or `archetype`) and
+  suggests who (`teachers`). The contract is in `games/lexifera/docs/content-contract.md`.
+- **The everyday fields**, all `person`: Erste Hilfe (Ida, the trainee nurse), Behörden und Amt (a Bürgeramt clerk or
+  Lena), Musiklehre (Pjotr or Geigerin Johanna), Erdgeschichte (a Silberstollen miner), Umwelt und Klima (the
+  Seenplatte research station), Licht und Farbe (Astronomin Vesper or a painter) and Chemie und Periodensystem (a
+  chemistry teacher), 426 words in bands 4 and 5, every one with an example. Chemie and the Periodensystem are one field,
+  since a chemistry teacher teaches both.
+- **No field word repeats the lexicon.** `german_field_lexicons.py` in the project files' `collector/tools` reads the
+  hand-written lists in `lexicon/fields/*.txt`, refuses any headword that is already a lexicon word, a pack action or in
+  another field, checks every example with the lexicon examples' checker, and writes the Calamus files. Many words from
+  the 2026-12-04 coverage count turned out to be in the lexicon now (Notarzt, Verbandskasten, Finanzamt, Mineral,
+  Klimawandel, Teleskop, Kupfer and more), so the lists hold only the holes.
+
+**Why:** the words are the slow part of every field, and writing them now lets E2 and E4 of the Schatten and Sonder plan
+use them as soon as people and archetypes can teach. Not reviewed by Dean: the field names, which words each field holds,
+the teacher suggestions, and the German of the example sentences.
 
 ## D-445: The German pack plays one self, der Schatten
 
