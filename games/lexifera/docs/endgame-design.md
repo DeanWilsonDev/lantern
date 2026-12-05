@@ -5,7 +5,8 @@ as the game doesn't cover them already; and a procedurally generated dungeon in 
 repetition reviews, by spawning only monsters that make you practise the words due for review, with an environment that
 changes every time you enter.
 
-This is the design for approval. Nothing is built yet. Everything stays content-neutral in the code, as the content
+Dean approved this design on 2026-12-04. The memory vault (Part 2) is built (D-412); the field lexicons, legendaries
+and mythics are not yet. Everything stays content-neutral in the code, as the content
 contract asks: fields, words, rooms and monsters are pack data, and the German pack's generator writes them.
 
 ## What is there today

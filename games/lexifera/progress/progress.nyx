@@ -23,7 +23,10 @@ OwnedInstance :: import OwnedInstance;
 //   is mastered once, for every monster.
 // - `wordReviewDue` is the day (Calendar) a mastered lexicon word comes back for review, and `wordReviewStep` how many
 //   reviews it has passed. A word due for review doesn't count as mastered until it is landed again, which sends it
-//   further out (Growth:::ReviewGapDays).
+//   further out (Growth:::ReviewGapDays). A due word missed in the memory vault drops one step and stays due
+//   (`wordReviewLapsed`), and landing it then sends it out by its dropped step's gap.
+// - `memoryStamps` counts the days every due word was passed in the vault (`lastStampDay` the last one), `vaultVisits`
+//   how often the vault was entered, and `practiceFloorsPaid` how many practice floors paid coins on `practiceDay`.
 // - `healAreaId`, `healX`, `healZ` is where the player wakes after their whole party faints: the last place they healed.
 //
 // Flags are plain strings. Content sets its own ("met-rowan"), and the game sets two kinds itself: "won:<challengeId>"
@@ -42,6 +45,12 @@ public:
     wordLandings~ Dictionary<string, f32> = {};
     wordReviewDue~ Dictionary<string, f32> = {};
     wordReviewStep~ Dictionary<string, f32> = {};
+    wordReviewLapsed~ Array<string> = [];
+    memoryStamps~ i32 = 0;
+    lastStampDay~ i32 = -1;
+    vaultVisits~ i32 = 0;
+    practiceDay~ i32 = -1;
+    practiceFloorsPaid~ i32 = 0;
     today~ i32 = 0;
     lexiconSerial~ i32 = 0;
     flags~ Array<string> = [];
@@ -241,9 +250,81 @@ public:
             return;
         }
         guard IsDueForReview(wordId);
+        if wordReviewLapsed.contains(wordId) {
+            wordReviewLapsed.remove(wordId);
+            wordReviewDue[wordId] = f32(today + Growth:::ReviewGapDays(i32(wordReviewStep[wordId])));
+            return;
+        }
         step := Math:::min(i32(wordReviewStep[wordId]) + 1, Growth:::LAST_REVIEW_STEP);
         wordReviewStep[wordId] = f32(step);
         wordReviewDue[wordId] = f32(today + Growth:::ReviewGapDays(step));
+    }
+
+    // A due word was missed: it drops one review step and stays due, to be relearned. A word missed again before it is
+    // relearned drops no further.
+    ReviewMissed~: (wordId: string) -> void {
+        guard IsDueForReview(wordId) && !wordReviewLapsed.contains(wordId);
+        wordReviewStep[wordId] = f32(Math:::max(0, i32(wordReviewStep[wordId]) - 1));
+        wordReviewLapsed.add(wordId);
+    }
+
+    // A word lent in battle was landed: it counts as a landing of the word, and passes its review when it is due.
+    LandLentWord~: (wordId: string) -> void {
+        total := WordLandings(wordId) + 1.0f;
+        wordLandings[wordId] = total;
+        ReviewLanded(wordId, total);
+    }
+
+    // Adds a stamp for today, once a day. Returns the new count, or 0 when today already has one.
+    StampToday~: () -> i32 {
+        guard lastStampDay != today return 0;
+        lastStampDay = today;
+        memoryStamps++;
+        return memoryStamps;
+    }
+
+    // Counts a practice floor towards today's paid ones. True while it is still one of the first `paidPerDay`.
+    PayPracticeFloor~: (paidPerDay: i32) -> bool {
+        if practiceDay != today {
+            practiceDay = today;
+            practiceFloorsPaid = 0;
+        }
+        guard practiceFloorsPaid < paidPerDay return false;
+        practiceFloorsPaid++;
+        return true;
+    }
+
+    // Collected words not mastered yet, in the order they were collected.
+    UnmasteredWords :: () -> Array<string> {
+        unmastered~ Array<string> = [];
+        for wordId in collectedWords {
+            if WordLandings(wordId) < Growth:::LEVEL_THREE_MASTERY {
+                unmastered.add(wordId);
+            }
+        }
+        return unmastered;
+    }
+
+    // How many words will be due tomorrow, those due today and not yet passed included.
+    DueTomorrowCount :: () -> i32 {
+        count~ i32 = 0;
+        for wordId in collectedWords {
+            if wordReviewDue.containsKey(wordId) && i32(wordReviewDue[wordId]) <= today + 1 {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // Takes away every flag that starts with `prefix`.
+    ClearFlagsStartingWith~: (prefix: string) -> void {
+        kept~ Array<string> = [];
+        for flag in flags {
+            if !flag.startsWith(prefix) {
+                kept.add(flag);
+            }
+        }
+        flags = kept;
     }
 
     // How many collected words of `actionType` the player has mastered, not counting those due for review.
