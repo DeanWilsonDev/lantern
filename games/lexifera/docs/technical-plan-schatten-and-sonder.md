@@ -72,20 +72,24 @@ the monster's. The Schatten is, in code terms, the one instance that every colle
 - The party is **one**: `party` holds the Schatten's id. The pack's `partySize` (new, default 6) is 1 for German.
 - **Two kinds of growth run side by side** (Dean, 2026-12-05):
   - **Levels**, from experience as now, drive its **stats**. Health becomes **Fassung** (composure): the same number,
-    renamed everywhere the player sees it. The other stats' names are still being settled with Dean (proposed:
-    Ausdruck, Verständnis, Tempo).
+    renamed everywhere the player sees it. The other stats are Ausdruck, Verständnis and Tempo.
   - **Topic ranks**, from words mastered in each topic, drive its **look** and its **capacity**: a topic's rank decides
     how hard the words and concepts of that topic it can take on (its band in that topic), replacing today's band from
     level and evolution stage.
   - The player wants to level up and to rank up; neither replaces the other.
 - The Schatten **has every topic**. It can use any collected word whose topic rank allows it. Its own defence type is
   question 3.
-- **Its form depends on how the player played.** There is no evolution line: the form is built from the player's topic
-  ranks and the personality from play (S7). The proposal being confirmed with Dean: three layers, a core from the
-  strongest of the 13 topics, accents from the second and third, and a temperament from the personality, recomputed at
-  each Shadow milestone. The final form is whatever those layers are at the last milestone.
+- **Its form depends on how the player played** (Dean, 2026-12-05). There is no evolution line. The form has three
+  layers: a core from the strongest of the 13 topics, accents from the second and third, and a temperament from the
+  personality from play (S7).
+  - It has a **stage per Shadow milestone** (12), which sets how developed the form is.
+  - **Within a stage it shifts live** whenever the strongest topics change: subtly at early stages, when the self is
+    not yet developed, and drastically at the last.
+  - **Mastering every word in the lexicon unlocks the ultimate Schatten**, a unique form as a reward (proposed name:
+    das Selbst, Jung's whole Self). It replaces the endgame's word-building mythic, which no longer makes sense without
+    monsters to collect.
 - **Word slots grow with it**, past four, shown in an ability list (one row per word, scrolling, grouped by topic)
-  instead of the two-by-two grid. The proposal being confirmed: four, plus one a milestone, up to sixteen.
+  instead of the two-by-two grid. Four, plus one a milestone, up to sixteen.
 - **No catching.**
 - **Leerstellen** are the existing definitions with new names and descriptions: a wild encounter is a Leerstelle, beaten
   rather than caught. Beating one counts it as overcome.
@@ -124,14 +128,17 @@ nothing else.
 - Levels keep driving stats with no evolution: `evolvesTo`, `evolveLevel` and the D-361 hold do nothing for a self.
   Mastery still gates progress at the milestone: a milestone needs enough of the region's words mastered, as the region
   gates' `Knows` requirements already ask.
-- Form: at each Shadow milestone the game recomputes the form's layers (core, accents, temperament, once Dean confirms
-  them) from topic ranks and the personality from play, and keeps them in the save; between milestones the look only
-  adds the parts new ranks earn.
+- Form: the stage comes from the milestones passed. The layers (core, accents, temperament) are worked out from the
+  current topic ranks and the personality from play whenever a rank changes, so the form shifts within a stage. How far
+  one shift can move the look grows with the stage: a small weight at stage 1, the whole look at stage 12. The stage and
+  layers are saved, so loading shows the same form.
+- The ultimate form: once every lexicon word is mastered, the Schatten takes a unique form of its own, whatever its
+  layers were. The endgame's word-building mythic (`endgame-design.md`) is retired with it.
 - Look: until Dean's art exists, `world/figures.nyx` builds the Schatten from its shapes, one part per layer and rank
   band (a placeholder that shows growth, not a design). The rules live in pack data (topic, rank band, part), so the art
   replaces the parts without code.
-- Tests: a milestone recomputes the form from ranks; two players with different strongest topics get different cores;
-  a topic rank adds its part.
+- Tests: two players with different strongest topics get different cores; the core changes within a stage when the
+  strongest topic changes, by less at stage 1 than at stage 12; every lexicon word mastered gives the ultimate form.
 
 **S4. Catching becomes collecting words; the compendium's Leerstellen (M, save version 11).** What Leerstellen are is
 still being settled with Dean (his item 5), so this slice waits for that.
@@ -334,10 +341,14 @@ Each has a recommendation; threads will take the recommendation provisionally wh
     fight is two selves talking.
 12. ~~Nets a save already holds~~ Answered: no migration, so no refund is needed.
 
-Settled by Dean on 2026-12-05 (the story thread's item 4): levels drive stats, topic ranks drive the look and which
-words each topic can take on, the final form depends on how the player played, health is Fassung, more than four word
-slots in an ability list, no catching, no save migration. Still being settled there: the stat names, the form's layers,
-the slot count, what Leerstellen are (item 5) and where Sonder lives (item 6, question 7 here).
+Settled by Dean on 2026-12-05 (the story thread's item 4): levels drive stats (Fassung, Ausdruck, Verständnis,
+Tempo), topic ranks drive the look and which words each topic can take on, the form has three layers with a stage per
+milestone and shifts within a stage (subtle early, drastic late), a unique ultimate form for mastering every lexicon word,
+four word slots plus one a milestone up to sixteen in an ability list, no catching, no save migration. The ultimate form
+replaces the word-building mythic. Dean asked for building to start on this (2026-12-05): S1, S2 and S3 are
+unblocked, taking the recommendations for questions 1, 3 and 5 provisionally. Still being settled there: what
+Leerstellen are (item 5, which S4 and S5 wait for) and where Sonder lives (item 6, question 7 here, which Track B waits
+for).
 
 The story doc's own open questions (the twelve milestones, the look, the personality dimensions, the pen pals, the
 schools, the English land, the house, the title) stay open; slices S3, S7, P4 and P6 need their answers before they
