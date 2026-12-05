@@ -210,10 +210,37 @@ Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tut
   points to someone in the world, and a dialog of theirs sets the flag when the player finds them. The board shows the
   job as `kind: title`, offers Read it, and says what is still missing. These are the late game's way-finding: nothing
   marks the place, only the German.
-- **Late boards.** Gastheim (region 9) has eight jobs and 213 words: the menu, a recipe-book riddle, the platform change,
-  a traveller to find in the Kastanienhain, the chestnut festival for Lena Feder of the Sternheimer Rundschau, a
-  complaint letter, the spice rack and the railway embankment. Rewards are unique: a white chef's apron, a blue
-  conductor's cap, and keepsakes (a return ticket, a postcard, a press card) in a new Keepsakes pocket of the bag.
+- **Middle boards (D-430).** Regions 5 to 8 have two boards a town, 56 jobs and 820 words: Weisenburg and its library,
+  Hammerstadt and its Werkhalle, Kelterburg and its Weinkeller, Leuchtenburg and its lighthouse. Most jobs have a reading
+  and questions (an errand list, lost property, a shift, a recipe, interpreting, a timetable, a letter, a notice). Help
+  fades: region 5 glosses every line, region 6 only the stories, regions 7 and 8 are German only and explain in simpler
+  German. Lina writes once a region; Anton and Greta's 1925 letter, Jonas's apprenticeship and Kalle and Oma Hilde's
+  story run across the towns. Rewards are keepsakes and clothing. The middle and late boards split the lexicon by
+  level (D-431).
+- **Late boards.** Every late board has eight jobs of about 200 words, in German only, and its stories run on from town
+  to town: Lena Feder of the Sternheimer Rundschau reports in each one, and Ida the waitress from Gastheim moves to
+  Heilbrunn to train as a nurse.
+  - Gastheim (region 9, 192 words): the menu, a recipe-book riddle, the platform change, a traveller to find in the
+    Kastanienhain, the chestnut festival, a complaint letter, the spice rack and the railway embankment.
+  - Heilbrunn (region 10, 213 words): the doctor's waiting room, the cloudy spring (a building site's drilling), Lena's
+    check of the spa water's claims, the Kurhaus house rules, the herb woman to find on the Gartenhang, Ida's flat
+    hunt and move, and morning exercise in the Kurpark.
+  - Rechtsburg (region 11, 210 words): two Debattierklub debates (a car-free old town, then the great debate on a
+    citizens' budget, where the player builds the speech), the painted scales of Justitia, Lena's poll, a letter to the
+    editor, the lost minutes of 1848 to find in the Wacholderheide, the town's history and the food bank.
+  - Sternheim (region 12, about 200 words): the capital's landmarks, registering at the Bürgeramt, the diversion at
+    the Hauptbahnhof, the town hall clock, Pjotr the violinist's lost music book (a trail to Geigerin Johanna in the
+    Kanalviertel), the Zeitenweg, Lena's front page of the Rundschau and, once that is printed, the theatre premiere.
+    Its keeper is Zeitungsverkäufer Gustav.
+- **Paulina's letters (D-432).** The pen pal writes from Sternheim after every badge. Each letter is a `Brief` job on
+  the board of the town the player reaches next, opening with the badge, about ten words and as hard as that board
+  (the first is held to band 2). Letters 1 to 3 and 8 to 12 are in; 4 to 7 go on the regions 5 to 8 boards. Mastering
+  the last one gives Paulina's bundle of letters, a keepsake.
+  - Rewards are unique: clothing (a chef's apron, a conductor's cap, a straw garden hat, a bathrobe, a judge's robe, a
+    speaker's scarf, a feathered theatre hat, pilgrim's boots) and keepsakes (a return ticket, a postcard, a press card, a bottle of spring water, a newspaper
+    cutting, Ida's spare key, a ballot, a copy of the 1848 minutes) in a new Keepsakes pocket of the bag.
+  - Their words never repeat a middle board's: levels 1 to 3 go to the regions 5 to 8 boards first, and the late
+    generator picks its fill again when one of its frozen stacks shares a word with them.
 - **Content check.** Every board has jobs and a dialog that opens it, every job has a title and words, its pay share is in
   (0, 1], its rule set and reward items exist, and no word is unknown, above the board's band or in two jobs.
 

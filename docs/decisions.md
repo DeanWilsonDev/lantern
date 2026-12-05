@@ -4548,7 +4548,86 @@ infinitive only as um ... zu, the order of time, manner and place only in region
 Präteritum). Not reviewed by Dean: which region each topic sits in, the teachers' names, and leaving Präteritum forms off
 lexicon verbs, which would need a new pack field (left on the feature).
 
-## D-428: Regions 5 to 12 get as much to do as their German needs, and region 12's own areas teach
+## D-428: Lexicon words get example sentences, most common first, asked with a gap
+
+Dean (2026-12-05) asked to fix the gaps the German content audit found; only about 40 of the 10,562 lexicon words had an
+example. Feature `example-sentences-for-the-most-common-lexicon-words`, stories
+`example-sentences-reach-every-place-a-word-is-shown-or-asked` and `examples-for-the-most-common-words-ranks-1-to-1-500`.
+
+- Examples are written by hand in the generator's `lexicon/examples/band-NN.txt` (project files `collector/tools`),
+  one line per word: `id | German with the word's form in [brackets] = English`. They sit beside the topic files, so
+  threads adding words don't touch them. `german_lexicon.load()` merges them, so a full regeneration keeps them, and
+  `apply_lexicon_examples.py` writes them into the pack's lexicon files in place.
+- Words are taken in frequency order: the rank of the headword's most common single-word form (noun, plural, infinitive,
+  an unseparated verb's present forms, participle, adjective) in the hermitdave `de_50k` subtitle list
+  (`lexifera-examples/tools/rank_lexicon.py`). Band 1 is ranks 1 to 1,500 (607 words), band 2 1,501 to 3,000 (611),
+  band 3 3,001 to 5,000 (876). The 2026-12-05 frequency list's lemma ranks were not used: its lemmatiser folded
+  common forms into rare words (war into Ware, an into anhaben).
+- A sentence uses the word in the sense the lexicon glosses, at the band's level (band 1 A1 to A2), in a typical
+  context, with cases varied. `german_lexicon_examples.py` refuses an unknown or repeated id, a gap that isn't a form
+  of the word, a determiner that can't go with the noun's gender in any case, and a missing full stop. Verb forms it
+  can't derive (Präteritum, some imperatives) go in `checked-by-hand.list` after a look.
+- The example gets `gap` and `blanked`. `WordQuestions:::InSentence` asks the blanked sentence under its English, with
+  three other words' gaps of the same kind as wrong choices (capitalised to match when the gap starts the sentence), as
+  kind `example`, so it waits for the "words in sentences" introduction like the hand-written words' example questions.
+  The opponent's sentence-meaning defence already read `example`.
+- The word chooser shows the picked word's example above the list, the words book already showed it, and the vault
+  adds "In a sentence: ..." after a word is recalled or missed.
+
+**Why:** a word met only on its own is hard to keep; seeing it in a sentence, and having to pick it by meaning from a
+sentence, ties it to use. Not reviewed by Dean: the sentences themselves (a sample is in the PR), the frequency bands,
+and the wrong choices coming from other words' gaps, which don't always fit the sentence's grammar.
+
+## D-430: Regions 5 to 8 get two boards a town, and help fades region by region
+
+Dean (2026-12-05) asked for the audit's learning gaps to be closed. Regions 5 to 8 had about 45 activities each and no
+jobs, so each town gets two notice boards of seven jobs: the Schwarzes Brett outside and one in a building that fits the
+town (Weisenburg's library, Hammerstadt's Werkhalle, Kelterburg's Weinkeller, Leuchtenburg's lighthouse). That is 56
+jobs and 820 words, about 200 a region, common words first.
+
+- Kinds mix: word stacks, and jobs with a reading and questions (D-424): Besorgung (an errand list), Fundbüro (lost and
+  found), Schicht (a shift's orders), Rezept, Dolmetschen (between a tourist and a local), Fahrplan, Brief and Aushang.
+- Help fades: region 5 glosses every line in English; region 6 keeps English only in the givers' story lines; regions 7
+  and 8 are German only, and a question's line under it and its explanation say hard words in simpler German.
+- Stories cross towns: Lina writes once a region as the player's pen pal; Jonas, the apprentice from Uhrenberg, builds
+  Kelterburg's festival tent; Anton and Greta's 1925 love letter in Weisenburg's library turns up again on a wine label
+  and in the lighthouse logbook; Kalle and Oma Hilde finally meet at Leuchtenburg's lighthouse.
+- Rewards: 18 keepsakes (postcards, a pocket watch, recipe cards, a ferry ticket, amber, a message in a bottle) and six
+  new garments (scholar's scarf, mountain boots, bobble hat, work jacket, sailor's jumper, captain's cap). The three
+  festival garments that were waiting for a quest (Lederhose, red skirt, green Trachtenhut) are Kelterburg's.
+- Bands: regions 5 and 6 use words up to band 3, regions 7 and 8 up to band 4.
+
+**Why:** the lexicon is about 10,500 words but a run practised about 1,300; the middle regions are where vocabulary has to
+grow from A2 toward B2. Not reviewed by Dean: the texts, the pay (320 to 520 coins) and which garments go where.
+
+## D-431: The middle and late boards split the lexicon by level
+
+The regions 5 to 8 boards and the regions 9 to 12 boards are written by two generators
+(`german_job_boards_middle.py`, `german_job_boards_late.py`, beside `german_jobs.py`). So that no word is in two jobs:
+levels 1 to 3 of every topic go to the middle boards first, and the late boards take what they leave; level 4 of Arbeit,
+Menschen, Natur, Gefühle, Tiere and Freizeit is the middle boards'; the rest of level 4 and all of level 5 are the late
+boards'. The late generator reads the middle file and drops any word it uses.
+
+**Why:** two threads wrote the boards at once, and the content check refuses a word in two jobs. Not reviewed by Dean.
+
+## D-432: Paulina's letters are jobs on the next badge town's board
+
+The pen pal from the quest plan is Paulina from Sternheim. After each badge a letter from her is posted on the board of
+the town the player reaches next, as a `Brief` job (order 100 plus its number, `opensWhen` the badge's
+`won:gym-<id>`), so it waits there like any other job. Its words are picked with the late boards' and never repeat a
+word of another job. Letters 1, 2, 3 and 8 to 12 are in; letters 4 to 7 wait for the regions 5 to 8 boards, which they
+are posted on. The last letter's mastered reward is a keepsake, Paulina's bundle of letters.
+
+- A letter's band is its board's, except the first, which is held to band 2 so the player can read it in Nadelstadt.
+- Sternheim's board (region 12, about 200 words) has the last two letters, beside its own eight jobs: the landmarks,
+  the Bürgeramt, the station diversion, the town hall clock, Pjotr the violinist's lost music book (a trail to Geigerin
+  Johanna in the Kanalviertel), the Zeitenweg, Lena's front page and the premiere at the theatre, which opens after it.
+
+**Why:** a letter that arrives after every badge, harder each time, shows the player how far they have come, and a board
+is where the player already looks for work. Not reviewed by Dean: the letters' boards, that letter 1 is held to band 2,
+and that the replies are the job's practice rather than a written answer.
+
+## D-429: Regions 5 to 12 get as much to do as their German needs, and region 12's own areas teach
 
 The 2026-12-05 content audit counted about 70 activities in each of regions 1 to 4, about 45 in regions 5 to 8 and
 about 35 in regions 9 to 11, and no lessons in region 12's Zeitenweg, Kanalviertel and Katakomben (their lessons were

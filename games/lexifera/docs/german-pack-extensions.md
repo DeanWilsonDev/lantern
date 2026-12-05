@@ -125,7 +125,7 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   Versuch) and the n-Deklination (Frau Kunde), with Märchenerzähler Jakob's fairy-tale sentences in the library;
   region 6's school temporal clauses (Frau Sobald), indirect questions (Herr Ob) and lassen and werden (Frau Lass), with
   Vorarbeiterin Greta's sentences in the Werkhalle. Written by `german_grammar_gaps.py`.
-- More to do in regions 5 to 12 (D-428): route trainers on every wild area, two trainers and a sentence table in
+- More to do in regions 5 to 12 (D-429): route trainers on every wild area, two trainers and a sentence table in
   every cave, two sparring partners in every inn, a word quiz on lexicon words of the area's topics, a meaning sort from
   region 9, an article sort in every town, and five C2.2 lessons with a sentence table in region 12's Zeitenweg,
   Kanalviertel and Katakomben. Written by `german_late_content.py`.
@@ -185,7 +185,7 @@ These are read only by `word-check.nyx` or `gap-fill.nyx`.
 | `article`, `noun`, `plural` | noun Action | word check | "___ Apfel" asks for `der`; the plural goes on the explanation. |
 | `infinitive`, `forms` | verb Action | word check | `forms` has `ich`, `du`, `er`, `wir`, `ihr`, `sie`; the question asks for one subject's form. |
 | `adjective`, `gaps`, `distractors` | adjective Action | word check | Each gap is a `sentence` with `___` and its `english`; the distractors are the wrong choices. |
-| `english`, `example` | every word Action | word check | The meaning, and an example sentence (`de`, `en`) for the defence question and the lesson page. |
+| `english`, `example` | every word Action | word check | The meaning, and an example sentence (`de`, `en`) for the defence question and the lesson page. A lexicon word's example also has `gap` (the word's form in the sentence) and `blanked` (the sentence with `___` there), asked as a tier 1 question of kind `example`, and shown in the words book, the word chooser and after a vault recall. |
 | `questions` | every word Action | word check | The pool: each has a `stage` (its tier), `kind`, `prompt` with `___`, `detail`, `answer`, `choices` and `why`. |
 | `examples` | word Action | word check | More example sentences, each with the `stage` the opponent needs to use it. |
 | `perfekt`, `separablePrefix`, `comparative`, `superlative`, `opposite` | word Action | the generator | Grammar facts the questions were built from, kept for future rule sets. |
