@@ -211,3 +211,25 @@ RIVAL_OUTINGS = {
     "tomasz": ("sternheim-bahnhof", (20, 17), ["monday", "tuesday", "wednesday", "thursday", "friday"], ["morning", "afternoon"], "work", 0.6, 0.7, "loading parcels", "south"),
     "victoria": ("sternheim-markt", (42, 12), ["saturday", "sunday"], ["afternoon", "evening"], "out", 0.2, 0.4, "reading on the market square", "west"),
 }
+
+# Who each person is drawn to (contract/person-attraction.nyx): their own trait tags, the tags they like (or dislike,
+# below 0), the personality they like in someone (the player's is their Schatten's), how easily they find anyone
+# attractive, and the sexes they could fall for (empty: not looking). Teachers don't date their students. Each liked
+# personality sits at least 0.2 from the middle, so a Schatten that is still finding itself draws nobody. Placeholder.
+ATTRACTION = {
+    "herr-brandt": (["ageFaced", "memorableVoice"], {"stillPresence": 0.4}, {"stabilityNeed": 0.7}, 0.2, []),
+    "tomasz": (["imposing", "unremarkablyDressed"], {"highEnergy": 0.6, "unkempt": -0.4}, {"riskTolerance": 0.7, "socialDrive": 0.75}, 0.5, ["woman"]),
+    "rosa": (["soft", "memorableVoice"], {"wellGroomed": 0.3}, {"relationshipPriority": 0.7}, 0.3, []),
+    "kwame": (["imposing", "stillPresence"], {"memorableVoice": 0.5, "restlessPresence": -0.3}, {"relationshipPriority": 0.7, "stabilityNeed": 0.7}, 0.5, ["woman"]),
+    "linh": (["slight", "lowEnergy"], {"stillPresence": 0.6, "highEnergy": -0.3}, {"socialDrive": 0.3, "stabilityNeed": 0.7}, 0.4, ["man", "woman"]),
+    "frau-doktor-kessler": (["wellGroomed", "ageFaced"], {"wellGroomed": 0.5}, {"stabilityNeed": 0.8}, 0.2, []),
+    "victoria": (["strikinglyDressed", "highEnergy"], {"strikingFeature": 0.5, "nondescriptVoice": -0.4}, {"riskTolerance": 0.75, "socialDrive": 0.7}, 0.6, ["man", "woman"]),
+    "hiroshi": (["slight", "nondescriptVoice"], {"stillPresence": 0.5}, {"stabilityNeed": 0.7, "relationshipPriority": 0.7}, 0.4, ["woman"]),
+    "amara": (["strikingFeature", "highEnergy"], {"memorableVoice": 0.6}, {"socialDrive": 0.7, "relationshipPriority": 0.7}, 0.6, ["man"]),
+    "mateo": (["wiry", "restlessPresence"], {"strikinglyDressed": 0.5, "lowEnergy": -0.3}, {"riskTolerance": 0.7, "stabilityNeed": 0.3}, 0.6, ["woman", "man"]),
+    "jonas": (["memorableVoice", "highEnergy"], {"strikinglyDressed": 0.4}, {"socialDrive": 0.8}, 0.4, []),
+    "noa": (["strikingFeature", "unkempt"], {"restlessPresence": 0.5, "wellGroomed": -0.3}, {"riskTolerance": 0.8, "stabilityNeed": 0.3}, 0.6, ["woman", "man"]),
+    "sven": (["memorableVoice", "timeless"], {"strikingFeature": 0.5}, {"socialDrive": 0.75, "stabilityNeed": 0.25}, 0.5, ["woman"]),
+    "yasmin": (["strikinglyDressed", "restlessPresence"], {"highEnergy": 0.6}, {"socialDrive": 0.75, "riskTolerance": 0.7}, 0.6, ["man"]),
+    "pablo": (["youngFaced", "unremarkablyDressed"], {"strikingFeature": 0.6}, {"riskTolerance": 0.75, "relationshipPriority": 0.7}, 0.5, ["man", "woman"]),
+}

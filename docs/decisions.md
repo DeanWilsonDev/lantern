@@ -5602,3 +5602,32 @@ learning German takes a quarter off instead of half (q2).
 **Why:** the plan's P5: a Persona-like reward for closeness that shows in the battles. Not reviewed by Dean: the
 numbers (0.4, 0.3, 25%, a half and a quarter, one tip level), which kinds give what, that the ally is offered rather
 than chosen from the People page, and the lines. All the writing is placeholder.
+
+## D-479: Attraction decides who meets and who could fall for whom; dates make a couple
+
+Slice P6 of the Schatten and Sonder plan, after S7 (D-477) and P5 (D-478). Story `p6-attraction-and-preferences`. Its
+three questions are answered provisionally with the recommendations.
+
+- **Sonder's attraction is built** (`sonder/attraction-profile.nyx`), from the attraction design: each person has trait
+  tags, likes and dislikes of tags, a liked personality, a receptivity and the sexes they could fall for. Physical traits
+  are hand-written for named people; nothing is generated. `enableSocialAttractionSystem` can now be turned on.
+- **First meetings** (q3). When the clock moves, strangers in the player's area may start talking (one quiet conversation),
+  more likely the more one is drawn to the other, when both are there for the same thing, and the lonelier and more
+  outgoing they are. The roll is fixed by the pair and the clock. Areas away from the player meet nobody new yet, and
+  who met whom among the people of the world isn't saved.
+- **Romance is each person's own decision.** Sonder allows a romance only with someone a person could fall for: looking
+  for romance with the other's sex, and drawn to them at least 0.2. With attraction off, anyone could, as before.
+- **The player is read by the Schatten alone** (q1). The player has no traits and no sex in the game, so people's liked
+  personality meets the Schatten's (S7); a Schatten still finding itself draws nobody, since every liked personality
+  in the German pack sits at least 0.2 from the middle. Teachers and Rosa aren't looking for romance.
+- **Dates** (q2). A close friend who could fall for the player, while the player is with nobody, asks after a talk to
+  go out. Each yes is a date: a promise (Sonder's Commitment) that takes a part of the day. Once Sonder allows it (three
+  dates with Ida) they are together, and the People page says so; a friend who couldn't fall for the player is shown as
+  close but not seeing the player that way. One partner at a time.
+- **Taste shifts.** A partner's liked personality moves 2% toward the player's Schatten with every good moment, saved
+  as `sonder.tastes` without a new save format.
+
+**Why:** the plan's P6 and the story doc: romance is optional and everyone has their own preferences, so not everyone
+is into the player, and who the player is in German is what people react to. Not reviewed by Dean: every number, the
+trait tags each person has, who is looking for romance, that people ask the player out rather than the other way round,
+and the lines. All the writing is placeholder.

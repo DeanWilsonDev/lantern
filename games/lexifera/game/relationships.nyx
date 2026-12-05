@@ -1,4 +1,5 @@
 AllyAssist :: import AllyAssist;
+AttractionProfile :: import AttractionProfile;
 ContentLibrary :: import ContentLibrary;
 ConversationTier :: import ConversationTier;
 InteractionEvent :: import InteractionEvent;
@@ -7,6 +8,7 @@ LanguageGrowth :: import LanguageGrowth;
 LanguageLevel :: import LanguageLevel;
 Math :: import standard:::Math;
 PenPal :: import PenPal;
+PersonalityPreference :: import PersonalityPreference;
 PersonalityProfile :: import PersonalityProfile;
 PersonWeek :: import PersonWeek;
 Progress :: import Progress;
@@ -22,6 +24,7 @@ SonderEdges :: import SonderEdges;
 SonderPerson :: import SonderPerson;
 SonderTime :: import SonderTime;
 SonderWorld :: import SonderWorld;
+TraitPreference :: import TraitPreference;
 
 // How someone the player knows stands with them, for the field guide's People page (modes/people-mode.nyx).
 //
@@ -33,6 +36,7 @@ SonderWorld :: import SonderWorld;
 // - `couldBecome` lists the kinds the relationship could change to now, in plain words.
 // - `firstRealTalk` is when the two first really talked ("Tuesday evening"), or "" before they have.
 // - `ally` says what they give in fights when they are the player's ally ("Your ally: …"), or "".
+// - `romance` says how romance stands between them, when it is worth saying ("You are together."), or "".
 // - `theirGerman` says how far someone learning German has come ("A1.2"), or "" for anyone not learning it.
 RelationshipStanding :: data {
     personId: string = "";
@@ -50,6 +54,7 @@ RelationshipStanding :: data {
     firstRealTalk: string = "";
     theirGerman: string = "";
     ally: string = "";
+    romance: string = "";
 }
 
 // Lexifera's people as Sonder sees them (sonder/, the content-neutral social simulation): how the people the player
@@ -74,7 +79,15 @@ RelationshipStanding :: data {
 //   the map character their task names, and nowhere else; someone busy may not stop to talk. Feelings fade a little
 //   with time, and classmates get better at German class by class, both caught up in one step when they're needed.
 // - Relationships change kind on their own: after anything the player does with someone, the first kind Sonder allows
-//   is taken (a rival for someone whose role is rival, else a friend; romance waits for P6), and the game says so.
+//   is taken (a rival for someone whose role is rival, else a friend, and a friend becomes a partner once Sonder
+//   allows it), and the game says so.
+// - Attraction and romance (the plan's P6): everyone's people file says whom they are drawn to (contract/
+//   person-attraction.nyx). Strangers in the player's area may start talking among themselves as time passes. The
+//   player has no traits and no sex in the game, so people read only the Schatten's personality (game/self-personality.nyx):
+//   not everyone could fall for the player. A close friend who could asks, while the player is with nobody,
+//   after a talk to go out; each date is a promise (Sonder's Commitment) and takes a part of the day, and once Sonder
+//   allows it they are together. The player has one partner at a time. A partner's taste drifts toward the player's
+//   Schatten with every good moment, kept in the progress's `tastes`.
 // - Allies (the plan's P5): after a talk, a friend, rival or partner who likes the player enough, and whose personality
 //   puts people first, offers to help in fights. Accepted, they are the player's one ally, saved as `allyId`, and come
 //   along to every fight but the milestones, giving what their kind gives (progress/ally-assist.nyx), scaled by the
@@ -98,6 +111,8 @@ public:
     news~ string = "";
     // The people who offered to help since the player arrived in this area: each offers once a visit.
     offeredHere~ Array<string> = [];
+    // The people who asked the player out since the player arrived in this area: each asks once a visit.
+    askedOutHere~ Array<string> = [];
 
     static PLAYER :: "player";
     static GERMAN :: "de";
@@ -130,6 +145,8 @@ public:
         world.familiarityCeilingWithoutTier = 0.1f;
         world.realConversationTier = 2;
         world.flags.enableSchedulerSystem = true;
+        world.flags.enableRomanticRelationships = true;
+        world.flags.enableSocialAttractionSystem = true;
         SetBadges(badgesWon);
         world.playerProfile = SelfPersonality:::Profile(progress);
         spotOwners = {};
@@ -138,8 +155,13 @@ public:
         roles = {};
         news = "";
         offeredHere = [];
+        askedOutHere = [];
         for file in library.ReadSchoolPeople() {
-            world.AddPerson(FromPeopleFile(file));
+            joining ~= FromPeopleFile(file);
+            if progress.tastes.containsKey(file.id) {
+                joining.attraction = WithTaste(joining.attraction, progress.tastes[file.id]);
+            }
+            world.AddPerson(joining);
             schools[file.id] = file.school;
             roles[file.id] = file.role;
             for task in file.schedule {
@@ -182,6 +204,7 @@ public:
     Arrived~: (areaId: string) -> void {
         talkedHere = [];
         offeredHere = [];
+        askedOutHere = [];
         world.EnterArea(areaId);
     }
 
@@ -241,6 +264,64 @@ public:
                 return {};
             }
         }
+    }
+
+    // Whether `personId` asks the player out now: they are a friend who could fall for the player, the player isn't
+    // with anyone, and they haven't asked this visit.
+    AsksOut~: (personId: string) -> bool {
+        guard world.people.containsKey(personId) && !askedOutHere.contains(personId) return false;
+        found := world.EdgeBetween(personId, PLAYER);
+        guard edge := found return false;
+        guard edge.kind == RelationshipKind:::Friend return false;
+        guard PartnerId() == "" return false;
+        return world.CouldFallFor(personId, PLAYER);
+    }
+
+    // `personId` asked the player out: yes is a date, a promise between them, and the news says when they are together.
+    // Either way they don't ask again this visit.
+    GoOut~: (progress~ Progress, personId: string, accepted: bool) -> void {
+        askedOutHere.add(personId);
+        guard accepted;
+        Fire(progress, personId, InteractionKind:::Commitment, 1.0f);
+    }
+
+    // The player's partner, or "" when they aren't with anyone.
+    PartnerId~: () -> string {
+        for id in world.people.keys() {
+            found := world.EdgeBetween(id, PLAYER);
+            if edge := found {
+                if edge.kind == RelationshipKind:::Romantic {
+                    return id;
+                }
+            }
+        }
+        return "";
+    }
+
+    // How drawn each person who could fall for anyone is to the player, "<id> <attraction>%" with " could" when they
+    // could fall for the player, by id, for the tests; and who met whom at the last move of the clock.
+    DescribeAttraction~: () -> string {
+        described~ string = "";
+        ids := world.people.keys().sort((first: string, second: string) -> first < second);
+        for id in ids {
+            guard world.people[id].attraction.romanticInterest.length() > 0 continue;
+            could := world.CouldFallFor(id, PLAYER) ? " could" : "";
+            line := `${id} ${Percent(world.AttractionTo(id, PLAYER)):d}%${could}`;
+            described = described == "" ? line : `${described}, ${line}`;
+        }
+        return described;
+    }
+
+    FirstContacts :: () -> string {
+        return world.firstContacts.reduce((all: string, contact: string) -> all == "" ? contact : `${all} ${contact}`, "");
+    }
+
+    // How romance stands with `personId`, for the People page.
+    RomanceLine~: (personId: string, kind: RelationshipKind) -> string {
+        guard kind != RelationshipKind:::Romantic return "You are together.";
+        guard kind == RelationshipKind:::Friend return "";
+        guard !world.CouldFallFor(personId, PLAYER) return "";
+        return "You're close, but they don't see you that way.";
     }
 
     // What the ally gives, in plain words, for the People page; "" when `personId` isn't the ally.
@@ -418,7 +499,8 @@ public:
             couldBecome: ChangesFrom(edge.kind, world.EligibleKinds(personId, PLAYER)),
             firstRealTalk: firstRealTalk,
             theirGerman: TheirGerman(personId),
-            ally: AllyLine(progress, library, personId)
+            ally: AllyLine(progress, library, personId),
+            romance: RomanceLine(personId, edge.kind)
         };
     }
 
@@ -534,6 +616,7 @@ private:
     Fire~: (progress~ Progress, personId: string, kind: InteractionKind, intensity: f32) -> bool {
         moved := world.Fire({ instigator: PLAYER, target: personId, kind: kind, intensity: intensity });
         ChangeKindIfAllowed(personId);
+        BecomePartnersIfAllowed(personId);
         Keep(progress, personId);
         return moved;
     }
@@ -558,11 +641,41 @@ private:
         news = `You and ${name} are friends now.`;
     }
 
+    // A friend becomes the player's partner once Sonder allows it, when the player is with nobody else.
+    BecomePartnersIfAllowed~: (personId: string) -> void {
+        found := world.EdgeBetween(personId, PLAYER);
+        guard edge := found;
+        guard edge.kind == RelationshipKind:::Friend && PartnerId() == "";
+        guard world.ChangeKind(personId, PLAYER, RelationshipKind:::Romantic);
+        news = `You and ${world.people[personId].displayName} are together now.`;
+    }
+
     // Copies how `personId` feels about the player into the progress, for the save.
     Keep~: (progress~ Progress, personId: string) -> void {
         found := world.EdgeBetween(personId, PLAYER);
         guard edge := found;
         progress.relationships[Key(personId, PLAYER)] = RecordOf(edge);
+        guard edge.kind == RelationshipKind:::Romantic;
+        taste~ Dictionary<string, f32> = {};
+        for preference in world.people[personId].attraction.personalityPreferences {
+            taste[preference.dimension] = preference.value;
+        }
+        progress.tastes[personId] = taste;
+    }
+
+    // A person's attraction with the personality they like set to a kept taste.
+    static WithTaste :: (attraction: AttractionProfile, taste: Dictionary<string, f32>) -> AttractionProfile {
+        changed~ AttractionProfile = attraction;
+        kept~ Array<PersonalityPreference> = [];
+        for preference in attraction.personalityPreferences {
+            kept.add({
+                dimension: preference.dimension,
+                value: taste.containsKey(preference.dimension) ? taste[preference.dimension] : preference.value,
+                weight: preference.weight
+            });
+        }
+        changed.personalityPreferences = kept;
+        return changed;
     }
 
     RecordOf :: (edge: RelationshipEdge) -> RelationshipRecord {
@@ -625,6 +738,22 @@ private:
             growth.add({ language: learning.language, sessionsPerStep: learning.classesPerStep, cap: learning.cap });
         }
         person.languageGrowth = growth;
+        person.sex = file.sex;
+        likes~ Array<TraitPreference> = [];
+        for tag in file.attraction.likes.keys().sort((first: string, second: string) -> first < second) {
+            likes.add({ tag: tag, weight: file.attraction.likes[tag] });
+        }
+        liked~ Array<PersonalityPreference> = [];
+        for dimension in file.attraction.likesPersonality.keys().sort((first: string, second: string) -> first < second) {
+            liked.add({ dimension: dimension, value: file.attraction.likesPersonality[dimension], weight: 1.0f });
+        }
+        person.attraction = {
+            traits: file.attraction.traits,
+            preferences: likes,
+            personalityPreferences: liked,
+            generalReceptivity: file.attraction.receptivity,
+            romanticInterest: file.attraction.romanticInterest
+        };
         return person;
     }
 

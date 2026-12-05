@@ -278,6 +278,7 @@ MapExtras file), so the player can meet the other schools' people too.
 | `languages` | object of whole numbers | Each language they know ("de", "en" …) at a half-CEFR level, 0 to 12; natives 12. |
 | `germanOnly` | true or false [false] | Speaks only German with everyone (the immersion school). |
 | `personality` | object of numbers | Sonder's nine personality values by name, 0 to 1 [0.5]. |
+| `attraction` | object [none] | Whom they are drawn to: `traits` (their own trait tags, from `AttractionTags:::TRAITS` in contract/person-attraction.nyx), `likes` (tag to -1..1), `likesPersonality` (personality dimension to the value they like, 0 to 1; this is what they read of the player's Schatten), `receptivity` [0.5] and `romanticInterest` ("woman", "man"; empty when not looking for romance). |
 | `homeAreaId` | Area id | Where they are found. |
 | `scenes` | list | A rival's turns on the journey, in order: `id`, `areaId` ("" anywhere), `afterBadges`, `lines`. |
 | `schedule` | list of tasks [none] | Their week; the first task that covers now is what they are doing (below). |
