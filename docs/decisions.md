@@ -5029,3 +5029,29 @@ Dean is wary of Sonder's cost in Nyx (2026-12-05). Story `p1-sonder-core-in-cont
 
 **Why:** cost problems should show up as a failing test, not as a hitch in play. Not reviewed by Dean: the fade rate,
 the budgets, and the Commitment kind.
+
+## D-448: Sonder's week: day parts, weekdays and schedules
+
+Slice P3's core, with no game changes (the game's part waits for the save versions reserved before it). Story
+`p3-day-parts-and-schedules`, taking its question's recommendation provisionally: day parts advanced by activities,
+with weekdays; real days keep driving reviews.
+
+- **One counter.** The world's `dayPart` goes up by one per part of the day; the part, day and weekday are read off it
+  through `SonderCalendar` (four parts and seven weekdays by default, named by the game). `AdvanceDayParts` moves several
+  at once and `AdvanceTo` moves to the next morning (or any part), never zero.
+- **A week of tasks.** A `ScheduledTask` covers some weekdays and some parts of the day (empty lists mean all) and says
+  where (an area and a spot), what (`activityTag`) and how much it matters (`urgency` and `importance`, the design's two
+  axes). The first task covering a part of the week wins; no task means home. With the scheduler off everyone is home.
+- **Who is where is worked out once per person.** For every part of the week, `whereabouts` lists who is in each area,
+  so a new part of the day reads one list instead of walking schedules; a changed schedule redoes only that person
+  (`ScheduleChanged(id)`). The active people are whoever is in the player's area now, not whoever lives there.
+- **Interruptions.** `WillStopFor` compares the interruption's priority with the task's (the larger of urgency and
+  importance), the task's weighed by `0.5 + stabilityNeed`; a social interruption is weighed by
+  `0.5 + relationshipPriority` and by `1 + affinity` towards the one asking. Someone at home always stops, and nothing
+  holds against priority 1.
+- **Timing.** The budget test gives all 300 people a week. On the four-core cloud machine: a part of the day 1.6 ms
+  (budget 4), one schedule changing 0.7 ms (budget 2), everyone's week worked out from nothing 93 ms (budget 200; once,
+  as a game starts, and Lexifera's cast is tens of people, not hundreds).
+
+**Why:** schedules are what make people feel like they have lives, and reading them from a table keeps a part of the
+day as cheap as before. Not reviewed by Dean: the interruption weights and the default calendar names.
