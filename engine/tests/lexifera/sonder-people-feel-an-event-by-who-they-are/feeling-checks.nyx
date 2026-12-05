@@ -1,0 +1,82 @@
+InteractionEvent :: import InteractionEvent;
+InteractionKind :: import InteractionKind;
+SonderCheck :: import SonderCheck;
+SonderEdges :: import SonderEdges;
+SonderTestCast :: import SonderTestCast;
+SonderWorld :: import SonderWorld;
+
+FeelingChecks :: namespace {
+    World :: () -> SonderWorld {
+        world ~= new SonderWorld();
+        world.AddPerson(SonderTestCast:::MakePerson("anxious", "town", SonderTestCast:::Anxious(), SonderTestCast:::Speaks("en", 12)));
+        world.AddPerson(SonderTestCast:::MakePerson("avoidant", "town", SonderTestCast:::Avoidant(), SonderTestCast:::Speaks("en", 12)));
+        world.AddPerson(SonderTestCast:::MakePerson("other", "town", {}, SonderTestCast:::Speaks("en", 12)));
+        world.playerLanguages = SonderTestCast:::Speaks("en", 12);
+        return world;
+    }
+
+    Event :: (from: string, to: string, kind: InteractionKind, intensity: f32) -> InteractionEvent {
+        return { instigator: from, target: to, kind: kind, intensity: intensity };
+    }
+
+    Failures :: () -> i32 {
+        check ~= new SonderCheck();
+        world ~= World();
+
+        world.Fire(Event("other", "anxious", InteractionKind:::Betrayal, 1.0f));
+        world.Fire(Event("other", "avoidant", InteractionKind:::Betrayal, 1.0f));
+        anxiousEdge := world.EdgeBetween("anxious", "other");
+        avoidantEdge := world.EdgeBetween("avoidant", "other");
+        guard anxious := anxiousEdge return 1;
+        guard avoidant := avoidantEdge return 1;
+        check.That(anxious.trust < 0.0001f, "a betrayal collapses an anxious person's trust");
+        check.That(avoidant.trust > 0.15f, "an avoidant person half expected it and still trusts a little");
+        check.That(anxious.affinity < avoidant.affinity, "and likes the betrayer less than the avoidant person does");
+        check.That(world.EdgeBetween("other", "anxious") == null, "a betrayal only moves the one betrayed");
+
+        world.Fire(Event("player", "other", InteractionKind:::Conversation, 1.0f));
+        firstTalk := world.EdgeBetween("other", "player");
+        guard first := firstTalk return check.failures + 1;
+        affinityAfterOne := first.affinity;
+        check.That(affinityAfterOne > 0.0f && first.familiarity > 0.0f, "talking to someone warms them to you and they get to know you");
+        check.That(world.EdgeBetween("player", "other") == null, "the player has no feelings in Sonder");
+        for talk~ i32 = 0; talk < 8; talk++ {
+            world.Fire(Event("player", "other", InteractionKind:::Conversation, 1.0f));
+        }
+        before := first.affinity;
+        world.Fire(Event("player", "other", InteractionKind:::Conversation, 1.0f));
+        check.That(first.affinity - before > affinityAfterOne, "the better two people know each other, the more each talk moves them");
+
+        world.Fire(Event("player", "anxious", InteractionKind:::Conversation, 0.0f));
+        misunderstood := world.EdgeBetween("anxious", "player");
+        guard missed := misunderstood return check.failures + 1;
+        check.Near(missed.affinity, 0.0f, "a conversation the player didn't understand wins no affection");
+        check.That(missed.familiarity > 0.0f, "but they still get to know each other a little");
+
+        world.Fire(Event("player", "avoidant", InteractionKind:::Conversation, 1.0f));
+        understoodByAvoidant := world.EdgeBetween("avoidant", "player");
+        world.Fire(Event("player", "anxious", InteractionKind:::Conversation, 1.0f));
+        guard understood := understoodByAvoidant return check.failures + 1;
+        check.That(missed.affinity > understood.affinity, "an outgoing, anxious person warms faster than a guarded one");
+
+        for gift~ i32 = 0; gift < 12; gift++ {
+            world.Fire(Event("player", "avoidant", InteractionKind:::Gift, 0.2f));
+        }
+        check.That(understood.significantEventLog.length() == 1, "only events that mattered are remembered");
+        for gift~ i32 = 0; gift < 12; gift++ {
+            world.Fire(Event("player", "avoidant", InteractionKind:::Gift, 1.0f));
+        }
+        check.That(understood.significantEventLog.length() == 8, "and only the last eight of them");
+
+        neutral ~= World();
+        neutral.flags.enablePersonalitySystem = false;
+        neutral.flags.enableRelationshipSystem = false;
+        check.That(!neutral.Fire(Event("other", "anxious", InteractionKind:::Betrayal, 1.0f)), "with relationships off, events are ignored");
+        neutral.flags.enableRelationshipSystem = true;
+        check.That(neutral.Problems().length() == 1, "relationships without personality is a problem the world lists");
+        check.That(!neutral.Fire(Event("other", "anxious", InteractionKind:::Betrayal, 1.0f)), "and refuses events while it is listed");
+
+        check.That(SonderEdges:::Change(InteractionKind:::Witness, SonderTestCast:::Anxious()).affinity == 0.0f, "witnessing someone only teaches you about them");
+        return check.failures;
+    }
+}
