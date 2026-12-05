@@ -120,7 +120,7 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   Klippenhöhle is a flooded sea grotto lit by its water and crystals instead of torches. From its pool, `tauchen` dives
   into the Unterwassergrotte, an underwater cave with three divers, a gift and the rarest sea monsters.
 
-- Late grammar brought forward (D-424): region 4's school teaches the order of time, manner and place (Herr Ordnung,
+- Late grammar brought forward (D-427): region 4's school teaches the order of time, manner and place (Herr Ordnung,
   with Schüler Paul's sentence table); region 5's school the full Präteritum (Herr Damals), zu + infinitive (Herr
   Versuch) and the n-Deklination (Frau Kunde), with Märchenerzähler Jakob's fairy-tale sentences in the library;
   region 6's school temporal clauses (Frau Sobald), indirect questions (Herr Ob) and lassen and werden (Frau Lass), with

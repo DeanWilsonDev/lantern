@@ -23,9 +23,13 @@ WordQuestions :: import WordQuestions;
 // - `count`: how many questions (10 when 0).
 // - `landingsPerAnswer`: how many landings a right answer is worth.
 // - `lessonPages`: shown before the first question.
+// - `tasks`: questions written for the job (contract/job.nyx's JobTask), asked first, in order, their choices mixed. A
+//   right one lands each of its `words`. `solvedFlag` is set when every task was answered right.
 PracticeQuestion :: data {
     wordId: string = "";
     question: MoveQuestion = {};
+    taskWords: Array<string> = [];
+    task: bool = false;
 }
 
 WordPracticeSession :: class : BattleSession {
@@ -34,6 +38,9 @@ public:
     questionIndex~ i32 = 0;
     right~ i32 = 0;
     landingsPerAnswer~ f32 = 1.0f;
+    tasks~ i32 = 0;
+    tasksRight~ i32 = 0;
+    solvedFlag~ string = "";
 }
 
 WordPractice :: class {
@@ -60,6 +67,14 @@ public:
             if count <= 0 {
                 count = DEFAULT_COUNT;
             }
+            session.solvedFlag = JsonRead:::Text(parameters, "solvedFlag", "");
+            for task in JsonRead:::Objects(parameters, "tasks") {
+                if asked := Task(task, random) {
+                    session.questions.add(asked);
+                    session.tasks += 1;
+                }
+            }
+            count += session.tasks;
             articlesOpen := !Introductions:::Closed(Introductions:::QUESTION_PREFIX, library.ReadIntroductions(), progress).contains("article");
             words~ Array<string> = [];
             for wordId in JsonRead:::TextList(parameters, "words") {
@@ -104,7 +119,14 @@ public:
         answer := question.choices[question.answerIndex];
         if choice.label == answer {
             practice.right += 1;
-            outcome.landedWords.add({ wordId: asked.wordId, landings: practice.landingsPerAnswer });
+            if asked.task {
+                practice.tasksRight += 1;
+                for wordId in asked.taskWords {
+                    outcome.landedWords.add({ wordId: wordId, landings: practice.landingsPerAnswer });
+                }
+            } else {
+                outcome.landedWords.add({ wordId: asked.wordId, landings: practice.landingsPerAnswer });
+            }
             outcome.messages.add(`Richtig! ${question.why}`);
         } else {
             outcome.messages.add(`Not quite. ${question.why}`);
@@ -118,6 +140,14 @@ public:
             practice.promptDetail = "Done!";
             practice.ShowTally(0, practice.questions.length(), practice.questions.length() - (practice.questionIndex - practice.right), practice.questions.length(), `Right ${practice.right:d}`);
             outcome.messages.add(`${practice.right:d} of ${practice.questions.length():d} right. Every right answer counts toward mastering its word.`);
+            if practice.tasks > 0 && practice.solvedFlag != "" {
+                if practice.tasksRight == practice.tasks {
+                    outcome.setFlags.add(practice.solvedFlag);
+                    outcome.messages.add("Gelöst! You understood all of it.");
+                } else {
+                    outcome.messages.add(`${practice.tasksRight:d} of ${practice.tasks:d} questions about the story right. Read it again and try once more.`);
+                }
+            }
             return { ...outcome, finished: true, won: true };
         }
         Show(practice);
@@ -125,6 +155,22 @@ public:
     }
 
 private:
+    static Task :: (task: Json:::Value, random~ RandomNumbers) -> PracticeQuestion? {
+        choices := JsonRead:::TextList(task, "choices");
+        answerIndex := JsonRead:::Whole(task, "answerIndex", 0);
+        guard choices.length() > 1 && answerIndex >= 0 && answerIndex < choices.length() return null;
+        question := WordQuestions:::Mixed({
+            prompt: JsonRead:::Text(task, "prompt", ""),
+            detail: JsonRead:::Text(task, "detail", ""),
+            choices: choices,
+            answerIndex: answerIndex,
+            why: JsonRead:::Text(task, "why", ""),
+            tier: 1,
+            kind: "task"
+        }, random);
+        return PracticeQuestion { question: question, taskWords: JsonRead:::TextList(task, "words"), task: true };
+    }
+
     // One question about a word: 0 asks what it means, 1 which German word an English one is, 2 a noun's article (when
     // articles are open; else what it means). Its wrong choices come from the other words being practised first, then
     // from the lexicon. Null when the word can't make that question.
