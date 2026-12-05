@@ -109,9 +109,12 @@ public:
     static FIELD_LEXICON_TYPE :: "FieldLexicon";
     static ARCHETYPE_TEACHER :: "archetype";
     static PERSON_TEACHER :: "person";
+    static CLOSE_FRIEND_TEACHER :: "close-friend";
+    static ROMANTIC_PARTNER_TEACHER :: "romantic-partner";
     // The field lexicons whose words are kept as Actions, each handed out only by its teacher: an archetype's phrases
-    // (game/memory-vault.nyx) and a person's specialist words (game/field-lessons.nyx).
-    static TAUGHT_WORD_BY_WORD :: [ARCHETYPE_TEACHER, PERSON_TEACHER];
+    // (game/memory-vault.nyx), a person's specialist words, and a close friend's or a partner's words
+    // (game/field-lessons.nyx).
+    static TAUGHT_WORD_BY_WORD :: [ARCHETYPE_TEACHER, PERSON_TEACHER, CLOSE_FRIEND_TEACHER, ROMANTIC_PARTNER_TEACHER];
     static BIKE_NEED :: "bike";
     static RAMP_GROUND :: "9A7A55";
 
@@ -333,6 +336,31 @@ public:
     }
 
     // The ids of a field lexicon's words, in the order it lists them; none when there is no such field.
+    // Who teaches the field lexicon `fieldId` ("person", "close-friend", "romantic-partner" or "archetype"), or "" when
+    // there is no such field.
+    FieldTeacher :: (fieldId: string) -> string {
+        guard value := Raw(FIELD_LEXICON_TYPE, fieldId) return "";
+        return JsonRead:::Text(value, "teacher", "");
+    }
+
+    // The fields a close friend or a partner teaches, each as its `lessons` block says (contract/field-teaching.nyx):
+    // the partner's first, and among each teacher's the one that needs the least closeness first.
+    ClosenessTeachings :: () -> Array<FieldTeaching> {
+        teachings~ Array<FieldTeaching> = [];
+        for teacher in [ROMANTIC_PARTNER_TEACHER, CLOSE_FRIEND_TEACHER] {
+            ofTeacher~ Array<FieldTeaching> = [];
+            for fieldId in IdsOf(FIELD_LEXICON_TYPE) {
+                guard value := Raw(FIELD_LEXICON_TYPE, fieldId) continue;
+                guard JsonRead:::Text(value, "teacher", "") == teacher continue;
+                ofTeacher.add({ ...ReadTeaching(value, "lessons"), field: fieldId });
+            }
+            for teaching in ofTeacher.sort((first: FieldTeaching, second: FieldTeaching) -> first.minimumFamiliarity < second.minimumFamiliarity) {
+                teachings.add(teaching);
+            }
+        }
+        return teachings;
+    }
+
     FieldWordIds :: (fieldId: string) -> Array<string> {
         ids~ Array<string> = [];
         guard value := Raw(FIELD_LEXICON_TYPE, fieldId) return ids;
@@ -1109,7 +1137,7 @@ public:
             scenes: scenes,
             schedule: schedule,
             languageGrowth: growth,
-            teaches: TeachingOf(value)
+            teaches: ReadTeaching(value, "teaches")
         };
     }
 
@@ -1267,14 +1295,18 @@ private:
         return `${typeName}:${id}`;
     }
 
-    // A person's `teaches` (contract/field-teaching.nyx): nothing when they teach no field.
-    static TeachingOf :: (personValue: Json:::Value) -> FieldTeaching {
-        guard teaching := Json:::get(personValue, "teaches") return {};
+    // A person's `teaches`, or a close friend's or partner's field's `lessons` (contract/field-teaching.nyx): the
+    // defaults when it is missing.
+    static ReadTeaching :: (value: Json:::Value, key: string) -> FieldTeaching {
+        guard teaching := Json:::get(value, key) return {};
         guard Json:::isObject(teaching) return {};
+        defaults: FieldTeaching = {};
         return {
             field: JsonRead:::Text(teaching, "field", ""),
-            tier: JsonRead:::Whole(teaching, "tier", 3),
-            wordsPerLesson: JsonRead:::Whole(teaching, "wordsPerLesson", 4),
+            tier: JsonRead:::Whole(teaching, "tier", defaults.tier),
+            wordsPerLesson: JsonRead:::Whole(teaching, "wordsPerLesson", defaults.wordsPerLesson),
+            minimumFamiliarity: JsonRead:::Number(teaching, "minimumFamiliarity", defaults.minimumFamiliarity),
+            minimumAffinity: JsonRead:::Number(teaching, "minimumAffinity", defaults.minimumAffinity),
             offer: JsonRead:::Text(teaching, "offer", "")
         };
     }
