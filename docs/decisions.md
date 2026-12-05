@@ -4594,3 +4594,26 @@ are posted on. The last letter's mastered reward is a keepsake, Paulina's bundle
 **Why:** a letter that arrives after every badge, harder each time, shows the player how far they have come, and a board
 is where the player already looks for work. Not reviewed by Dean: the letters' boards, that letter 1 is held to band 2,
 and that the replies are the job's practice rather than a written answer.
+
+## D-433: Every lexicon word has a job, and mastering a topic pays at each quarter
+
+Dean (2026-12-05): a player should be able to master the whole lexicon, about 10,500 words, and it should be rewarding.
+
+- **Wörterbuch jobs.** After the last badge (`won:gym-vesper`) every town board posts jobs for Das Große Sternheimer
+  Wörterbuch, from the lexicon words no other job uses (about 8,400). Each topic belongs to the town that fits it
+  (Kleidung and Zuhause in Nadelstadt, Zeit in Uhrenberg, Essen in Gastheim, Wissen and Stadt in Sternheim, ...). A
+  stack is about 30 words, common words first (the frequency list), and a town's topics take turns, so its board's six
+  shown jobs mix them. Jobs are generated (`collector/tools/german_lexicon_rest.py`) and their stacks frozen, so they
+  don't move when other boards change.
+- **Milestones.** A pack type `Milestone` (topic, share, lines, title, reward) and the flag `milestone:<id>`. A word
+  counts once its landings reached mastery, so a review coming due doesn't take a milestone back. Back in the world, a
+  milestone reached is announced in a dialog and paid: 25% coins and Goldbrezeln, 50% a Meisternetz, 75% a keepsake
+  page of the dictionary, 100% a piece of clothing and a title ("Meisterbrief: Tiere"). The whole lexicon has its own
+  four, the last a Sternenmantel and the title "Großer Meisterbrief des Wortschatzes"; its flag
+  (`milestone:lexikon-100`) is what the word-building mythic can wait for.
+- The player card shows how much of the lexicon is mastered and the best title earned (the whole lexicon's before a
+  topic's).
+
+**Why:** with every word in some job and a reward at each quarter of a topic, the whole lexicon is always in reach and
+progress shows. Not reviewed by Dean: the town for each topic, stacks of 30, the rewards and the titles, and that the
+Wörterbuch jobs wait for the last badge.

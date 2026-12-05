@@ -234,6 +234,11 @@ Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tut
     cutting, Ida's spare key, a ballot, a copy of the 1848 minutes) in a new Keepsakes pocket of the bag.
   - Their words never repeat a middle board's: levels 1 to 3 go to the regions 5 to 8 boards first, and the late
     generator picks its fill again when one of its frozen stacks shares a word with them.
+- **Learning every word (D-433).** After the last badge every town board posts Wörterbuch jobs from the lexicon words no
+  other job uses, about 8,400 in 280 jobs of about 30, each topic on the board of the town that fits it, common words
+  first. Milestones at 25, 50, 75 and 100% of each topic and of the whole lexicon are announced when the player is back
+  in the world: coins, nets, a dictionary page, then a piece of clothing and a title. The player card shows the lexicon
+  mastered and the title. The generator is `collector/tools/german_lexicon_rest.py`.
 - **Content check.** Every board has jobs and a dialog that opens it, every job has a title and words, its pay share is in
   (0, 1], its rule set and reward items exist, and no word is unknown, above the board's band or in two jobs.
 
