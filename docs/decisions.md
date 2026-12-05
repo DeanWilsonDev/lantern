@@ -4810,7 +4810,85 @@ The onboarding plan promised a page where an introduction can be read again. Sto
 **Why:** an idea taught once in a card is easy to miss or forget, and the notes are where a learner looks it up again.
 Not reviewed by Dean: the tab's name and place, and the stand-in drawing.
 
-## D-452: The residence permit is three notice-board jobs, all in flags
+## D-439: A pen-pal agency picks who writes the letters
+
+The story doc (`games/lexifera/docs/story-and-world-design.md`) makes the pen pal why the player moves to Sternheim, and
+Dean asked for a pen-pal agency at the start that offers a few people to write to. Feature
+`a-pen-pal-agency-and-the-pen-pals-letters`.
+
+- **The agency comes first.** A new game opens the Sternheim Pen-Pal Agency's letter before the player walks off
+  (`modes/agency-mode.nyx`, on the notice board's screen). It is in English, since region 1 is. It asks who the player
+  is (a woman or a man), lists four profiles and shows each in full with "Write to <name>". Esc goes back a step but
+  never past the first, so a game can't start without a pen pal. A game left before answering opens it again.
+- **Four pen pals:** Paulina (19, café worker, the letters there were), Ruben (24, a baker's apprentice), Selin (28, a
+  cellist) and Fabian (34, a carpenter who restores old houses). Two women and two men, of different ages and lives. They
+  are files of a new type, `PenPal` (`content/packs/german/pen-pals/`, `contract/pen-pal.nyx`).
+- **Kept in flags, so the save format doesn't change:** `agency:waiting` until the agency is answered, then
+  `penpal:<id>` and `player:woman` or `player:man` (`game/pen-pals.nyx`).
+- **Saves from before keep Paulina.** A save with none of those flags is from before the agency; its pen pal is Paulina,
+  as it always was, so it loads with nothing taken away. Tests play the same way unless `LEXIFERA_AGENCY` is set.
+
+**Why:** choosing someone to write to already says something about the player, needs no gender rule, and gives the
+journey a person at the end of it. Not reviewed by Dean: the agency's name and wording, offering only "a woman" and "a
+man", the three new people, and asking at the very start rather than after the first town.
+
+## D-440: Letters follow the chosen pen pal and teach the same words
+
+- A Job names its pen pal (`penPal`). A notice board lists a letter only when it is from the player's pen pal; one
+  already taken stays.
+- Letter N of every pen pal is on the same board, opens after the same badge, teaches the same words and pays the same
+  as Paulina's letter N. Only the reading, its questions and the lines around it differ, so the choice changes the story,
+  not the German. The content check lets letters of different pen pals share words and still refuses any other job that
+  shares one. The last letter's mastered reward is each pen pal's own Briefbündel keepsake.
+- Each new run follows Paulina's grammar ramp, a step a letter: the present, the Perfekt, weil and dass, the Präteritum,
+  comparisons and relative clauses, the Passiv, the Konjunktiv II, the Plusquamperfekt with nachdem, indirect speech,
+  the nominal style. Letter 11 is the week the Rathausuhr stopped, seen from each pen pal's corner of Sternheim, and
+  letter 12 invites the player to meet: Ruben's bakery opening, Selin's first solo concert, Fabian's restored house (with
+  the little house next door for sale, ahead of the house the player can buy).
+- Romance stays open. Sonder isn't built, so the letters are warm and personal and assume nothing; a pen pal can end up a
+  friend or more once relationships exist.
+- `games/lexifera/tools/pen_pal_letters.py` writes the new letters from `pen_pal_letter_texts.py`, taking the shared
+  fields from Paulina's files. Any picker that scans `jobs/` for free words must skip every `brief-<pen pal>-*` file,
+  not only Paulina's.
+
+**Why:** every learner should meet the same words whoever they write to, and the letters are the one part of the story
+that is already about a person. Not reviewed by Dean: the three runs' German and stories.
+
+## D-441: Letters greet the player by their sex
+
+A letter's reading can hold `{Liebe Freundin|Lieber Freund}`. The game shows the first form to a woman and the second to
+a man, and both ("Liebe Freundin, lieber Freund") to a save from before the agency, which is what Paulina's second letter
+always said. Every pen pal's second letter opens this way.
+
+**Why:** the greeting is the first place German marks who the reader is, and it is a small, true lesson in itself.
+## D-452: Field lexicons are pack data the endgame's teachers will read
+
+Dean settled the endgame on 2026-12-05: specialist fields come from people through Sonder, the taboo fields from close
+friends and a romantic partner, and idioms and proverbs from archetypes in the vault's depths. Their word lists can be
+written before any of that is built. Stories `field-lexicons-that-never-repeat-a-lexicon-word` and
+`idiom-proverb-and-word-building-content-with-phrase-questions`.
+
+- **A new content type, `FieldLexicon`**, one file per field in `content/packs/german/fields/`. Its words are written
+  like lexicon words (gender, plural, present, Perfekt and Präteritum forms, comparison, an example sentence with its
+  gap), but they are not actions or pool words, so nothing collects or asks them until a person or an archetype teaches
+  them. The file says who teaches it (`teacher`: `person`, `close-friend`, `romantic-partner` or `archetype`) and
+  suggests who (`teachers`). The contract is in `games/lexifera/docs/content-contract.md`.
+- **The everyday fields**, all `person`: Erste Hilfe (Ida, the trainee nurse), Behörden und Amt (a Bürgeramt clerk or
+  Lena), Musiklehre (Pjotr or Geigerin Johanna), Erdgeschichte (a Silberstollen miner), Umwelt und Klima (the
+  Seenplatte research station), Licht und Farbe (Astronomin Vesper or a painter) and Chemie und Periodensystem (a
+  chemistry teacher), 426 words in bands 4 and 5, every one with an example. Chemie and the Periodensystem are one field,
+  since a chemistry teacher teaches both.
+- **No field word repeats the lexicon.** `german_field_lexicons.py` in the project files' `collector/tools` reads the
+  hand-written lists in `lexicon/fields/*.txt`, refuses any headword that is already a lexicon word, a pack action or in
+  another field, checks every example with the lexicon examples' checker, and writes the Calamus files. Many words from
+  the 2026-12-04 coverage count turned out to be in the lexicon now (Notarzt, Verbandskasten, Finanzamt, Mineral,
+  Klimawandel, Teleskop, Kupfer and more), so the lists hold only the holes.
+
+**Why:** the words are the slow part of every field, and writing them now lets E2 and E4 of the Schatten and Sonder plan
+use them as soon as people and archetypes can teach. Not reviewed by Dean: the field names, which words each field holds,
+the teacher suggestions, and the German of the example sentences.
+
+## D-455: The residence permit is three notice-board jobs, all in flags
 
 The story direction (`games/lexifera/docs/story-and-world-design.md`, "The paperwork") puts the residence permit around
 the sixth milestone (B1). Feature `the-residence-permit-and-a-home-in-sternheim`. Every word of the lexicon was already
@@ -4835,7 +4913,7 @@ loop is exactly the shape of a letter and a form. Rejected: a dialog-only beat (
 form's questions). Not reviewed by Dean: the trigger (the sixth badge, not a Shadow milestone yet), the boards, the
 words and all the German.
 
-## D-453: A house in the Brunnengasse, bought with the `buy` dialog effect
+## D-456: A house in the Brunnengasse, bought with the `buy` dialog effect
 
 Once the permit is through, Maklerin Frau Wohlfahrt sells the little house at Brunnengasse 2, beside the carpenter's
 workshop (Fabian's last letter offers the house next door to his), for 4000 coins.
@@ -4851,7 +4929,7 @@ workshop (Fabian's last letter offers the house next door to his), for 4000 coin
 **Why:** buying is a story beat, not a shop line, and a lock that is a person reads better than a gate bar on a front
 door. Not reviewed by Dean: the price, the street and the Maklerin.
 
-## D-454: Home is an area with keepsakes on show and a bed that restores Fassung
+## D-457: Home is an area with keepsakes on show and a bed that restores Fassung
 
 `sternheim-zuhause` is a one-room haven. Started small, as the story doc's open question 7 (what owning it opens up)
 is still open.

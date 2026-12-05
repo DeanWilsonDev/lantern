@@ -44,6 +44,7 @@ content/
     definitions/<id>.calamus  @type Definition
     actions/<id>.calamus      @type Action
     lexicon/<name>.calamus    @type Lexicon: many actions in one file
+    fields/<id>.calamus       @type FieldLexicon: a field's words, taught later by a person or an archetype (read by nothing yet)
     items/<id>.calamus        @type Item
     areas/<id>.calamus        @type Area
     maps/<id>.calamus         @type TileMap
@@ -53,6 +54,7 @@ content/
     skills/<id>.calamus       @type FieldSkill
     dialogs/<id>.calamus      @type Dialog
     garments/<id>.calamus     @type Garment: a piece of clothing for the wardrobe
+    pen-pals/<id>.calamus     @type PenPal: someone the pen-pal agency offers to write to
     backdrops/<id>.calamus    @type BattleBackdrop: what stands around the battle arena
 ```
 
@@ -139,6 +141,29 @@ in the order the lexicon lists them, and an instance uses every collected action
 shared by every instance that can use it. The instance's usable pool actions are kept on it (`poolActionIds`), on top of
 what its learnset teaches.
 
+### FieldLexicon
+
+A field lexicon holds the words of one field that the ordinary lexicon leaves out: a specialist field a person teaches
+through Sonder, a close friend's or a partner's words, or the idioms and proverbs an archetype teaches in the vault's
+depths. Nothing reads it yet; the endgame's people and archetypes will. Its words are not actions or pool words, so
+they are never collected or asked until something teaches them.
+
+| Field | Kind | Meaning |
+| --- | --- | --- |
+| `displayName` | text | The field's name, which is also every word's `type` ("Erste Hilfe"). |
+| `teacher` | text | Who teaches it: `person` (a specialist field), `close-friend`, `romantic-partner` or `archetype`. |
+| `teachers` | text | Who could teach it, a suggestion until the people are settled. |
+| `about` | text | One line on what the field covers. |
+| `words` | list | Words written like a lexicon's, each with an `example`. |
+
+On top of a lexicon word's fields, a field word can carry:
+
+- `register`: how a close friend's or a partner's word sounds: `clinical`, `neutral`, `casual`, `rude` or `offensive`.
+- `phrase`: for an idiom or a proverb, the `gap` a complete-the-phrase question blanks and the phrase `blanked`.
+- `literal` (its word-for-word English) and `meaning` (what it means, in plain German), for an idiom or a proverb.
+
+No field word is a headword of the lexicon, the pack's actions or another field; the generator refuses one that is.
+
 ### WordForms
 
 Optional, one per pack, at `content/packs/<pack>/word-forms`. With it a text box colours each word by how well the
@@ -187,6 +212,24 @@ article and colour on the way. The wardrobe page in the field guide lists what t
 
 A job's reward (`masteredReward` and the rest) may name a `garmentId`, given with the coins and items. The content check
 lists a garment that breaks these rules, and a job, dialog or vault offer that names a garment that doesn't exist.
+
+### PenPal
+
+Someone in the pack's capital the player can write to. A new game opens the pen-pal agency, which asks whether the player
+is a woman or a man and lists the pack's pen pals; the player picks one. A job with `penPal` set is that pen pal's
+letter, and a notice board lists it only when it is from the player's pen pal. Letters of different pen pals may teach
+the same words; the content check refuses any other job that shares a word.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName` | text | Their first name. |
+| `sex` | `woman` or `man` | Who they are, for the agency's "she" or "he". |
+| `age`, `headline` | whole number, text | The line beside their name in the agency's list ("19, café worker"). |
+| `profile` | list of text | What the agency says about them, read as one paragraph. |
+| `order` | whole number | Their place in the agency's list. |
+
+A letter's `reading` may greet the player with `{Liebe Freundin|Lieber Freund}`: the first form for a woman, the second
+for a man, and both for a save from before the agency.
 
 ### TypeChart
 
