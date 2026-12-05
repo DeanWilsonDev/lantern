@@ -10,7 +10,8 @@ OwnedInstance :: import OwnedInstance;
 // which areas are open, coins and items, and their settings. The engine knows none of this; progress/save-file.nyx
 // turns it into the JSON the engine's `lantern:::save` writes.
 //
-// - `instances` is everything caught. `party` holds the ids of the up to six that travel with the player, in order:
+// - `instances` is everything caught (in a self pack, the player's self). `party` holds the ids of the up to six (the
+//   pack's `partySize`) that travel with the player, in order:
 //   the first healthy one fights first. The rest wait at the inn.
 // - `seen` lists every definition met, caught or not, and `caught` every definition ever owned (an evolved monster keeps
 //   its earlier form caught), for the compendium.
@@ -80,6 +81,30 @@ public:
     // for the save slots on the title menu.
     playSeconds~ f32 = 0.0f;
     savedAt~ string = "";
+    // What the pack says about the party, set by UsePack when a game starts or loads; not saved. `partySize` is how many
+    // travel with the player, and `selfDefinitionId` the pack's self ("" for a collector pack).
+    partySize~ i32 = Growth:::PARTY_SIZE;
+    selfDefinitionId~ string = "";
+
+    UsePack~: (selfId: string, size: i32) -> void {
+        selfDefinitionId = selfId;
+        partySize = Math:::max(1, size);
+    }
+
+    IsSelf :: (definitionId: string) -> bool {
+        return selfDefinitionId != "" && definitionId == selfDefinitionId;
+    }
+
+    // The player's self, the first instance of the pack's self definition; null in a collector pack.
+    Self :: () -> OwnedInstance? {
+        guard selfDefinitionId != "" return null;
+        for instance in instances {
+            if instance.definitionId == selfDefinitionId {
+                return instance;
+            }
+        }
+        return null;
+    }
 
     Owns :: (definitionId: string) -> bool {
         for instance in instances {
@@ -105,11 +130,40 @@ public:
         };
         nextInstanceId++;
         instances.add(instance);
-        if party.length() < Growth:::PARTY_SIZE {
+        if party.length() < partySize {
             party.add(instance.id);
         }
-        Catch(definition.id);
+        if IsSelf(definition.id) {
+            See(definition.id);
+        } else {
+            Catch(definition.id);
+        }
         return instance.id;
+    }
+
+    // For tests and showcases in a self pack: raises the self (added at `level` when there is none) to at least `level`,
+    // at full health, and teaches it what `definition`'s learnset teaches by then, as if it had met that definition.
+    // Returns the self's id.
+    GrowSelfAsIf~: (definition: Definition, level: i32, selfDefinition: Definition) -> i32 {
+        if Self() == null {
+            Add(selfDefinition, level, "debug", false);
+        }
+        guard grown ~= Self() return 0;
+        if level > grown.level {
+            grown.level = level;
+            grown.experience = Growth:::ExperienceForLevel(level);
+        }
+        grown.health = Growth:::MaximumHealthOf(selfDefinition, grown);
+        if !IsSelf(definition.id) {
+            for actionId in definition.LearnedUpTo(level) {
+                if !grown.learnedActionIds.contains(actionId) {
+                    grown.learnedActionIds.add(actionId);
+                }
+            }
+            grown.knownActionIds = Growth:::WithLearned(grown.knownActionIds, definition.ActionsAt(level));
+        }
+        Store(grown);
+        return grown.id;
     }
 
     OwnsGarment :: (garmentId: string) -> bool {
@@ -183,7 +237,9 @@ public:
     RecordWhatIsOwned~: (library: ContentLibrary) -> void {
         ShareLexicon(library);
         for instance in instances {
-            Catch(instance.definitionId);
+            if !IsSelf(instance.definitionId) {
+                Catch(instance.definitionId);
+            }
             guard definition := library.FindDefinition(instance.definitionId) continue;
             for wordId in Growth:::Learned(instance, definition) {
                 SeeWordIn(wordId, "");
@@ -412,10 +468,11 @@ public:
         for index~ i32 = 0; index < instances.length(); index++ {
             instance~ OwnedInstance = instances[index];
             guard definition := library.FindDefinition(instance.definitionId) continue;
-            band := Growth:::PoolLevel(instance, definition);
-            key := `${definition.type}:${band:d}`;
+            isSelf := IsSelf(definition.id);
+            band := isSelf ? Growth:::SelfPoolLevel(instance.level) : Growth:::PoolLevel(instance, definition);
+            key := isSelf ? `self:${band:d}` : `${definition.type}:${band:d}`;
             if !usableByBand.containsKey(key) {
-                usableByBand[key] = UsableWords(library, definition.type, band);
+                usableByBand[key] = isSelf ? UsableWordsOfAnyTopic(library, band) : UsableWords(library, definition.type, band);
             }
             usable := usableByBand[key];
             fresh~ Array<string> = [];
@@ -472,6 +529,24 @@ public:
             }
         }
         return usable;
+    }
+
+    // The collected words of every topic at most band `maximumLevel`, in the order they were collected: what a self may
+    // use.
+    UsableWordsOfAnyTopic :: (library: ContentLibrary, maximumLevel: i32) -> Array<string> {
+        usable~ Array<string> = [];
+        for wordId in collectedWords {
+            if library.IsPoolWord(wordId) && library.PoolWordLevel(wordId) <= maximumLevel {
+                usable.add(wordId);
+            }
+        }
+        return usable;
+    }
+
+    // The hardest lexicon word `instance` may use: a self's band, or a monster's.
+    BandOf :: (instance: OwnedInstance, definition: Definition) -> i32 {
+        guard IsSelf(definition.id) return Growth:::PoolLevel(instance, definition);
+        return Growth:::SelfPoolLevel(instance.level);
     }
 
     IndexOfInstance :: (instanceId: i32) -> i32 {
@@ -531,7 +606,7 @@ public:
         guard !party.contains(instanceId);
         if partyIndex >= 0 && partyIndex < party.length() {
             party[partyIndex] = instanceId;
-        } else if party.length() < Growth:::PARTY_SIZE {
+        } else if party.length() < partySize {
             party.add(instanceId);
         }
     }
