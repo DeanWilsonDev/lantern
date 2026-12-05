@@ -179,7 +179,7 @@ public:
                 choices.add({ id: "menu:run", label: "Run", kind: "run" });
             },
             Fight -> {
-                for actionId in battle.team[battle.active].instance.knownActionIds {
+                for actionId in MoveOrder(battle) {
                     choices.add(battle.moveChoices.containsKey(actionId) ? battle.moveChoices[actionId] : { id: `move:${actionId}`, label: actionId });
                 }
                 choices.add({ id: BACK, label: "Back", kind: "back" });
@@ -500,7 +500,7 @@ private:
         for actionId in opponent.definition.LearnedUpTo(opponent.instance.level) {
             guard !known.contains(actionId) continue;
             player.instance.learnedActionIds.add(actionId);
-            player.instance.knownActionIds = Growth:::WithLearned(player.instance.knownActionIds, [actionId]);
+            player.instance.knownActionIds = Growth:::WithLearnedIn(player.instance.knownActionIds, [actionId], Growth:::SlotsOf(player.instance));
             action := FindAction(actionId, library);
             result~ BattleOutcome = WithLine(outcome, `${player.Name()} picked up a word from ${opponent.Name()}: ${action.displayName}!`);
             if check := battle.moveCheck {
@@ -592,7 +592,7 @@ private:
                 fresh.add(actionId);
             }
         }
-        player.instance.knownActionIds = Growth:::WithLearned(player.instance.knownActionIds, fresh);
+        player.instance.knownActionIds = Growth:::WithLearnedIn(player.instance.knownActionIds, fresh, Growth:::SlotsOf(player.instance));
         result.messages.add(`What? ${before} is evolving!`);
         result.messages.add(`${before} became ${next.displayName}!`);
         if check := battle.moveCheck {
@@ -720,11 +720,14 @@ private:
     }
 
     // A move's damage: its power times the attacker's attack at its level, over 5, times the type chart's multiplier,
-    // raised or lowered by the attacker's attack stage and the defender's guard.
+    // raised or lowered by the attacker's attack stage and the defender's guard. A self's rank in the word's topic adds
+    // to it (Growth:::WordTopicBonus), and a self's understanding takes some of a word aimed at it.
     static Damage :: (attacker: Fighter, defender: Fighter, action: Action, multiplier: f32) -> f32 {
         master := Growth:::IsWordMaster(attacker.instance, attacker.definition) ? Growth:::WORD_MASTER_BONUS : 1.0f;
-        attack := Growth:::AttackOf(attacker.definition, attacker.instance) * WordEffects:::AttackMultiplier(attacker) * master;
-        return Math:::max(1.0f, Math:::round(action.power * attack / 5.0f * multiplier * WordEffects:::GuardMultiplier(defender)));
+        topic := 1.0f + Growth:::WordTopicBonus(attacker.instance, action.type);
+        attack := Growth:::AttackOf(attacker.definition, attacker.instance) * WordEffects:::AttackMultiplier(attacker) * master * topic;
+        understood := Growth:::UnderstandingShare(defender.definition, defender.instance.level);
+        return Math:::max(1.0f, Math:::round(action.power * attack / 5.0f * multiplier * WordEffects:::GuardMultiplier(defender) * understood));
     }
 
     static Effectiveness :: (multiplier: f32) -> string {
@@ -782,8 +785,8 @@ private:
                 if battle.featuredActionId != "" {
                     battle.promptDetail = `Bonus word: ${FindAction(battle.featuredActionId, library).displayName}. Its hardest sentence, for half as much damage again.`;
                 }
-                battle.expectedChoice = StrongestMove(battle, library);
                 LabelMoves(battle, library);
+                battle.expectedChoice = StrongestMove(battle, library);
             },
             (AttackQuestion || DefenceQuestion) -> {
                 battle.prompt = battle.question.prompt;
@@ -828,11 +831,40 @@ private:
         }
     }
 
-    // The index of the move that does the most damage to the opponent: power times the type chart's multiplier.
+    // The active fighter's words in the order the Fight list shows them: as chosen for a monster, grouped by topic (in
+    // name order, each keeping the chosen order) for a self, whose list can run to sixteen.
+    static MoveOrder :: (battle: MonsterBattleSession) -> Array<string> {
+        known := battle.team[battle.active].instance.knownActionIds;
+        guard battle.selfDefinitionId != "" && battle.team[battle.active].definition.id == battle.selfDefinitionId return known;
+        topics~ Array<string> = [];
+        for actionId in known {
+            topic := TopicOfMove(battle, actionId);
+            if !topics.contains(topic) {
+                topics.add(topic);
+            }
+        }
+        ordered~ Array<string> = [];
+        for topic in topics.sort((first: string, second: string) -> first < second) {
+            for actionId in known {
+                if TopicOfMove(battle, actionId) == topic {
+                    ordered.add(actionId);
+                }
+            }
+        }
+        return ordered;
+    }
+
+    static TopicOfMove :: (battle: MonsterBattleSession, actionId: string) -> string {
+        guard battle.moveChoices.containsKey(actionId) return "";
+        return battle.moveChoices[actionId].tag;
+    }
+
+    // The index in MoveOrder of the move that does the most damage to the opponent: power times the type chart's
+    // multiplier.
     static StrongestMove :: (battle: MonsterBattleSession, library: ContentLibrary) -> i32 {
         strongest~ i32 = 0;
         strongestScore~ f32 = -1.0f;
-        known := battle.team[battle.active].instance.knownActionIds;
+        known := MoveOrder(battle);
         for index~ i32 = 0; index < known.length(); index++ {
             action := FindAction(known[index], library);
             score~ f32 = action.effect != "" ? 0.0f : action.power * battle.typeChart.Multiplier(action.type, battle.opponents[battle.opponentIndex].definition.type);

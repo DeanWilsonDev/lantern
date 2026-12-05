@@ -4938,4 +4938,38 @@ one step per seven levels (`Growth:::SELF_BAND_LEVELS`), about as fast, and cove
 word scroll read by the Schatten collects one word from each topic in turn, the least collected topic first.
 
 **Why:** a stand-in so S1 plays fairly; slice S2 replaces it with a band per topic from the topic ranks (Dean,
-2026-12-05: ranks decide how hard the words of a topic can be).
+2026-12-05: ranks decide how hard the words of a topic can be). Superseded by D-455.
+
+## D-455: A self's band in each topic comes from the words of it mastered
+
+A self no longer has one band from its level (D-447). Its band in a topic is 1, and one step more at 20, 60, 140 and 260
+mastered words of that topic (`Growth:::SELF_BAND_STEPS`), up to band 5. Every collected word of any topic within that
+topic's band is the self's to use (`Progress.ShareLexicon`, `UsableWordsOfAnyTopic`), and a word scroll collects each
+topic's words up to that topic's band. The self keeps its band and its rank in each topic as numbers
+(`topicBand:<topic>`, `topicRank:<topic>`); its team page's "Topics" list (in place of "What it learns") shows each
+topic's rank, band, and words mastered, collected and in the lexicon. Topic ranks themselves are unchanged (one per 25
+mastered words, D-359).
+
+**Why:** Dean (2026-12-05): levels drive stats, topic ranks decide how hard the words of a topic the Schatten can take
+on. The steps aren't the 25-word ranks because Gesellschaft has 22 band-1 words and Gefühle 23, so a 25-word step would
+never open their band 2. Provisional, not reviewed by Dean: the step sizes.
+
+## D-456: A self fights with four words, and one more per milestone, from an ability list
+
+A self has four word slots and one more for each milestone passed, up to 16 (`Growth:::SlotsOf`, kept as its
+`wordSlots` number). Until the Shadow milestones exist, a milestone is a badge won. When it gains slots they fill with
+its words; after that the player chooses them on the team page as before. In battle, Fight shows a self's words as an
+ability list: one word to a line under a heading for each topic, scrolling, beside the message box with the focused
+word's detail (`battle-ability-panel.chaos`). The number keys still pick the first nine.
+
+**Why:** Dean (2026-12-05): word slots past four, shown in a Persona-like list, four plus one a milestone up to sixteen.
+
+## D-457: A self's stats are Fassung, Ausdruck, Verständnis and Tempo
+
+A self's summary names its stats Ausdruck (attack), Verständnis and Tempo (speed); health is Fassung (D-445).
+Verständnis is new: a definition's `understanding` attribute, growing an eighth a level like attack, and a word aimed at
+the self does 100 / (100 + Verständnis) of its damage. Monsters have none. A self's rank in a topic adds 2% a rank to
+its words of that topic (`Growth:::WordTopicBonus`), where a monster's rank in its own type raises all its words.
+
+**Why:** Dean (2026-12-05) agreed the stat names; with every topic its own, the topic bonus follows the word. Provisional,
+not reviewed by Dean: the Verständnis formula and the Schatten's base 6.
