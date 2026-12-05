@@ -5379,3 +5379,35 @@ milestones change:
 (subtle early, drastic late), and das Selbst for every lexicon word mastered. Provisional, not reviewed by Dean: the
 parts each topic adds (a placeholder until his art), the accent stages and the tint. `LEXIFERA_SELF_FORM_PROBE` lets a
 test compare forms without playing that far.
+## D-473: Archetypes in the memory vault's depths teach idioms and proverbs
+
+Slice E4 of `games/lexifera/docs/technical-plan-schatten-and-sonder.md` (Track C). Dean (2026-12-05): idioms and proverbs
+come from archetypes in the vault's depths, fought as a self, which teach them on their defeat. Story
+`e4-archetypes-in-the-vault-s-depths`.
+
+- **The phrases are words.** A field lexicon whose `teacher` is "archetype" (Redewendungen, Sprichwörter; D-454) has its
+  words loaded as Actions too (`ContentLibrary.AddFieldPhrases`), in no topic's pool, so only their archetype hands
+  them out. Once taught they are collected (source `archetype:<id>`), practised on practice floors and reviewed in the
+  vault like any lexicon word.
+- **Archetypes are vault content** (`MemoryVaultSettings.archetypes`, `VaultArchetype`): a field, the floors of a
+  visit it stands on (`firstFloor`, then every `every`th), how many phrases one defeat teaches (`teaches`), its
+  keepsakes and greeting. On its floor, while its field has phrases the player hasn't collected, it stands in the stairs
+  room with the next `teaches` of them, in the field's order; the first matching archetype wins. It doesn't bar the
+  stairs. German: der Schelm (Redewendungen) on floors 3, 6, 9 and on, der alte Weise (Sprichwörter) on 5, 10, 15,
+  six phrases and 40 keepsakes a defeat, so 9 and 7 defeats teach the two fields.
+- **Its battle is `memory-recall` with `teaching` set**, drawn as the pack's self at the Schatten's level: its greeting,
+  a lesson page per phrase (the phrase, its English, what it says word for word and its plain-German meaning), then a
+  recall of each, the phrase shown with its `phrase.gap` left out and that word typed, with parries asking what a phrase
+  means between them. Wrong costs Fokus as in any memory; nothing it asks passes or fails a review. Beaten, it pays its
+  keepsakes, the player keeps its phrases (`BattleOutcome.collectWordIds`), and it leaves the floor.
+- **A taught phrase in an ordinary memory** is asked the same way: the gap word typed, under the phrase's English.
+- The content check refuses an archetype whose field doesn't exist or isn't an archetype's, or whose floors or count
+  are below 1. Debug `Vault/Archetype` and `Vault/WordSources`; showcase `vault:3:archetype`.
+- Content from `collector/tools/german_vault_archetypes.py` in the project files, run last by `generate_german_pack.py`.
+- Tests: `the-schelm-teaches-idioms-in-the-vaults-depths`,
+  `a-taught-idiom-comes-back-in-the-vault-asked-by-its-missing-word`.
+
+**Why:** an archetype is a lesson the vault gives as a reward for going deep, and keeping its phrases as ordinary words
+means the existing reviews keep them alive. Provisional, not reviewed by Dean (card questions q1 to q3): the floors, six
+phrases a defeat, the gap-word recall, the names and greetings, and archetypes drawn with the Schatten's figure until
+they have their own.
