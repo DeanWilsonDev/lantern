@@ -245,7 +245,7 @@ applies to one, for good (the flag `school:<id>`). A game without a school, new 
 | `profile` | list of text | Its letter, read as one paragraph, followed by its teacher, rival and classmates. |
 | `teacherId`, `rivalId` | Person id | Its teacher and the player's rival, both of this school. |
 | `experiencePercent` | whole number [100] | Experience from battles, in percent of the usual. |
-| `tipWordLevel` | whole number [2] | A word's question shows its tip until the word reaches this level. |
+| `tipWordLevel` | whole number [2] | A word's question shows its tip until the word reaches this level; above 2, a question without a tip shows the rule its kind tests. |
 | `glossesUntilBadges` | whole number [-1] | Dialogs drop a line's last bracketed English gloss once this many badges are won; -1 never. |
 | `allyBonusPercent` | whole number [100] | How strongly allies assist, once there are allies. |
 | `classTime` | text | When its classes are held, once there are day parts. |

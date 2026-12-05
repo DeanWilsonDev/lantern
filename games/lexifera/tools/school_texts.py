@@ -36,7 +36,7 @@ SCHOOLS = [
         ],
         "areaId": "sternheim-schule",
         "classTime": "morning",
-        "tipWordLevel": 4,
+        "tipWordLevel": 3,
         "order": 2,
     },
     {

@@ -4973,6 +4973,9 @@ late. No region 1 to 3 content was edited: the rival comes from a MapExtras file
 
 The school's effects are fields on its content, read through `game/schools.nyx`. The Sprachhaus drops a dialog line's
 last bracketed English gloss once one badge is won (provisional: region 1 stays readable) and pays 125% experience; the
-Akademie keeps a word's tip until word level 4 instead of 2; the Volkshochschule's allies assist at 150% and its classes
-are in the evening, for when allies and day parts exist. The experience and tip effects are wired into battles after the
-Schatten's first slice lands, agreed with that thread, so the two don't edit the battle rules at once.
+Akademie keeps a word's tip until the word is mastered (word level 3) instead of
+level 2, and a question with no tip of its own (the Präteritum, plurals, the Perfekt and the rest) shows the rule its kind
+tests, without the answer; the Volkshochschule's allies assist at 150% and its classes
+are in the evening, for when allies and day parts exist. The experience and tip effects went into the battle rules once
+the Schatten's first slice had landed, as agreed with that thread, so the two didn't edit them at once: the session
+takes both from the school when a battle begins.
