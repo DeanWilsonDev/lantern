@@ -24,8 +24,9 @@ The script is safe to run again. It does three things:
 
 1. Downloads `nox-linux-x86_64.tar.gz` from the `proto-latest` release of `nox-systems-language` and
    `mist-linux-x86_64.tar.gz` from the `main-latest` release of `mist-package-manager`, checks each `.sha256` and
-   unpacks them into `~/.local`. A merge of `staging` into the release branch (or Run workflow on `staging`) publishes
-   those releases, so a Nox or Mist change reaches cloud sessions without anyone repacking. When a download, a checksum
+   unpacks them into `~/.local`. Dean refreshes those releases by hand (each
+   repository's `scripts/release.sh`, or Run workflow on its release branch), so a Nox or Mist change reaches cloud
+   sessions once he releases it, without anyone repacking. When a download, a checksum
    or the platform fails, it builds from source instead (below).
 2. Seeds Mist's cache from the Lantern bundle (below), unless `~/.mist/cache/sources` already exists.
 3. Runs `mist install` in Lantern, which builds SDL3, SDL3_image, SDL3_ttf, cgltf, stb_image and `lantern-native`
