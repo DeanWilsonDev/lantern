@@ -5619,13 +5619,15 @@ held by the allies slice (P5).
   They speak only German with the player.
 - **When a lesson is offered:** at the end of a conversation that counted (one a visit to an area), once the shared
   German reaches the field's tier ("everyday life", five badges, for six fields; "anything", eight, for Chemie),
-  familiarity is at least 20% and affinity at least 15%. The player can say Not now and get the offer again next visit.
+  familiarity is at least 20% and affinity at least 15%. The offer comes once a visit, taken or not; Not now leaves it
+  for the next visit.
 - **A lesson** shows one page a new word (the word with its article, its English, its example sentence and what that
   means), in the field's order, and collects them with the source `person:<id>`. No quiz in the lesson: the words are
   practised and reviewed in the memory vault like every collected word, and the Schatten doesn't fight with them.
 - **The People page** says what each person teaches, how many of its words the player has, and what a lesson still
   waits for. The content check reports a bad field, tier or lesson size, a teacher no dialog talks with, and a person's
-  field nobody teaches.
+  field nobody teaches, and a taught field's word that is also a lexicon word: Behörden und Amt lost ten such words
+  (Bürgeramt, Bescheid and others), which the residence permit's jobs already teach from the lexicon.
 
 **Why:** the plan's E2, with its recommended answers taken provisionally (the card's questions q1 to q5) so the work
 could go on overnight. Not reviewed by Dean: who teaches what, the tiers and thresholds, four words a lesson, one lesson
