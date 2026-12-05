@@ -4578,6 +4578,38 @@ example. Feature `example-sentences-for-the-most-common-lexicon-words`, stories
 sentence, ties it to use. Not reviewed by Dean: the sentences themselves (a sample is in the PR), the frequency bands,
 and the wrong choices coming from other words' gaps, which don't always fit the sentence's grammar.
 
+## D-430: Regions 5 to 8 get two boards a town, and help fades region by region
+
+Dean (2026-12-05) asked for the audit's learning gaps to be closed. Regions 5 to 8 had about 45 activities each and no
+jobs, so each town gets two notice boards of seven jobs: the Schwarzes Brett outside and one in a building that fits the
+town (Weisenburg's library, Hammerstadt's Werkhalle, Kelterburg's Weinkeller, Leuchtenburg's lighthouse). That is 56
+jobs and 820 words, about 200 a region, common words first.
+
+- Kinds mix: word stacks, and jobs with a reading and questions (D-424): Besorgung (an errand list), Fundbüro (lost and
+  found), Schicht (a shift's orders), Rezept, Dolmetschen (between a tourist and a local), Fahrplan, Brief and Aushang.
+- Help fades: region 5 glosses every line in English; region 6 keeps English only in the givers' story lines; regions 7
+  and 8 are German only, and a question's line under it and its explanation say hard words in simpler German.
+- Stories cross towns: Lina writes once a region as the player's pen pal; Jonas, the apprentice from Uhrenberg, builds
+  Kelterburg's festival tent; Anton and Greta's 1925 love letter in Weisenburg's library turns up again on a wine label
+  and in the lighthouse logbook; Kalle and Oma Hilde finally meet at Leuchtenburg's lighthouse.
+- Rewards: 18 keepsakes (postcards, a pocket watch, recipe cards, a ferry ticket, amber, a message in a bottle) and six
+  new garments (scholar's scarf, mountain boots, bobble hat, work jacket, sailor's jumper, captain's cap). The three
+  festival garments that were waiting for a quest (Lederhose, red skirt, green Trachtenhut) are Kelterburg's.
+- Bands: regions 5 and 6 use words up to band 3, regions 7 and 8 up to band 4.
+
+**Why:** the lexicon is about 10,500 words but a run practised about 1,300; the middle regions are where vocabulary has to
+grow from A2 toward B2. Not reviewed by Dean: the texts, the pay (320 to 520 coins) and which garments go where.
+
+## D-431: The middle and late boards split the lexicon by level
+
+The regions 5 to 8 boards and the regions 9 to 12 boards are written by two generators
+(`german_job_boards_middle.py`, `german_job_boards_late.py`, beside `german_jobs.py`). So that no word is in two jobs:
+levels 1 to 3 of every topic go to the middle boards first, and the late boards take what they leave; level 4 of Arbeit,
+Menschen, Natur, Gefühle, Tiere and Freizeit is the middle boards'; the rest of level 4 and all of level 5 are the late
+boards'. The late generator reads the middle file and drops any word it uses.
+
+**Why:** two threads wrote the boards at once, and the content check refuses a word in two jobs. Not reviewed by Dean.
+
 ## D-432: Paulina's letters are jobs on the next badge town's board
 
 The pen pal from the quest plan is Paulina from Sternheim. After each badge a letter from her is posted on the board of
