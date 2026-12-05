@@ -7,6 +7,7 @@ DialogEffect :: import DialogEffect;
 InputSettings :: import InputSettings;
 JobBoardMode :: import JobBoardMode;
 Introductions :: import Introductions;
+Relationships :: import Relationships;
 Schools :: import Schools;
 Screen :: import Screen;
 ShopMode :: import ShopMode;
@@ -29,6 +30,11 @@ WordColours :: import WordColours;
 // question ("Take Brotling as your partner?") with a yes and a "Not yet". Not yet, or Esc, closes the dialog with nothing
 // run and no once flag set, so the player can come back. Effects the game adds (a trainer's battle) don't ask.
 //
+// A conversation (a dialog with `talkWith`) changes how that person feels about the player (game/relationships.nyx).
+// After the last page they ask their `reply` question, with its choices: the player picks one, checked like a move, and
+// understanding brings them closer than a wrong answer does. Without a reply, the talk is small talk. Then, when the
+// player carries the `gift` they would like, the dialog offers it by its German name.
+//
 // Each word of a page is coloured by how well the player's monsters know it (game/word-colours.nyx), worked out once
 // when the page opens; then its words count as seen.
 DialogMode :: class : lantern:::modes:::Mode {
@@ -44,6 +50,8 @@ public:
     question~ string = "";
     yesLabel~ string = "";
     asking~ bool = false;
+    // "" while the pages show, "reply" while the person's question waits for an answer, "gift" while the gift is offered.
+    stage~ string = "";
 
     DialogMode~: (owner~ LexiferaGame, shown: Dialog, extraLines: Array<string>, extraEffects: Array<DialogEffect>) {
         game = owner;
@@ -87,6 +95,33 @@ public:
 
     OnUpdate~: (frameSeconds: f32) -> void {
         game.ui.TickDialogArrow(frameSeconds);
+        if stage == "reply" {
+            picked := game.ui.TakePick();
+            if picked >= 0 {
+                game.ui.SetDialogChoices([]);
+                Answered(picked);
+                return;
+            }
+            if lantern:::input:::IsPressed(InputSettings:::BACK) {
+                game.ui.SetDialogChoices([]);
+                AfterTalk();
+            }
+            return;
+        }
+        if stage == "gift" {
+            picked := game.ui.TakePick();
+            if picked == 1 || lantern:::input:::IsPressed(InputSettings:::BACK) {
+                game.ui.SetDialogChoices([]);
+                AfterGift();
+                return;
+            }
+            if picked == 0 {
+                game.ui.SetDialogChoices([]);
+                game.GiveTo(dialog.talkWith, dialog.gift);
+                AfterGift();
+            }
+            return;
+        }
         if asking {
             picked := game.ui.TakePick();
             if picked == 1 || lantern:::input:::IsPressed(InputSettings:::BACK) {
@@ -104,11 +139,7 @@ public:
             game.ui.CountDialogPage();
             page++;
             if page >= pages.length() {
-                if question != "" {
-                    Ask();
-                    return;
-                }
-                Finish();
+                AfterPages();
                 return;
             }
         }
@@ -148,6 +179,68 @@ private:
                 return;
             }
         }
+    }
+
+    // The pages are read: a conversation asks its question (or counts as small talk), and then the rest follows.
+    AfterPages~: () -> void {
+        if dialog.talkWith == "" {
+            AfterGift();
+            return;
+        }
+        if dialog.reply.choices.length() > 0 {
+            AskReply();
+            return;
+        }
+        game.TalkWith(dialog.talkWith, Relationships:::SMALL_TALK);
+        AfterTalk();
+    }
+
+    AskReply~: () -> void {
+        stage = "reply";
+        game.ui.Show(Screen:::Dialog);
+        pageWords = WordColours:::Words(dialog.reply.prompt, game.library, knownLevels, game.progress);
+        WordColours:::MarkSeen(pageWords, game.library, game.progress);
+        game.ui.SetDialog(dialog.speaker, pageWords, 1, 1);
+        options~ Array<ChoiceView> = [];
+        for index~ i32 = 0; index < dialog.reply.choices.length(); index++ {
+            options.add({ index: index, label: dialog.reply.choices[index] });
+        }
+        game.ui.SetDialogChoices(options);
+    }
+
+    // The player picked an answer to the person's question: right brings them closer, wrong only a little.
+    Answered~: (picked: i32) -> void {
+        right := picked == dialog.reply.answer;
+        game.TalkWith(dialog.talkWith, right ? Relationships:::RIGHT_REPLY : Relationships:::WRONG_REPLY);
+        if !right && dialog.reply.answer >= 0 && dialog.reply.answer < dialog.reply.choices.length() {
+            game.ShowToast(`Not quite. They meant: ${dialog.reply.choices[dialog.reply.answer]}`);
+        }
+        AfterTalk();
+    }
+
+    // After the talk, the gift they would like, when the player carries one.
+    AfterTalk~: () -> void {
+        stage = "";
+        if dialog.gift == "" || game.progress.ItemCount(dialog.gift) == 0 {
+            AfterGift();
+            return;
+        }
+        stage = "gift";
+        name := game.library.FindItem(dialog.gift)?.displayName ?? dialog.gift;
+        game.ui.Show(Screen:::Dialog);
+        pageWords = WordColours:::Words(`${name} verschenken?`, game.library, knownLevels, game.progress);
+        game.ui.SetDialog(dialog.speaker, pageWords, 1, 1);
+        options: Array<ChoiceView> = [{ index: 0, label: `Give ${name}` }, { index: 1, label: "Not now" }];
+        game.ui.SetDialogChoices(options);
+    }
+
+    AfterGift~: () -> void {
+        stage = "";
+        if question != "" {
+            Ask();
+            return;
+        }
+        Finish();
     }
 
     Ask~: () -> void {

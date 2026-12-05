@@ -2,6 +2,7 @@ Json :: import standard:::Json;
 JsonRead :: import JsonRead;
 OwnedInstance :: import OwnedInstance;
 Progress :: import Progress;
+RelationshipRecord :: import RelationshipRecord;
 
 // Saving and loading the progress. The engine (lantern:::save) writes one JSON file per slot, with a type name and a
 // format version beside the value, and hands back the value as JSON. What goes into that JSON is decided here.
@@ -22,9 +23,11 @@ Progress :: import Progress;
 // then gives it the pack's starter clothes and dresses it as a new game is (LexiferaGame.DressNewcomer), so the player
 // looks as they did. Version 9 added each instance's `learnedActionIds`, the words a self picked up from opponents, for
 // the German pack's move from a team of monsters to one self, der Schatten; nothing older is loaded any more (Dean,
-// 2026-12-05: no saves that matter yet), so an older save starts a new game.
+// 2026-12-05: no saves that matter yet), so an older save starts a new game. Version 10 added `sonder`, how the people
+// the player has met feel (`relationships`, game/relationships.nyx); a version 9 save reads none, which is a player who
+// hasn't talked to anyone yet, so it still loads.
 SaveFile :: namespace {
-    SAVE_FORMAT_VERSION :: 9;
+    SAVE_FORMAT_VERSION :: 10;
     OLDEST_LOADABLE_VERSION :: 9;
     SAVE_TYPE_NAME :: "LexiferaProgress";
 
@@ -117,7 +120,30 @@ SaveFile :: namespace {
             Json:::insert(settings, name, Text(progress.settings[name]));
         }
         Json:::insert(document, "settings", settings);
+        Json:::insert(document, "sonder", SonderJson(progress));
         return Json:::toString(document);
+    }
+
+    // How the people the player has met feel, one relationship each, in the order of their keys.
+    SonderJson :: (progress: Progress) -> Json:::Value {
+        relationships~ Json:::Value = Json:::parseString("[]");
+        keys := progress.relationships.keys().sort((first: string, second: string) -> first < second);
+        for key in keys {
+            record := progress.relationships[key];
+            entry~ Json:::Value = Json:::parseString("{}");
+            Json:::insert(entry, "from", Text(record.fromId));
+            Json:::insert(entry, "to", Text(record.toId));
+            Json:::insert(entry, "affinity", Json:::parseString(`${record.affinity}`));
+            Json:::insert(entry, "trust", Json:::parseString(`${record.trust}`));
+            Json:::insert(entry, "familiarity", Json:::parseString(`${record.familiarity}`));
+            Json:::insert(entry, "exclusivity", Json:::parseString(`${record.exclusivity}`));
+            Json:::insert(entry, "kind", Text(record.kind));
+            Json:::insert(entry, "firstRealConversation", Whole(record.firstRealConversationDayPart));
+            Json:::pushBack(relationships, entry);
+        }
+        sonder~ Json:::Value = Json:::parseString("{}");
+        Json:::insert(sonder, "relationships", relationships);
+        return sonder;
     }
 
     FromJson :: (text: string) -> Progress {
@@ -198,6 +224,21 @@ SaveFile :: namespace {
         if settings := Json:::get(document, "settings") {
             for name in Json:::keys(settings) {
                 progress.settings[name] = JsonRead:::Text(settings, name, "");
+            }
+        }
+        if sonder := Json:::get(document, "sonder") {
+            for entry in JsonRead:::Objects(sonder, "relationships") {
+                record: RelationshipRecord = {
+                    fromId: JsonRead:::Text(entry, "from", ""),
+                    toId: JsonRead:::Text(entry, "to", ""),
+                    affinity: JsonRead:::Number(entry, "affinity", 0.0f),
+                    trust: JsonRead:::Number(entry, "trust", 0.3f),
+                    familiarity: JsonRead:::Number(entry, "familiarity", 0.0f),
+                    exclusivity: JsonRead:::Number(entry, "exclusivity", 0.0f),
+                    kind: JsonRead:::Text(entry, "kind", "acquaintance"),
+                    firstRealConversationDayPart: JsonRead:::Whole(entry, "firstRealConversation", -1)
+                };
+                progress.relationships[`${record.fromId}>${record.toId}`] = record;
             }
         }
         return progress;

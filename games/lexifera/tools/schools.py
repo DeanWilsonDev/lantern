@@ -98,11 +98,19 @@ def render_person(person, home_area_id):
     return lines
 
 
-def render_dialog(speaker, spoken):
+def render_dialog(speaker, spoken, talk_with="", reply=None):
     lines = ["@version 1", "@type Dialog", ""]
     lines.append(f"* speaker : {quoted(speaker)}")
+    if talk_with:
+        lines.append(f"* talkWith : {quoted(talk_with)}")
     lines.append("* lines:")
     lines += text_list(spoken)
+    if reply:
+        prompt, choices, answer = reply
+        lines.append("* reply:")
+        lines.append(f"*   prompt : {quoted(prompt)}")
+        lines.append("*   choices : [" + ", ".join(quoted(choice) for choice in choices) + "]")
+        lines.append(f"*   answer : {answer}")
     return lines
 
 
@@ -185,7 +193,7 @@ def main():
         characters = []
         for index, (person, (x, z)) in enumerate(zip(cast, free_tiles(map_path, extras_name, len(cast)))):
             write(PACK_DIRECTORY / "people" / f"{person['id']}.calamus", render_person(person, school["areaId"]))
-            write(PACK_DIRECTORY / "dialogs" / f"school-{person['id']}.calamus", render_dialog(person["name"], person["lines"]))
+            write(PACK_DIRECTORY / "dialogs" / f"school-{person['id']}.calamus", render_dialog(person["name"], person["lines"], person["id"] if "reply" in person else "", person.get("reply")))
             colour, accent, hair = look_of(person, index)
             characters.append({"id": f"school-{person['id']}", "displayName": person["name"], "x": x, "z": z,
                                "color": colour, "accent": accent, "hair": hair, "facing": "south",
