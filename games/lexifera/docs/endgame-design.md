@@ -5,7 +5,8 @@ as the game doesn't cover them already; and a procedurally generated dungeon in 
 repetition reviews, by spawning only monsters that make you practise the words due for review, with an environment that
 changes every time you enter.
 
-This is the design for approval. Nothing is built yet. Everything stays content-neutral in the code, as the content
+Dean approved this design on 2026-12-04. The memory vault (Part 2) is built (D-412); the field lexicons, legendaries
+and mythics are not yet. Everything stays content-neutral in the code, as the content
 contract asks: fields, words, rooms and monsters are pack data, and the German pack's generator writes them.
 
 ## What is there today
@@ -210,7 +211,7 @@ The Gedächtnisgewölbe (the vault of memory) lies under the Stadtbibliothek in 
 guards the stairs. The library stays a haven; the vault is its own area, which is not a haven, just as gyms aren't
 (D-362). The player opts in by going down the stairs, as with hidden grass and swimming water, and nothing in it
 ambushes: the monsters stand in the rooms and a battle starts only when the player walks into one. The first room is
-always safe, with the way out and a well that heals once per visit.
+always safe, with the way out and a well that refills Fokus once per visit.
 
 ### What spawns: only the words that are due
 
@@ -220,18 +221,26 @@ always safe, with the way out and a well that heals once per visit.
    next 24. The vault is meant to be a place to grind.
 2. It groups them by topic and gives each group of one to three words of the same topic to one **memory monster**: an existing monster of
    that topic, drawn as a pale, inked "remembered" version, at the party's average level.
-3. The memory monster attacks with its words (the defence questions: read the word, pick its meaning), and **its words
-   are lent to the player's active monster** as bonus words for the battle, whatever that monster's topic. This is the
-   fix for gap 1: any due word can be reviewed with any team.
-4. A memory monster takes damage only from its own lent words. It faints once each of them has been landed, so every
-   battle is exactly the due words, no more.
-5. **Passing and failing.** Landing a lent word passes its review, as now. Missing it fails it: the word drops one review
-   step (14 days becomes 7, for example; Dean agreed, 2026-12-04) and comes back once more on the next floor to be
-   relearned. This is
+3. **The player goes in alone** (Dean, 2026-12-05, D-414). The team waits upstairs: no monster of theirs fights, gains
+   experience or loses health in the vault, so the vault can't over-level a team. The player has **Fokus** in place
+   of health (10 on entering); a wrong answer costs one, the well and the rest spring refill it, and at none the
+   player wakes in the library. Reviews passed stay passed and a missed word stays lapsed. No bag, no catching.
+4. A memory battle (rule set `memory-recall`) has the player **recall** each of the memory's words: it shows the
+   English and the player types the German, a noun with its article (D-415). A keyboard types directly (ae, oe, ue
+   and ss stand for ä, ö, ü and ß); a controller or the mouse uses the on-screen keyboard. Almost right (the right
+   noun with the wrong article, or one letter off) costs nothing and fails nothing, but the word comes round again.
+   A memory is drawn faded and gets its colour back a strand (a word) at a time, whole once every word is recalled.
+   Between recalls the memory **says a word** and the player parries by picking its meaning or its article, or by
+   typing its article in the accusative or dative. The memory is won once every word is recalled, so every battle is
+   exactly the due words, no more.
+5. **Passing and failing.** Recalling a word passes its review. Missing it fails it: the word drops one review
+   step (14 days becomes 7, for example; Dean agreed, 2026-12-04), comes back later in the same memory and once more
+   on the next floor to be relearned. This is
    the fix for gap 2, and how card-based review apps treat a lapse.
 
-Normal experience is given on every floor, so the vault is a good place to train a team. Coins are limited (see
-Rewards) so it doesn't replace the routes for money.
+The vault pays no coins, so it doesn't replace the routes for money. It pays its own currency, **keepsakes**, spent at
+the shop the Archivarin keeps in the first room (D-416): word scrolls and packs, and late-game monsters that join at
+level 1, each once, for 1500 to 3500 keepsakes. Unique clothing joins the shop once the wardrobe exists.
 
 ### Generation: different every time
 
@@ -268,8 +277,8 @@ reviews forward, because reviewing early weakens the spacing.
 
 | What | Reward |
 | --- | --- |
-| A memory monster beaten | Coins: 10 plus 4 per band of its words |
-| A chest | A Wortrolle of a topic with due words, a heal item, or a Fachbuch page (once a legendary is caught) |
+| A memory monster beaten | Keepsakes: 10 plus 4 per band of its words |
+| A chest | A Wortrolle of a topic with due words, an item, or a Fachbuch page (once a legendary is caught) |
 | Every due word of the visit passed | A stamp on the Gedächtniskalender, shown in the field guide |
 | Stamps | 7 give a Goldbrezel, 30 a Meisternetz, 100 a Sternennetz. Missing a day never takes stamps away. |
 

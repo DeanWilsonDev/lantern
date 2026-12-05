@@ -177,13 +177,101 @@ rewarding and easy enough. He is the first test: if he learns a lot from the gam
   quota, and no quest word is above the region's band.
 - The German content stays in the generator scripts in project files (`collector/tools/`), as every other region's does.
 
+## Built so far: notice-board jobs
+
+The first kind is in the game: word-stack jobs on the notice boards of Lindenstadt, Steinburg, Quellbad, Nadelstadt,
+Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tutorial village, has no board.
+
+- **Contract.** `contract/job.nyx` holds `Job` and `JobReward`. A job has a board, an order, a giver, its note
+  (`pages`), its words, `payShare` (0.6667), a pay and a mastered reward, `opensWhen`, and its practice (a rule set, a
+  question count and how many landings a right answer is worth). Its state is three flags in order: `job:taken:<id>`,
+  `job:paid:<id>` and `job:mastered:<id>`.
+- **Story.** Every job tells three beats through its giver in the dialog box: `takenLines` (the hook, when it is taken),
+  `paidLines` (the middle, when it pays) and `masteredLines` (the ending, when every word is mastered). Stories cross
+  boards: Oma Lene's brother Kalle sends a letter home from Möwenhafen, and the mill job in Mühlental leads into her
+  cooking.
+- **Board.** A dialog effect `jobs` with a `boardId` opens `modes/job-board-mode.nyx`: the open jobs and their status,
+  then a job's note, its standing, and Take, Practise, Collect and See the words. `game/jobs.nyx` holds the rules.
+- **Practice.** `pack-rules/german/word-practice.nyx` asks quick questions about the job's words (meaning, which German
+  word, and the article once articles are taught), unmastered words first. A right answer lands its word, through the new
+  `BattleOutcome.landedWords`, so it counts toward mastery like a landing in battle. Jobs use 2 landings a right answer;
+  Dean agreed to that (2026-12-05). Lexicon words master at 5 landings (Dean, 2026-12-05), and the pause list's
+  Mastery line turns that between 3 and 10; learnset words stay at 8 (D-425).
+- **Words come back in battle.** A trainer's or wild monster puts up to two of the player's collected words of its
+  topic and band among its moves, due ones first, once bonus words are taught. Understanding one when it is used on
+  the player lands it once, as using it would (Dean, 2026-12-05), so job words are practised in ordinary battles too.
+- **Words come back in the vault.** A job's words are collected like any word, so once mastered they come up for
+  review on the memory vault's floors (D-412). Before that, a practice floor (one with nothing due) takes the unmastered
+  words of jobs taken and not finished first, so the vault helps finish a job (D-413). Defending against a memory's
+  word lands nothing there: a vault review is passed or failed only by using the word.
+- **Jobs that must be solved (D-424).** A job can carry `tasks`: questions about its `reading` (a menu, a timetable, a
+  letter, a newspaper page) that its practice asks first, their choices mixed. Answering every one right sets
+  `job:solved:<id>`, and a job with tasks pays only once it is solved. A job with `solvedInWorld` is a trail: its reading
+  points to someone in the world, and a dialog of theirs sets the flag when the player finds them. The board shows the
+  job as `kind: title`, offers Read it, and says what is still missing. These are the late game's way-finding: nothing
+  marks the place, only the German.
+- **Middle boards (D-430).** Regions 5 to 8 have two boards a town, 56 jobs and 820 words: Weisenburg and its library,
+  Hammerstadt and its Werkhalle, Kelterburg and its Weinkeller, Leuchtenburg and its lighthouse. Most jobs have a reading
+  and questions (an errand list, lost property, a shift, a recipe, interpreting, a timetable, a letter, a notice). Help
+  fades: region 5 glosses every line, region 6 only the stories, regions 7 and 8 are German only and explain in simpler
+  German. Lina writes once a region; Anton and Greta's 1925 letter, Jonas's apprenticeship and Kalle and Oma Hilde's
+  story run across the towns. Rewards are keepsakes and clothing. The middle and late boards split the lexicon by
+  level (D-431).
+- **Late boards.** Every late board has eight jobs of about 200 words, in German only, and its stories run on from town
+  to town: Lena Feder of the Sternheimer Rundschau reports in each one, and Ida the waitress from Gastheim moves to
+  Heilbrunn to train as a nurse.
+  - Gastheim (region 9, 192 words): the menu, a recipe-book riddle, the platform change, a traveller to find in the
+    Kastanienhain, the chestnut festival, a complaint letter, the spice rack and the railway embankment.
+  - Heilbrunn (region 10, 213 words): the doctor's waiting room, the cloudy spring (a building site's drilling), Lena's
+    check of the spa water's claims, the Kurhaus house rules, the herb woman to find on the Gartenhang, Ida's flat
+    hunt and move, and morning exercise in the Kurpark.
+  - Rechtsburg (region 11, 210 words): two Debattierklub debates (a car-free old town, then the great debate on a
+    citizens' budget, where the player builds the speech), the painted scales of Justitia, Lena's poll, a letter to the
+    editor, the lost minutes of 1848 to find in the Wacholderheide, the town's history and the food bank.
+  - Sternheim (region 12, about 200 words): the capital's landmarks, registering at the Bürgeramt, the diversion at
+    the Hauptbahnhof, the town hall clock, Pjotr the violinist's lost music book (a trail to Geigerin Johanna in the
+    Kanalviertel), the Zeitenweg, Lena's front page of the Rundschau and, once that is printed, the theatre premiere.
+    Its keeper is Zeitungsverkäufer Gustav.
+- **Paulina's letters (D-432).** The pen pal writes from Sternheim after every badge. Each letter is a `Brief` job on
+  the board of the town the player reaches next, opening with the badge, about ten words and as hard as that board
+  (the first is held to band 2). Letters 1 to 3 and 8 to 12 are in; 4 to 7 go on the regions 5 to 8 boards. Mastering
+  the last one gives Paulina's bundle of letters, a keepsake.
+  - Rewards are unique: clothing (a chef's apron, a conductor's cap, a straw garden hat, a bathrobe, a judge's robe, a
+    speaker's scarf, a feathered theatre hat, pilgrim's boots) and keepsakes (a return ticket, a postcard, a press card, a bottle of spring water, a newspaper
+    cutting, Ida's spare key, a ballot, a copy of the 1848 minutes) in a new Keepsakes pocket of the bag.
+  - Their words never repeat a middle board's: levels 1 to 3 go to the regions 5 to 8 boards first, and the late
+    generator picks its fill again when one of its frozen stacks shares a word with them.
+- **Learning every word (D-433).** After the last badge every town board posts Wörterbuch jobs from the lexicon words no
+  other job uses, about 8,400 in 280 jobs of about 30, each topic on the board of the town that fits it, common words
+  first. Milestones at 25, 50, 75 and 100% of each topic and of the whole lexicon are announced when the player is back
+  in the world: coins, nets, a dictionary page, then a piece of clothing and a title. The player card shows the lexicon
+  mastered and the title. The generator is `collector/tools/german_lexicon_rest.py`.
+- **Content check.** Every board has jobs and a dialog that opens it, every job has a title and words, its pay share is in
+  (0, 1], its rule set and reward items exist, and no word is unknown, above the board's band or in two jobs.
+
+### The quest spine (generator)
+
+Jobs are not written by hand one by one. `collector/tools/german_jobs.py` in project files is the spine:
+
+- `KINDS` maps each quest kind to a template that fills in everything a kind shares: the note's shape, the pay share,
+  the practice, the rewards from the board's rates and the order each job opens in. The late kinds live in
+  `german_quest_kinds.py` beside it: `raetsel`, `fahrplan`, `reportage`, `brief`, `spur`, `debatte`, `theater` and
+  `aushang`. Late words are picked by `german_job_words_late.py`: each quest names a few anchor words and its topics, the
+  rest are filled by frequency from the lexicon words no other job uses, and the pick is frozen in
+  `german_job_words_late.json` (delete a quest's entry to pick again).
+- `BOARDS` holds each town's keeper, band, pay and reward items. Later boards live in `german_job_boards_more.py`,
+  `german_job_boards_middle.py` and `german_job_boards_late.py` beside it, and the script writes every board in region order.
+- Each quest is a short entry: its kind, title, giver, words and its three story beats. Anything else a quest sets
+  overrides the template (`apply_overrides`), which is where hand tweaks go to make a quest unique.
+- Run it from the lantern checkout's root, as `python3 /mnt/project-files/collector/tools/german_jobs.py games/lexifera/content/packs/german`
+  (the script lives in project files, not in this repository), then re-bake the content.
+
 ## Decisions to make
 
 - **Decided (Dean, 2026-12-05):** a word-stack job pays out in full once about two thirds of its words are mastered, and
   gives a separate mastered reward when all of them are, so players keep going to 100%.
-- How fast should lexicon words master, so the whole lexicon is reachable? Recommended: a stack's practice rounds count
-  double, and lexicon words master at 5 landings instead of 8 (about 52,500 answers, roughly 115 hours across the game and
-  its post-game).
+- **Decided (Dean, 2026-12-05):** a right answer in a job's practice counts double, and lexicon words master at 5
+  landings, with a setting to turn it up or down.
 - Can quests be failed? Recommended: early quests never; from region 5 a quest with choices can end badly but can be
   tried again another way.
 - Should the clothing system come before or with the first quests? Recommended: quests first with other rewards, clothing

@@ -11,7 +11,10 @@ Growth :: import Growth;
 GuideTab :: import GuideTab;
 InputSettings :: import InputSettings;
 ItemUse :: import ItemUse;
+JobBoardMode :: import JobBoardMode;
+Jobs :: import Jobs;
 KeyHint :: import KeyHint;
+Math :: import standard:::Math;
 BagRowView :: import BagRowView;
 MapMode :: import MapMode;
 PauseOptionView :: import PauseOptionView;
@@ -23,13 +26,19 @@ QuestionAudit :: import QuestionAudit;
 QuestionAuditResult :: import QuestionAuditResult;
 SaveSlots :: import SaveSlots;
 SketchStudioMode :: import SketchStudioMode;
+OutfitStudioMode :: import OutfitStudioMode;
 Screen :: import Screen;
 ShopMode :: import ShopMode;
+VaultShopMode :: import VaultShopMode;
 SoundDirector :: import SoundDirector;
 TeamMode :: import TeamMode;
 TitleMode :: import TitleMode;
 TitleOptionView :: import TitleOptionView;
 WordRowView :: import WordRowView;
+Figures :: import Figures;
+Wardrobe :: import Wardrobe;
+ShopRowView :: import ShopRowView;
+WardrobeRowView :: import WardrobeRowView;
 
 // Lexifera: a small creature-collector built to find out what the engine needs for one, without the engine or this
 // code knowing what is being collected. Walk a tile area, step into tall grass to meet things, battle with rules
@@ -56,8 +65,12 @@ WordRowView :: import WordRowView;
 // "menutest" slots), and LEXIFERA_COLLECT_ALL starts owning every definition.
 // LEXIFERA_TEAM ("brotling:14,pfoetchen:5") adds those definitions at those levels first, and LEXIFERA_ITEMS
 // ("laufschuhe:1,netz:3") those items, and LEXIFERA_SEEN ("auenotter,bimmelbus") marks those definitions seen, for
-// tests and screenshots.
+// tests and screenshots. LEXIFERA_WORD_LANDINGS ("brot:8,reis:3") collects those lexicon
+// words and lands each that many times.
 // LEXIFERA_FLAGS ("won:gym-welle,won:schwimmen-lehre") sets those progress flags, so a test can start with badges won.
+// LEXIFERA_KEEPSAKES ("2000") gives that many of the memory vault's keepsakes.
+// LEXIFERA_GARMENTS ("muetze-gruen,schal-lila") gives those pieces of clothing, and LEXIFERA_OUTFIT
+// ("muetze-gruen,fischerjacke-gelb") puts those on, for tests and screenshots of the wardrobe.
 // A test plays with every introduction open (game/introductions.nyx) unless LEXIFERA_ONBOARDING is set, which plays the
 // pack's onboarding schedule as a new player meets it.
 // LEXIFERA_QUESTION_AUDIT asks the pack's move check for questions over a spread of its words at the start and
@@ -71,6 +84,8 @@ public:
     uiMount~ i32 = -1;
     questionAudit~ QuestionAuditResult = {};
     meaningSortProbe~ Array<string> = [];
+    // The memory vault's floors a showcase walked through, for the tests.
+    vaultFloors~ Array<string> = [];
 
     // Required by `Application`; the engine drives the game through the hooks instead.
     Run :: () -> void { }
@@ -116,9 +131,12 @@ public:
     BeginPlaying~: (showcase: string) -> void {
         AddTeam(lantern:::engine:::Setting("LEXIFERA_TEAM"));
         AddItems(lantern:::engine:::Setting("LEXIFERA_ITEMS"));
+        game.progress.keepsakes += WholeNumber(lantern:::engine:::Setting("LEXIFERA_KEEPSAKES"));
+        DressUp(lantern:::engine:::Setting("LEXIFERA_GARMENTS"), lantern:::engine:::Setting("LEXIFERA_OUTFIT"));
         AddSeen(lantern:::engine:::Setting("LEXIFERA_SEEN"));
         game.progress.RecordWhatIsOwned(game.library);
         AddDueReviews(lantern:::engine:::Setting("LEXIFERA_DUE_REVIEWS"));
+        AddWordLandings(lantern:::engine:::Setting("LEXIFERA_WORD_LANDINGS"));
         for flag in lantern:::engine:::Setting("LEXIFERA_FLAGS").split(",") {
             if flag != "" {
                 game.progress.SetFlag(flag);
@@ -215,13 +233,28 @@ private:
         return hash;
     }
 
-    // "reis:2,brot:0": each word comes back for review today, after that many reviews passed.
+    // "reis:8,brot:3": each collected word has been landed that many times.
+    AddWordLandings~: (landings: string) -> void {
+        for landing in landings.split(",") {
+            parts := landing.split(":");
+            guard parts.length() == 2 && game.library.IsPoolWord(parts[0]) continue;
+            game.progress.Collect(parts[0], "debug");
+            game.progress.LandWord(parts[0], f32(WholeNumber(parts[1])));
+        }
+        game.progress.RecordWhatIsOwned(game.library);
+    }
+
+    // "reis:2,brot:0": each word comes back for review today, after that many reviews passed. "reis:1!" was missed in
+    // the memory vault and waits to be relearned.
     AddDueReviews~: (reviews: string) -> void {
         for review in reviews.split(",") {
             parts := review.split(":");
             guard parts.length() == 2 && game.progress.HasCollected(parts[0]) continue;
             game.progress.wordReviewStep[parts[0]] = f32(WholeNumber(parts[1]));
             game.progress.wordReviewDue[parts[0]] = f32(game.progress.today);
+            if parts[1].endsWith("!") {
+                game.progress.wordReviewLapsed.add(parts[0]);
+            }
         }
     }
 
@@ -274,6 +307,22 @@ private:
         }
     }
 
+    // Gives the clothes in `garments` and puts on those in `outfit` (each is given too), then dresses the figure.
+    DressUp~: (garments: string, outfit: string) -> void {
+        Wardrobe:::DressNewcomer(game.progress, game.library);
+        for garmentId in garments.split(",") {
+            if garmentId != "" {
+                game.progress.AddGarment(garmentId, "debug");
+            }
+        }
+        for garmentId in outfit.split(",") {
+            guard garment := game.library.FindGarment(garmentId) continue;
+            game.progress.AddGarment(garmentId, "debug");
+            game.progress.Wear(garment.slot, garmentId);
+        }
+        game.DressPlayer();
+    }
+
     // A showcase's third part, "1,2,1", as choice indexes from 0.
     static Picks :: (parts: Array<string>) -> Array<i32> {
         picks~ Array<i32> = [];
@@ -300,7 +349,8 @@ private:
     // collection:summary its summary and collection:actions its action menu), compendium:monsters or
     // compendium:words opens the compendium (a third part searches, and a fourth sets the status filter by its place:
     // compendium:words::5 shows every word), pause the pause list, bag the bag, map the map, travel the map as F opens it, without the tabs, player the player's card, battle:<challengeId>, wild:<definitionId> or
-    // dialog:<dialogId> opens that screen at the start, as does shop:<dialogId> for a dialog with a shop effect; area:<areaId>[:x:z] starts in that area, and ride:<areaId>[:x:z] there on the bike (with LEXIFERA_ITEMS=fahrrad). A battle or wild showcase
+    // dialog:<dialogId> opens that screen at the start, vault enters the memory vault (vault:3 takes the stairs down to
+    // the third floor, vault:1:battle starts the floor's first memory, and vault:1:battle:2,1 makes those picks in it, 0 for none, a typed answer typed right; vault:1:shop opens the vault's shop, and vault:1:shop:5 with the sixth offer picked; LEXIFERA_TYPED puts text in the answer being typed), as does shop:<dialogId> for a dialog with a shop effect; area:<areaId>[:x:z] starts in that area, and ride:<areaId>[:x:z] there on the bike (with LEXIFERA_ITEMS=fahrrad). A battle or wild showcase
     // can add the choices to make first, counted from 1: battle:museum-saetze:1,2 or wild:brotling:1. A battle's picks ending in
     // "!" stop on the last pick's messages: battle:museum-saetze:1,2!.
     StageShowcase~: (showcase: string, explore~ ExploreMode) -> void {
@@ -321,9 +371,11 @@ private:
             "pause" -> lantern:::modes:::Push(new PauseMode(game, explore.guide)),
             "travel" -> lantern:::modes:::Push(new MapMode(game)),
             "sketches" -> lantern:::modes:::Push(new SketchStudioMode(game, target)),
+            "outfits" -> lantern:::modes:::Push(new OutfitStudioMode(game, lantern:::engine:::Setting("LEXIFERA_LOOKBOOK"))),
             "bag" -> explore.guide.Open(GuideTab:::BAG),
             "map" -> explore.guide.Open(GuideTab:::MAP),
             "player" -> explore.guide.Open(GuideTab:::PLAYER),
+            "wardrobe" -> explore.guide.Open(GuideTab:::WARDROBE),
             "compendium" -> {
                 compendium ~= new CompendiumMode(game, target);
                 compendium.tab = target;
@@ -363,6 +415,27 @@ private:
                     game.walker.Face(1, 0);
                 }
             },
+            "vault" -> {
+                floors := target == "" ? 1 : Math:::max(1, WholeNumber(target));
+                for floor~ i32 = 0; floor < floors; floor++ {
+                    game.EnterArea(game.vault.settings.areaId, -1, -1);
+                    vaultFloors.add(VaultFloorText());
+                }
+                if parts.length() > 2 && parts[2] == "shop" {
+                    shop ~= new VaultShopMode(game);
+                    shop.cursor = parts.length() > 3 ? WholeNumber(parts[3]) : 0;
+                    lantern:::modes:::Push(shop);
+                }
+                if parts.length() > 2 && parts[2] == "battle" && game.vault.memories.length() > 0 {
+                    if challenge := game.library.FindChallenge(game.vault.memories[0].challengeId) {
+                        battle ~= new BattleMode(game, challenge);
+                        battle.rehearsedPicks = parts.length() > 3 ? Picks([parts[0], parts[1], parts[3]]) : [];
+                        battle.rehearsalEndsOnMessages = parts.length() > 3 && parts[3].indexOf("!", 0) >= 0;
+                        battle.typed = lantern:::engine:::Setting("LEXIFERA_TYPED");
+                        lantern:::modes:::Push(battle);
+                    }
+                }
+            },
             "shop" -> {
                 if dialog := game.library.FindDialog(target) {
                     for effect in dialog.effects {
@@ -372,9 +445,33 @@ private:
                     }
                 }
             },
+            "practice" -> {
+                if job := game.library.FindJob(target) {
+                    Jobs:::Take(job, game.progress, game.library);
+                    battle ~= new BattleMode(game, Jobs:::PracticeChallenge(job, parts.length() > 2 ? parts[2] : job.giver, game.progress));
+                    battle.rehearsedPicks = parts.length() > 3 ? Picks([parts[0], parts[1], parts[3]]) : [];
+                    lantern:::modes:::Push(battle);
+                }
+            },
             "dialog" -> {
                 if dialog := game.library.FindDialog(target) {
                     lantern:::modes:::Push(new DialogMode(game, dialog, [], []));
+                }
+            },
+            "jobs" -> {
+                if dialog := game.library.FindDialog(target) {
+                    for effect in dialog.effects {
+                        if effect.kind == "jobs" {
+                            board ~= new JobBoardMode(game, effect.boardId, dialog.speaker);
+                            if parts.length() > 2 {
+                                board.picked = WholeNumber(parts[2]);
+                            }
+                            if parts.length() > 3 {
+                                board.TellBeat(parts[3]);
+                            }
+                            lantern:::modes:::Push(board);
+                        }
+                    }
                 }
             },
             default -> {
@@ -411,6 +508,7 @@ private:
         lantern:::debug:::SetValue("Lexifera/QuestionsAudited", `${questionAudit.asked:d}`);
         lantern:::debug:::SetValue("Lexifera/FewestChoices", `${questionAudit.fewestChoices:d}`);
         lantern:::debug:::SetValue("Lexifera/FewestChoicesPrompt", questionAudit.fewestPrompt);
+        lantern:::debug:::SetValue("Lexifera/InSentenceQuestions", `${questionAudit.inSentence:d}`);
         lantern:::debug:::SetValue("Lexifera/Area", game.area.id);
         lantern:::debug:::SetValue("Lexifera/Tile", `${game.walker.tileX:d},${game.walker.tileZ:d}`);
         lantern:::debug:::SetValue("Lexifera/Riding", game.walker.mountDefinitionId);
@@ -419,6 +517,7 @@ private:
         lantern:::debug:::SetValue("Lexifera/Flags", game.progress.flags.reduce((all: string, flag: string) -> all == "" ? flag : `${all} ${flag}`, ""));
         lantern:::debug:::SetValue("Lexifera/LastEncounter", game.lastEncounter);
         lantern:::debug:::SetValue("Lexifera/ContentProblems", `${game.contentProblems.length():d}`);
+        lantern:::debug:::SetValue("Lexifera/FirstContentProblem", game.contentProblems.length() > 0 ? game.contentProblems[0] : "");
         lantern:::debug:::SetValue("Lexifera/MeaningSortProbe", meaningSortProbe.reduce((all: string, problem: string) -> all == "" ? problem : `${all} | ${problem}`, ""));
         lantern:::debug:::SetValue("Lexifera/ModeDepth", `${lantern:::modes:::Depth():d}`);
         lantern:::debug:::SetValue("Lexifera/Screen", ScreenName());
@@ -446,7 +545,22 @@ private:
         lantern:::debug:::SetValue("Lexifera/Badges", game.BadgesWon().reduce((all: string, badge: string) -> all == "" ? badge : `${all}, ${badge}`, ""));
         lantern:::debug:::SetValue("Lexifera/BattlesLost", `${game.battlesLost:d}`);
         lantern:::debug:::SetValue("Lexifera/Party", game.PartySummary());
+        lantern:::debug:::SetValue("Lexifera/PartyExperience", game.progress.PartyInstances().reduce((all: string, member: OwnedInstance) -> all == "" ? `${member.experience:d}` : `${all} ${member.experience:d}`, ""));
         lantern:::debug:::SetValue("Lexifera/Coins", `${game.progress.coins:d}`);
+        lantern:::debug:::SetValue("Lexifera/Wardrobe", Joined(game.progress.wardrobe, " "));
+        lantern:::debug:::SetValue("Lexifera/Outfit", OutfitText());
+        lantern:::debug:::SetValue("Lexifera/PlayerLook", Figures:::LookKey(game.walker.look));
+        lantern:::debug:::SetValue("Lexifera/WardrobeRows", game.ui.wardrobeRows.reduce((all: string, row: WardrobeRowView) -> string {
+            named := row.article == "" ? row.label : `${row.article} ${row.label}`;
+            text := row.worn ? `${named}*` : named;
+            return all == "" ? text : `${all}|${text}`;
+        }, ""));
+        lantern:::debug:::SetValue("Lexifera/ShopRows", game.ui.shopRows.reduce((all: string, row: ShopRowView) -> string {
+            text := row.selected ? `>${row.label} ${row.price}` : `${row.label} ${row.price}`;
+            return all == "" ? text : `${all}|${text}`;
+        }, ""));
+        lantern:::debug:::SetValue("Lexifera/ShopDetail", `${game.ui.shopDetail.name}|${game.ui.shopDetail.price}|${game.ui.shopDetail.picture}|${game.ui.shopDetail.notice}`);
+        lantern:::debug:::SetValue("Lexifera/WardrobeDetail", `${game.ui.wardrobeDetail.colourPhrase}|${game.ui.wardrobeDetail.use}|${game.ui.wardrobeDetail.source}`);
         lantern:::debug:::SetValue("Lexifera/Items", ItemsText());
         lantern:::debug:::SetValue("Lexifera/Bike", game.riding ? "yes" : "no");
         lantern:::debug:::SetValue("Lexifera/Known", `${game.KnownCount():d}`);
@@ -474,6 +588,7 @@ private:
         lantern:::debug:::SetValue("Lexifera/PartyWordLevels", PartyPoolWords(true));
         lantern:::debug:::SetValue("Lexifera/CollectedWords", Joined(game.progress.collectedWords, " "));
         lantern:::debug:::SetValue("Lexifera/WordSources", WordSources());
+        lantern:::debug:::SetValue("Lexifera/WordLandings", WordLandingsText());
         lantern:::debug:::SetValue("Lexifera/TeamNextWord", game.ui.teamDetail.nextWord);
         lantern:::debug:::SetValue("Lexifera/TeamExperience", game.ui.teamDetail.experienceText);
         lantern:::debug:::SetValue("Lexifera/TeamWords", game.ui.teamDetail.moves.reduce((all: string, row: WordRowView) -> string {
@@ -500,6 +615,24 @@ private:
         lantern:::debug:::SetValue("Battle/Layout", game.ui.battleLayout);
         lantern:::debug:::SetValue("Battle/Phase", game.battlePhase);
         lantern:::debug:::SetValue("Battle/ExpectedChoice", `${game.battleExpectedChoice + 1:d}`);
+        lantern:::debug:::SetValue("Battle/ExpectedTyped", game.battleExpectedTyped);
+        lantern:::debug:::SetValue("Battle/Typed", game.battleTyped);
+        lantern:::debug:::SetValue("Battle/ExpectedTypedKeys", game.battleExpectedTyped.toLower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss"));
+        lantern:::debug:::SetValue("Vault/Floor", VaultFloorText());
+        lantern:::debug:::SetValue("Vault/Floors", Joined(vaultFloors, " | "));
+        lantern:::debug:::SetValue("Vault/Words", Joined(game.vault.floorWords, " "));
+        lantern:::debug:::SetValue("Vault/Fokus", `${game.progress.vaultFokus:d}`);
+        lantern:::debug:::SetValue("Vault/Keepsakes", `${game.progress.keepsakes:d}`);
+        lantern:::debug:::SetValue("Vault/Memories", `${game.vault.RemainingMemories():d}`);
+        lantern:::debug:::SetValue("Vault/Stamps", `${game.progress.memoryStamps:d}`);
+        lantern:::debug:::SetValue("Vault/Lapsed", Joined(game.progress.wordReviewLapsed, " "));
+    }
+
+    // "2 review 24 words 6 memories: <layout>" ("practice", or "practice-unpaid" past the day's paid ones) for the floor the vault last built, "" before it built one.
+    VaultFloorText :: () -> string {
+        guard game.vault.floorNumber > 0 return "";
+        kind := game.vault.practice ? (game.vault.paidPractice ? "practice" : "practice-unpaid") : "review";
+        return `${game.vault.floorNumber:d} ${kind} ${game.vault.floorWords.length():d} words ${game.vault.memories.length():d} memories: ${game.vault.layout}`;
     }
 
     // The title menu's slots for the tests: "1:empty 2:Ahornbach: home 3:unreadable", each by where its game stands.
@@ -552,6 +685,18 @@ private:
         return Joined(party[0].poolActionIds, " ");
     }
 
+    // "brot:2 reis:8": each collected word landed at least once, with its landings.
+    WordLandingsText :: () -> string {
+        landed~ Array<string> = [];
+        for wordId in game.progress.collectedWords {
+            landings := game.progress.WordLandings(wordId);
+            if landings > 0.0f {
+                landed.add(`${wordId}:${i32(landings):d}`);
+            }
+        }
+        return Joined(landed, " ");
+    }
+
     // Where the collected words came from, each source once in the order first met: "trainer:feldweg-lisa scroll".
     WordSources :: () -> string {
         sources~ Array<string> = [];
@@ -589,6 +734,17 @@ private:
         return Joined(reviews, " ");
     }
 
+    // What is worn, slot by slot: "hair:haare-braun top:t-shirt-rot legs:hose-blau".
+    OutfitText :: () -> string {
+        parts~ Array<string> = [];
+        for slot in Wardrobe:::Slots() {
+            if game.progress.Wearing(slot) != "" {
+                parts.add(`${slot}:${game.progress.Wearing(slot)}`);
+            }
+        }
+        return Joined(parts, " ");
+    }
+
     static Joined :: (parts: Array<string>, separator: string) -> string {
         return parts.reduce((all: string, part: string) -> all == "" ? part : `${all}${separator}${part}`, "");
     }
@@ -602,12 +758,14 @@ private:
             Collection -> "team",
             Compendium -> "compendium",
             Shop -> "shop",
+            Board -> "board",
             Title -> "title",
             Pause -> "pause",
             Studio -> "studio",
             Bag -> "bag",
             Map -> "map",
-            Player -> "player"
+            Player -> "player",
+            Wardrobe -> "wardrobe"
         };
     }
 }

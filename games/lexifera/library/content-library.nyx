@@ -9,9 +9,13 @@ EncounterEntry :: import EncounterEntry;
 EncounterKind :: import EncounterKind;
 FieldDestination :: import FieldDestination;
 FieldSkill :: import FieldSkill;
+Garment :: import Garment;
 Gate :: import Gate;
 Introduction :: import Introduction;
 Item :: import Item;
+Job :: import Job;
+JobReward :: import JobReward;
+JobTask :: import JobTask;
 ItemStack :: import ItemStack;
 Json :: import standard:::Json;
 JsonRead :: import JsonRead;
@@ -22,6 +26,13 @@ MapCharacter :: import MapCharacter;
 MapExtras :: import MapExtras;
 MapPickup :: import MapPickup;
 MapSign :: import MapSign;
+MemoryVaultSettings :: import MemoryVaultSettings;
+Milestone :: import Milestone;
+RoomTemplate :: import RoomTemplate;
+StampReward :: import StampReward;
+VaultLight :: import VaultLight;
+VaultLook :: import VaultLook;
+VaultOffer :: import VaultOffer;
 Pack :: import Pack;
 PackRegion :: import PackRegion;
 TopicShortName :: import TopicShortName;
@@ -59,6 +70,9 @@ public:
 //
 // Lookups are by type and id ("Definition", "coalcub"), and give null for a missing one, so a broken reference is
 // reported once by the content check instead of stopping the game.
+//
+// The game can also build areas, maps and challenges while it runs (the memory vault's floors) and put them here
+// (PutGeneratedArea, PutGeneratedChallenge). A generated one is found before the baked one with the same id or path.
 ContentLibrary :: class {
 public:
     packId~ string = "";
@@ -69,6 +83,9 @@ public:
     poolWordLevels~ Dictionary<string, i32> = {};
     poolWordTypes~ Dictionary<string, string> = {};
     extrasByMapPath~ Dictionary<string, ContentIdList> = {};
+    generatedAreas~ Dictionary<string, Area> = {};
+    generatedMaps~ Dictionary<string, TileMap> = {};
+    generatedChallenges~ Dictionary<string, Challenge> = {};
 
     static BAKED_CONTENT_FILE :: "content.json";
     static LEXICON_TYPE :: "Lexicon";
@@ -85,6 +102,7 @@ public:
         poolWordLevels = {};
         poolWordTypes = {};
         extrasByMapPath = {};
+        ClearGenerated();
         document := Json:::parseString(lantern:::files:::ReadText(BAKED_CONTENT_FILE));
         prefix := `packs/${pack}/`;
         for file in JsonRead:::Objects(document, "files") {
@@ -116,6 +134,27 @@ public:
             list ~= extrasByMapPath[mapPath];
             list.ids.add(id);
         }
+    }
+
+    // Puts an area built at run time, and its map (at the area's `mapPath`), where FindArea and FindTileMap find them.
+    PutGeneratedArea~: (area: Area, map: TileMap) -> void {
+        generatedAreas[area.id] = area;
+        generatedMaps[area.mapPath] = { ...map, path: area.mapPath };
+    }
+
+    PutGeneratedChallenge~: (challenge: Challenge) -> void {
+        generatedChallenges[challenge.id] = challenge;
+    }
+
+    // Forgets every challenge built at run time, as a fresh floor replaces the last one's.
+    ClearGeneratedChallenges~: () -> void {
+        generatedChallenges = {};
+    }
+
+    ClearGenerated~: () -> void {
+        generatedAreas = {};
+        generatedMaps = {};
+        generatedChallenges = {};
     }
 
     Has :: (typeName: string, id: string) -> bool {
@@ -188,6 +227,34 @@ public:
     PoolWordType :: (actionId: string) -> string {
         guard poolWordTypes.containsKey(actionId) return "";
         return poolWordTypes[actionId];
+    }
+
+    // The lexicon words of an action type's pool, in the order the pack writes them.
+    PoolWords :: (actionType: string) -> Array<string> {
+        guard poolsByType.containsKey(actionType) return [];
+        return poolsByType[actionType].ids;
+    }
+
+    // The lexicon's types, in name order.
+    PoolTypes :: () -> Array<string> {
+        types~ Array<string> = [];
+        for actionType in poolsByType.keys() {
+            types.add(actionType);
+        }
+        return types.sort((first: string, second: string) -> first < second);
+    }
+
+    FindMilestone :: (id: string) -> Milestone? {
+        guard value := Raw("Milestone", id) return null;
+        return Milestone {
+            id: id,
+            topic: JsonRead:::Text(value, "topic", ""),
+            share: JsonRead:::Number(value, "share", 1.0f),
+            speaker: JsonRead:::Text(value, "speaker", ""),
+            lines: JsonRead:::TextList(value, "lines"),
+            title: JsonRead:::Text(value, "title", ""),
+            reward: ReadJobReward(value, "reward")
+        };
     }
 
     // How many words an action type's pool holds.
@@ -295,6 +362,9 @@ public:
             width: JsonRead:::Number(value, "width", 2048.0f),
             height: JsonRead:::Number(value, "height", 1152.0f),
             townIcon: JsonRead:::Text(value, "townIcon", ""),
+            routeIcon: JsonRead:::Text(value, "routeIcon", ""),
+            caveIcon: JsonRead:::Text(value, "caveIcon", ""),
+            pinIcon: JsonRead:::Text(value, "pinIcon", ""),
             places: places
         };
     }
@@ -364,7 +434,27 @@ public:
             kind: JsonRead:::Text(value, "kind", ""),
             strength: JsonRead:::Number(value, "strength", 1.0f),
             effect: JsonRead:::Text(value, "effect", ""),
-            price: JsonRead:::Whole(value, "price", 0)
+            price: JsonRead:::Whole(value, "price", 0),
+            icon: JsonRead:::Text(value, "icon", "")
+        };
+    }
+
+    FindGarment :: (id: string) -> Garment? {
+        guard value := Raw("Garment", id) return null;
+        return Garment {
+            id: id,
+            displayName: JsonRead:::Text(value, "displayName", id),
+            article: JsonRead:::Text(value, "article", ""),
+            plural: JsonRead:::Flag(value, "plural", false),
+            english: JsonRead:::Text(value, "english", ""),
+            description: JsonRead:::Text(value, "description", ""),
+            slot: JsonRead:::Text(value, "slot", ""),
+            colour: JsonRead:::Text(value, "colour", ""),
+            colourWord: JsonRead:::Text(value, "colourWord", ""),
+            shape: JsonRead:::Text(value, "shape", ""),
+            icon: JsonRead:::Text(value, "icon", ""),
+            starter: JsonRead:::Flag(value, "starter", false),
+            wornAtStart: JsonRead:::Flag(value, "wornAtStart", false)
         };
     }
 
@@ -401,6 +491,10 @@ public:
     }
 
     FindArea :: (id: string) -> Area? {
+        if generatedAreas.containsKey(id) {
+            generated: Area = generatedAreas[id];
+            return generated;
+        }
         guard value := Raw("Area", id) return null;
         zones~ Array<Zone> = [];
         for zoneValue in JsonRead:::Objects(value, "zones") {
@@ -437,6 +531,10 @@ public:
     }
 
     FindTileMap :: (path: string) -> TileMap? {
+        if generatedMaps.containsKey(path) {
+            generated: TileMap = generatedMaps[path];
+            return generated;
+        }
         guard value := RawAtPath(path) return null;
         legend~ Array<LegendEntry> = [];
         for entryValue in JsonRead:::Objects(value, "legend") {
@@ -618,7 +716,100 @@ public:
             afterDialogId: JsonRead:::Text(characterValue, "afterDialogId", ""),
             route: ReadRoute(characterValue),
             definitionId: JsonRead:::Text(characterValue, "definitionId", ""),
-            hideFlag: JsonRead:::Text(characterValue, "hideFlag", "")
+            hideFlag: JsonRead:::Text(characterValue, "hideFlag", ""),
+            remembered: JsonRead:::Flag(characterValue, "remembered", false)
+        };
+    }
+
+    // The pack's memory vault, from its `vault` file of type MemoryVault; null when the pack has none.
+    ReadMemoryVault :: () -> MemoryVaultSettings? {
+        guard value := Raw("MemoryVault", "vault") return null;
+        stampRewards~ Array<StampReward> = [];
+        for reward in JsonRead:::Objects(value, "stampRewards") {
+            stampRewards.add({ stamps: JsonRead:::Whole(reward, "stamps", 0), itemId: JsonRead:::Text(reward, "itemId", ""), count: JsonRead:::Whole(reward, "count", 1) });
+        }
+        looks~ Array<VaultLook> = [];
+        for lookValue in JsonRead:::Objects(value, "looks") {
+            looks.add(ReadVaultLook(lookValue));
+        }
+        lights~ Array<VaultLight> = [];
+        for lightValue in JsonRead:::Objects(value, "lights") {
+            lights.add({
+                piece: JsonRead:::Text(lightValue, "piece", "torch"),
+                pieceColor: JsonRead:::Text(lightValue, "pieceColor", ""),
+                tint: JsonRead:::Text(lightValue, "tint", ""),
+                exposure: JsonRead:::Number(lightValue, "exposure", 0.0f)
+            });
+        }
+        offers~ Array<VaultOffer> = [];
+        for offerValue in JsonRead:::Objects(value, "offers") {
+            offers.add({
+                kind: JsonRead:::Text(offerValue, "kind", "item"),
+                id: JsonRead:::Text(offerValue, "id", ""),
+                level: JsonRead:::Whole(offerValue, "level", 1),
+                price: JsonRead:::Whole(offerValue, "price", 0)
+            });
+        }
+        defaultLook~ VaultLook = {};
+        if defaultValue := Json:::get(value, "defaultLook") {
+            defaultLook = ReadVaultLook(defaultValue);
+        }
+        fallback: MemoryVaultSettings = {};
+        return MemoryVaultSettings {
+            areaId: JsonRead:::Text(value, "areaId", ""),
+            displayName: JsonRead:::Text(value, "displayName", ""),
+            exitAreaId: JsonRead:::Text(value, "exitAreaId", ""),
+            exitX: JsonRead:::Whole(value, "exitX", 0),
+            exitZ: JsonRead:::Whole(value, "exitZ", 0),
+            wordsPerFloor: JsonRead:::Whole(value, "wordsPerFloor", fallback.wordsPerFloor),
+            wordsPerMemory: JsonRead:::Whole(value, "wordsPerMemory", fallback.wordsPerMemory),
+            memoriesPerRoom: JsonRead:::Whole(value, "memoriesPerRoom", fallback.memoriesPerRoom),
+            restEvery: JsonRead:::Whole(value, "restEvery", fallback.restEvery),
+            paidPracticeFloors: JsonRead:::Whole(value, "paidPracticeFloors", fallback.paidPracticeFloors),
+            keepsakesPerMemory: JsonRead:::Whole(value, "keepsakesPerMemory", fallback.keepsakesPerMemory),
+            keepsakesPerBand: JsonRead:::Whole(value, "keepsakesPerBand", fallback.keepsakesPerBand),
+            currencyName: JsonRead:::Text(value, "currencyName", fallback.currencyName),
+            shopkeeper: JsonRead:::Text(value, "shopkeeper", ""),
+            shopLine: JsonRead:::Text(value, "shopLine", ""),
+            offers: offers,
+            ruleSetId: JsonRead:::Text(value, "ruleSetId", fallback.ruleSetId),
+            fokus: JsonRead:::Whole(value, "fokus", fallback.fokus),
+            wokeLine: JsonRead:::Text(value, "wokeLine", ""),
+            chestItemIds: JsonRead:::TextList(value, "chestItemIds"),
+            stampRewards: stampRewards,
+            looks: looks,
+            defaultLook: defaultLook,
+            lights: lights,
+            entryLine: JsonRead:::Text(value, "entryLine", ""),
+            practiceLine: JsonRead:::Text(value, "practiceLine", ""),
+            wellLine: JsonRead:::Text(value, "wellLine", ""),
+            wellUsedLine: JsonRead:::Text(value, "wellUsedLine", ""),
+            restLine: JsonRead:::Text(value, "restLine", ""),
+            stampLine: JsonRead:::Text(value, "stampLine", ""),
+            tomorrowLine: JsonRead:::Text(value, "tomorrowLine", "")
+        };
+    }
+
+    // Every room template of the pack, in name order.
+    ReadRoomTemplates :: () -> Array<RoomTemplate> {
+        templates~ Array<RoomTemplate> = [];
+        for id in IdsOf("RoomTemplate") {
+            guard value := Raw("RoomTemplate", id) continue;
+            templates.add({ id: id, rows: JsonRead:::TextList(value, "rows") });
+        }
+        return templates;
+    }
+
+    static ReadVaultLook :: (value: Json:::Value) -> VaultLook {
+        fallback: VaultLook = {};
+        return VaultLook {
+            topic: JsonRead:::Text(value, "topic", ""),
+            wallColor: JsonRead:::Text(value, "wallColor", fallback.wallColor),
+            floorColor: JsonRead:::Text(value, "floorColor", fallback.floorColor),
+            decoration: JsonRead:::Text(value, "decoration", fallback.decoration),
+            decorationColor: JsonRead:::Text(value, "decorationColor", ""),
+            rugColor: JsonRead:::Text(value, "rugColor", fallback.rugColor),
+            look: ReadLook(value)
         };
     }
 
@@ -662,6 +853,67 @@ public:
         return introductions.sort((a: Introduction, b: Introduction) -> a.order < b.order);
     }
 
+    // A job (contract/job.nyx), from the pack's `jobs/` folder.
+    FindJob :: (id: string) -> Job? {
+        guard value := Raw("Job", id) return null;
+        requirement~ Requirement = new Requirement();
+        if requirementValue := Json:::get(value, "opensWhen") {
+            requirement = ReadRequirement(requirementValue);
+        }
+        return Job {
+            id: id,
+            title: JsonRead:::Text(value, "title", id),
+            board: JsonRead:::Text(value, "board", ""),
+            order: JsonRead:::Whole(value, "order", 0),
+            region: JsonRead:::Whole(value, "region", 1),
+            maximumBand: JsonRead:::Whole(value, "maximumBand", 1),
+            giver: JsonRead:::Text(value, "giver", ""),
+            pages: JsonRead:::TextList(value, "pages"),
+            takenLines: JsonRead:::TextList(value, "takenLines"),
+            paidLines: JsonRead:::TextList(value, "paidLines"),
+            masteredLines: JsonRead:::TextList(value, "masteredLines"),
+            words: JsonRead:::TextList(value, "words"),
+            payShare: JsonRead:::Number(value, "payShare", 0.6667f),
+            reward: ReadJobReward(value, "reward"),
+            masteredReward: ReadJobReward(value, "masteredReward"),
+            opensWhen: requirement,
+            practiceRuleSetId: JsonRead:::Text(value, "practiceRuleSetId", ""),
+            practiceQuestions: JsonRead:::Whole(value, "practiceQuestions", 10),
+            practiceLandings: JsonRead:::Whole(value, "practiceLandings", 1),
+            kind: JsonRead:::Text(value, "kind", ""),
+            reading: JsonRead:::TextList(value, "reading"),
+            tasks: ReadJobTasks(value),
+            solvedInWorld: JsonRead:::Flag(value, "solvedInWorld", false)
+        };
+    }
+
+    static ReadJobTasks :: (value: Json:::Value) -> Array<JobTask> {
+        tasks~ Array<JobTask> = [];
+        for task in JsonRead:::Objects(value, "tasks") {
+            tasks.add({
+                prompt: JsonRead:::Text(task, "prompt", ""),
+                detail: JsonRead:::Text(task, "detail", ""),
+                choices: JsonRead:::TextList(task, "choices"),
+                answerIndex: JsonRead:::Whole(task, "answerIndex", 0),
+                why: JsonRead:::Text(task, "why", ""),
+                words: JsonRead:::TextList(task, "words")
+            });
+        }
+        return tasks;
+    }
+
+    // Every job posted on the board `boardId`, in their `order`.
+    ReadJobs :: (boardId: string) -> Array<Job> {
+        jobs~ Array<Job> = [];
+        for id in IdsOf("Job") {
+            guard job := FindJob(id) continue;
+            if job.board == boardId {
+                jobs.add(job);
+            }
+        }
+        return jobs.sort((a: Job, b: Job) -> a.order < b.order);
+    }
+
     // A field skill (contract/field-skill.nyx), from the pack's `skills/` folder.
     FindFieldSkill :: (id: string) -> FieldSkill? {
         guard value := Raw("FieldSkill", id) return null;
@@ -692,6 +944,10 @@ public:
     }
 
     FindChallenge :: (id: string) -> Challenge? {
+        if generatedChallenges.containsKey(id) {
+            generated: Challenge = generatedChallenges[id];
+            return generated;
+        }
         guard value := Raw("Challenge", id) return null;
         return Challenge {
             id: id,
@@ -716,7 +972,8 @@ public:
                 itemId: JsonRead:::Text(effectValue, "itemId", ""),
                 count: JsonRead:::Whole(effectValue, "count", 1),
                 itemIds: JsonRead:::TextList(effectValue, "itemIds"),
-                introductionId: JsonRead:::Text(effectValue, "introductionId", "")
+                introductionId: JsonRead:::Text(effectValue, "introductionId", ""),
+                boardId: JsonRead:::Text(effectValue, "boardId", "")
             });
         }
         return Dialog {
@@ -767,6 +1024,16 @@ private:
             foliage: JsonRead:::TextList(value, "foliage"),
             grass: JsonRead:::Text(value, "grass", fallback.grass),
             water: JsonRead:::Text(value, "water", fallback.water)
+        };
+    }
+
+    static ReadJobReward :: (job: Json:::Value, key: string) -> JobReward {
+        guard value := Json:::get(job, key) return {};
+        return JobReward {
+            coins: JsonRead:::Whole(value, "coins", 0),
+            itemId: JsonRead:::Text(value, "itemId", ""),
+            count: JsonRead:::Whole(value, "count", 1),
+            garmentId: JsonRead:::Text(value, "garmentId", "")
         };
     }
 

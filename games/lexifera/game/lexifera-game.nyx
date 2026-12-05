@@ -25,6 +25,7 @@ Json :: import standard:::Json;
 JsonRead :: import JsonRead;
 JourneyMap :: import JourneyMap;
 Math :: import standard:::Math;
+MemoryVault :: import MemoryVault;
 OwnedInstance :: import OwnedInstance;
 Pack :: import Pack;
 People :: import People;
@@ -38,6 +39,7 @@ StudyTable :: import StudyTable;
 Terrain :: import Terrain;
 TileKind :: import TileKind;
 TileMap :: import TileMap;
+Wardrobe :: import Wardrobe;
 WordColours :: import WordColours;
 
 // What reading a word scroll did: whether it taught anything (and so is spent), and what to tell the player.
@@ -103,6 +105,8 @@ public:
     // set expects (-1 when it doesn't say).
     battlePhase~ string = "";
     battleExpectedChoice~ i32 = -1;
+    battleExpectedTyped~ string = "";
+    battleTyped~ string = "";
     // Whether the player is on the bike. Not saved: a loaded game starts on foot.
     riding~ bool = false;
     ridesOutdoors~ bool = false;
@@ -118,6 +122,8 @@ public:
     // that is due to open on its own (set on arriving somewhere and whenever a screen closes).
     schedule~ Array<Introduction> = [];
     checkIntroductions~ bool = true;
+    // The pack's memory vault, built a floor at a time (game/memory-vault.nyx).
+    vault~ MemoryVault = new MemoryVault();
 
     static TOAST_SECONDS :: 3.5f;
     static BANNER_SECONDS :: 3.0f;
@@ -159,6 +165,8 @@ public:
         compendium = new CompendiumIndex();
         journey = new JourneyMap();
         badgeChallenges = ReadBadgeChallenges();
+        vault = new MemoryVault();
+        vault.Load(library);
         contentProblems = ContentCheck:::Problems(library);
         for problem in contentProblems {
             lantern:::engine:::Warn(`content: ${problem}`);
@@ -215,11 +223,31 @@ public:
     }
 
     ShowWorld~: () -> void {
+        DressPlayer();
         if !walkerSpawned {
             walker.Spawn(shapes);
             walkerSpawned = true;
         }
         EnterArea(progress.currentAreaId, progress.tileX, progress.tileZ);
+    }
+
+    // Dresses the player's figure in what the outfit says, first giving a player with no clothes yet (a new game, or a
+    // save from before the wardrobe) the pack's starter clothes.
+    DressPlayer~: () -> void {
+        Wardrobe:::DressNewcomer(progress, library);
+        walker.Dress(shapes, Wardrobe:::Look(progress, library));
+    }
+
+    // Gives the player a piece of clothing from anywhere (a job, a dialog, the vault's shop, a quest), with a toast.
+    // Returns false when they already had it or it doesn't exist.
+    GiveGarment~: (garmentId: string, source: string) -> bool {
+        message := Wardrobe:::Give(progress, library, garmentId, source);
+        guard message != "" return false;
+        if garment := library.FindGarment(garmentId) {
+            SeeWordsIn([garment.displayName]);
+        }
+        ShowToast(message);
+        return true;
     }
 
     LeaveBike~: () -> void {
@@ -246,17 +274,29 @@ public:
         }
     }
 
-    // Builds an area and puts the player on tile (x, z), or on the map's spawn tile when x is below 0.
+    // Builds an area and puts the player on tile (x, z), or on the map's spawn tile when x is below 0. The memory vault
+    // is built afresh as it is entered: its first floor from anywhere else, the next floor from the vault itself (its
+    // stairs), and the player always starts at its way in.
     EnterArea~: (areaId: string, x: i32, z: i32) -> void {
         checkIntroductions = true;
+        enteringVault := vault.IsVaultArea(areaId);
+        if enteringVault {
+            if area.id == areaId {
+                vault.Descend(progress, library);
+            } else {
+                vault.Enter(progress, library);
+            }
+        }
         guard nextArea := library.FindArea(areaId) throw Error:::NotFound(`area '${areaId}' doesn't exist`);
         guard nextMap := library.FindTileMap(nextArea.mapPath) throw Error:::NotFound(`map '${nextArea.mapPath}' doesn't exist`);
         area = nextArea;
         map = nextMap;
-        startX := x < 0 ? map.spawnX : x;
-        startZ := x < 0 ? map.spawnZ : z;
+        startX := x < 0 || enteringVault ? map.spawnX : x;
+        startZ := x < 0 || enteringVault ? map.spawnZ : z;
         progress.currentAreaId = areaId;
-        progress.Unlock(areaId);
+        if !enteringVault {
+            progress.Unlock(areaId);
+        }
         if riding && map.indoors {
             GetOffBike();
         }
@@ -275,6 +315,38 @@ public:
             bike.Mount(shapes, walker.root);
         }
         camera.Snap(terrain.Centre(startX, startZ));
+        if enteringVault {
+            ShowToast(VaultArrivalLine());
+        }
+    }
+
+    // What the vault says on a new floor: how many due words it holds, or that it is a practice floor.
+    VaultArrivalLine :: () -> string {
+        if vault.practice {
+            due := progress.DueTomorrowCount();
+            tomorrow := MemoryVault:::Filled(vault.settings.tomorrowLine, 0, vault.floorNumber, due);
+            practice := MemoryVault:::Filled(vault.settings.practiceLine, vault.floorWords.length(), vault.floorNumber, due);
+            return tomorrow == "" ? practice : `${practice} ${tomorrow}`;
+        }
+        return MemoryVault:::Filled(vault.settings.entryLine, vault.floorWords.length(), vault.floorNumber, 0);
+    }
+
+    // Drinks from a vault well at (x, z), when there is one: it refills the player's Fokus, once. True when (x, z) is a
+    // well.
+    UseVaultWell~: (x: i32, z: i32) -> bool {
+        guard vault.IsVaultArea(area.id) && vault.IsWell(x, z) return false;
+        entryRoom := vault.InEntryRoom(x, z);
+        if vault.UseWell(x, z, entryRoom) {
+            progress.vaultFokus = vault.settings.fokus;
+            ShowToast(entryRoom ? vault.settings.wellLine : vault.settings.restLine);
+        } else {
+            ShowToast(vault.settings.wellUsedLine);
+        }
+        return true;
+    }
+
+    IsVaultWell :: (x: i32, z: i32) -> bool {
+        return vault.IsVaultArea(area.id) && vault.IsWell(x, z);
     }
 
     // Sits the player on the first monster of their team while they stand on a tile whose skill is ridden (swimming,
@@ -516,6 +588,7 @@ public:
             }
         }
         progress.coins = Math:::max(0, progress.coins + outcome.coinsDelta);
+        progress.keepsakes = Math:::max(0, progress.keepsakes + outcome.keepsakesDelta);
         for change in outcome.itemChanges {
             progress.ChangeItem(change.itemId, change.delta);
         }
@@ -526,13 +599,36 @@ public:
         for flag in outcome.setFlags {
             progress.SetFlag(flag);
         }
+        for landed in outcome.landedWords {
+            progress.LandWord(landed.wordId, landed.landings);
+        }
+        for wordId in outcome.lentWordsLanded {
+            wasDue := progress.IsDueForReview(wordId);
+            progress.LandLentWord(wordId);
+            if wasDue && !progress.IsDueForReview(wordId) {
+                vault.reviewsPassedThisVisit++;
+            }
+        }
+        for wordId in outcome.lentWordsMissed {
+            progress.ReviewMissed(wordId);
+        }
+        if outcome.fokusLeft >= 0 {
+            progress.vaultFokus = outcome.fokusLeft;
+        }
         progress.RecordWhatIsOwned(library);
         guard outcome.finished return notes;
+        memory := vault.IsMemory(challengeId);
         if !outcome.won {
             battlesLost++;
-            return notes;
+            return memory ? WithVaultStamp(notes) : notes;
         }
         battlesWon++;
+        if memory {
+            vault.Beaten(challengeId);
+            map = vault.WithoutBeaten(map);
+            people.Build(map, progress, library, shapes);
+            return WithVaultStamp(notes);
+        }
         guard !challengeId.startsWith(WILD_PREFIX) return notes;
         wonBefore := progress.HasFlag(`won:${challengeId}`);
         progress.SetFlag(`won:${challengeId}`);
@@ -549,6 +645,24 @@ public:
             ShowToast(`${badge} won!  Badges ${BadgesWon().length():d} of ${badgeChallenges.length():d}`);
         }
         return notes;
+    }
+
+    // A stamp on the memory calendar, once a day, when the last due word of a visit that passed some is passed: and the
+    // pack's reward for the stamps reached.
+    WithVaultStamp~: (notes: Array<string>) -> Array<string> {
+        guard vault.reviewsPassedThisVisit > 0 && progress.DueReviews().length() == 0 return notes;
+        stamps := progress.StampToday();
+        guard stamps > 0 return notes;
+        result~ Array<string> = notes;
+        result.add(MemoryVault:::Filled(vault.settings.stampLine, 0, vault.floorNumber, stamps));
+        for reward in vault.settings.stampRewards {
+            guard reward.stamps == stamps continue;
+            progress.ChangeItem(reward.itemId, reward.count);
+            name := library.FindItem(reward.itemId)?.displayName ?? reward.itemId;
+            given := reward.count > 1 ? `${reward.count:d} × ${name}` : `a ${name}`;
+            result.add(`${stamps:d} stamps: you get ${given}!`);
+        }
+        return result;
     }
 
     // Uses a word scroll on a monster: collects `count` lexicon words of its type, no harder than its band. Says what was
@@ -650,8 +764,10 @@ public:
         progress.SetFlag(SCHEDULED_FLAG);
     }
 
-    // The introduction due to open on its own now, if any.
+    // The introduction due to open on its own now, if any. None in the memory vault: the player is there without their
+    // team, so the introductions wait until they are back upstairs.
     DueIntroduction :: () -> Introduction? {
+        guard !vault.IsVaultArea(area.id) return null;
         return Introductions:::Due(schedule, progress, library);
     }
 
@@ -665,6 +781,12 @@ public:
 
     // After the whole team was knocked out: back to the last place the player healed, rested.
     ReturnToRest~: () -> void {
+        if vault.IsVaultArea(area.id) {
+            progress.vaultFokus = -1;
+            EnterArea(vault.settings.exitAreaId, vault.settings.exitX, vault.settings.exitZ);
+            ShowToast(vault.settings.wokeLine);
+            return;
+        }
         progress.HealAll(library);
         areaId := progress.healAreaId != "" ? progress.healAreaId : pack.startAreaId;
         EnterArea(areaId, progress.healX, progress.healZ);
@@ -819,10 +941,10 @@ public:
         chips~ Array<HudChipView> = [
             { text: `Team ${progress.party.length():d}` },
             { icon: "coin", text: `${progress.coins:d}` },
-            { icon: "item-catch", text: `${OwnedCount():d}` }
+            { icon: "hud-nets", text: `${OwnedCount():d}` }
         ];
         if riding {
-            chips.add({ icon: "item-gear", text: "Bike" });
+            chips.add({ icon: "hud-bike", text: "Bike" });
         }
         if badgeChallenges.length() > 0 {
             chips.add({ icon: "badge", text: `${BadgesWon().length():d}` });

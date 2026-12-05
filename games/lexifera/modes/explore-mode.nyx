@@ -13,6 +13,8 @@ GuideTab :: import GuideTab;
 InputSettings :: import InputSettings;
 Introductions :: import Introductions;
 MapMode :: import MapMode;
+MemoryVault :: import MemoryVault;
+Milestones :: import Milestones;
 Math :: import standard:::Math;
 PauseMode :: import PauseMode;
 Screen :: import Screen;
@@ -88,7 +90,7 @@ public:
     OnUpdate~: (frameSeconds: f32) -> void {
         if game.checkIntroductions && !game.walker.IsMoving() {
             game.checkIntroductions = false;
-            if ShowDueIntroduction() {
+            if ShowDueIntroduction() || ShowReachedMilestone() {
                 return;
             }
         }
@@ -142,6 +144,21 @@ private:
         card: Dialog = { id: `${Introductions:::CARD_PREFIX}${introduction.id}`, speaker: introduction.speaker, lines: introduction.pages };
         opens: Array<DialogEffect> = [{ kind: "introduce", introductionId: introduction.id }];
         lantern:::modes:::Push(new DialogMode(game, card, [], opens));
+        return true;
+    }
+
+    // A share of a lexicon topic mastered since the last look: pays it and announces it in a dialog. The next one, if
+    // any, shows when the dialog closes.
+    ShowReachedMilestone~: () -> bool {
+        due := Milestones:::Due(game.progress, game.library);
+        guard due.length() > 0 return false;
+        milestone := due[0];
+        got := Milestones:::Reach(milestone, game.progress, game.library);
+        game.Save();
+        lines~ Array<string> = milestone.lines;
+        lines.add(milestone.title != "" ? `You got ${got}, and a title: ${milestone.title}.` : `You got ${got}.`);
+        card: Dialog = { id: `${Milestones:::FLAG_PREFIX}${milestone.id}`, speaker: milestone.speaker, lines: lines };
+        lantern:::modes:::Push(new DialogMode(game, card, [], []));
         return true;
     }
 
@@ -275,6 +292,9 @@ private:
             TalkTo(game.people.people[personIndex].character);
             return true;
         }
+        if game.UseVaultWell(x, z) {
+            return true;
+        }
         if sign := game.map.SignAt(x, z) {
             lantern:::modes:::Push(new DialogMode(game, { id: "sign", lines: [sign.text] }, [], []));
             return true;
@@ -309,8 +329,15 @@ private:
         return true;
     }
 
-    // Walking into a tile that needs a skill the player can't use there yet says so, once until the toast fades.
+    // Walking into a memory (the memory vault's) starts its battle. Walking into a tile that needs a skill the player can't
+    // use there yet says so, once until the toast fades.
     TellBlocked~: (x: i32, z: i32) -> void {
+        if character := game.people.CharacterAt(x, z) {
+            if character.remembered && character.challengeId != "" {
+                TalkTo(character);
+            }
+            return;
+        }
         tile := game.map.TileAt(x, z);
         guard tile.needs != "" && !game.people.IsOccupied(x, z);
         guard skill := game.library.FindFieldSkill(tile.needs);
@@ -358,6 +385,10 @@ private:
     }
 
     OpenDialog~: (dialogId: string, extraLines: Array<string>, extraEffects: Array<DialogEffect>) -> void {
+        if dialogId == MemoryVault:::SHOP_DIALOG_ID {
+            lantern:::modes:::Push(new DialogMode(game, game.vault.ShopDialog(), [], []));
+            return;
+        }
         guard dialog := game.library.FindDialog(dialogId);
         lantern:::modes:::Push(new DialogMode(game, dialog, extraLines, extraEffects));
     }
@@ -372,6 +403,9 @@ private:
             }
             if game.map.SignAt(x, z) != null {
                 return "Read the sign";
+            }
+            if game.IsVaultWell(x, z) {
+                return "Drink from the well";
             }
             tile := game.map.TileAt(x, z);
             if tile.needs != "" && !game.CanPass(tile.needs, x, z) {

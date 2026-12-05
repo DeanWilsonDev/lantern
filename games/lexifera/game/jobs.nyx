@@ -1,0 +1,217 @@
+Challenge :: import Challenge;
+ContentLibrary :: import ContentLibrary;
+GateCheck :: import GateCheck;
+Job :: import Job;
+JobReward :: import JobReward;
+Json :: import standard:::Json;
+Progress :: import Progress;
+Wardrobe :: import Wardrobe;
+
+// The jobs on a notice board (contract/job.nyx), read against a playthrough: which are open, which are taken, how many of
+// a job's words are mastered, and paying out. A job's state is three flags, set in this order: taken, paid (enough words
+// mastered) and mastered (every word mastered).
+Jobs :: namespace {
+    TAKEN_PREFIX :: "job:taken:";
+    PAID_PREFIX :: "job:paid:";
+    MASTERED_PREFIX :: "job:mastered:";
+    SOLVED_PREFIX :: "job:solved:";
+    SOURCE_PREFIX :: "job:";
+    PRACTICE_PREFIX :: "job-practice:";
+    PAY_TOLERANCE :: 0.001f;
+
+    IsTaken :: (job: Job, progress: Progress) -> bool {
+        return progress.HasFlag(`${TAKEN_PREFIX}${job.id}`);
+    }
+
+    IsPaid :: (job: Job, progress: Progress) -> bool {
+        return progress.HasFlag(`${PAID_PREFIX}${job.id}`);
+    }
+
+    IsMasteredPaid :: (job: Job, progress: Progress) -> bool {
+        return progress.HasFlag(`${MASTERED_PREFIX}${job.id}`);
+    }
+
+    // A job with tasks is solved once one of its practices got every task right, one `solvedInWorld` once the player
+    // found who its reading points to; any other job always is.
+    IsSolved :: (job: Job, progress: Progress) -> bool {
+        return !NeedsSolving(job) || progress.HasFlag(`${SOLVED_PREFIX}${job.id}`);
+    }
+
+    NeedsSolving :: (job: Job) -> bool {
+        return job.tasks.length() > 0 || job.solvedInWorld;
+    }
+
+    SolvedFlag :: (job: Job) -> string {
+        return `${SOLVED_PREFIX}${job.id}`;
+    }
+
+    // The job's name on the board: its kind's label before its title ("Rätsel: Das leere Regal"), or only the title.
+    Label :: (job: Job) -> string {
+        return job.kind == "" ? job.title : `${job.kind}: ${job.title}`;
+    }
+
+    // The board's jobs the player can see: those whose `opensWhen` holds, and any already taken.
+    OpenJobs :: (boardId: string, progress: Progress, library: ContentLibrary) -> Array<Job> {
+        open~ Array<Job> = [];
+        for job in library.ReadJobs(boardId) {
+            if IsTaken(job, progress) || GateCheck:::Met(job.opensWhen, progress, library) {
+                open.add(job);
+            }
+        }
+        return open;
+    }
+
+    // How many of the job's words the player has mastered.
+    Mastered :: (job: Job, progress: Progress) -> i32 {
+        return progress.MasteredAmong(job.words);
+    }
+
+    // How many mastered words pay the job: `payShare` of its words, rounded up, at least one. A share within a
+    // thousandth of a whole number counts as that number, so 0.6667 of 15 words is 10 and of 50 words is 34.
+    PayNeeded :: (job: Job) -> i32 {
+        exact := f32(job.words.length()) * job.payShare;
+        whole~ i32 = i32(exact);
+        if f32(whole) < exact - PAY_TOLERANCE {
+            whole++;
+        }
+        return whole < 1 ? 1 : whole;
+    }
+
+    CanCollectPay :: (job: Job, progress: Progress) -> bool {
+        return IsTaken(job, progress) && !IsPaid(job, progress) && IsSolved(job, progress) && Mastered(job, progress) >= PayNeeded(job);
+    }
+
+    CanCollectMastered :: (job: Job, progress: Progress) -> bool {
+        return IsTaken(job, progress) && IsPaid(job, progress) && !IsMasteredPaid(job, progress)
+            && Mastered(job, progress) >= job.words.length();
+    }
+
+    // The board's short note on a job: new, how far along, a pay waiting, or done.
+    Status :: (job: Job, progress: Progress) -> string {
+        guard IsTaken(job, progress) return "New";
+        guard !IsMasteredPaid(job, progress) return "Done";
+        guard !CanCollectPay(job, progress) && !CanCollectMastered(job, progress) return "Pay waiting!";
+        guard IsSolved(job, progress) return "Not solved yet";
+        return `${Mastered(job, progress):d} of ${job.words.length():d} mastered`;
+    }
+
+    // Takes a job: collects its words, so the player's monsters of their topics can use them. Returns the words that
+    // were new, in the job's order.
+    Take :: (job: Job, progress~ Progress, library: ContentLibrary) -> Array<string> {
+        fresh~ Array<string> = [];
+        progress.SetFlag(`${TAKEN_PREFIX}${job.id}`);
+        for wordId in job.words {
+            if library.IsPoolWord(wordId) && progress.Collect(wordId, `${SOURCE_PREFIX}${job.id}`) {
+                fresh.add(wordId);
+            }
+        }
+        progress.RecordWhatIsOwned(library);
+        return fresh;
+    }
+
+    // Pays whichever reward is waiting: the pay, else the mastered reward. Returns what the player got, or "" for
+    // nothing waiting.
+    Collect :: (job: Job, progress~ Progress, library: ContentLibrary) -> string {
+        if CanCollectPay(job, progress) {
+            progress.SetFlag(`${PAID_PREFIX}${job.id}`);
+            return Give(job.reward, progress, library, `${SOURCE_PREFIX}${job.id}`);
+        }
+        if CanCollectMastered(job, progress) {
+            progress.SetFlag(`${MASTERED_PREFIX}${job.id}`);
+            return Give(job.masteredReward, progress, library, `${SOURCE_PREFIX}${job.id}`);
+        }
+        return "";
+    }
+
+    // What a reward is, for the board: "120 coins and a Wortrolle", or "100 coins, a Wortrolle and eine grüne Mütze" with
+    // a piece of clothing.
+    Describe :: (reward: JobReward, library: ContentLibrary) -> string {
+        parts~ Array<string> = [];
+        if reward.coins > 0 {
+            parts.add(`${reward.coins:d} coins`);
+        }
+        if reward.itemId != "" {
+            name := library.FindItem(reward.itemId)?.displayName ?? reward.itemId;
+            parts.add(reward.count > 1 ? `${reward.count:d} x ${name}` : `a ${name}`);
+        }
+        if garment := library.FindGarment(reward.garmentId) {
+            parts.add(Wardrobe:::ColourPhrase(garment));
+        }
+        guard parts.length() > 0 return "nothing";
+        guard parts.length() > 1 return parts[0];
+        listed~ string = parts[0];
+        for index~ i32 = 1; index < parts.length() - 1; index++ {
+            listed = `${listed}, ${parts[index]}`;
+        }
+        return `${listed} and ${parts[parts.length() - 1]}`;
+    }
+
+    // The words still to master of every job the player has taken and not finished, in the order the jobs were taken.
+    WordsUnderWay :: (progress: Progress, library: ContentLibrary) -> Array<string> {
+        words~ Array<string> = [];
+        for flag in progress.flags {
+            guard flag.startsWith(TAKEN_PREFIX) continue;
+            guard job := library.FindJob(flag.substring(TAKEN_PREFIX.length(), flag.length() - TAKEN_PREFIX.length())) continue;
+            guard !IsMasteredPaid(job, progress) continue;
+            for wordId in job.words {
+                if progress.HasCollected(wordId) && !progress.IsMasteredWord(wordId) && !words.contains(wordId) {
+                    words.add(wordId);
+                }
+            }
+        }
+        return words;
+    }
+
+    // The job's practice as a challenge for its rule set: its words, the ones not mastered yet first. A job not solved yet
+    // shows its reading first and asks its tasks before the words; getting every task right solves it.
+    PracticeChallenge :: (job: Job, host: string, progress: Progress) -> Challenge {
+        ordered~ Array<string> = [];
+        for wordId in job.words {
+            if !progress.IsMasteredWord(wordId) {
+                ordered.add(wordId);
+            }
+        }
+        for wordId in job.words {
+            if progress.IsMasteredWord(wordId) {
+                ordered.add(wordId);
+            }
+        }
+        listed := ordered.reduce((all: string, wordId: string) -> all == "" ? `"${wordId}"` : `${all}, "${wordId}"`, "");
+        story := IsSolved(job, progress) || job.tasks.length() == 0 ? "" : `, "lessonPages": ${QuotedList(job.reading)}, "tasks": [${TaskList(job)}], "solvedFlag": ${Json:::toString(Json:::fromString(SolvedFlag(job)))}`;
+        parameters := Json:::parseString(`{"words": [${listed}], "count": ${job.practiceQuestions:d}, "landingsPerAnswer": ${job.practiceLandings:d}${story}}`);
+        return {
+            id: `${PRACTICE_PREFIX}${job.id}`,
+            displayName: job.title,
+            opponentName: host,
+            ruleSetId: job.practiceRuleSetId,
+            parameters: parameters
+        };
+    }
+
+    QuotedList :: (texts: Array<string>) -> string {
+        listed~ string = "";
+        for text in texts {
+            quoted := Json:::toString(Json:::fromString(text));
+            listed = listed == "" ? quoted : `${listed}, ${quoted}`;
+        }
+        return `[${listed}]`;
+    }
+
+    TaskList :: (job: Job) -> string {
+        listed~ string = "";
+        for task in job.tasks {
+            entry := `{"prompt": ${Json:::toString(Json:::fromString(task.prompt))}, "detail": ${Json:::toString(Json:::fromString(task.detail))}, "choices": ${QuotedList(task.choices)}, "answerIndex": ${task.answerIndex:d}, "why": ${Json:::toString(Json:::fromString(task.why))}, "words": ${QuotedList(task.words)}}`;
+            listed = listed == "" ? entry : `${listed}, ${entry}`;
+        }
+        return listed;
+    }
+
+    Give :: (reward: JobReward, progress~ Progress, library: ContentLibrary, source: string) -> string {
+        progress.coins += reward.coins;
+        if reward.itemId != "" {
+            progress.ChangeItem(reward.itemId, reward.count);
+        }
+        Wardrobe:::Give(progress, library, reward.garmentId, source);
+        return Describe(reward, library);
+    }
+}

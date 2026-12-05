@@ -4228,3 +4228,453 @@ layout sends A as Enter and B as Escape, so there A still confirms and B opens t
 
 **Why:** Dean (2026-12-05), playing on the Deck: "b - opens start menu, should act as the E; a - works in menus as enter
 would, this should be cancel in menus and run in the world".
+## D-412: The memory vault builds each floor from the due words
+
+Dean (2026-12-04): a dungeon in the hub city that only spawns monsters for the words due for review, different every
+time, 24 due words a floor with stairs down to fresh floors ("this place is intentionally a grind"), a missed word
+drops a step, open from reaching Sternheim. Design in `games/lexifera/docs/endgame-design.md`, Part 2; cards under
+`collector-endgame`.
+
+- **Generated content.** `game/memory-vault.nyx` builds each floor's area, tile map and challenges at run time and puts
+  them in `ContentLibrary` (`PutGeneratedArea`, `PutGeneratedChallenge`), which looks there before the baked content.
+  The vault's settings (`MemoryVault`) and its eight hand-drawn rooms (`RoomTemplate`) are baked content, written by
+  the German pack's generator (`german_vault.py`); the game never reads Calamus.
+- **Words.** A floor takes the lapsed due words first, then due words no floor of this visit offered, oldest due
+  first, up to 24. With none left it is a practice floor from unmastered words. Words are grouped by topic, one to
+  three per memory, three memories a room.
+- **Layout.** A random walk on a 5 by 5 grid of rooms from the entry at the bottom, plus a loop on floors of seven rooms
+  or more; the stairs go in the room furthest from the entry, then a chest room, a rest room every third floor, and
+  battle rooms. Each room is a template turned or mirrored one of eight ways. The look follows the topic most of the
+  floor's words belong to, and one of four lights (torches, crystals, lamps, glowing mushrooms) is picked per floor.
+- **Memories** stand pale in the rooms and fight with lent words (`monster-battle`'s `memory`): a landed word passes its
+  review (`Progress.LandLentWord`), a missed one drops a step and stays due as lapsed (`Progress.ReviewMissed`), and
+  comes first on the next floor. The player's own moves do no damage and a memory can't be caught.
+- **Defending isn't a review.** A memory's attack uses the lent words too, but answering its defence right lands
+  nothing there: in the vault a word's review is passed or failed only by using it, so a missed word stays lapsed.
+  Outside the vault, defending against one of your words still counts as practice.
+- **Rewards.** Coins per memory (10 plus 4 per band), halved on a day's first three practice floors and none after; a
+  chest a floor; a stamp once a day when nothing is due any more (7, 30 and 100 stamps give a Goldbrezel, a Meisternetz
+  and a Sternennetz); a well in the first room that heals once a visit.
+- **Saves.** Format 6 adds the lapsed words, the stamps, the visit count and the day's paid practice floors. A save made
+  in the vault loads on a fresh first floor, since floors aren't saved.
+
+**Why:** building from the progress keeps the vault content-neutral and always about the words due now. Not reviewed
+by Dean: the eight room templates, the 15 topic looks and four lights, a lapsed word's next gap being its new step's
+(not one day), the stamp needing a day with no due word left, the battle arena staying the usual meadow, and the void
+past the vault's edge being black.
+
+## D-413: A practice floor in the vault takes the words of jobs under way first
+
+Dean (2026-12-05): a job's words must be reviewable in the vault too, not only at the job's practice. Card
+`collector-endgame.../job-words-come-back-in-the-vault-like-any-collected-word`.
+
+- Job words already come back like any collected word: due reviews on a floor, and unmastered words on practice floors.
+- A practice floor now fills from the unmastered words of every job taken and not yet finished (`Jobs:::WordsUnderWay`)
+  first, shuffled, then from the other unmastered words, so a floor helps finish the jobs the player is on.
+- Test: `a-practice-floor-puts-the-words-of-jobs-under-way-first`.
+
+**Why:** the player took the job to learn those words, and finishing it pays. Not reviewed by Dean: job words taking the
+whole floor when a job has 24 or more left.
+
+## D-414: The player goes into the memory vault alone, with Fokus
+
+Dean (2026-12-05): the vault must not give experience, or a player could over-level the whole game; it should be its own
+zone with its own rules, without the player's monsters. Feature
+`collector-endgame.../the-vault-plays-by-its-own-rules`, story
+`you-go-into-the-vault-alone-with-a-memory-companion-and-fokus`.
+
+- A memory's battle uses the vault's own rule set (`MemoryVault.ruleSetId`, `memory-recall` in the German pack,
+  `pack-rules/german/memory-recall.nyx`). The player's side is "You", with no monster: no experience, no health lost,
+  no bag and no catching.
+- Recall: the memory shows a word's English and the player picks the German (a noun with its article). Right passes
+  its review once; wrong fails it once (`lentWordsMissed`), queues it again and costs one Fokus. The memory is won
+  when every word is recalled, and pays its coins.
+- Parry: between recalls the memory says a word and the player picks its meaning, its article, or its article in the
+  accusative or dative. Wrong costs one Fokus; a parry decides no review.
+- Fokus (`MemoryVaultSettings.fokus`, 10) is set on entering, carried from battle to battle (`BattleOutcome.fokusLeft`,
+  `Progress.vaultFokus`, not saved), refilled by the well and the rest spring. At none the player wakes at the vault's
+  exit in the library (`wokeLine`).
+- "Step back" leaves a memory on a recall turn, as running did.
+- Tests: `a-due-word-landed-in-the-vault-passes-its-review` (team experience unchanged, Fokus 10),
+  `a-due-word-missed-in-the-vault-drops-a-step-and-comes-back`, `losing-all-fokus-in-the-vault-wakes-you-in-the-library`.
+
+**Why:** the vault reviews words; leaving the team out keeps levels where the routes put them. Not reviewed by Dean:
+Fokus 10, a parry every other turn, waking in the library rather than at the vault's first room, the old memory path in
+`monster-battle.nyx` left in place until a cleanup.
+
+## D-415: In the memory vault the player types the word, with an on-screen keyboard
+
+Dean (2026-12-05): typing a word teaches more than picking it, but controller players need a keyboard; a noun needs its
+article, and in a sentence that wants the accusative or dative, the article in that case. Story
+`type-the-word-to-attack-with-an-on-screen-keyboard-for-controllers`.
+
+- A rule set can offer a choice of kind "typed": the battle screen shows the typing panel (`ui/typing-panel.chaos`)
+  in place of buttons, and passes what was typed to `Apply` in `BattleChoice.typed`. `BattleSession.expectedTyped`
+  is the perfect answer, for tests (debug `Battle/ExpectedTyped`, and `Battle/ExpectedTypedKeys` spelled for keys).
+- A keyboard types with its own letters, Space, Backspace and Enter; Enter and Space mean only themselves there, even
+  when a key of the on-screen keyboard has the focus. A controller moves over the on-screen keyboard with the D-pad,
+  presses a key with B, erases with X and checks with Start. The mouse clicks keys.
+- `memory-recall`: a recall is typed (the noun with its article). Case, spaces, and ae/oe/ue/ss for ä/ö/ü/ß don't
+  count. The right noun with a wrong article or none, or one letter off in a word of four letters or more, is "almost":
+  no Fokus lost, the review not failed, the right form shown, and the word comes round again. A parry that asks the
+  article in the accusative or dative is typed; the meaning and plain-article parries stay picked.
+- Fixed with it: `WordQuestions:::CaseArticle` marked the first option right whatever the noun's gender, so a die or
+  das noun's case question in monster battles took den or dem.
+- No automatic introduction opens in the vault (the "four words" one did).
+- Tests: `a-word-almost-right-in-the-vault-costs-nothing-and-comes-round-again`, and the vault tests now type.
+
+**Why:** recall is the bigger learning gain, and an almost-right answer is a spelling or gender slip worth showing, not
+a lapse. Not reviewed by Dean: the near-miss rules, and that meaning parries stay picked.
+
+## D-416: The memory vault pays keepsakes, spent at its own shop
+
+Dean (2026-12-05): the vault earns its own currency, and a shop there sells unique clothing, word packs and some
+late-game monsters that start at level 1, fairly expensive. Story `the-vault-pays-its-own-currency-and-has-its-own-shop`.
+
+- A memory pays keepsakes (`BattleOutcome.keepsakesDelta`, `Progress.keepsakes`, saved from format version 7), never
+  coins: `MemoryVaultSettings.keepsakesPerMemory` and `keepsakesPerBand` replace the coin fields, at the same amounts.
+- The vault's first room has a shopkeeper (`shopkeeper`, "Die Archivarin", on the room's first memory spot); talking to
+  them says `shopLine` and opens `VaultShopMode` (dialog effect "vaultShop"), which sells `offers` for keepsakes.
+- German offers: Wortrolle 80, Wortpaket 200 (a new item: eight words of a monster's topic), and Laternchen and
+  Sanduhrling (1500), Kesseldrache (2500) and Uhrwerkdrache (3500) at level 1, monsters first met at level 70 or later.
+  A monster can be bought once (flag `vault-bought:<id>`). A floor of due words pays about 100 to 150.
+- Test: `the-vault-shop-sells-for-keepsakes-and-a-monster-only-once`; `a-due-word-landed-in-the-vault-passes-its-review`
+  checks keepsakes are paid and coins aren't.
+
+**Why:** the vault rewards coming back without feeding coins or levels into the main game. Not reviewed by Dean: the
+currency's name, the prices, which monsters, and clothing waiting for the customisation epic.
+
+## D-417: A memory regains its colour a strand at a time, and the old memory path goes
+
+Stories `memories-fade-in-strands-one-per-word` and the cleanup D-414 left open.
+
+- `BattleSession.opponentRemembered` becomes `opponentFade` (0 to 1, `Figures:::Faded`). `memory-recall` draws a memory
+  `REMEMBERED_FADE` times the share of its words still waiting, so it gets its colour back with each word recalled and
+  is whole when cleared; its card reads "1 of 3 strands back".
+- `monster-battle` no longer has a memory path (lent words, `memory` parameters, `Fighter.memoryWords`): the vault
+  only plays `memory-recall`, now the default `MemoryVault.ruleSetId`, and `MemoryVault.Enter`/`Descend` no longer take
+  the pack's battle rule set.
+- The content check covers the vault shop's offers (an item or a monster that exists, with a price) and its rule set.
+
+**Why:** the strands make progress through a memory visible in the scene, not only on the card; the dead path could
+only mislead. Not reviewed by Dean: the fade curve.
+
+## D-418: Clothing is pack content, owned and worn in the save
+
+Dean (2026-12-05): build the wardrobe, so quests and the memory vault can give clothing as rewards. Epic
+`lexifera-character-customisation-and-clothing`, feature `clothing-pieces-and-the-saved-wardrobe`.
+
+- A piece of clothing is a `Garment` (`contract/garment.nyx`), one Calamus file each in a pack's `garments/`: its German
+  name, article (or `plural` for a pair), English, slot (`hair`, `head`, `neck`, `top`, `legs`, `feet`), one colour with
+  its German colour word, a stand-in `shape`, an `icon` for later art, and `starter`/`wornAtStart`.
+- `Progress` keeps `wardrobe` (owned ids, in the order they came), `wardrobeSources` (where each came from) and `outfit`
+  (slot to id). The save format goes to 8; an older save gets the pack's starter clothes and wears the `wornAtStart`
+  ones (`Wardrobe:::DressNewcomer`), so every old save loads dressed as before.
+- `game/wardrobe.nyx` holds the rules: hair, top and legs are never empty; a hat, scarf or shoes can come off.
+  `Wardrobe:::ColourPhrase` says a piece's colour with the right ending ("eine grüne Mütze", "grüne Stiefel").
+- The German pack has 19 pieces: four hair colours, a red T-shirt and blue trousers to start, and 13 to earn. They come
+  from `german_wardrobe.py` in the project files, which the pack generator runs last.
+- Tests: `an-older-save-wears-the-clothes-the-player-set-out-in`,
+  `the-wardrobe-puts-clothes-on-and-the-save-keeps-them`.
+
+**Why:** clothing is a reward that feeds nothing back into battles, and naming it in German teaches articles, plurals
+and adjective endings for free. Not reviewed by Dean: no stats on clothing, one colour per piece (a dye shop later),
+and the starter set.
+
+## D-419: The wardrobe is a page of the field guide
+
+Feature `wardrobe-page-in-the-field-guide`.
+
+- `WardrobeMode` is the guide's seventh tab, after the others, and a line in the Esc pause list ("N pieces"). It reads
+  only the progress and the library, so it opens at once.
+- The left column lists the pieces slot by slot, each with a colour swatch, its article and a "worn" mark; the right
+  pane shows the piece with its article in its gender's colour (der blue, die red, das green, plural purple), the
+  colour phrase, the English, where it came from and what Enter does. Enter puts a piece on or takes it off.
+- The player's figure is dressed again when the page closes, so trying things on costs nothing while it is open.
+- Seven tabs fit at 1024 wide with the guide tabs' gap at 4px and their padding trimmed.
+
+**Why:** the field guide is where the player already looks at what they have. Not reviewed by Dean: the article
+colours, and the tab's place and missing icon until he draws one.
+
+## D-420: The player's figure is built from the outfit, with stand-in shapes
+
+Feature `clothes-show-on-the-player-in-the-world`.
+
+- `Figures:::DressedPerson` builds a person from an `OutfitLook` (one shape and colour per slot), and `GridWalker`
+  builds the player's body from it under the shape group `player body`. `GridWalker.Dress` rebuilds it only when the
+  look changed (`Figures:::LookKey`). The bike keeps its seated height.
+- Stand-ins per slot: beanie, cap, sun hat, feathered hat; scarf; shirt, jacket, coat; trousers, shorts, skirt;
+  trainers, boots. A garment's `icon` is where an illustrated piece replaces its stand-in, one at a time.
+- `LEXIFERA_SHOWCASE=outfits` (`OutfitStudioMode`) shows a lookbook of outfits side by side on plain paper, for
+  comparing stand-ins now and Dean's art later.
+
+**Why:** the figures are still made of shapes, so the clothes are too, sized to read from the world camera. Not
+reviewed by Dean: the shapes and their proportions.
+
+## D-421: Jobs, dialogs and the vault shop give clothing
+
+Feature `quests-and-the-vault-shop-hand-out-clothing`.
+
+- A job's reward has `garmentId`; seven German jobs give a piece when mastered (Familienfest a green beanie,
+  Bauernhof a yellow sun hat, Schneiderei a white shirt, Hafen a yellow fisher's jacket, Markt a blue cap, Sterne a grey
+  jumper, Bahnhof white trainers). A dialog effect `giveGarment` (`itemId`) gives one too.
+- The vault shop sells garments (offer `kind` "garment"), once each: a purple scarf 300, black boots 450 and a brown
+  coat 600 keepsakes. The shop shows five offers a page, with "More" to turn it.
+- `LexiferaGame.GiveGarment` gives a piece once, marks its name as a word met, and shows "New clothes: …".
+- The content check lists a reward, effect or offer naming a garment that doesn't exist, and a garment that breaks the
+  contract's rules.
+- Test: `a-job-and-the-vault-shop-give-clothes`.
+
+**Why:** clothing rewards give the jobs and the vault something to earn that is not power. Not reviewed by Dean:
+which pieces are quest-only and which the vault sells, and the prices.
+
+## D-422: Shops list their wares beside a picture of the one picked
+
+Dean (2026-12-05, on the vault shop's screenshot): a list on the left and an image and description on the right would
+be better. Story `shops-list-their-wares-beside-a-picture-and-description`.
+
+- The town shops (`ShopMode`) and the memory vault's shop (`VaultShopMode`) draw one screen, `ui/shop-screen.chaos`, in
+  the field guide's look: the keeper's name and the player's money at the top, the wares on the left in a scrolling
+  list with their prices, and the one under the cursor on the right. The right side shows a picture, its name, what it
+  is, the player's count or what it means, its description, its price, what Enter does, and the shopkeeper's last line.
+- The picture is the item's icon, a monster's field sketch (ink until caught, then its colours), or a garment's own
+  drawing once it has one and its colour until then.
+- The vault groups its offers into Items, Clothes and Monsters. A piece of clothing already owned reads "yours" and a
+  monster that has gone with the player reads "gone". The pages and "More" go. A town shop is no longer cut off at six
+  items.
+- Up and Down choose, Enter buys and Esc leaves, as on the field guide's pages. The number keys and buttons go with
+  the old layout.
+- The notice board keeps the battle screen's buttons, as its own `Screen:::Board` ("board" in the debug values), so
+  "shop" now means only a shop.
+- Shared code: `modes/shop-page.nyx` (`ShopPage`). `Wardrobe:::SwatchClass` moved out of the wardrobe page so the shop
+  can colour garments.
+- Tests: `the-vault-shop-sells-for-keepsakes-and-a-monster-only-once` and `a-job-and-the-vault-shop-give-clothes` walk
+  the list, and the notice board tests wait for "board".
+
+**Why:** a shop is where the player decides what to spend on, so seeing what a thing is before buying it matters more
+than buying it in one key press. Not reviewed by Dean: dropping the number keys and mouse buttons, and the ink sketch
+for monsters not caught yet.
+
+## D-423: Every item, piece of clothing and menu line has its own drawing
+
+Dean (2026-12-05) drew three sheets after the list of everything that needed an image: the 23 bag items, the 19 pieces
+of clothing, and 34 menu, map and key drawings. Task `every-bag-item-has-its-own-drawing`, story
+`icons-for-each-piece-from-the-illustrated-atlas`, task `icons-for-menus-and-guide-tabs`.
+
+- `Item` gets an `icon` field like `Garment`'s: the atlas name of its own drawing (`items/netz` is
+  `games/lexifera/icons/items/netz.png`), and "" keeps its pocket's (`item-catch`). `BagMode:::ItemIcon` picks it, and
+  the bag, the town shops, the vault shop and the team screen's items list all use it.
+- Each garment names `garments/<id>`. The wardrobe's rows and detail draw it, and keep the colour swatch for a piece
+  with no drawing. The figure in the world still wears the stand-in shapes.
+- The guide tabs and pause lines are `tab-<id>`; Save and Quit are `menu-save` and `menu-leave`. The HUD's net and bike
+  chips are `hud-nets` and `hud-bike`. The player card's Words known, Words met and Played lines get `words-known`,
+  `words-met` and `play-time`.
+- The journey map names `routeIcon`, `caveIcon` and `pinIcon` beside `townIcon`. A visited route or cave is drawn 24
+  points across with its drawing, and the pin stands over the place the player is in.
+- Key hints draw a key with a drawing (`UiLook:::KeyIcon`: Enter, Shift, Tab, X, Z, C) as that drawing; Esc and the rest
+  keep their boxed names.
+- Baked but not drawn anywhere yet: `keepsake`, `stamp`, `fokus`, `job-board`, `shop` and the six `slot-*` drawings.
+- The sheets were cut with `lexifera-art/image-list/tools/cut-icon-sheet.py` in the project files (alpha mask, pieces
+  found as connected shapes, 128 px squares). The pack generator's `calamus_writer` adds `icon` to an item or garment
+  whose drawing exists.
+
+**Why:** every net, food and scroll looked the same as the others in its pocket. Not reviewed by Dean: the map's mark
+sizes, the pin's place, and key caps mixing drawings with boxed names.
+
+## D-424: A job can need solving: questions about its reading, or someone to find
+
+Dean (2026-12-05) wants the late game to lead by reading, not markers, and quests that are more than a stack of words:
+mysteries, a timetable, a reporter, letters. Story `job-tasks-a-reading-and-questions-a-job-must-be-solved-with-d-424`,
+story `spur-jobs-a-reading-points-to-someone-in-the-world-who-solves-the-job`.
+
+- `Job` gets `kind` (shown on the board as `kind: title`), `reading` (pages read with Read it), `tasks` (`JobTask`: a
+  prompt, choices, the answer, why, and the job words a right answer lands) and `solvedInWorld`.
+- A job with tasks or `solvedInWorld` needs solving, kept as `job:solved:<id>`. It pays only once solved.
+- Its practice asks the tasks first, their choices mixed, then its words. Every task answered right in one practice sets
+  the flag; a right task lands each of its words.
+- A `solvedInWorld` job is solved by a dialog that sets the flag: the reading names a person and a place in German, and
+  talking to them there solves it. Nothing on the map points to them.
+- The content check wants a reading on a job that needs solving, tasks with a prompt, two choices or more, an answer in
+  range and only the job's own words, and a dialog that sets the flag of every `solvedInWorld` job.
+
+**Why:** the reading is the puzzle, so understanding German is what moves the quest on. Not reviewed by Dean: that a
+practice with one wrong task must be played again whole.
+
+## D-425: Lexicon words master at 5 landings, and a setting turns it
+
+Dean (2026-12-05, decision card) chose 5 landings for a lexicon word (learnset words stay at 8), and asked for a
+setting to turn it up or down. Story `lexicon-words-master-at-5-landings-with-a-setting-dean-2026-12-05`.
+
+- `Growth:::LEXICON_MASTERY` is 5. A lexicon word reaches level 2 at two fifths of it and level 3 at it.
+- The pause list gets a Mastery line (before Save): Enter cycles 3, 4, 5, 6, 8 and 10. It is kept in the save's
+  settings as `masteryLandings`, and every monster's lexicon words follow it at once.
+- Learnset words keep their 8 landings and are not touched by the setting.
+
+**Why:** about 10,500 lexicon words at 8 landings was more than a player can finish; at 5, with jobs counting double, the
+whole lexicon is in reach. Not reviewed by Dean: the choices offered and the line's place in the pause list.
+
+## D-426: Keepsakes have their own bag pocket
+
+Late jobs give unique things to keep: a return ticket, a postcard, a press card. An item of kind `keepsake` goes in a
+Keepsakes pocket of the bag and can't be used ("A keepsake: yours to keep"). Gastheim's board (region 9) gives the first
+three, beside two pieces of clothing (a white chef's apron and a blue conductor's cap).
+
+**Why:** rewards should be unique and worth looking at again, not more coins. Not reviewed by Dean.
+
+## D-427: Grammar that came too late is taught in regions 4 to 6
+
+The 2026-12-05 audit of the German pack found grammar a usual course teaches by B1 arriving late or never: the full
+Präteritum only in Sternheim's museum, indirect questions only in Sternheim, temporal clauses with no lesson, zu +
+infinitive only as um ... zu, the order of time, manner and place only in region 10, and no n-Deklination. Dean asked
+(2026-12-05) for the gaps to be fixed. Story `lessons-for-the-late-grammar-in-regions-4-to-6`.
+
+- Region 4 (A2.2), Möwenhafen's school: Herr Ordnung's lesson on wann – warum – wie – wo, and Schüler Paul's six
+  sentences to build in that order. Explained in English, as region 4's lessons are.
+- Region 5 (B1.1), Weisenburg's school: Herr Damals (regular, irregular, mixed and modal Präteritum forms), Herr Versuch
+  (zu + infinitive after verbs and phrases, where it is left out, and separable verbs) and Frau Kunde (the
+  n-Deklination, with Herr → Herrn and Name → Namens). In the library, Märchenerzähler Jakob's fairy tale in six
+  Präteritum sentences.
+- Region 6 (B1.2), Hammerstadt's school: Frau Sobald (als, wenn, bevor, nachdem, während, seit, bis, sobald, and wann as
+  a question word), Herr Ob (indirect questions with ob and question words) and Frau Lass (lassen in its meanings, and
+  werden as a verb of its own). In the Werkhalle, Vorarbeiterin Greta's five sentences with temporal clauses.
+- Every lesson has twelve gap-fill questions with four written choices and a grammar tag of its own, so the choice
+  padder adds nothing to them. German with English in brackets, as in regions 5 and 6.
+- New people stand on the free side spots of the existing rooms; no map is redrawn and no id changes, so old saves load.
+  Sternheim's Präteritum and indirect-question lessons stay as later reviews.
+- Written by `german_grammar_gaps.py` in the project files' `collector/tools`, hooked into `german_maps.all_maps` after
+  `german_density`.
+
+**Why:** these are A2 and B1 topics, and the late regions' German leans on them (every story and newspaper is in the
+Präteritum). Not reviewed by Dean: which region each topic sits in, the teachers' names, and leaving Präteritum forms off
+lexicon verbs, which would need a new pack field (left on the feature).
+
+## D-428: Lexicon words get example sentences, most common first, asked with a gap
+
+Dean (2026-12-05) asked to fix the gaps the German content audit found; only about 40 of the 10,562 lexicon words had an
+example. Feature `example-sentences-for-the-most-common-lexicon-words`, stories
+`example-sentences-reach-every-place-a-word-is-shown-or-asked` and `examples-for-the-most-common-words-ranks-1-to-1-500`.
+
+- Examples are written by hand in the generator's `lexicon/examples/band-NN.txt` (project files `collector/tools`),
+  one line per word: `id | German with the word's form in [brackets] = English`. They sit beside the topic files, so
+  threads adding words don't touch them. `german_lexicon.load()` merges them, so a full regeneration keeps them, and
+  `apply_lexicon_examples.py` writes them into the pack's lexicon files in place.
+- Words are taken in frequency order: the rank of the headword's most common single-word form (noun, plural, infinitive,
+  an unseparated verb's present forms, participle, adjective) in the hermitdave `de_50k` subtitle list
+  (`lexifera-examples/tools/rank_lexicon.py`). Band 1 is ranks 1 to 1,500 (607 words), band 2 1,501 to 3,000 (611),
+  band 3 3,001 to 5,000 (876). The 2026-12-05 frequency list's lemma ranks were not used: its lemmatiser folded
+  common forms into rare words (war into Ware, an into anhaben).
+- A sentence uses the word in the sense the lexicon glosses, at the band's level (band 1 A1 to A2), in a typical
+  context, with cases varied. `german_lexicon_examples.py` refuses an unknown or repeated id, a gap that isn't a form
+  of the word, a determiner that can't go with the noun's gender in any case, and a missing full stop. Verb forms it
+  can't derive (Präteritum, some imperatives) go in `checked-by-hand.list` after a look.
+- The example gets `gap` and `blanked`. `WordQuestions:::InSentence` asks the blanked sentence under its English, with
+  three other words' gaps of the same kind as wrong choices (capitalised to match when the gap starts the sentence), as
+  kind `example`, so it waits for the "words in sentences" introduction like the hand-written words' example questions.
+  The opponent's sentence-meaning defence already read `example`.
+- The word chooser shows the picked word's example above the list, the words book already showed it, and the vault
+  adds "In a sentence: ..." after a word is recalled or missed.
+
+**Why:** a word met only on its own is hard to keep; seeing it in a sentence, and having to pick it by meaning from a
+sentence, ties it to use. Not reviewed by Dean: the sentences themselves (a sample is in the PR), the frequency bands,
+and the wrong choices coming from other words' gaps, which don't always fit the sentence's grammar.
+
+## D-430: Regions 5 to 8 get two boards a town, and help fades region by region
+
+Dean (2026-12-05) asked for the audit's learning gaps to be closed. Regions 5 to 8 had about 45 activities each and no
+jobs, so each town gets two notice boards of seven jobs: the Schwarzes Brett outside and one in a building that fits the
+town (Weisenburg's library, Hammerstadt's Werkhalle, Kelterburg's Weinkeller, Leuchtenburg's lighthouse). That is 56
+jobs and 820 words, about 200 a region, common words first.
+
+- Kinds mix: word stacks, and jobs with a reading and questions (D-424): Besorgung (an errand list), Fundbüro (lost and
+  found), Schicht (a shift's orders), Rezept, Dolmetschen (between a tourist and a local), Fahrplan, Brief and Aushang.
+- Help fades: region 5 glosses every line in English; region 6 keeps English only in the givers' story lines; regions 7
+  and 8 are German only, and a question's line under it and its explanation say hard words in simpler German.
+- Stories cross towns: Lina writes once a region as the player's pen pal; Jonas, the apprentice from Uhrenberg, builds
+  Kelterburg's festival tent; Anton and Greta's 1925 love letter in Weisenburg's library turns up again on a wine label
+  and in the lighthouse logbook; Kalle and Oma Hilde finally meet at Leuchtenburg's lighthouse.
+- Rewards: 18 keepsakes (postcards, a pocket watch, recipe cards, a ferry ticket, amber, a message in a bottle) and six
+  new garments (scholar's scarf, mountain boots, bobble hat, work jacket, sailor's jumper, captain's cap). The three
+  festival garments that were waiting for a quest (Lederhose, red skirt, green Trachtenhut) are Kelterburg's.
+- Bands: regions 5 and 6 use words up to band 3, regions 7 and 8 up to band 4.
+
+**Why:** the lexicon is about 10,500 words but a run practised about 1,300; the middle regions are where vocabulary has to
+grow from A2 toward B2. Not reviewed by Dean: the texts, the pay (320 to 520 coins) and which garments go where.
+
+## D-431: The middle and late boards split the lexicon by level
+
+The regions 5 to 8 boards and the regions 9 to 12 boards are written by two generators
+(`german_job_boards_middle.py`, `german_job_boards_late.py`, beside `german_jobs.py`). So that no word is in two jobs:
+levels 1 to 3 of every topic go to the middle boards first, and the late boards take what they leave; level 4 of Arbeit,
+Menschen, Natur, Gefühle, Tiere and Freizeit is the middle boards'; the rest of level 4 and all of level 5 are the late
+boards'. The late generator reads the middle file and drops any word it uses.
+
+**Why:** two threads wrote the boards at once, and the content check refuses a word in two jobs. Not reviewed by Dean.
+
+## D-432: Paulina's letters are jobs on the next badge town's board
+
+The pen pal from the quest plan is Paulina from Sternheim. After each badge a letter from her is posted on the board of
+the town the player reaches next, as a `Brief` job (order 100 plus its number, `opensWhen` the badge's
+`won:gym-<id>`), so it waits there like any other job. Its words are picked with the late boards' and never repeat a
+word of another job. Letters 1, 2, 3 and 8 to 12 are in; letters 4 to 7 wait for the regions 5 to 8 boards, which they
+are posted on. The last letter's mastered reward is a keepsake, Paulina's bundle of letters.
+
+- A letter's band is its board's, except the first, which is held to band 2 so the player can read it in Nadelstadt.
+- Sternheim's board (region 12, about 200 words) has the last two letters, beside its own eight jobs: the landmarks,
+  the Bürgeramt, the station diversion, the town hall clock, Pjotr the violinist's lost music book (a trail to Geigerin
+  Johanna in the Kanalviertel), the Zeitenweg, Lena's front page and the premiere at the theatre, which opens after it.
+
+**Why:** a letter that arrives after every badge, harder each time, shows the player how far they have come, and a board
+is where the player already looks for work. Not reviewed by Dean: the letters' boards, that letter 1 is held to band 2,
+and that the replies are the job's practice rather than a written answer.
+
+## D-429: Regions 5 to 12 get as much to do as their German needs, and region 12's own areas teach
+
+The 2026-12-05 content audit counted about 70 activities in each of regions 1 to 4, about 45 in regions 5 to 8 and
+about 35 in regions 9 to 11, and no lessons in region 12's Zeitenweg, Kanalviertel and Katakomben (their lessons were
+all in Sternheim). `german_extras` skips German-only maps, so regions 9 to 12 had no route trainers, word quizzes,
+sorts or sparring at all. Feature `fill-out-regions-9-to-12` (now "Fill out regions 5 to 12"), stories
+`lessons-in-region-12-s-own-areas`, `more-trainers-sparring-word-quizzes-and-sorts-in-regions-5-to-12` and
+`sentence-tables-in-the-late-caves`.
+
+- The generator's new `german_late_content.py` (project files, run by `german_maps.all_maps()` after
+  `german_density`) adds, in each region's own language (German with English glosses in regions 5 and 6, German only
+  from region 7): two route trainers on every outdoor area with wild monsters in regions 5 to 8 and three in regions 9
+  to 12; two trainers and a sentence table in every cave, placed in front of its dark tiles so the darkness still
+  hides only the cave's master; two sparring partners in every inn; a word quiz on lexicon words of the area's monster
+  topics at the region's word levels (bands 2 to 3 in regions 5 and 6, 3 to 4 in 7 and 8, 4 to 5 from 9) on every
+  outdoor area with wild monsters, with a meaning sort beside it from region 9; and an article sort on lexicon nouns
+  in every town.
+- Region 12's own areas get five C2.2 lessons and a sentence table on them: claims with sollen and wollen (with laut
+  and zufolge), conditions without wenn, word building, the old Konjunktiv II forms (käme, gäbe, stünde, hülfe) and zu
+  with the past infinitive (plus sein and haben with zu).
+- In all: 72 trainer battles, 16 word quizzes, 16 sorts, 5 lessons and 9 sentence tables. Regions 9 to 11 go from about
+  35 activities each to 51, and regions 5 to 8 from about 45 to 55 to 62.
+- Every person and challenge is new, with a new id; nothing existing changes except where the generator moves
+  bushes, boulders and items lying about to make room. Old saves load.
+
+**Why:** each region is half a CEFR level, and the step from B1 to C2 is bigger than from A1 to A2, so the late game
+should not be the thinnest part. Not reviewed by Dean: the counts per area, the word levels the quizzes draw from, and
+the region 12 topics. The grammar the audit found late in regions 4 to 6 is a separate change.
+
+## D-433: Every lexicon word has a job, and mastering a topic pays at each quarter
+
+Dean (2026-12-05): a player should be able to master the whole lexicon, about 10,500 words, and it should be rewarding.
+
+- **Wörterbuch jobs.** After the last badge (`won:gym-vesper`) every town board posts jobs for Das Große Sternheimer
+  Wörterbuch, from the lexicon words no other job uses (about 8,400). Each topic belongs to the town that fits it
+  (Kleidung and Zuhause in Nadelstadt, Zeit in Uhrenberg, Essen in Gastheim, Wissen and Stadt in Sternheim, ...). A
+  stack is about 30 words, common words first (the frequency list), and a town's topics take turns, so its board's six
+  shown jobs mix them. Jobs are generated (`collector/tools/german_lexicon_rest.py`) and their stacks frozen, so they
+  don't move when other boards change.
+- **Milestones.** A pack type `Milestone` (topic, share, lines, title, reward) and the flag `milestone:<id>`. A word
+  counts once its landings reached mastery, so a review coming due doesn't take a milestone back. Back in the world, a
+  milestone reached is announced in a dialog and paid: 25% coins and Goldbrezeln, 50% a Meisternetz, 75% a keepsake
+  page of the dictionary, 100% a piece of clothing and a title ("Meisterbrief: Tiere"). The whole lexicon has its own
+  four, the last a Sternenmantel and the title "Großer Meisterbrief des Wortschatzes"; its flag
+  (`milestone:lexikon-100`) is what the word-building mythic can wait for.
+- The player card shows how much of the lexicon is mastered and the best title earned (the whole lexicon's before a
+  topic's).
+
+**Why:** with every word in some job and a reward at each quarter of a topic, the whole lexicon is always in reach and
+progress shows. Not reviewed by Dean: the town for each topic, stacks of 30, the rewards and the titles, and that the
+Wörterbuch jobs wait for the last badge.

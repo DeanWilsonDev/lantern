@@ -52,6 +52,7 @@ content/
     gates/<id>.calamus        @type Gate
     skills/<id>.calamus       @type FieldSkill
     dialogs/<id>.calamus      @type Dialog
+    garments/<id>.calamus     @type Garment: a piece of clothing for the wardrobe
 ```
 
 - Every file is Calamus. The build bakes the whole `content/` folder into `assets/content.json`, with each file's `@base`
@@ -163,6 +164,28 @@ same rule (only in sentences in the pack's language), and when one of the player
 | `effect` | text [""] | A boost's stat: `attack` or `health` (adds `strength` as a share, kept on the monster for good, at most a quarter each), or `level` (one level up). Gear's: `run` (holding Shift or X walks faster) or `ride` (B or R1 gets on and off the bike, which is faster again and goes up ramps). |
 | `strength` | number | A catch item's multiplier on the catch chance; a heal item's health given back; a boost's share. |
 | `price` | whole number | Its price in a shop. |
+| `icon` | text [""] | The item's own drawing in the icon atlas (`items/netz` is `icons/items/netz.png`); "" uses its pocket's (`item-catch`). |
+
+### Garment
+
+A piece of clothing the player can own and wear. Clothing only changes how the player looks, and teaches its German name,
+article and colour on the way. The wardrobe page in the field guide lists what the player owns, slot by slot.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName` | text | The name without its article ("Mütze"). |
+| `article` | `der`, `die` or `das` | Its article. A pair ("die Stiefel") is `die` with `plural` true. |
+| `plural` | true or false [false] | It is a pair, said in the plural. |
+| `english`, `description` | text | What it means, and a line about it for the wardrobe page. |
+| `slot` | `hair`, `head`, `neck`, `top`, `legs` or `feet` | Where it is worn. One piece per slot is worn at a time; `hair`, `top` and `legs` are never empty. |
+| `colour` | six hex digits | The colour the figure is drawn in ("3E7D4A"). |
+| `colourWord` | text | The German colour word ("grün"). The wardrobe makes it a phrase with the right ending ("eine grüne Mütze"); `lila`, `rosa`, `beige` and `orange` don't change. |
+| `shape` | text | The stand-in shape the figure is built with: `beanie`, `cap`, `sunhat`, `feathered-hat`; `scarf`; `shirt`, `jacket`, `coat`; `trousers`, `shorts`, `skirt`; `trainers`, `boots`; and `hair`. |
+| `icon` | text [""] | The piece's drawing in the icon atlas, once there is one; "" uses the slot's. |
+| `starter`, `wornAtStart` | true or false [false] | Owned from a new game, and worn then. Each slot has at most one `wornAtStart` piece, and the always-filled slots have one. |
+
+A job's reward (`masteredReward` and the rest) may name a `garmentId`, given with the coins and items. The content check
+lists a garment that breaks these rules, and a job, dialog or vault offer that names a garment that doesn't exist.
 
 ### TypeChart
 
@@ -238,6 +261,8 @@ A character is `id`, `displayName`, `x`, `z`, `color`, `accent`, `hair`, `facing
 - `route`: a loop of tiles they walk, waiting when someone is in the way.
 - `definitionId`: drawn as that definition instead of a person.
 - `hideFlag`: gone once the progress has this flag.
+- `remembered` [false]: drawn pale, most of the way to the paper's white, as the memory vault's monsters are. Walking
+  into one starts its challenge.
 
 A tile map may also have `pickups`: bags lying on the ground, each `id` (unique in the map), `x`, `z`, `itemId` and
 `count` [1]. Stepping onto one puts the items in the bag once and sets the flag `picked:<map>:<id>`.
@@ -251,8 +276,9 @@ library folds them into the map when it is looked up.
 
 ### WorldMap
 
-The field guide's journey map: `width` and `height` [2048, 1152] (the size of a background drawing for it), `townIcon`
-[""] (the icon a visited town is drawn with; "" draws a plain ring) and `places`, each an `areaId`, a `kind` ("town",
+The field guide's journey map: `width` and `height` [2048, 1152] (the size of a background drawing for it), `townIcon`,
+`routeIcon` and `caveIcon` [""] (the icon a visited place of that kind is drawn with; "" draws a plain mark), `pinIcon`
+[""] (the you-are-here pin's drawing; "" draws a dot) and `places`, each an `areaId`, a `kind` ("town",
 "cave" or [route]) and an `x`, `y` in pixels from the top left. Every outdoor area is placed once; rooms and buildings
 aren't, and show as the town they open off. The routes between places come from the areas' exits.
 `tools/lay-out-world-map.py <pack>` writes a first layout from the exits (an exit on an area's north edge puts its
@@ -271,6 +297,10 @@ pack's first region has been moved by hand.
 
 `monster-battle` reads `opponents` (a list of `definitionId`, `level`), `reward` (coins for a win), `wild` and
 `lessonPages` (shown before the first turn).
+
+`memory-recall` is the memory vault's battle (below): the player alone against one memory, typing its words. It reads
+`opponents` (one `definitionId` and its `words`), `keepsakes` and `currencyName` (what clearing it pays) and
+`fokusMaximum`. Winning sets no flag.
 
 `sequence` builds an ordered answer piece by piece. It reads `rounds` (each `pieces`, in order, plus `meaning` and
 `why`), `joiner` [" "], `misses` [3], `rewardCoins` and `lessonPages`. Each turn shows the pieces still to place, at most
@@ -336,7 +366,7 @@ A tree. Every node has a `kind` and an optional `description`, the line the gate
 | `repeatLines` | list of text | What it says after `onceFlag` is set. |
 
 Effects: `setFlag` (`flag`), `collect` (`definitionId`, `level`), `startChallenge` (`challengeId`), `heal` (the whole
-team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveCoins` (`count`),
+team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveGarment` (`itemId`: a Garment, added to the wardrobe once), `giveCoins` (`count`),
 `shop` (`itemIds` for sale), `team` (swap who travels with the player) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
 
 ### Introduction
@@ -357,6 +387,43 @@ One idea the game teaches once, and what it opens. A pack with none plays with e
 A key is closed while some introduction lists it and none listing it is open; a key nothing lists is open. Opening sets
 the flag `introduced:<id>`.
 
+### MemoryVault
+
+The settings of a pack's memory vault, a dungeon the game builds itself, floor by floor, from the player's due review
+words. One file, `vault/vault`. The game makes an area with the id `areaId` that no content file defines; an exit tile
+anywhere may lead to it (`toX` and `toZ` are ignored: the player always starts in the floor's first room).
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `areaId`, `displayName` | text | The vault's area id (no Area may have it) and the name the HUD shows. |
+| `exitAreaId`, `exitX`, `exitZ` | Area id, tiles | Where the way out of the first room leads. |
+| `wordsPerFloor` | number [24] | How many due words one floor takes. |
+| `wordsPerMemory`, `memoriesPerRoom` | number [3], [3] | The most words one memory holds, and the most memories in one room. |
+| `restEvery` | number [3] | Every this many floors, one room is a rest room with a spring that refills the player's Fokus. |
+| `paidPracticeFloors` | number [3] | Practice floors (no word due) a real day pays coins for, at half. Later ones pay none. |
+| `keepsakesPerMemory`, `keepsakesPerBand` | number [10], [4] | A memory's keepsakes, the vault's own currency: the first, plus the second for each band of its words. Coins are never paid in the vault. |
+| `currencyName` | text ["keepsakes"] | What the vault's currency is called. |
+| `shopkeeper`, `shopLine` | text | Who keeps the shop in the vault's first room (none when empty), and what they say before it opens. |
+| `offers` | list of `kind`, `id`, `level`, `price` | What the shop sells for keepsakes: an Item (`kind` "item"), a Definition joining at `level` (`kind` "monster") or a Garment (`kind` "garment"); a monster or a garment can be bought once. The shop lists them items first, then clothes, then monsters. |
+| `ruleSetId` | text ["memory-recall"] | The rule set a memory's battle uses: `memory-recall`, the player alone, recalling the words. |
+| `fokus` | number [10] | The player's Fokus on entering: a wrong answer costs one, the well and spring refill it, and at none the player wakes at the exit. |
+| `wokeLine` | text | Shown on waking at the exit with no Fokus left. |
+| `chestItemIds` | list of Item ids | One is picked for each floor's chest. |
+| `stampRewards` | list of `stamps`, `itemId`, `count` | What reaching a stamp count gives. A stamp is given once a day, when no due word is left. |
+| `looks` | list | A floor's look by the topic most of its words belong to: `topic`, `wallColor`, `floorColor`, `decoration` (a piece), `decorationColor`, `rugColor` and `look` (an AreaLook). |
+| `defaultLook` | as one of `looks` | The look for a topic `looks` doesn't name. |
+| `lights` | list of `piece`, `pieceColor`, `tint`, `exposure` | One is picked for each floor: the light piece and how it changes the look. |
+| `entryLine`, `practiceLine`, `tomorrowLine` | text | Shown on arriving on a floor (`{floor}`, `{words}`), on a practice floor, and how many words are due tomorrow (`{count}`). |
+| `wellLine`, `wellUsedLine`, `restLine`, `stampLine` | text | The first room's well (refills Fokus once a visit), once used, the rest room's spring, and a new stamp (`{stamps}`). |
+
+### RoomTemplate
+
+A room of the memory vault, in `vault/rooms/`: `rows`, a square of an odd size of at least 5 with one symbol per tile,
+inside the room's walls. `.` is floor, `o` the floor look's decoration, `l` the floor's light, `r` rug, `m` a spot for
+a memory, `c` the chest's spot and `s` the room's own (the well, the spring or the stairs down). The middle row and
+column hold only `.` and `r`, because the doors open there. Each template needs a `c`, an `s` and at least
+`memoriesPerRoom` `m`s. The game turns and mirrors a template at random.
+
 ## The rules contract
 
 A rule set is Nyx code that implements `RuleSet` (`rules/rule-set.nyx`) and is listed in `rules/rule-sets.nyx` under the
@@ -366,7 +433,7 @@ id content names. It never draws anything and never touches the progress directl
 | --- | --- | --- |
 | `Id()` | | The id challenges name. |
 | `Begin(challenge, progress, library)` | The challenge, what the player owns, all the pack's content | A session. |
-| `AvailableActions(session)` | The session | This turn's choices, each an `id` and a `label`, and optionally a `tag` (a topic chip), a `note` (a small badge such as "Lv 2") and a `kind` ("back" for the way out of a submenu, which Esc presses; "bonus"; or "fight", "bag", "team" and "run" for a main menu's coloured buttons). Empty once finished. |
+| `AvailableActions(session)` | The session | This turn's choices, each an `id` and a `label`, and optionally a `tag` (a topic chip), a `note` (a small badge such as "Lv 2") and a `kind` ("back" for the way out of a submenu, which Esc presses; "bonus"; or "fight", "bag", "team" and "run" for a main menu's coloured buttons; "typed" for an answer the player types on the keyboard or the on-screen keyboard, which reaches `Apply` with what was typed in `typed`). Empty once finished. |
 | `Apply(session, choice, library)` | The session and one choice | An outcome. |
 
 A session (`BattleSession`, extended by the rule set with its own state) fills these for the battle screen: `title`,
@@ -374,7 +441,8 @@ A session (`BattleSession`, extended by the rule set with its own state) fills t
 bars), the health cards' parts (`playerCardName`, `playerCardBadge`, `playerCardTag` and `playerCardHealth`, the same for
 the opponent, `cardMeterLabel`, and `playerCardExperience`, 0 to 1 for the player's XP bar or below 0 for none; a rule set that leaves a card's name empty gets its line there, and a minigame can
 call `ShowTally` to count down what is left and the misses still allowed), `playerDefinitionId` and `opponentDefinitionId` (who stands in the arena), `prompt` and `promptDetail`,
-`expectedChoice` (the index of the best choice, or -1; only tests and the debug window read it), `finished` and `won`.
+`expectedChoice` (the index of the best choice, or -1; only tests and the debug window read it), `expectedTyped` (the
+answer a perfect player types, or ""), `finished` and `won`.
 
 A minigame with no fighting in it is played at the study table instead of the arena. `ShowTally` sets `scene` to
 "table" and fills the tally as numbers (`tallyDone`, `tallyTotal`, `tallyMissesLeft` and `tallyMissesAllowed`), which
@@ -399,7 +467,7 @@ as much again when it was featured, and ×0.6 when it is the same action as the 
 
 ## Progress and saves
 
-The game saves one JSON file per slot (`lexifera-<pack>.json`) holding a type name, a save format version (4) and the
+The game saves one JSON file per slot (`lexifera-<pack>.json`) holding a type name, a save format version (8) and the
 value. A save from a newer game, or from before version 2, starts a new game; versions 2 and 3 load, and after any
 load every owned monster counts as seen and caught and every word it has learned as met. The value is:
 
@@ -418,6 +486,15 @@ load every owned monster counts as seen and caught and every word it has learned
 | `healAreaId`, `healX`, `healZ` | Where the player wakes after losing. |
 | `unlockedAreaIds` | Areas opened by gates. |
 | `settings` | Text settings the player chose. |
+| `collectedWords`, `wordLandings` | The lexicon words collected, in order, and how often each was landed (version 5). |
+| `wordReviewDue`, `wordReviewStep` | When each mastered word comes back for review, and its step in the gaps of 1, 3, 7, 14 and 30 days (version 5). |
+| `wordReviewLapsed` | Due words missed in the memory vault: each dropped a step and stays due until it is landed again (version 6). |
+| `memoryStamps`, `lastStampDay` | The memory calendar's stamps and the day the last one was given (version 6). |
+| `vaultVisits` | How often the player has gone down into the memory vault (version 6). |
+| `practiceDay`, `practiceFloorsPaid` | The day of the last paid practice floor and how many that day has paid (version 6). |
+| `keepsakes` | The memory vault's own currency (version 7; an older save reads 0). |
+| `wardrobe` | The clothes owned, in the order they came, each an object with `id` and `from` (`start`, `vault`, `job:<id>` or `gift:<dialog id>`) (version 8). An older save gets the pack's starter clothes. |
+| `outfit` | What is worn: slot to garment id (version 8). An older save wears the `wornAtStart` pieces. |
 
 Content never writes a save. A save whose `packId` isn't the pack being played is ignored.
 

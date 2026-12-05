@@ -1,0 +1,98 @@
+ContentLibrary :: import ContentLibrary;
+Jobs :: import Jobs;
+Milestone :: import Milestone;
+Progress :: import Progress;
+
+// The learn-every-word rewards (contract/milestone.nyx): how much of each lexicon topic, and of the whole lexicon, the
+// player has mastered, which milestones that reaches, and paying them. A milestone reached sets `milestone:<id>`.
+Milestones :: namespace {
+    FLAG_PREFIX :: "milestone:";
+    SOURCE_PREFIX :: "milestone:";
+    WHOLE_LEXICON :: "";
+
+    IsReached :: (milestone: Milestone, progress: Progress) -> bool {
+        return progress.HasFlag(`${FLAG_PREFIX}${milestone.id}`);
+    }
+
+    // How many words of each lexicon topic have been mastered at least once, by topic, with the whole lexicon under "".
+    MasteredByTopic :: (progress: Progress, library: ContentLibrary) -> Dictionary<string, i32> {
+        counts~ Dictionary<string, i32> = {};
+        counts[WHOLE_LEXICON] = 0;
+        mastery := progress.MasteryLandings();
+        for wordId in progress.wordLandings.keys() {
+            guard progress.wordLandings[wordId] >= mastery continue;
+            topic := library.PoolWordType(wordId);
+            guard topic != "" continue;
+            counts[topic] = counts.containsKey(topic) ? counts[topic] + 1 : 1;
+            counts[WHOLE_LEXICON] = counts[WHOLE_LEXICON] + 1;
+        }
+        return counts;
+    }
+
+    // How many words a topic has, or the whole lexicon for "".
+    TopicSize :: (topic: string, library: ContentLibrary) -> i32 {
+        guard topic == WHOLE_LEXICON return library.PoolSize(topic);
+        total~ i32 = 0;
+        for each in library.PoolTypes() {
+            total += library.PoolSize(each);
+        }
+        return total;
+    }
+
+    // How many mastered words reach a milestone: its share of the topic, rounded up, at least one.
+    Needed :: (milestone: Milestone, library: ContentLibrary) -> i32 {
+        exact := f32(TopicSize(milestone.topic, library)) * milestone.share;
+        whole~ i32 = i32(exact);
+        if f32(whole) < exact - 0.001f {
+            whole++;
+        }
+        return whole < 1 ? 1 : whole;
+    }
+
+    // The milestones reached and not paid yet, smallest share first.
+    Due :: (progress: Progress, library: ContentLibrary) -> Array<Milestone> {
+        due~ Array<Milestone> = [];
+        guard library.CountOf("Milestone") > 0 return due;
+        counts := MasteredByTopic(progress, library);
+        for id in library.IdsOf("Milestone") {
+            guard milestone := library.FindMilestone(id) continue;
+            guard !IsReached(milestone, progress) continue;
+            mastered := counts.containsKey(milestone.topic) ? counts[milestone.topic] : 0;
+            if mastered >= Needed(milestone, library) {
+                due.add(milestone);
+            }
+        }
+        return due.sort((first: Milestone, second: Milestone) -> first.share < second.share);
+    }
+
+    // Pays a milestone and marks it reached. Returns what the player got, as Jobs:::Describe words it.
+    Reach :: (milestone: Milestone, progress~ Progress, library: ContentLibrary) -> string {
+        progress.SetFlag(`${FLAG_PREFIX}${milestone.id}`);
+        return Jobs:::Give(milestone.reward, progress, library, `${SOURCE_PREFIX}${milestone.id}`);
+    }
+
+    // The title of the reached milestone with the largest share, the whole lexicon's before a topic's; "" for none.
+    Title :: (progress: Progress, library: ContentLibrary) -> string {
+        best~ string = "";
+        bestRank~ f32 = -1.0f;
+        for id in library.IdsOf("Milestone") {
+            guard milestone := library.FindMilestone(id) continue;
+            guard milestone.title != "" && IsReached(milestone, progress) continue;
+            rank := milestone.topic == WHOLE_LEXICON ? milestone.share + 1.0f : milestone.share;
+            if rank > bestRank {
+                best = milestone.title;
+                bestRank = rank;
+            }
+        }
+        return best;
+    }
+
+    // "12 of 351 (3%)": how much of a topic, or of the whole lexicon for "", is mastered.
+    Summary :: (topic: string, progress: Progress, library: ContentLibrary) -> string {
+        counts := MasteredByTopic(progress, library);
+        mastered := counts.containsKey(topic) ? counts[topic] : 0;
+        total := TopicSize(topic, library);
+        percent := total > 0 ? mastered * 100 / total : 0;
+        return `${mastered:d} of ${total:d} (${percent:d}%)`;
+    }
+}

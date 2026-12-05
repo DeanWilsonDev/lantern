@@ -33,6 +33,7 @@ BattlePhase :: enum {
 // the study table instead (world/study-table.nyx), with the host behind it, on the table screen (ui/table-screen.chaos).
 BattleMode :: class : lantern:::modes:::Mode {
 public:
+    static MAX_TYPED :: 40;
     game~ LexiferaGame;
     challenge~ Challenge = {};
     ruleSet~ RuleSet? = null;
@@ -48,6 +49,7 @@ public:
     rehearsalEndsOnMessages~ bool = false;
     atTable~ bool = false;
     host~ MapCharacter = {};
+    typed~ string = "";
 
     BattleMode~: (owner~ LexiferaGame, played: Challenge) {
         game = owner;
@@ -78,9 +80,14 @@ public:
             },
             Choosing -> {
                 back := lantern:::input:::IsPressed(InputSettings:::BACK) ? game.ui.BackIndex() : -1;
-                index := picked >= 0 ? picked : (back >= 0 ? back : InputSettings:::PressedChoice());
-                if index >= 0 && index < choices.length() {
-                    Choose(choices[index]);
+                typing := TypingChoice();
+                if typing >= 0 && picked < 0 && back < 0 {
+                    Type(typing);
+                } else {
+                    index := picked >= 0 ? picked : (back >= 0 ? back : InputSettings:::PressedChoice());
+                    if index >= 0 && index < choices.length() {
+                        Choose(choices[index]);
+                    }
                 }
             },
             Over -> {
@@ -150,12 +157,54 @@ private:
         for index~ i32 = 0; index < rehearsedPicks.length(); index++ {
             pick := rehearsedPicks[index];
             guard phase == BattlePhase:::Choosing && pick >= 0 && pick < choices.length();
-            Choose(choices[pick]);
+            Choose({ ...choices[pick], typed: choices[pick].kind == "typed" ? session.expectedTyped : "" });
             last := index == rehearsedPicks.length() - 1;
             if phase == BattlePhase:::Messages && !(last && rehearsalEndsOnMessages) {
                 StartChoosing();
             }
         }
+    }
+
+    // The index of the choice the player types ("typed"), or -1 when the turn has none.
+    TypingChoice :: () -> i32 {
+        for index~ i32 = 0; index < choices.length(); index++ {
+            if choices[index].kind == "typed" {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    // Typing an answer: a key of the on-screen keyboard, or the keyboard's own letters, Space, Backspace and Enter. Enter
+    // (Start on a controller, or the Check key) passes what was typed to the rule set. Enter and Space on a keyboard also
+    // press the focused key, so they mean only themselves there.
+    Type~: (typingIndex: i32) -> void {
+        pressedOnScreen := game.ui.TakeTypedKey();
+        submitting := lantern:::input:::IsPressed(InputSettings:::TYPE_SUBMIT);
+        spacing := lantern:::input:::IsPressed(InputSettings:::TYPE_SPACE);
+        onScreen := (submitting || spacing) && !game.ui.gamepad ? "" : pressedOnScreen;
+        letter := InputSettings:::PressedLetter();
+        checking := onScreen == "check" || (onScreen == "" && submitting);
+        if checking {
+            guard typed.trim() != "";
+            answer := typed;
+            typed = "";
+            Choose({ ...choices[typingIndex], typed: answer });
+            return;
+        }
+        if onScreen == "erase" || (onScreen == "" && lantern:::input:::IsPressed(InputSettings:::SEARCH_ERASE)) {
+            guard typed != "";
+            typed = typed.substring(0, typed.length() - 1);
+            return;
+        }
+        guard typed.length() < MAX_TYPED;
+        if onScreen == "space" || (onScreen == "" && spacing) {
+            typed = `${typed} `;
+            return;
+        }
+        added := onScreen != "" ? onScreen : letter;
+        guard added != "";
+        typed = `${typed}${added}`;
     }
 
     // Shows the choices of the next turn, or the result once the session is finished.
@@ -238,9 +287,11 @@ private:
         }
         game.ui.Show(Screen:::Battle);
         game.ui.SetControls([]);
-        game.arena.Show(game.shapes, game.library, session.playerDefinitionId, session.opponentDefinitionId);
+        game.arena.Show(game.shapes, game.library, session.playerDefinitionId, session.opponentDefinitionId, session.opponentFade);
         game.battlePhase = PhaseName();
         game.battleExpectedChoice = phase == BattlePhase:::Choosing ? session.expectedChoice : -1;
+        game.battleExpectedTyped = phase == BattlePhase:::Choosing ? session.expectedTyped : "";
+        game.battleTyped = typed;
         player := Side(session.playerCardName, session.playerLine, session.playerCardBadge, session.playerCardTag, game.ChipTopic(session.playerCardTag), game.TopicIcon(session.playerCardTag), session.playerCardHealth, session.playerHealth, session.cardMeterLabel, session.playerCardExperience);
         opponent := Side(session.opponentCardName, session.opponentLine, session.opponentCardBadge, session.opponentCardTag, game.ChipTopic(session.opponentCardTag), game.TopicIcon(session.opponentCardTag), session.opponentCardHealth, session.opponentHealth, session.cardMeterLabel, -1.0f);
         game.ui.SetBattleSides(session.title, player, opponent);
@@ -251,11 +302,20 @@ private:
             Choosing -> {
                 options~ Array<ChoiceView> = [];
                 movesListed := IsMoveList();
+                typing := TypingChoice() >= 0;
                 for index~ i32 = 0; index < choices.length(); index++ {
                     choice := choices[index];
+                    if choice.kind == "typed" {
+                        continue;
+                    }
                     options.add({ index: index, label: choice.label, tag: game.ChipTopic(choice.tag), tagTone: UiLook:::TagTone(choice.tag), tagIcon: game.TopicIcon(choice.tag), note: movesListed ? "" : choice.note, kind: choice.kind, level: choice.level });
                 }
-                game.ui.SetBattleBody(session.prompt, movesListed ? FocusedMoveDetail() : session.promptDetail, "", options, "", []);
+                if typing {
+                    game.ui.SetBattleBody(session.prompt, session.promptDetail, "", options, "", [{ key: "Submit", action: "check" }, { key: "Backspace", action: "erase" }]);
+                    game.ui.SetBattleTyping(typed);
+                } else {
+                    game.ui.SetBattleBody(session.prompt, movesListed ? FocusedMoveDetail() : session.promptDetail, "", options, "", []);
+                }
                 SeeWords(options);
             },
             Messages -> {
