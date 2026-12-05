@@ -4,7 +4,7 @@ The German pack (`content/packs/german/`) is "Deutsch A1: Der Weg zum Meer": a f
 fight with German words. It plays on the same engine and the same game code as the example pack. Its own code is two
 files in `pack-rules/german/`: `word-check.nyx`, the move check that turns a word into a question, and `gap-fill.nyx`,
 the rule set for lessons, quizzes and gate guards. Its other minigames use the generic `sequence` and `sort` rule sets.
-Play it with `mist run collector`.
+Play it with `mist run lexifera` (`mist run collector` does the same).
 
 The design is in `german-adventure-design.md`. This note lists every extension the pack needed and where each one ended up.
 

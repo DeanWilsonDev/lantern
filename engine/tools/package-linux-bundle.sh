@@ -11,8 +11,11 @@ launcher_settings=("$@")
 [[ "$(uname -s)" == "Linux" ]] || { echo "a Linux bundle is built on Linux" >&2; exit 1; }
 [[ -f "$game_directory/game.json" ]] || { echo "no game.json in $game_directory" >&2; exit 1; }
 game_directory="$(cd "$game_directory" && pwd)"
-game_name="$(basename "$game_directory")"
+game_folder_name="$(basename "$game_directory")"
+game_name="${LANTERN_BUNDLE_NAME:-$game_folder_name}"
 bundle_name="$game_name-linux-$(uname -m)"
+game_title="$(sed -n 's/^ *"title": *"\([^"]*\)".*/\1/p' "$game_directory/game.json" | head -n 1)"
+game_title="${game_title:-$game_name}"
 
 packed_directory="$(mktemp -d)"
 trap 'rm -rf "$packed_directory"' EXIT
@@ -42,7 +45,7 @@ needed_glibc="$( { objdump -T "$bundle_directory/lantern" "$bundle_directory"/li
     echo '#!/usr/bin/env bash'
     echo 'here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"'
     echo 'export LD_LIBRARY_PATH="$here/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"'
-    echo "export LANTERN_SAVE_DIRECTORY=\"\${LANTERN_SAVE_DIRECTORY:-\${XDG_DATA_HOME:-\$HOME/.local/share}/lantern/$game_name/saves}\""
+    echo "export LANTERN_SAVE_DIRECTORY=\"\${LANTERN_SAVE_DIRECTORY:-\${XDG_DATA_HOME:-\$HOME/.local/share}/lantern/$game_folder_name/saves}\""
     for setting in "${launcher_settings[@]}"; do
         setting_name="${setting%%=*}"
         setting_value="${setting#*=}"
@@ -53,12 +56,12 @@ needed_glibc="$( { objdump -T "$bundle_directory/lantern" "$bundle_directory"/li
 chmod +x "$bundle_directory/$game_name.sh"
 
 cat > "$bundle_directory/README.md" <<README
-# $game_name for Linux
+# $game_title for Linux
 
 Start the game with \`./$game_name.sh\`. Everything it needs is in this folder: \`lantern\` is the game
 with its data and shaders inside, and \`lib/\` holds the libraries it loads (SDL3, SDL3_ttf, the engine's
 native library and the C++ runtime). The first start unpacks the game data to
-\`~/.cache/lantern/\`, so later starts are quicker. Saves go in \`~/.local/share/lantern/$game_name/saves/\`, so
+\`~/.cache/lantern/\`, so later starts are quicker. Saves go in \`~/.local/share/lantern/$game_folder_name/saves/\`, so
 a newer build picks up where the last one left off.
 
 It needs a 64-bit Linux with ${needed_glibc:-a recent glibc} or newer and a Vulkan driver. A current SteamOS has

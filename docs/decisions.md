@@ -4194,3 +4194,22 @@ Ubuntu 24.04 container (`engine/tools/steam-deck/Dockerfile`) and streams it ove
 **Why:** Dean (2026-12-05) wanted "an easy way to push updates of the game to the Steam Deck, preferably with just like
 a simple command", and chose one command on the Mac over a public GitHub release the Deck downloads, or building on the
 Deck.
+
+## D-410: The collector is called Lexifera
+
+**Decision:** the creature collector in `games/collector` is called **Lexifera** wherever a player sees it: the title
+screen, the window title (`game.json`), the Linux and Steam Deck folder (`lexifera-linux-x86_64/lexifera.sh`), the
+`mist run lexifera` script and the docs. A pack's display name is the subtitle under it on the title screen, so the
+German pack shows "Deutsch A1: Der Weg zum Meer" under Lexifera, and a later language pack is a sequel under the same
+name.
+
+- The code keeps its names: `games/collector`, the `Collector` application class, the `Collector/` debug keys, the
+  collector tests and `mist run collector`, which stays as an alias. Whether those move is an open card.
+- Saves stay where they were. `package-linux-bundle.sh` takes `LANTERN_BUNDLE_NAME` for the folder and launcher, and
+  keeps naming the saves folder after the game's folder, so the Deck keeps `~/.local/share/lantern/collector/saves/`.
+- `mist run deck` removes the old `collector-linux-x86_64` folder on the Deck and says so; the Steam shortcut has to be
+  added again for `lexifera.sh` (docs/steam-deck.md).
+
+**Why:** Dean (2026-12-05) chose Lexifera, Greek *lexis* (word) and Latin *fera* (wild beast), as a language-neutral
+name so later packs can be sequels ("Lexifera: Der Weg zum Meer"), after turning down -mon names as too close to the
+games the collector is like.

@@ -21,6 +21,7 @@ Linux, other Linux and Windows), from the repository root:
 ```sh
 mist install            # fetch and build SDL3, cgltf, stb_image, Penumbra, penumbra-bridge and lantern-native
 mist run game                      # play the platformer (`mist run game --stub` runs the engine's stub scene)
+mist run lexifera       # play Lexifera, the creature collector, with its German pack
 mist run editor         # open the world editor on the course
 mist run test           # run the engine's tests
 mist run build-shaders  # recompile the shaders after editing engine/shaders (needs glslangValidator and spirv-cross)
@@ -34,7 +35,7 @@ neither shader tool.
 ```text
 engine/              the Nox engine: engine/src (one folder per domain), tests, shaders, native bridge, tools
 games/platformer/    the demo game, all Nyx: entities, systems, rules, settings and Chaos UI
-games/collector/     a content-neutral creature-collector prototype with an example pack and a German pack; see its docs/
+games/collector/     Lexifera, a content-neutral creature-collector prototype with an example pack and a German pack; see its docs/
 apps/world-editor/   the world editor: Chaos UI in src/ui and its Nox host in nox/
 games/platformer/assets/   the game project's textures, models, sounds, music, Silhouettes, worlds and editor palette
 docs/                the guides, the decision log and the kanban board that tracks the work

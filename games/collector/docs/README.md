@@ -1,10 +1,13 @@
-# Collector
+# Lexifera
 
-A content-neutral monster collector, built to find the engine's shape and the gaps in Nox, Nyx, Calamus, Chaos and
+Lexifera (Greek *lexis*, word, and Latin *fera*, wild beast) is a content-neutral monster collector, built to find the engine's shape and the gaps in Nox, Nyx, Calamus, Chaos and
 Cosmos. Walk towns and routes with a top-down camera; people walk their rounds, trainers battle you when they see you,
 and tall grass hides wild monsters to weaken and catch. Battles are turn-based with their rules in Nyx; monsters level
 up and learn new moves; inns heal, shops sell nets and tea, and gates with data-driven requirements open the way.
 Progress saves to one file with a format version. Everything is built from simple shapes.
+
+The name is the same for every language; a pack's display name is the subtitle under it on the title screen (the German pack's is
+"Deutsch A1: Der Weg zum Meer"), so a later language pack is a sequel under the same name. The code still calls it the collector (`games/collector`, `Collector`).
 
 Two packs play on the same code: `example` (seven creatures, a meadow and a gate) and `german` ("Der Weg nach
 Steinburg": six areas to the first gym, where every move is a German word you have to use right).
