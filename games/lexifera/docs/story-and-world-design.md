@@ -127,6 +127,10 @@ says something about the player. Paulina is one of them. Her letters already gro
 to a reporter's column, and her last letter is a ticket to a theatre premiere: the natural place to finally meet. The
 other profiles need writing, each with their own run of letters.
 
+Built (D-439 to D-441): the agency opens a new game, asks whether the player is a woman or a man, and offers Paulina,
+Ruben (a baker's apprentice), Selin (a cellist) and Fabian (a carpenter who restores old houses). Each writes twelve
+letters that teach the same words as Paulina's, and each run ends with an invitation to meet in Sternheim.
+
 Framing the pen pal as a possible romance makes the move feel purposeful: the player is moving for them. Keeping them a
 friend is just as valid.
 
@@ -271,7 +275,7 @@ The endgame designed before this direction (`endgame-design.md`) assumed monster
    plays like.
 2. How the Schatten looks: what each of the 13 cores, the accents and the temperaments look like.
 3. Which personality dimensions the Schatten has, and how play maps onto them.
-4. The other pen-pal profiles and their letters.
+4. ~~The other pen-pal profiles and their letters.~~ Built (D-439 to D-441).
 5. The three schools: names, teachers, and each one's pool of characters (rival, classmates).
 6. The English land: its town names, and where German starts in the first region.
 7. The house: what owning it opens up.

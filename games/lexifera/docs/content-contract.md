@@ -53,6 +53,7 @@ content/
     skills/<id>.calamus       @type FieldSkill
     dialogs/<id>.calamus      @type Dialog
     garments/<id>.calamus     @type Garment: a piece of clothing for the wardrobe
+    pen-pals/<id>.calamus     @type PenPal: someone the pen-pal agency offers to write to
     backdrops/<id>.calamus    @type BattleBackdrop: what stands around the battle arena
 ```
 
@@ -187,6 +188,24 @@ article and colour on the way. The wardrobe page in the field guide lists what t
 
 A job's reward (`masteredReward` and the rest) may name a `garmentId`, given with the coins and items. The content check
 lists a garment that breaks these rules, and a job, dialog or vault offer that names a garment that doesn't exist.
+
+### PenPal
+
+Someone in the pack's capital the player can write to. A new game opens the pen-pal agency, which asks whether the player
+is a woman or a man and lists the pack's pen pals; the player picks one. A job with `penPal` set is that pen pal's
+letter, and a notice board lists it only when it is from the player's pen pal. Letters of different pen pals may teach
+the same words; the content check refuses any other job that shares a word.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName` | text | Their first name. |
+| `sex` | `woman` or `man` | Who they are, for the agency's "she" or "he". |
+| `age`, `headline` | whole number, text | The line beside their name in the agency's list ("19, café worker"). |
+| `profile` | list of text | What the agency says about them, read as one paragraph. |
+| `order` | whole number | Their place in the agency's list. |
+
+A letter's `reading` may greet the player with `{Liebe Freundin|Lieber Freund}`: the first form for a woman, the second
+for a man, and both for a save from before the agency.
 
 ### TypeChart
 
