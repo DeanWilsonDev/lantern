@@ -43,7 +43,8 @@ WordEffects :: import WordEffects;
 //    teach it the moves its learnset lists. Reaching its definition's evolve level turns it into the next definition
 //    in its line.
 //
-// The challenge's parameters: `opponents` (each a `definitionId` and a `level`), `wild` (it can be caught and run from),
+// The challenge's parameters: `opponents` (each a `definitionId`, a `level` and, for another speaker's self, the
+// `words` it speaks instead of its learnset), `wild` (it can be caught and run from),
 // `reward` (coins for winning), `lessonPages` (shown before the first turn) and `practice` (the player's monsters never
 // fall below 1 health, so a first battle can't be lost).
 //
@@ -51,8 +52,8 @@ WordEffects :: import WordEffects;
 // whether there is a bonus word ("feature:bonus-word"). A word is hinted while it is new to the monster using it.
 //
 // A self pack (`selfDefinitionId` in the pack) fights with one self. With nobody to switch to, its menu has no Team. A
-// self that beats an opponent picks up the first word of the opponent's learnset (up to its level) that it doesn't
-// know yet. The pack names health (`healthName`) and says what losing means (`loseLine`). A self can't catch: a wild
+// self that beats an opponent picks up the first word of the opponent's learnset (up to its level), or of another
+// self's words, that it doesn't know yet. The pack names health (`healthName`) and says what losing means (`loseLine`). A self can't catch: a wild
 // opponent it beats is a Leerstelle overcome (`overcomeDefinitionIds`), which the game records in the `caught` list.
 //
 // A catch item works more often the weaker the opponent is, and every failed throw makes the next one likelier.
@@ -144,17 +145,22 @@ public:
             for opponent in JsonRead:::Objects(parameters, "opponents") {
                 guard definition := library.FindDefinition(JsonRead:::Text(opponent, "definitionId", "")) continue;
                 level := JsonRead:::Whole(opponent, "level", 1);
+                words := JsonRead:::TextList(opponent, "words");
                 instance~ OwnedInstance = {
                     definitionId: definition.id,
                     level: level,
                     experience: Growth:::ExperienceForLevel(level),
                     health: Growth:::MaximumHealth(definition, level),
-                    knownActionIds: definition.ActionsAt(level)
+                    knownActionIds: words.length() > 0 ? words : definition.ActionsAt(level)
                 };
                 if battle.bonusWords && battle.moveCheck != null {
                     instance.knownActionIds = WithPlayersWords(instance, definition, progress, library);
                 }
-                battle.opponents.add(MakeFighter(definition, instance, battle.healthName));
+                fighter ~= MakeFighter(definition, instance, battle.healthName);
+                if definition.HasTag(Growth:::SELF_TAG) && challenge.opponentName != "" {
+                    fighter.displayName = `${challenge.opponentName}'s ${definition.displayName}`;
+                }
+                battle.opponents.add(fighter);
             }
         }
         guard battle.opponents.length() > 0 return Unplayable(battle, "There is nobody to battle.");
@@ -504,7 +510,8 @@ private:
     static PickUpWord :: (battle~ MonsterBattleSession, player~ Fighter, opponent: Fighter, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
         guard battle.selfDefinitionId != "" && player.definition.id == battle.selfDefinitionId return outcome;
         known := Growth:::Learned(player.instance, player.definition);
-        for actionId in opponent.definition.LearnedUpTo(opponent.instance.level) {
+        taught := opponent.definition.HasTag(Growth:::SELF_TAG) ? opponent.instance.knownActionIds : opponent.definition.LearnedUpTo(opponent.instance.level);
+        for actionId in taught {
             guard !known.contains(actionId) continue;
             player.instance.learnedActionIds.add(actionId);
             player.instance.knownActionIds = Growth:::WithLearnedIn(player.instance.knownActionIds, [actionId], Growth:::SlotsOf(player.instance));
