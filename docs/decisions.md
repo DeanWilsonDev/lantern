@@ -4735,3 +4735,27 @@ lexicon words with example sentences.
 **Why:** these words are in every sentence the game shows, and the hard part of them is telling them apart, not what
 they mean, so the question is about the look-alikes. Not reviewed by Dean: which words, the boards and stories, and that
 a question word and its look-alikes are asked without a lesson first.
+
+## D-436: Battles are fought in front of a backdrop that suits where they started
+
+Dean (2026-12-05): more fight backgrounds, made to suit the environment the player was in when the battle started, all
+of them. Every arena battle had been on one round meadow ringed with trees, even in a cave, on the water, in a gym and
+in the memory vault. Epic `lexifera-battle-backdrops-that-match-where-the-fight-started`.
+
+- **Content, not code.** A pack type `BattleBackdrop` (`backdrops/<id>.calamus`): ground and surface (earth, water,
+  ice), the pads under the monsters, rings of scenery pieces around the patch, flat patches (a lake, a canal, a rug),
+  a hall's walls and a lamp for dark places. The pieces are the ones map legends name, built by the same code
+  (`AreaScene.ScenePiece`, split out of the area builder), so backdrops are inked, hatched and paper-toned like the
+  world and take the area's look: its foliage, grass, water, light and weather. A ring can also take from the area
+  itself (`map:wall`, `map:scenery`, `map:light`), which is how a cave shows its own crystals or torches and the vault
+  its own walls, statues and lights.
+- **Choice.** The tile the player stood on wins when it says more than the area (water, coral, ice), then the area's
+  `backdrop`, then indoors a hall, dark a cave, a town a square, else the meadow. The German pack has 21: meadow,
+  fields, forest, darkwood, autumn, snow, dunes, moor, highland, lakeside, heath, park, street, town, cave, grotto,
+  water, beach, ice, hall and vault, and every outdoor battle area names one; the content check keeps it so.
+- **Light and weather.** In a dark area the arena's glowing pieces and its lamp get point lights of their own (at most
+  six, gone when the battle ends), and the area's weather keeps falling around the arena.
+
+**Why:** the place a fight starts in is part of what the player remembers about it, and authoring it as content keeps
+new areas one line away from a fitting backdrop. Not reviewed by Dean: the tile winning over the area, weather in
+battle, and each area's choice of backdrop.
