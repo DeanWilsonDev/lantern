@@ -235,7 +235,7 @@ def main():
         characters = []
         for index, (person, (x, z)) in enumerate(zip(cast, free_tiles(map_path, extras_name, len(cast)))):
             write(PACK_DIRECTORY / "people" / f"{person['id']}.calamus", render_person(person, school["areaId"]) + render_schedule(person, school))
-            write(PACK_DIRECTORY / "dialogs" / f"school-{person['id']}.calamus", render_dialog(person["name"], person["lines"], person["id"] if "reply" in person else "", person.get("reply")))
+            write(PACK_DIRECTORY / "dialogs" / f"school-{person['id']}.calamus", render_dialog(person["name"], person["lines"], person["id"], person.get("reply")))
             colour, accent, hair = look_of(person, index)
             characters.append({"id": f"school-{person['id']}", "displayName": person["name"], "x": x, "z": z,
                                "color": colour, "accent": accent, "hair": hair, "facing": "south",

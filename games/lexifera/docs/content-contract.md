@@ -259,7 +259,7 @@ applies to one, for good (the flag `school:<id>`). A game without a school, new 
 | `experiencePercent` | whole number [100] | Experience from battles, in percent of the usual. |
 | `tipWordLevel` | whole number [2] | A word's question shows its tip until the word reaches this level; above 2, a question without a tip shows the rule its kind tests. |
 | `glossesUntilBadges` | whole number [-1] | Dialogs drop a line's last bracketed English gloss once this many badges are won; -1 never. |
-| `allyBonusPercent` | whole number [100] | How strongly allies assist, once there are allies. |
+| `allyBonusPercent` | whole number [100] | How strongly the player's ally helps in fights, in percent of the usual: it scales a rival's push and how much a friend takes off the opponent's words. |
 | `classTime` | text | When its classes are held, once there are day parts. |
 | `areaId` | Area id | Its building. |
 | `order` | whole number | Its place in the list. |
@@ -507,7 +507,7 @@ A tree. Every node has a `kind` and an optional `description`, the line the gate
 | `effects` | list | Run in order once the last page closes. |
 | `onceFlag` | text [""] | Set after the effects run; once set, the dialog shows `repeatLines` and runs no effects. |
 | `repeatLines` | list of text | What it says after `onceFlag` is set. |
-| `talkWith` | Person id [""] | Makes the dialog a conversation with that person: how it goes changes how they feel. |
+| `talkWith` | Person id [""] | Makes the dialog a conversation with that person: how it goes changes how they feel, and once they are close enough they offer to help in fights. |
 | `reply` | object | A question they ask in German after the last page: `prompt`, `choices` and `answer` (the right choice, from 0). Right brings them closer; wrong only a little. |
 | `gift` | Item id [""] | Something they would like: when the player carries one, the dialog offers it by its name after the talk. |
 
