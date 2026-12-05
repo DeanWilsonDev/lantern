@@ -5030,7 +5030,7 @@ Dean is wary of Sonder's cost in Nyx (2026-12-05). Story `p1-sonder-core-in-cont
 **Why:** cost problems should show up as a failing test, not as a hitch in play. Not reviewed by Dean: the fade rate,
 the budgets, and the Commitment kind.
 
-## D-448: Sonder's week: day parts, weekdays and schedules
+## D-452: Sonder's week: day parts, weekdays and schedules
 
 Slice P3's core, with no game changes (the game's part waits for the save versions reserved before it). Story
 `p3-day-parts-and-schedules`, taking its question's recommendation provisionally: day parts advanced by activities,
@@ -5049,7 +5049,7 @@ with weekdays; real days keep driving reviews.
   importance), the task's weighed by `0.5 + stabilityNeed`; a social interruption is weighed by
   `0.5 + relationshipPriority` and by `1 + affinity` towards the one asking. Someone at home always stops, and nothing
   holds against priority 1.
-- **Timing.** The budget test gives all 300 people a week (a third of them in classes, see D-449). On the four-core
+- **Timing.** The budget test gives all 300 people a week (a third of them in classes, see D-453). On the four-core
   cloud machine: a part of the day 1.9 ms (budget 4), arriving after a week 3.0 ms (6), 100 events 9.0 ms (16), one
   schedule changing 0.7 ms (budget 2), everyone's week worked out from nothing 99 ms (budget 200; once, as a game
   starts, and Lexifera's cast is tens of people, not hundreds).
@@ -5057,7 +5057,7 @@ with weekdays; real days keep driving reviews.
 **Why:** schedules are what make people feel like they have lives, and reading them from a table keeps a part of the
 day as cheap as before. Not reviewed by Dean: the interruption weights and the default calendar names.
 
-## D-449: People learn languages on their own, and the first real conversation is marked
+## D-453: People learn languages on their own, and the first real conversation is marked
 
 Slice P4's core, with no game changes (the classmates and the classes the player attends come with the schools feature
 and P2). Story `p4-classmates-who-learn-alongside-you`. From Dean's Tokyo example: classmates who share only the
