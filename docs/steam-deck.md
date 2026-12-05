@@ -29,6 +29,51 @@ glibc isn't in `lib/`: the game uses the machine's own. The bundle script prints
 glibc 2.41; `ldd --version` prints the version. Building on an older distribution lowers the need. SDL loads Wayland, X11, audio
 and Vulkan from the machine when it starts, which every SteamOS has.
 
+## Send a new build from the Mac
+
+`mist run deck` builds the collector's folder and copies it onto the Deck in one go. It builds in an x86-64 Ubuntu 24.04
+container in Docker Desktop, from the files in your Lantern checkout (uncommitted changes included, `mist.local.json`
+links not), then streams the folder over SSH into `~/Games/` on the Deck. Saves stay where they are, and the old unpacked
+data in `~/.cache/lantern/` is cleared.
+
+The first run builds the container and every dependency, which takes a while under Rosetta. Later runs reuse them from
+the `lantern-steam-deck-home` Docker volume and only build Lantern. `docker volume rm lantern-steam-deck-home` starts
+over.
+
+Once, on the Deck in Desktop Mode, in Konsole:
+
+```sh
+passwd                            # the deck user has no password until you set one
+sudo systemctl enable --now sshd  # start the SSH server, now and after every reboot
+```
+
+Once, on the Mac:
+
+```sh
+ssh-copy-id deck@steamdeck.local  # so later copies don't ask for the password
+```
+
+Then, from the Lantern checkout, with Docker Desktop running and `gh` signed in:
+
+```sh
+mist run deck
+```
+
+If `ssh-copy-id` fails with "Undefined error: 0", macOS blocked the connection: turn on your terminal app in System
+Settings, Privacy & Security, Local Network, and reopen it. If it fails with "Too many authentication failures", the SSH agent offered every key first: run
+`ssh-copy-id -o PubkeyAuthentication=no -i ~/.ssh/id_rsa.pub deck@steamdeck.local`, then add a `Host steamdeck.local`
+entry to `~/.ssh/config` with `IdentityFile ~/.ssh/id_rsa` and `IdentitiesOnly yes`. If `steamdeck.local` doesn't resolve, use the Deck's IP
+address (`ip -4 addr` in Konsole on the Deck) in place of the name.
+
+The Deck has to be awake and on the same network. Settings: `LANTERN_DECK_HOST` (default `deck@steamdeck.local`; use
+the Deck's IP address if the name doesn't resolve), `LANTERN_DECK_GAMES_DIRECTORY` (default `Games`, under the Deck's
+home), `LANTERN_DECK_SKIP_BUILD=1` (send the last build again) and `LANTERN_GITHUB_TOKEN` (default `gh auth token`).
+The token reaches the private repositories from the container through git's environment, so it isn't written into
+the volume.
+
+The container installs the ALSA, PulseAudio and PipeWire headers, so its SDL plays sound. A folder built by
+`mist run package-collector-deck` in a cloud session has no audio driver, because the cloud image lacks them.
+
 ## Copy it to the Deck
 
 1. Switch to Desktop Mode: hold the power button, then choose Switch to Desktop.
