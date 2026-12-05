@@ -1,0 +1,177 @@
+BattleChoice :: import BattleChoice;
+BattleOutcome :: import BattleOutcome;
+BattleSession :: import BattleSession;
+Challenge :: import Challenge;
+Introductions :: import Introductions;
+ContentLibrary :: import ContentLibrary;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+Progress :: import Progress;
+RandomNumbers :: import RandomNumbers;
+RuleSet :: import RuleSet;
+
+// The German pack's lesson rules: a teacher's pages, then sentences with a gap, and you pick what fills it. The
+// choices come in a random order each time, so the answer has to be read, not remembered by its place. The school's
+// lessons and the gym's quiz round use it; battles between monsters use the monster battle and the German word check.
+// Nothing outside this folder and the German content knows about sentences or gaps. Everything it needs beyond the
+// contract is listed in docs/german-pack-extensions.md.
+//
+// The challenge's parameters:
+// - `questions`: each has a `sentence` with "___" for the gap, its `english`, the accepted `answers`, the `choices` to
+//   show, its `grammarTag` (the grammar point, such as "articles") and a `why` shown after a wrong answer.
+// - `questionChallengeIds`: other challenges whose questions are asked too.
+// - `lessonPages`: shown before the first question.
+// - `misses`: how many wrong answers lose the lesson.
+// - `rewardCoins`: coins for passing.
+GapQuestion :: data {
+    sentence: string = "";
+    english: string = "";
+    answers: Array<string> = [];
+    choices: Array<string> = [];
+    grammarTag: string = "";
+    why: string = "";
+}
+
+GapFillSession :: class : BattleSession {
+public:
+    questions~ Array<GapQuestion> = [];
+    shownChoices~ Array<string> = [];
+    questionIndex~ i32 = 0;
+    misses~ i32 = 0;
+    missesAllowed~ i32 = 3;
+    rewardCoins~ i32 = 0;
+    random~ RandomNumbers = new RandomNumbers(i64(1));
+}
+
+GapFill :: class {
+implements:
+    RuleSet;
+
+public:
+    static GAP :: "___";
+
+    Id :: () -> string {
+        return "gap-fill";
+    }
+
+    Begin :: (challenge: Challenge, progress: Progress, library: ContentLibrary) -> BattleSession {
+        session ~= new GapFillSession();
+        session.challengeId = challenge.id;
+        session.title = challenge.displayName;
+        session.opponentName = challenge.opponentName;
+        session.random = new RandomNumbers(i64(progress.coins * 41 + progress.nextInstanceId * 113 + progress.PlayedFlagCount() * 17 + challenge.id.length() * 7 + 5));
+        if parameters := challenge.parameters {
+            session.introPages = JsonRead:::TextList(parameters, "lessonPages");
+            session.missesAllowed = JsonRead:::Whole(parameters, "misses", 3);
+            session.rewardCoins = JsonRead:::Whole(parameters, "rewardCoins", 0);
+            closedShapes := Introductions:::ClosedShapes(progress, library);
+            session.questions = ReadQuestions(parameters, closedShapes);
+            for otherId in JsonRead:::TextList(parameters, "questionChallengeIds") {
+                guard other := library.FindChallenge(otherId) continue;
+                guard otherParameters := other.parameters continue;
+                for question in ReadQuestions(otherParameters, closedShapes) {
+                    session.questions.add(question);
+                }
+            }
+        }
+        if session.questions.length() == 0 {
+            session.prompt = "Nothing here uses what you have learned yet. Come back when you know more.";
+            session.finished = true;
+            return session;
+        }
+        Ask(session);
+        return session;
+    }
+
+    AvailableActions :: (session: BattleSession) -> Array<BattleChoice> {
+        choices~ Array<BattleChoice> = [];
+        guard !session.finished return choices;
+        guard gaps := session as GapFillSession return choices;
+        for index~ i32 = 0; index < gaps.shownChoices.length(); index++ {
+            choices.add({ id: `${index:d}`, label: gaps.shownChoices[index] });
+        }
+        return choices;
+    }
+
+    Apply :: (session~ BattleSession, choice: BattleChoice, library: ContentLibrary) -> BattleOutcome {
+        outcome~ BattleOutcome = {};
+        guard gaps ~= session as GapFillSession return outcome;
+        guard !gaps.finished return outcome;
+        question := gaps.questions[gaps.questionIndex];
+        picked := choice.label;
+        if question.answers.contains(picked) {
+            outcome.messages.add(`Richtig! ${question.sentence.replace(GAP, picked)}`);
+        } else {
+            gaps.misses += 1;
+            right := question.answers.length() > 0 ? question.answers[0] : "?";
+            outcome.messages.add(`Not quite: ${question.sentence.replace(GAP, right)}`);
+            if question.why != "" {
+                outcome.messages.add(question.why);
+            }
+        }
+        if gaps.misses >= gaps.missesAllowed {
+            outcome.messages.add(`${gaps.opponentName} wins this time. Practise and come back!`);
+            return Finish(gaps, outcome, false);
+        }
+        gaps.questionIndex += 1;
+        if gaps.questionIndex >= gaps.questions.length() {
+            outcome.messages.add("You filled every gap. Well done!");
+            if gaps.rewardCoins > 0 {
+                outcome.coinsDelta += gaps.rewardCoins;
+                outcome.messages.add(`${gaps.opponentName} gives you ${gaps.rewardCoins:d} coins.`);
+            }
+            return Finish(gaps, outcome, true);
+        }
+        Ask(gaps);
+        return outcome;
+    }
+
+private:
+    // The questions whose `shape` has been introduced (game/introductions.nyx); one without a shape always is.
+    static ReadQuestions :: (parameters: Json:::Value, closedShapes: Array<string>) -> Array<GapQuestion> {
+        questions~ Array<GapQuestion> = [];
+        for item in JsonRead:::Objects(parameters, "questions") {
+            guard !closedShapes.contains(JsonRead:::Text(item, "shape", "")) continue;
+            questions.add({
+                sentence: JsonRead:::Text(item, "sentence", ""),
+                english: JsonRead:::Text(item, "english", ""),
+                answers: JsonRead:::TextList(item, "answers"),
+                choices: JsonRead:::TextList(item, "choices"),
+                grammarTag: JsonRead:::Text(item, "grammarTag", ""),
+                why: JsonRead:::Text(item, "why", "")
+            });
+        }
+        return questions;
+    }
+
+    // Shows the current question: its sentence, its English and its choices.
+    static Ask :: (gaps~ GapFillSession) -> void {
+        question := gaps.questions[gaps.questionIndex];
+        shown := gaps.random.Shuffled(question.choices);
+        gaps.shownChoices = shown;
+        gaps.expectedChoice = -1;
+        for index~ i32 = 0; index < shown.length(); index++ {
+            if question.answers.contains(shown[index]) && gaps.expectedChoice < 0 {
+                gaps.expectedChoice = index;
+            }
+        }
+        gaps.prompt = question.sentence;
+        gaps.promptDetail = question.english;
+        gaps.playerLine = `Your confidence ${gaps.missesAllowed - gaps.misses:d} / ${gaps.missesAllowed:d}`;
+        gaps.opponentLine = `${gaps.opponentName}: ${gaps.questions.length() - gaps.questionIndex:d} to go`;
+        gaps.ShowTally(gaps.questions.length() - gaps.questionIndex, gaps.questions.length(), gaps.missesAllowed - gaps.misses, gaps.missesAllowed, "");
+    }
+
+    static Finish :: (gaps~ GapFillSession, outcome: BattleOutcome, won: bool) -> BattleOutcome {
+        gaps.finished = true;
+        gaps.won = won;
+        gaps.shownChoices = [];
+        gaps.expectedChoice = -1;
+        gaps.prompt = won ? "Gewonnen!" : "Verloren.";
+        gaps.promptDetail = won ? "Won!" : "Lost.";
+        gaps.playerLine = `Your confidence ${gaps.missesAllowed - gaps.misses:d} / ${gaps.missesAllowed:d}`;
+        gaps.opponentLine = gaps.opponentName;
+        gaps.ShowTally(won ? 0 : gaps.questions.length() - gaps.questionIndex, gaps.questions.length(), gaps.missesAllowed - gaps.misses, gaps.missesAllowed, "");
+        return { ...outcome, finished: true, won: won };
+    }
+}

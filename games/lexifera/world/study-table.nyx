@@ -1,0 +1,320 @@
+AreaLook :: import AreaLook;
+ContentLibrary :: import ContentLibrary;
+Figures :: import Figures;
+MapCharacter :: import MapCharacter;
+Math :: import standard:::Math;
+Shapes :: import Shapes;
+
+// Where the word games are played: a small study away from every area, warm and lamp-lit, with the host standing behind
+// a wooden table. There is no fighting in a word game, so it isn't played in the battle arena (world/battle-arena.nyx).
+//
+// The room is built once per game and kept until the game ends: planks and a rug, a chalkboard with chalk lines behind
+// the host, a shelf of books, a window glowing with the colour of the area's sky outside, a plant and a lamp hanging over
+// the table. On the table are a stack of books, an inkpot and a tray of loose wooden tiles.
+//
+// The game itself plays out on the table: every piece the player has put down is a wooden tile in a row along the
+// front edge, the newest one dropping into place. When a round is finished the whole row lights up gold. The host
+// breathes, nods at a right pick and shakes their head at a wrong one, and a right pick throws up a few sparks.
+StudyTable :: class {
+public:
+    hostRoot~ i64 = -1;
+    hostName~ string = "";
+    roomBuilt~ bool = false;
+    tiles~ Array<i64> = [];
+    tileCount~ i32 = 0;
+    finished~ bool = false;
+    looseTiles~ Array<i64> = [];
+    looseCount~ i32 = -1;
+    lights~ Array<i64> = [];
+    seconds~ f32 = 0.0f;
+    dropSeconds~ f32 = 1.0f;
+    nodSeconds~ f32 = 1.0f;
+    shakeSeconds~ f32 = 1.0f;
+    seed~ i64 = 777;
+
+    static GROUP :: "study";
+    static TILE_GROUP :: "study tiles";
+    static HOST_GROUP :: "study host";
+    static CENTRE_X :: -320.0f;
+    static CENTRE_Z :: -200.0f;
+    static TABLE_TOP :: 0.83f;
+    static TILE_COLOR :: "C8955A";
+    static GOLD_TILE_COLOR :: "F6C85A";
+    static WOOD :: "8E5E36";
+    static DARK_WOOD :: "5E3D22";
+
+    // The room's own light: warm and low, like a lamp at dusk, with no weather.
+    static Look :: () -> AreaLook {
+        return {
+            sky: "2B2119",
+            fogStart: 30.0f,
+            fogEnd: 80.0f,
+            fogColor: "2B2119",
+            sunColor: "FFD7A0",
+            sunHeight: 0.8f,
+            skyAmbient: "5A4A3C",
+            groundAmbient: "2E2217",
+            exposure: 0.85f,
+            saturation: 1.05f,
+            tint: "FFF0DE",
+            vignette: 0.32f
+        };
+    }
+
+    // Builds the room if needed and puts the host in it. `window` is the colour of the sky outside.
+    Show~: (shapes~ Shapes, library: ContentLibrary, host: MapCharacter, window: string) -> void {
+        if !roomBuilt {
+            BuildRoom(shapes, window);
+            roomBuilt = true;
+        }
+        guard hostRoot < i64(0) || host.id != hostName;
+        shapes.Clear(HOST_GROUP);
+        hostName = host.id;
+        hostRoot = Host(shapes, library, host);
+    }
+
+    // The row of tiles on the table: `count` pieces put down, all gold when the round is `done`. `loose` tiles wait in
+    // the tray.
+    Lay~: (shapes~ Shapes, count: i32, done: bool, loose: i32) -> void {
+        if count != tileCount || done != finished {
+            if count > tileCount && !done {
+                dropSeconds = 0.0f;
+            }
+            if done && !finished {
+                Sparks(count);
+            }
+            shapes.Clear(TILE_GROUP);
+            tiles = [];
+            looseCount = -1;
+            tileCount = count;
+            finished = done;
+            for index~ i32 = 0; index < count; index++ {
+                tiles.add(shapes.Part(TILE_GROUP, `study tile ${index:d}`, -1, shapes.cube, TileSpot(index, count, 0.0f), { x: TileWidth(count), y: 0.05f, z: 0.16f }, done ? GOLD_TILE_COLOR : TILE_COLOR));
+                if done {
+                    lantern:::world:::SetGlow(tiles[index], "FFD070", 0.6f);
+                }
+            }
+        }
+        guard loose != looseCount;
+        looseCount = loose;
+        for tile in looseTiles {
+            lantern:::world:::Despawn(tile);
+        }
+        looseTiles = [];
+        for index~ i32 = 0; index < loose; index++ {
+            spot: lantern:::math:::Vec3 = { x: CENTRE_X + 0.83f + f32(index % 3) * 0.17f, y: TABLE_TOP + 0.05f + f32(index / 3) * 0.045f, z: CENTRE_Z + 0.18f + f32(index % 2) * 0.08f };
+            tile := lantern:::world:::Spawn(`study loose tile ${index:d}`, spot);
+            lantern:::world:::SetMesh(tile, shapes.cube, TILE_COLOR);
+            lantern:::world:::SetScale(tile, { x: 0.15f, y: 0.04f, z: 0.1f });
+            lantern:::world:::SetYaw(tile, f32(index) * 0.7f);
+            looseTiles.add(tile);
+        }
+    }
+
+    // How the host takes the last pick.
+    React~: (right: bool) -> void {
+        if right {
+            nodSeconds = 0.0f;
+            Sparks(1);
+        } else {
+            shakeSeconds = 0.0f;
+        }
+    }
+
+    Hide~: (shapes~ Shapes) -> void {
+        for tile in looseTiles {
+            lantern:::world:::Despawn(tile);
+        }
+        looseTiles = [];
+        looseCount = -1;
+        for light in lights {
+            lantern:::lights:::Remove(light);
+        }
+        lights = [];
+        shapes.Clear(TILE_GROUP);
+        shapes.Clear(HOST_GROUP);
+        shapes.Clear(GROUP);
+        tiles = [];
+        tileCount = 0;
+        finished = false;
+        roomBuilt = false;
+        hostRoot = -1;
+        hostName = "";
+    }
+
+    // Each frame: the camera from the player's side of the table, the host breathing and reacting, and the newest tile
+    // dropping into place.
+    Frame~: (frameSeconds: f32) -> void {
+        seconds += frameSeconds;
+        dropSeconds = Math:::min(1.0f, dropSeconds + frameSeconds * 3.5f);
+        nodSeconds = Math:::min(1.0f, nodSeconds + frameSeconds * 2.2f);
+        shakeSeconds = Math:::min(1.0f, shakeSeconds + frameSeconds * 1.8f);
+        if hostRoot >= i64(0) {
+            nod := nodSeconds < 1.0f ? Math:::sin(nodSeconds * Math:::TAU * 2.0f) * 0.06f * (1.0f - nodSeconds) : 0.0f;
+            breath := 0.025f * (1.0f + Math:::sin(seconds * 1.9f));
+            lantern:::world:::SetPosition(hostRoot, { x: CENTRE_X, y: breath + nod, z: CENTRE_Z - 0.95f });
+            shake := shakeSeconds < 1.0f ? Math:::sin(shakeSeconds * Math:::TAU * 3.0f) * 0.35f * (1.0f - shakeSeconds) : 0.0f;
+            lantern:::world:::SetYaw(hostRoot, Math:::PI + shake + Math:::sin(seconds * 0.5f) * 0.06f);
+        }
+        if tileCount > 0 && tiles.length() == tileCount && !finished {
+            newest := tileCount - 1;
+            fall := 1.0f - dropSeconds;
+            lantern:::world:::SetPosition(tiles[newest], TileSpot(newest, tileCount, 0.4f * fall * fall));
+        }
+        eye: lantern:::math:::Vec3 = { x: CENTRE_X + 0.1f, y: 1.85f, z: CENTRE_Z + 1.95f };
+        target: lantern:::math:::Vec3 = { x: CENTRE_X, y: 0.92f, z: CENTRE_Z - 0.9f };
+        lantern:::camera:::SetFieldOfView(50.0f);
+        lantern:::camera:::LookAt(eye, target);
+    }
+
+private:
+    static TileWidth :: (count: i32) -> f32 {
+        return Math:::min(0.22f, 1.7f / f32(Math:::max(1, count)) - 0.03f);
+    }
+
+    static TileSpot :: (index: i32, count: i32, lift: f32) -> lantern:::math:::Vec3 {
+        step := TileWidth(count) + 0.03f;
+        left := -step * f32(count - 1) * 0.5f;
+        return { x: CENTRE_X + left + step * f32(index), y: TABLE_TOP + 0.03f + lift, z: CENTRE_Z - 0.4f };
+    }
+
+    Next~: () -> f32 {
+        seed = (seed * i64(1103515245) + i64(12345)) % i64(2147483648);
+        return f32(seed % i64(10000)) / 10000.0f;
+    }
+
+    // A few gold sparks rising off the row of tiles.
+    Sparks~: (strength: i32) -> void {
+        count := 6 + Math:::min(strength, 10) * 2;
+        for index~ i32 = 0; index < count; index++ {
+            spot: lantern:::math:::Vec3 = { x: CENTRE_X + (Next() - 0.5f) * 1.5f, y: TABLE_TOP + 0.1f, z: CENTRE_Z - 0.4f };
+            lantern:::particles:::Emit(spot, { x: (Next() - 0.5f) * 0.5f, y: 0.6f + Next() * 0.6f, z: (Next() - 0.5f) * 0.3f }, Next() < 0.5f ? "FFD86A" : "FFF2B0", 1.3f, 0.05f, -0.2f);
+        }
+    }
+
+    static Host :: (shapes~ Shapes, library: ContentLibrary, host: MapCharacter) -> i64 {
+        spot: lantern:::math:::Vec3 = { x: CENTRE_X, z: CENTRE_Z - 0.95f };
+        if definition := library.FindDefinition(host.definitionId) {
+            return Figures:::Monster(shapes, HOST_GROUP, "study host", spot, definition.look, definition.color, definition.accent, 1.0f);
+        }
+        return Figures:::Person(shapes, HOST_GROUP, "study host", spot, host.color, host.accent, host.hair);
+    }
+
+    Part~: (shapes~ Shapes, name: string, mesh: i64, x: f32, y: f32, z: f32, scale: lantern:::math:::Vec3, tint: string) -> i64 {
+        return shapes.Part(GROUP, name, -1, mesh, { x: CENTRE_X + x, y: y, z: CENTRE_Z + z }, scale, tint);
+    }
+
+    Light~: (x: f32, y: f32, z: f32, color: string, strength: f32, range: f32) -> void {
+        lights.add(lantern:::lights:::AddPoint({ x: CENTRE_X + x, y: y, z: CENTRE_Z + z }, color, strength, range));
+    }
+
+    BuildRoom~: (shapes~ Shapes, window: string) -> void {
+        BuildFloorAndWalls(shapes);
+        BuildChalkboard(shapes);
+        BuildShelf(shapes);
+        BuildWindow(shapes, window);
+        BuildTable(shapes);
+        BuildLamp(shapes);
+        BuildPlant(shapes);
+    }
+
+    BuildFloorAndWalls~: (shapes~ Shapes) -> void {
+        Part(shapes, "study floor", shapes.cube, 0.0f, -0.06f, 0.0f, { x: 10.0f, y: 0.1f, z: 9.0f }, "6E4528");
+        for index~ i32 = 0; index < 11; index++ {
+            Part(shapes, "study plank", shapes.cube, 0.0f, 0.0f, -3.0f + f32(index) * 0.62f, { x: 9.6f, y: 0.02f, z: 0.58f }, index % 2 == 0 ? "8C5C36" : "7C502E");
+        }
+        Part(shapes, "study rug", shapes.sphere, 0.0f, 0.02f, 0.1f, { x: 4.4f, y: 0.03f, z: 3.0f }, "8A2E2A");
+        Part(shapes, "study rug border", shapes.sphere, 0.0f, 0.03f, 0.1f, { x: 3.8f, y: 0.03f, z: 2.5f }, "C89A48");
+        Part(shapes, "study rug middle", shapes.sphere, 0.0f, 0.04f, 0.1f, { x: 3.4f, y: 0.03f, z: 2.1f }, "7A2826");
+        Part(shapes, "study back wall", shapes.cube, 0.0f, 2.0f, -3.1f, { x: 10.0f, y: 4.0f, z: 0.2f }, "D8C29A");
+        Part(shapes, "study wainscot", shapes.cube, 0.0f, 0.5f, -2.98f, { x: 10.0f, y: 1.0f, z: 0.06f }, DARK_WOOD);
+        Part(shapes, "study wainscot rail", shapes.cube, 0.0f, 1.02f, -2.95f, { x: 10.0f, y: 0.06f, z: 0.1f }, WOOD);
+        Part(shapes, "study beam", shapes.cube, 0.0f, 3.6f, -2.9f, { x: 10.0f, y: 0.25f, z: 0.3f }, DARK_WOOD);
+        for side~ i32 = -1; side <= 1; side += 2 {
+            Part(shapes, "study side wall", shapes.cube, f32(side) * 4.6f, 2.0f, 0.0f, { x: 0.2f, y: 4.0f, z: 9.0f }, "CDB68E");
+            Part(shapes, "study side wainscot", shapes.cube, f32(side) * 4.48f, 0.5f, 0.0f, { x: 0.06f, y: 1.0f, z: 9.0f }, DARK_WOOD);
+        }
+    }
+
+    BuildChalkboard~: (shapes~ Shapes) -> void {
+        Part(shapes, "study chalkboard frame", shapes.cube, 0.0f, 2.05f, -2.97f, { x: 2.9f, y: 1.5f, z: 0.06f }, DARK_WOOD);
+        Part(shapes, "study chalkboard", shapes.cube, 0.0f, 2.05f, -2.93f, { x: 2.7f, y: 1.3f, z: 0.04f }, "2C4436");
+        widths: Array<f32> = [1.7f, 1.2f, 1.9f, 0.9f];
+        for index~ i32 = 0; index < widths.length(); index++ {
+            Part(shapes, "study chalk line", shapes.cube, -1.15f + widths[index] * 0.5f, 2.5f - f32(index) * 0.26f, -2.905f, { x: widths[index], y: 0.035f, z: 0.01f }, "DCE2D6");
+        }
+        Part(shapes, "study chalk ledge", shapes.cube, 0.0f, 1.32f, -2.88f, { x: 2.7f, y: 0.05f, z: 0.12f }, WOOD);
+        Part(shapes, "study chalk", shapes.cube, 0.6f, 1.37f, -2.86f, { x: 0.12f, y: 0.03f, z: 0.03f }, "F4F2EA");
+    }
+
+    BuildShelf~: (shapes~ Shapes) -> void {
+        x := -3.0f;
+        Part(shapes, "study shelf back", shapes.cube, x, 1.4f, -2.92f, { x: 1.6f, y: 2.8f, z: 0.05f }, DARK_WOOD);
+        for side~ i32 = -1; side <= 1; side += 2 {
+            Part(shapes, "study shelf side", shapes.cube, x + f32(side) * 0.78f, 1.4f, -2.72f, { x: 0.06f, y: 2.8f, z: 0.4f }, WOOD);
+        }
+        bookColors: Array<string> = ["9C3B2E", "2F5F8A", "D9A441", "3E7A4A", "6B3F7A", "C8643A", "2E4A6B", "8A7A5A"];
+        for shelf~ i32 = 0; shelf < 4; shelf++ {
+            y := 0.3f + f32(shelf) * 0.7f;
+            Part(shapes, "study shelf board", shapes.cube, x, y, -2.72f, { x: 1.5f, y: 0.05f, z: 0.4f }, WOOD);
+            left~ f32 = x - 0.68f;
+            book~ i32 = shelf * 3;
+            while left < x + 0.55f {
+                width := 0.07f + f32((book * 7) % 5) * 0.02f;
+                height := 0.36f + f32((book * 5) % 4) * 0.05f;
+                Part(shapes, "study book", shapes.cube, left + width * 0.5f, y + 0.025f + height * 0.5f, -2.72f, { x: width, y: height, z: 0.28f }, bookColors[book % bookColors.length()]);
+                left += width + 0.012f;
+                book++;
+            }
+        }
+    }
+
+    BuildWindow~: (shapes~ Shapes, window: string) -> void {
+        x := 3.0f;
+        Part(shapes, "study window frame", shapes.cube, x, 2.1f, -2.98f, { x: 1.6f, y: 1.8f, z: 0.08f }, DARK_WOOD);
+        pane := Part(shapes, "study window pane", shapes.cube, x, 2.1f, -2.95f, { x: 1.4f, y: 1.6f, z: 0.03f }, window);
+        lantern:::world:::SetGlow(pane, window, 0.9f);
+        Part(shapes, "study window bar", shapes.cube, x, 2.1f, -2.92f, { x: 0.06f, y: 1.6f, z: 0.04f }, DARK_WOOD);
+        Part(shapes, "study window bar", shapes.cube, x, 2.1f, -2.92f, { x: 1.4f, y: 0.06f, z: 0.04f }, DARK_WOOD);
+        Part(shapes, "study window sill", shapes.cube, x, 1.18f, -2.86f, { x: 1.8f, y: 0.07f, z: 0.24f }, WOOD);
+        Part(shapes, "study window pot", shapes.capsule, x - 0.45f, 1.3f, -2.84f, { x: 0.16f, y: 0.18f, z: 0.16f }, "B5653A");
+        Part(shapes, "study window flower", shapes.sphere, x - 0.45f, 1.44f, -2.84f, { x: 0.2f, y: 0.16f, z: 0.2f }, "D8577A");
+        Light(x, 2.0f, -2.2f, window, 2.0f, 5.0f);
+    }
+
+    BuildTable~: (shapes~ Shapes) -> void {
+        Part(shapes, "study table top", shapes.cube, 0.0f, TABLE_TOP - 0.05f, 0.0f, { x: 2.7f, y: 0.1f, z: 1.35f }, "A0703F");
+        Part(shapes, "study table edge", shapes.cube, 0.0f, TABLE_TOP - 0.12f, 0.0f, { x: 2.6f, y: 0.08f, z: 1.25f }, DARK_WOOD);
+        for xSide~ i32 = -1; xSide <= 1; xSide += 2 {
+            for zSide~ i32 = -1; zSide <= 1; zSide += 2 {
+                Part(shapes, "study table leg", shapes.cube, f32(xSide) * 1.2f, 0.38f, f32(zSide) * 0.52f, { x: 0.1f, y: 0.76f, z: 0.1f }, DARK_WOOD);
+            }
+        }
+        bookColors: Array<string> = ["2F5F8A", "9C3B2E", "D9A441"];
+        for index~ i32 = 0; index < 3; index++ {
+            Part(shapes, "study table book", shapes.cube, -1.05f + f32(index) * 0.02f, TABLE_TOP + 0.04f + f32(index) * 0.07f, 0.2f, { x: 0.42f - f32(index) * 0.04f, y: 0.07f, z: 0.3f }, bookColors[index]);
+        }
+        Part(shapes, "study inkpot", shapes.capsule, -1.1f, TABLE_TOP + 0.06f, -0.3f, { x: 0.1f, y: 0.12f, z: 0.1f }, "1E2A3A");
+        Part(shapes, "study quill", shapes.capsule, -1.05f, TABLE_TOP + 0.2f, -0.3f, { x: 0.025f, y: 0.32f, z: 0.025f }, "F2EEE2");
+        Part(shapes, "study tray", shapes.cube, 1.0f, TABLE_TOP + 0.015f, 0.22f, { x: 0.62f, y: 0.03f, z: 0.36f }, DARK_WOOD);
+        Part(shapes, "study paper", shapes.cube, 0.0f, TABLE_TOP + 0.005f, -0.4f, { x: 1.85f, y: 0.01f, z: 0.3f }, "F3E8CE");
+    }
+
+    BuildLamp~: (shapes~ Shapes) -> void {
+        Part(shapes, "study lamp cord", shapes.cube, 0.0f, 3.1f, 0.0f, { x: 0.02f, y: 1.1f, z: 0.02f }, "2A2A2A");
+        Part(shapes, "study lamp shade", shapes.cone, 0.0f, 2.42f, 0.0f, { x: 0.6f, y: 0.32f, z: 0.6f }, "3E5A3A");
+        bulb := Part(shapes, "study lamp bulb", shapes.sphere, 0.0f, 2.3f, 0.0f, { x: 0.16f, y: 0.16f, z: 0.16f }, "FFE6A8");
+        lantern:::world:::SetGlow(bulb, "FFD890", 2.5f);
+        Light(0.0f, 2.15f, 0.2f, "FFC878", 7.0f, 7.0f);
+        Light(-3.0f, 2.6f, -1.6f, "FFB870", 2.0f, 4.0f);
+    }
+
+    BuildPlant~: (shapes~ Shapes) -> void {
+        Part(shapes, "study plant pot", shapes.capsule, 3.6f, 0.25f, -2.1f, { x: 0.5f, y: 0.5f, z: 0.5f }, "B5653A");
+        leafColors: Array<string> = ["3F7F35", "4F8F3A", "2F6A2C"];
+        for index~ i32 = 0; index < 6; index++ {
+            angle := f32(index) / 6.0f * Math:::TAU;
+            Part(shapes, "study plant leaf", shapes.sphere, 3.6f + Math:::cos(angle) * 0.25f, 0.75f + f32(index % 3) * 0.18f, -2.1f + Math:::sin(angle) * 0.25f, { x: 0.45f, y: 0.32f, z: 0.45f }, leafColors[index % 3]);
+        }
+    }
+}

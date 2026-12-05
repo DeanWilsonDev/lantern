@@ -1,0 +1,178 @@
+lantern:::chaosui :: namespace {
+    /**
+     * How far, in pixels, text may pass its room before it counts as not fitting, so rounding never wraps a line that
+     * fits.
+     */
+    FIT_TOLERANCE: f32 : 0.5f;
+
+    /**
+     * What ends a line of text.
+     */
+    LINE_BREAK: string : "\n";
+
+    /**
+     * The width text covers at a scale, in screen pixels.
+     */
+    TextWidth :: (font: lantern:::renderer:::Font*, text: string, scale: f32) -> f32 {
+        return lantern:::renderer:::MeasureText(font, text, scale).x;
+    }
+
+    /**
+     * The character that ends cut text: `…` when the font has it, else three full stops.
+     */
+    EllipsisFor :: (font: lantern:::renderer:::Font*) -> string {
+        if font->IndexOf(u32(8230)) != null {
+            return "…";
+        }
+        return "...";
+    }
+
+    /**
+     * Text cut short with an ellipsis so it fits `width`: whole code points are dropped from the end until the rest and
+     * the ellipsis fit. Text that already fits comes back as it is, and text with no room for a letter and the ellipsis
+     * comes back empty, since a lone ellipsis says nothing.
+     */
+    Ellipsized :: (font: lantern:::renderer:::Font*, text: string, scale: f32, width: f32) -> string! {
+        if TextWidth(font, text, scale) <= width + FIT_TOLERANCE {
+            return text.copy();
+        }
+        ellipsis: string = EllipsisFor(font);
+        end~ usize = text.length();
+        while end > 0 {
+            end = text.previousCodePointIndex(end);
+            kept: string = text.substring(0, end).trimEnd();
+            if kept.length() == 0 {
+                break;
+            }
+            candidate: string! = `${kept}${ellipsis}`;
+            if TextWidth(font, candidate, scale) <= width + FIT_TOLERANCE {
+                return candidate!;
+            }
+            delete candidate;
+        }
+        return "".copy();
+    }
+
+    /**
+     * `line` added to `text` on a line of its own.
+     */
+    WithLine :: (text: string!, line: string) -> string! {
+        if text.length() == 0 {
+            delete text;
+            return line.copy();
+        }
+        joined: string! = `${text}${LINE_BREAK}${line}`;
+        delete text;
+        return joined!;
+    }
+
+    /**
+     * One paragraph broken into lines at spaces, each as wide as fits `width`. A word wider than `width` stays whole on a
+     * line of its own, so it shows where the text needs more room. Lines are joined with newlines.
+     */
+    WrappedParagraph :: (font: lantern:::renderer:::Font*, paragraph: string, scale: f32, width: f32) -> string! {
+        finished~ string! = "".copy();
+        current~ string! = "".copy();
+        words: Array<string>! = paragraph.split(" ");
+        for word in words {
+            if word.length() == 0 {
+                continue;
+            }
+            if current.length() == 0 {
+                delete current;
+                current = word.copy();
+                continue;
+            }
+            candidate: string! = `${current} ${word}`;
+            if TextWidth(font, candidate, scale) <= width + FIT_TOLERANCE {
+                delete current;
+                current = candidate!;
+            } else {
+                delete candidate;
+                finished = WithLine(finished!, current);
+                delete current;
+                current = word.copy();
+            }
+        }
+        delete words;
+        finished = WithLine(finished!, current);
+        delete current;
+        return finished!;
+    }
+
+    /**
+     * Text broken into lines that fit `width`, keeping the newlines it already has.
+     */
+    Wrapped :: (font: lantern:::renderer:::Font*, text: string, scale: f32, width: f32) -> string! {
+        if TextWidth(font, text, scale) <= width + FIT_TOLERANCE {
+            return text.copy();
+        }
+        paragraphs: Array<string>! = text.split("\n");
+        wrapped~ string! = "".copy();
+        for paragraph in paragraphs {
+            lines: string! = WrappedParagraph(font, paragraph, scale, width);
+            wrapped = WithLine(wrapped!, lines);
+            delete lines;
+        }
+        delete paragraphs;
+        return wrapped!;
+    }
+
+    /**
+     * True when a text style changes its text to fit: `white-space: normal` wraps it, `text-overflow: ellipsis` cuts it.
+     */
+    FitsText :: (style: Style) -> bool {
+        return style.wraps || style.ellipsis;
+    }
+
+    /**
+     * A text node's text as it is drawn in `width` (its content box): wrapped when its style wraps, then each line too
+     * wide cut with an ellipsis when its style says so. Text whose style does neither is drawn as written.
+     */
+    FittedText :: (font: lantern:::renderer:::Font*, text: string, style: Style, scale: f32, width: f32) -> string! {
+        if !FitsText(style) {
+            return text.copy();
+        }
+        shaped~ string! = text.copy();
+        if style.wraps {
+            wrapped: string! = Wrapped(font, shaped, scale, width);
+            delete shaped;
+            shaped = wrapped!;
+        }
+        if style.ellipsis && TextWidth(font, shaped, scale) > width + FIT_TOLERANCE {
+            lines: Array<string>! = shaped.split("\n");
+            cut~ string! = "".copy();
+            for line in lines {
+                shortened: string! = Ellipsized(font, line, scale, width);
+                cut = WithLine(cut!, shortened);
+                delete shortened;
+            }
+            delete lines;
+            delete shaped;
+            shaped = cut!;
+        }
+        return shaped!;
+    }
+
+    /**
+     * True when this node, or anything inside it, is text that fits itself to its room or an inline that wraps, so it can
+     * be offered less room than it asked for. A box with a fixed width can't.
+     */
+    CanShrink :: (nodes: Array<UiNode>, styles: Array<Style>, index: usize) -> bool {
+        if styles[index].width != null {
+            return false;
+        }
+        if nodes[index].kind == NodeKind:::Text {
+            return FitsText(styles[index]);
+        }
+        if nodes[index].kind == NodeKind:::Inline {
+            return true;
+        }
+        for child in nodes[index].children {
+            if !styles[child].IsOutOfFlow() && CanShrink(nodes, styles, child) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

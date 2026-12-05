@@ -2593,3 +2593,2088 @@ Every lexicon word stays hand-written: the CC BY-SA word lists are used only to 
 
 **Why:** Dean (2026-12-03): later gym areas should have NPCs speaking German, since by then the player knows enough, and
 high-level German should be explained in simpler, lower-level German.
+
+## D-321: Every area has its own look, weather and scenery, and four caves
+
+**Decision:** a collector map may carry a `look` (`AreaLook` in `contract/tile-map.nyx`): its sky, fog, height fog,
+sun, ambient light, exposure, colour grade, wetness, weather and the colours of its leaves, tall grass and water. A
+map without one keeps the old default look. `AreaAtmosphere` (`world/area-atmosphere.nyx`) applies it on entering an
+area and keeps the weather going around the player as engine particles (rain, snow, leaves, steam, dust, mist and
+motes), emitted per second so it doesn't depend on the frame rate, from its own random numbers so it never changes an
+encounter roll. A `dark` look turns the sky's light down, turns sun shadows off and gives each torch, crystal and
+glowing mushroom a point light (at most 20). The scene gains biome pieces: snow pines, dead trees, autumn trees,
+palms, boulders, cliffs, ruins, torches, crystals, stalagmites, boats, reeds, wheat and mushrooms. In the German pack,
+`collector/tools/german_biomes.py` gives each outdoor area its look and swaps or adds scenery deterministically (by
+tile position, never next to a person, sign or exit), and `german_caves.py` adds four dark caves, one per later region
+(Kristallhöhle off Bergpass, Moorgrotte off Nebelmoor, Windhöhle off Wolkenhang, Runengewölbe off Gelehrtenpfad), each
+with tougher wild monsters, two trainers, a cave master, a gift and a sentence-building game for the region's hardest
+grammar.
+
+**Why:** Dean (2026-12-03) asked for each region to feel different, with caves, biomes and weather, so the game
+doesn't look the same everywhere.
+
+## D-322: Monster looks are a body plan plus features
+
+**Decision:** a definition's `look` is a body plan, optionally followed by features joined with "+"
+("quadruped+ears+tail"). The plans are `round`, `tall`, `long`, `winged`, `spiky`, `quadruped`, `serpent`, `bird`,
+`fish`, `insect`, `plant`, `blob` and `ghost`; the features are `horns`, `ears`, `tail`, `crest`, `spots`,
+`antennae`, `shell`, `leaves`, `mane` and `bow`. An unknown plan draws `round` and an unknown feature draws nothing, so
+an older pack still loads. The German pack lists every monster's look in `collector/tools/german_looks.py`: a line
+keeps a family likeness and its evolutions gain a feature or a bigger plan.
+
+**Why:** Dean (2026-12-03) asked for more varied monster models. Five plans for 93 monsters made many look alike.
+
+## D-323: A steep ramp, and each region's gate examines its grammar
+
+**Decision:** in the German pack every wild monster and every opponent gets extra levels by region (none in region 1,
+then 2, 4, 7 and 10), on top of the hand-written levels, and trainer rewards follow. A region's gate now wants, besides
+the gym badge, the region's sentence-building games (including its cave's) and more words used right in battle (25,
+55, 100, 140), and from the second gate on its guard's challenge is a Satzbau exam with only two misses: whole
+sentences in the region's grammar (the verb bracket and cases; side clauses and the Plusquamperfekt; relative clauses,
+Präteritum and zu, the last one explained in German). The gate's locked message lists what is missing and where to
+learn it. Weisenburg's gym also wants the Gelehrtenpfad's and the Runengewölbe's sentences. This lives in
+`collector/tools/german_ramp.py`.
+
+**Why:** Dean (2026-12-03) wants difficulty to ramp up fairly steeply, later regions to be hard, players to construct
+harder sentences as they learn more structures, and players who don't understand them to be incentivised to go back
+and learn them before continuing.
+
+## D-324: Every outdoor area gets three more trainers and its own Satzbau
+
+**Decision:** `collector/tools/german_density.py` adds three trainers to every outdoor area with wild monsters, after
+the hand-placed and route trainers. Their teams grow with the region (two monsters in region 1, up to five in region
+5), and their lines use the region's grammar: main clauses, then the verb bracket, side clauses, relative clauses and
+zu, and in region 5 German-only Konjunktiv II, Passiv and Genitiv. Every outdoor area also gets a Satzbau host with
+five sentences of its own in the same grammar. That is 57 trainers and 20 sentence games more, 100 hand-written
+sentences in all.
+
+**Why:** Dean (2026-12-03) wants a lot to do in each region, so players have enough chances to learn before the next
+one.
+
+## D-325: Word games are played at a study table, not in the battle arena
+
+**Decision:** a rule set's session says where it is played (`BattleSession.scene`). `ShowTally`, which every minigame
+calls, sets it to "table". The battle mode then plays the game at the study table (`games/collector/world/study-table.nyx`)
+on the table screen (`ui/table-screen.chaos`, `table.cosmos`), and keeps the battle arena for monster battles.
+
+- The study is a small lamp-lit room away from every area. It has a chalkboard, a bookshelf, a window lit with the area's
+  sky colour, and the host standing behind a wooden table. `AreaAtmosphere.Visit` gives it its own warm light and no
+  weather, and `Return` puts the area's look back without dropping its glow lights.
+- The host is the map character who offers the challenge, or failing that one with the host's name.
+- Pieces put down so far (`BattleSession.placedPieces`) appear as wooden tiles on a paper board, with a gap for the next
+  one, and as tiles dropping onto the table in 3D. A finished round (`completedPieces`) turns gold and gives off sparks.
+  The host nods at a right pick and shakes their head at a wrong one.
+- Rounds and misses show as pips (`tallyDone`, `tallyTotal`, `tallyMissesLeft`, `tallyMissesAllowed`), not health bars.
+  The lesson pages are written on a chalkboard, and the host's lines appear in a speech box.
+- The debug screen name is "table". A showcase whose picks end in "!" stops on the last pick's messages.
+
+**Why:** Dean (2026-12-03), looking at a Satzbau screenshot: "it's kind of empty yet reads more like a test than a game.
+it needs a new vibe. there is not really any battling happening here so we shouldn't use the battle scene."
+
+## D-326: The collector plays on a gamepad, with gamepad buttons in its hints
+
+**Decision:** the collector can be played with a gamepad alone, such as a Steam Deck's controls.
+
+- The engine has a new binding, `Binding:::GamepadVector`, set from a game with
+  `lantern:::input:::BindGamepadButtons(action, up, down, left, right)`. It lets four buttons drive a move vector, so the
+  D-pad walks as well as the left stick.
+- The input router remembers whether the last button pressed or stick pushed was on a gamepad. A stick only counts past
+  half its travel, so drift at rest doesn't switch it. A key or a mouse button switches it back. Games read it with
+  `lantern:::input:::UsingGamepad()`.
+- `lantern:::ui:::FocusedButton()` gives the focused button's position among the buttons, so tests can steer with the
+  D-pad.
+- In the collector, the D-pad and a flick of the left stick move through every menu, in all four directions. South (A)
+  picks and continues, East (B) goes back, North (Y) opens the team, West (X) chooses words, and L1/R1 turn pages.
+- The modes still write their hints with keyboard keys. `InputSettings:::ShownKey` swaps each key for the gamepad button
+  bound to the same action while a gamepad is in use. The UI model keeps both sets of hints and switches between them
+  when the device changes. Number-key hints have no button, so they are hidden then.
+
+**Why:** Dean (2026-12-03): "can we add controller support? i would like to chuck this on my steam deck and just play
+it on there".
+
+## D-327: A Linux build is a folder with the packed game, its libraries and a launcher
+
+**Decision:** `engine/tools/package-linux-bundle.sh` (`mist run package-linux`) makes a Linux build that runs with no
+tools installed, for a Steam Deck or any other x86-64 Linux.
+
+- It packs the game with `package-game.sh`, then copies every library `ldd` lists for the packed `lantern` into `lib/`,
+  except glibc and the dynamic loader, which come from the machine. It fails if a library is still missing with only
+  `lib/` on the path.
+- The launcher, named after the game, puts `lib/` first on `LD_LIBRARY_PATH` (which wins over the Mist cache paths the
+  binary was linked with), sets `LANTERN_SAVE_DIRECTORY` to `~/.local/share/lantern/<game>/saves` so saves outlive the
+  unpacked build in the cache, and sets each `NAME=value` given to the script unless it is already set.
+- `mist run package-collector-deck` builds the collector with `COLLECTOR_PACK=german`.
+- The folder is also written as a `.tar.gz`, with a README that walks through adding it to Steam as a non-Steam game.
+- `package-game.sh` now leaves the game folder's `saves/` out of the package, so development saves don't ship.
+
+**Why:** Dean (2026-12-03), after controller support: "make the self contained linux build", to play the collector on
+his Steam Deck.
+
+## D-328: A text box colours each word by how well the player's monsters know it
+
+**Decision:** in the collector's dialog box, each word that is a word move is coloured by its status: unknown (coral),
+seen (amber), learning (blue) or learnt (green).
+
+- A pack opts in with one WordForms content file: every written form of every action, folded to a plain lower-case key,
+  mapped to the action's id, plus the pack language's little words. The German generator writes it
+  (`tools/german_word_forms.py`): 21,000 forms over the 11,000 words, from the nouns, plurals, infinitives,
+  conjugations, participles, comparatives and superlatives. The game only looks words up in the baked JSON, so building
+  it costs nothing at start. A one-word form of a word wins over a word inside a longer one, so "fährt" is fahren's, not
+  abfahren's.
+- Learnt: a monster the player owns (party or inn) knows the word at the top word level (3). Learning: one knows it below
+  that. Seen: no monster knows it but the player has read it in a text box before (`seenWords` in the save, added without
+  a new save version). Unknown: met for the first time.
+- Only sentences in the pack's language are coloured: at least half of their words must be word forms or little words.
+  Words in brackets (the English glosses) and English pages stay plain, so an English "will" or "die" isn't coloured.
+- Statuses are worked out when a page opens; then its words count as seen.
+
+**Why:** Dean (2026-12-03): "we should highlight, just with a color, in the text box to show which words are unknown,
+seen, learning and learnt, based on their level on your monsters".
+
+## D-329: Twelve regions, one per half CEFR level; German-only speech grows from region 5
+
+**Decision:** the German pack is planned as twelve regions, each half a CEFR level (region 1 A1.1 up to region 12
+C2.2). Region 5 (B1.1) is no longer entirely German.
+
+- Region 5's people and teachers speak German with an English gloss in brackets (the dialog box leaves the gloss
+  uncoloured), and its lessons explain in English with German examples. Four of its people (two children, the
+  shopkeeper and the innkeeper) keep speaking only simple German.
+- Two German-only wanderers stand in each of regions 1 to 5, speaking a level or two above their region. A player may
+  not understand them at first; the word colours show which words they still need, and coming back later they can.
+- From region 6 the share of German-only people grows (about 40%, 55%, 70%, 85%, then everyone from region 10), and
+  their sentences get harder.
+- The generator does this in one pass (`tools/german_speech.py`) after the maps are built, so other generators write
+  their lines once and the pass glosses, rewrites or adds people.
+
+**Why:** Dean (2026-12-03): "if we are going by each region being half a level in the CEFR, i think we want about 12
+regions. this also means that region 5 is probably a bit too early being entirely german but we should still have a
+couple npc's speaking entirely in simple german", "random NPC's spread throughout each region that only speak german",
+and "after region 5, the npc's should gradually talk more in german and get more difficult to understand".
+
+## D-330: Region 6 (B1.2) is a winter region whose monsters learn level 3 and 4 lexicon words
+
+**Decision:** the German pack's region 6 lies east of Weisenburg, behind Wächterin Frieda's gate (Feder-Abzeichen, a
+gap quiz, then a Satzbau exam of region 5's grammar with its three area Satzbau games and 180 words used right).
+
+- Areas: the Frostweg, the Schneehain, the town Hammerstadt (inn, shop, school, workshop, smithy, a house, gym 6) and
+  the Eisgrotte cave off the Frostweg. Snow, pines and a frozen lake give it its own look. Levels go up by 14 on top
+  of the hand-written ones (`REGION_BUMP`).
+- Grammar (B1.2): das Plusquamperfekt with nachdem, das Futur I and guesses with wohl, verbs with fixed prepositions
+  (worauf, darauf), two-part connectors and adjective endings. Lessons explain in simple German with English in
+  brackets, one step on from region 5's English explanations.
+- Speech: about 40% of the region's people speak only German (two more wanderers among them, at B2); the rest put the
+  English after their German.
+- Monsters: six new lines of existing types (Arbeit and Menschen), not new types, so the type chart doesn't change.
+  They learn hand-written lexicon words of levels 3 and 4, hardest first, so no new words were added.
+- Gym 6, Meisterin Amboss, wants five lessons, the Frostweg and Eisgrotte Satzbau games, and 200 words used right.
+
+**Why:** Dean (2026-12-03) asked for about twelve regions, one per half CEFR level, with more German and harder German
+after region 5, and earlier asked to stop adding words, so later regions reuse the lexicon's harder levels.
+
+## D-331: Region 7 (B2.1) teaches in German only, and its monsters learn level 4 and 5 lexicon words
+
+**Decision:** the German pack's region 7 lies north of Hammerstadt, behind Wächter Gerold's gate (Hammer-Abzeichen, a
+gap quiz, then a Satzbau exam of region 6's grammar with its three area Satzbau games and 220 words used right).
+
+- Areas: the Rebenhang (vineyard rows), the Auenwald (a river with one crossing), the wine town Kelterburg (inn, shop,
+  school, wine cellar, town hall, a house, gym 7) and the Tropfsteinhöhle off the Rebenhang. Levels go up by 18
+  (`REGION_BUMP`).
+- Grammar (B2.1): der Konjunktiv I for reported speech, the passive with modal verbs and the Zustandspassiv,
+  participles as adjectives, indem, sodass, ohne dass, anstatt zu, falls and sofern, and the genitive prepositions
+  with nouns made from verbs (beim Lesen, nach seiner Ankunft). Lessons and their hints are German only.
+- Speech: about 55% of the region's people speak only German, including two C1 wanderers.
+- Monsters: six new lines of the Natur and Gefühle types learn lexicon words of levels 4 and 5, hardest first.
+  `LATER_REGION_LINES` in the generator now lists every later region's lines, evolution levels and lexicon levels.
+- The cave generator no longer repeats the guide's name in their first line.
+
+**Why:** Dean (2026-12-03): one region per half CEFR level, with NPCs who "gradually talk more in german and get more
+difficult to understand" after region 5.
+
+## D-332: Region 8 (B2.2) is the North Sea coast, where about seven in ten people speak only German
+
+**Decision:** the German pack's region 8 lies north of Kelterburg, behind Wächterin Helga's gate (Trauben-Abzeichen, a
+gap quiz, then a Satzbau exam of region 7's grammar with its three area Satzbau games and 260 words used right).
+
+- Areas: the Dünenweg (the sea along its north edge), the Salzmarsch (tidal channels with their own encounters), the
+  lighthouse town Leuchtenburg (inn, shop, school, the old lighthouse, town hall, a house, gym 8) and the Klippenhöhle
+  off the Dünenweg. Levels go up by 22 (`REGION_BUMP`).
+- Grammar (B2.2): der Konjunktiv II der Vergangenheit with modal verbs, modal verbs for guesses and claims (muss,
+  dürfte, soll, will), long participle phrases and zu + Partizip I, the passive's other forms (sein zu, sich lassen,
+  -bar) and zumal, es sei denn, wohingegen, je nachdem and geschweige denn. Lessons, hints and the cave are German only.
+- Speech: about 70% of the region's people speak only German (42 of 59), including two C1 wanderers.
+- Monsters: six new lines of the Tiere and Freizeit types learn lexicon words of levels 4 and 5, hardest first.
+
+**Why:** Dean (2026-12-03): one region per half CEFR level, with NPCs who "gradually talk more in german and get more
+difficult to understand" after region 5.
+
+## D-333: Region 9 (C1.1) is inland along the railway, and nearly everyone there speaks only German
+
+**Decision:** the German pack's region 9 lies west of Leuchtenburg, behind Wächter Bertram's gate (Leuchtturm-Abzeichen,
+a gap quiz, then a Satzbau exam of region 8's grammar with its three area Satzbau games and 300 words used right).
+
+- Areas: the Bahndamm (a fenced railway along its north edge), the Kastanienhain (autumn chestnuts and a mushroom
+  ground with its own encounters), the food town Gastheim (inn, delicatessen, school, station, town hall, a house, gym
+  9) and the old Bahntunnel off the Bahndamm. Levels go up by 26 (`REGION_BUMP`).
+- Grammar (C1.1): Funktionsverbgefüge, das Futur II for the future and for guesses about the past, als ob and als with
+  the Konjunktiv II, Modalpartikeln (ja, doch, mal, halt, eben, wohl, denn) and Nominalisierung. Lessons, hints and the
+  cave are German only.
+- Speech: about 85% of the region's people speak only German (43 of 51), including two C2 wanderers. Region 9's maps are
+  marked German only, so the extras with English instructions (word quiz, sorting, inn sparring, extra route trainers)
+  stay out, and the density pass's Satzbau host speaks German there.
+- From region 6 on, the minigame hosts' plain-English second lines are German with an English gloss.
+- Monsters: six new lines of the Essen and Reisen types learn lexicon words of levels 4 and 5, hardest first.
+
+**Why:** Dean (2026-12-03): one region per half CEFR level, with NPCs who "gradually talk more in german and get more
+difficult to understand" after region 5. The reviewer asked for the hosts' English lines to become German.
+
+## D-334: Region 10 (C1.2) is the spa country, and everyone there speaks only German
+
+**Decision:** the German pack's region 10 lies west of Gastheim, behind Wächterin Brunhilde's gate (Löffel-Abzeichen, a
+gap quiz, then a Satzbau exam of region 9's grammar with its three area Satzbau games and 340 words used right).
+
+- Areas: the Kurpark (a fountain, flowerbeds and benches), the Gartenhang (allotments with a compost ground that has
+  its own encounters), the spa town Heilbrunn (spa hotel, pharmacy, school, bathhouse, town hall, a house, gym 10) and
+  the Quellgrotte south of the Kurpark. Levels go up by 30 (`REGION_BUMP`).
+- Grammar (C1.2): indirekte Rede with Konjunktiv II and würde where the Konjunktiv I looks like the indicative,
+  Partizipialsätze and fixed phrases (genau genommen, offen gesagt), gleichwohl, nichtsdestotrotz, ungeachtet,
+  wenngleich, insofern als and demzufolge, da-words before a dass or zu clause, and the order of the Mittelfeld
+  (temporal, kausal, modal, lokal; pronouns first).
+- Speech: all 51 of the region's people speak only German, including two C2 wanderers and the children.
+- Monsters: six new lines of the Körper and Zuhause types learn lexicon words of levels 4 and 5, hardest first.
+
+**Why:** Dean (2026-12-03): one region per half CEFR level, with NPCs who "gradually talk more in german and get more
+difficult to understand" after region 5; from C1.2 on, nobody translates.
+
+## D-335: Region 11 (C2.1) is the lake country and the court town, and everyone there speaks only German
+
+**Decision:** the German pack's region 11 lies west of Heilbrunn, behind Wächter Leberecht's gate on Heilbrunn's west
+road (Quellen-Abzeichen, a gap quiz, then a Satzbau exam of region 10's grammar with its three area Satzbau games and
+380 words used right).
+
+- Areas: the Seenplatte (two lakes with reeds, a research station and benches), the Wacholderheide (a juniper heath at
+  dusk with boulders that have their own encounters), the court town Rechtsburg in the rain (inn, bookshop, school,
+  debating club, town hall, a house, gym 11) and the Silberstollen, an old silver mine south of the Seenplatte. Levels
+  go up by 34 (`REGION_BUMP`).
+- Grammar (C2.1): erweiterte Partizipialattribute, the Genitiv prepositions of official German (seitens, zwecks,
+  mittels, angesichts, hinsichtlich, bezüglich, infolge, kraft, anlässlich, zugunsten), the double infinitive (hätte
+  kommen müssen, dass er hätte kommen müssen, habe reparieren lassen), separable or inseparable prefixes (umfahren,
+  übersetzen, durchschauen, wiederholen, übertreten) and idioms.
+- Speech: everyone speaks only German, including two wanderers whose German is literary.
+- Monsters: six new lines of the Wissen and Gesellschaft types learn lexicon words of levels 4 and 5, hardest first.
+  Gym 11 is Oberrichterin Justa (Waage-Abzeichen); it also asks for 400 words used right.
+
+**Why:** Dean (2026-12-03): one region per half CEFR level, about twelve in all, with the German getting steadily harder.
+
+## D-336: Region 12 (C2.2), the last, is the old road and the capital
+
+**Decision:** region 12 lies west of Rechtsburg, behind Wächterin Irmentraud's gate on Rechtsburg's west road
+(Waage-Abzeichen, a gap quiz, then a Satzbau exam of region 11's grammar with its three area Satzbau games and 420 words
+used right).
+
+- Areas: the Zeitenweg (an old road under snow, with ruins and milestones), the Kanalviertel at night (canals and
+  cobbled streets), the capital Sternheim under a starry sky (hotel, department store, school, theatre, town hall, a
+  house, gym 12 in the observatory) and the Katakomben south of the Zeitenweg. Levels go up by 38.
+- Grammar (C2.2): register (salopp, alltäglich, gehoben, Genitiv verbs such as bedürfen and gedenken, old words such
+  as alsbald and mitnichten), the Konjunktiv I of wishes and instructions (Man nehme, Es lebe, Möge), zu ... als dass,
+  ohne dass and anstatt dass, concessive clauses (so ... auch, wer auch immer, wie dem auch sei) and turning nominal
+  style back into verbs.
+- Monsters: six new lines of the Stadt and Zeit types learn lexicon words of levels 3 to 5 (Stadt and Zeit have too
+  few words of levels 4 and 5 for three lines each). Gym 12 is Astronomin Vesper (Stern-Abzeichen, the twelfth badge,
+  five monsters); it asks for 440 words used right.
+- Sternheim has no road further on: region 12 is the end of the pack's ramp.
+
+**Why:** Dean (2026-12-03): twelve regions, A1.1 to C2.2.
+
+## D-337: Gym leaders' teams go up with their region too
+
+**Decision:** `REGION_BUMP` now also raises the team of each gym leader, found through the gym's gate. The leaders'
+hand-set rewards stay. Before, only opponents who stand on a map were raised, so from region 2 on each leader was
+weaker than the trainers in their own gym (Kurärztin Salvia's team was level 84 to 86 behind trainers of level 110).
+
+**Why:** D-323's ramp meant every opponent in a region to be harder; the leaders were missed because their battle
+hangs off a gate, not a character.
+
+## D-338: Sternheim is the hub city, reached early, with roads into six regions
+
+**Decision:** Sternheim, the capital and the last gym's town, is rebuilt as a big city of four quarters (Mitte with the
+gym, the town hall, the theatre and the school; the Marktviertel; the Bahnhofsviertel; the Hafenviertel) and is the
+hub of the world. A road runs north from the Sonnenfeld (region 3) into the market quarter with no gate, so the city is
+open from the second badge on. Six more roads leave the city, into the Herzsee (region 4), the Ratswiese (5), the
+Auenwald (7), the Kastanienhain (9), the Wacholderheide (11) and the Kanalviertel (12). Each passes a city gate that is a
+copy of that region's own entrance gate (requirement and challenge), so winning the exam at either one opens both
+(`OpenGatesWonBy` opens every gate whose challenge was won). Most people in the city speak only German, at every level,
+so a player who comes early understands little and more on every visit; a tourist office, a few visitors and the
+Volkshochschule's teachers still put English in brackets. The city has no wild grass and no route trainers, only the
+gym, so its levels don't matter to an early visitor. It sells nine new items (three nets, six foods and drinks) across
+market stalls, a bakery and a department store with three counters, and teaches station announcements, café orders,
+wo and wohin, polite requests, indirect questions, the passive at the office, the Präteritum and subordinate clauses.
+The town hall's gift drops from eight master nets to three good nets, since it now comes early. No engine change.
+
+**Why:** Dean, 2026-12-03: "Turn one of the existing region's town and gym into the central city. maybe the final gym.
+you probably wont be able to battle the gym until you come back to it later but you should be able to access it way
+earlier" and "the design of the map should have all the regions kind of surrounding the city and you can go from the
+city to some of the other regions fairly easily directly from the city. make the world feel interconnected so that the
+city is the hub". He said fast travel wasn't what he meant. Sharing the entrance exams keeps the CEFR ramp (D-323)
+intact: the city is a crossroads, never a shortcut past a region's gate.
+
+**Where:** the pack generator's `german_city.py` (project files `collector/tools/`), hooked into `german_maps.all_maps`
+(before the enrichment passes, so density and biomes treat the quarters like any area) and `german_maps.build` (after
+the ramp, to copy the gates). It replaces region 12's small `sternheim` map and `sternheim-shop`, and carves each road
+into its region's area from the side nearest the city.
+
+Stallholders stand in booths: a new `booth` scenery piece (a back wall with shelves of wares under an awning on two
+poles) fills the row behind them, and a counter stands either side of them, so they face the square from a gap with
+nothing in front and the player talks to them face to face. The Marktviertel has five booths, the Hafen's fish market
+two. The city has its own heights: the market and harbour lie low and flat by the river (about two metres up), the
+station quarter a little higher, and Mitte is the upper town on a hill that climbs from every quarter's road to its
+gym on a raised square. Dean, 2026-12-03: "redesign the market stalls a little so the people are visible and easy to
+talk to. Maybe give them a booth" and "now that we have some vertically, it would be good to make sure that is
+represented in the main city too". `german_city.py` adds its road levels and quarter profiles to the terrain pass's
+tables itself.
+## D-339: Field words open the world, and region 8 is the water region
+
+**Decision:** The collector gets a content type for things the player can do out in the world, `FieldSkill`
+(`contract/field-skill.nyx`, `skills/` in a pack), and every legend entry a `needs` field naming one. A skill is
+`cross` (its tiles can be walked on while its requirement holds: water, dark passages, waterfalls, dive spots), `clear`
+(its tiles block until the player uses it with E, then are gone for good: thorn bushes, boulders) or `travel` (F lists
+places already visited). The requirement is an ordinary Requirement, so the pack decides what unlocks each.
+`CollectorGame.Meets(needs)` answers for a need; the bike from the speed-and-items work shares the same field and
+function. The German pack has seven, one per badge, each taught by a teacher in that gym with a short lesson on the
+verb's forms, and needing both the badge and the lesson: schneiden, leuchten, schieben, schwimmen, erklimmen, fliegen
+and tauchen. Region 8 (the coast) became the water region: swimmable sea, marsh and harbour, a new island sea east of
+Leuchtenburg, its cave a flooded sea grotto lit by water instead of torches, and an underwater cave below it.
+
+- Nothing required sits behind a field word. `german_traversal.py` checks every map it changes: without any field word
+  everything reachable before still is, and with all of them no exit past a gate becomes reachable.
+- Diving is an exit tile that needs the diving skill, so an underwater area is an ordinary area.
+- On water and underwater the player rides the first monster of their team (FieldSkill `ride`), sitting on its back.
+- Caves and water roll encounters on every open tile, not in grass patches: a zone tile that names a piece draws that
+  piece instead of grass (`bare` for a cave floor). The underwater cave has open water and coral, two zones with
+  different monsters, the rarer ones in the coral. Every area already has its own zones and tables.
+
+**Why:** Dean (2026-12-03): words that help traverse the world, like the moves a monster game teaches for getting
+around, and water that opens areas once the ability is unlocked; one existing region turned water-heavy, to break up
+the run of dark caves, maybe with an underwater cave. Then (16:31): ride a monster instead of walking on water, caves
+and water behave like grass without grass in them, coral underwater with its own monsters.
+
+## D-341: Ground has heights, and the German world climbs gradually into its mountains
+
+**Decision:** A collector tile map can carry `heights`, one character per tile, in quarter-metre levels
+(`games/collector/world/terrain.nyx`). A step climbs or drops one level; stairs tiles take four; anything steeper is a
+ledge. Raised ground is drawn as columns of earth under the ground colour, stairs as four steps, and buildings get
+`floors`. The German generator (`tools/german_terrain.py` in the project's collector tools) gives every road between two
+outdoor areas one altitude, gives each area a profile (base altitude, hills, how steeply its natural sides rise,
+summits, a raised gym square), and smooths the ground so a walkable step never climbs more than a level. Bergpass,
+Quellbad, Wolkenhang, Frostweg, Schneehain, Hammerstadt, Rebenhang, Gartenhang, Heilbrunn and Zeitenweg are the
+mountains; the coast and the moor stay low. Gyms stand on a square a metre above the town; inns, libraries and town halls have a raised floor or gallery inside,
+and gym leaders a podium. One-level rises on open ground are drawn as slopes, so a hillside reads as a gentle ramp rather
+than a staircase, with corner pieces (one corner raised outside a bend, three inside) where it turns: each
+corner of open ground rises when any open tile meeting at it is a level higher, so neighbouring pieces always join. Hills follow long, blurred noise, so the ground forms broad terraces rather than
+tile-sized bumps. Stairs are always a single straight flight, one tile deep, climbing one way, and go only where a
+path leads in, as wide as the path, with two clear tiles in front of the foot
+and a clear landing at the top; a square's edges are moved off any path that runs alongside them, and a square is
+only raised if every path crossing its edge gets such a flight, so no path ends at a ledge. Rooms get one flight near
+the middle, and counters and tables stay downstairs. Areas the table doesn't know (caves, new maps from other passes) take their roads' levels from
+the neighbour they connect to.
+
+**Why:** Dean asked for hills, mountains, stairs and buildings with floors, climbing gradually rather than from plains
+straight to a peak, then for slopes where they make sense and stairs that lead somewhere with plenty of room round them. Absolute heights make "gradual" checkable: the content check warns when an exit and its landing
+differ, and the generator's smoothing can't produce a walkable step over a quarter metre.
+
+**Provisional** (not reviewed by Dean): a quarter-metre level, a one-level step and a one-metre stairs rise; stairs
+flights placed where paths cross a square's edge, two clear tiles in front and a landing behind; storeys of 2.4 m then 1.6 m, so taller buildings don't hide the
+player more than they must from the fixed camera.
+
+## D-342: Running shoes, a bike and bags on the ground in the collector
+
+**Decision:** the collector gets two pieces of gear and items lying about the world.
+
+- Items gain an `effect`. Kind `gear` is never used up: `run` (Laufschuhe) lets Shift or X run, a step taking 0.12 s
+  instead of 0.2 s, and `ride` (Fahrrad) lets B or R1 get on and off a bike, 0.075 s a step. The bike stays outside:
+  entering a building gets off, and leaving gets back on.
+- A legend entry can say what a tile `needs`. `bike` is the only need the game knows itself; `CollectorGame.Meets` is
+  the hook other needs (field words) join. Ramps and ledges are floor that needs the bike, reaching spots a walker can't.
+- Kind `boost` makes one monster stronger for good: `attack` or `health` adds a share (kept in its numbers as
+  `boost:attack` and `boost:health`, a quarter at most each), and `level` gives one level. Boosts and heals are used on
+  the team screen (I), and battle lists only catch and heal items.
+- A map's `pickups` are bags on the ground, taken once by stepping on them (flag `picked:<map>:<id>`). Generated
+  content goes in `extras/<map>.calamus` (`MapExtras`: pickups, ramps, ledges and characters), which the library folds
+  into the map, so the pickup generator doesn't rewrite the maps other generators own.
+- German pack: Herr Leisten the shoemaker in Ahornbach gives the Laufschuhe; Rita in Möwenhafen (region 4) gives the
+  Fahrrad. Bags hold nets, food and boosts graded by the area's wild levels, with the best behind bike ramps from
+  region 4 on. `german_gear.py` writes them, last in `generate_german_pack.py`.
+
+**Why:** Dean (2026-12-03) asked for running shoes and later an unlockable bike that reaches spots you can't reach
+without it, and items scattered around the world, nets too, that buff the monsters.
+
+## D-343: The content watcher looks at file sizes and write times, a few files a frame
+
+D-220's watcher read and hashed every byte it watched every half second, on the main thread. Once the collector's
+content was watched too (about 3000 files and a 7 MB `content.json`), that took about 80 ms in a cloud session, so every
+2 or 3 tile steps the game stalled for several frames and then caught up, which jolted the player, the people and the
+camera together. Dean saw it on his Mac, and `LANTERN_HOT_RELOAD=0` made it go away.
+
+The watcher now folds each file's path, size and last write time into its stamp, one stat each
+(`lantern_files_stamp` in `lantern-native`, since Nox's standard library has no modification time yet), and looks at
+`CONTENT_ENTRIES_PER_FRAME` (96) files and folders a frame. Entries' hashes are added together, so listing order doesn't
+matter and no folder is sorted. A pass over the collector takes 32 frames, the worst under 1.2 ms (listing the
+1333-file dialog folder), against 80 ms before; it then rests `CONTENT_POLL_SECONDS` before the next, so an edit reloads
+within about a second. An edit that keeps a file's size and lands within the file system's time resolution of the last
+write isn't seen, which neither APFS nor ext4 (nanoseconds) makes likely. Whether a game run directly should leave hot
+reload off by default is a separate card. Not reviewed by Dean.
+
+## D-344: Collector: a title menu with three save slots
+
+- The collector opens on a title menu (`modes/title-mode.nyx`, `ui/title-screen.chaos`) over the area of the newest
+  saved game. Each pack has three slots, saved as `collector-<pack>-<n>`; the tests keep `test-<pack>` and play it
+  without the menu, and `COLLECTOR_MENU` gives a test the menu with its own `menutest-<pack>-<n>` slots.
+- A slot card shows the area, the team's lead, badges, how many were caught, the play time and when it was saved. The
+  save format goes to version 3 for the play time (`playSeconds`) and the time it was saved (`savedAt`); version 2
+  saves still load, with neither.
+- An empty slot starts a new game at once and saves it. Start over and Delete ask a second time with Keep it focused,
+  and copy the save to `<slot>-replaced` first, so the last game replaced in a slot can be brought back by hand.
+- The one save from before the slots moves into slot 1 when slot 1 is empty, so a running game carries on.
+- Esc while walking saves and goes back to the title menu instead of quitting; Quit is on the menu.
+  `COLLECTOR_SLOT=<n>` skips the menu.
+
+**Why:** Dean (2026-12-03) wanted a main menu with about three save slots, to keep a few games going and to start new
+ones and overwrite old ones safely.
+
+## D-345: Menu focus moves by direction
+
+- `lantern:::ui:::SetDirections(up, down, left, right)` names the actions that move focus to the nearest button that
+  way (`ChaosUi.NearestButton`: past the focused button's centre that way, scored by the distance that way plus twice
+  the distance across). The opposite direction goes straight back to where the last one came from, so Down then Up
+  always undoes, even between rows of different widths. A direction wins over previous and next in the same frame.
+- The collector binds the arrows, the D-pad and the left stick to the four directions and keeps previous and next for
+  the screens that move their own cursor (the team screen).
+
+**Why:** Dean (2026-12-03): in the two by two battle menu, Down moved to the next button along, which on the top right
+one is the bottom left. Down should go down.
+
+## D-346: Every question offers four answers
+
+Dean (2026-12-03) found battle questions with a single answer, which the player can't get wrong. The opponent's
+sentence ("Die Katze springt. What does it mean?") took its wrong answers from 12 random words' example sentences, and
+since the lexicon grew to 10,000 words without examples almost every try missed. About 3,900 written questions (lessons,
+quizzes, word pools) also had only two or three choices.
+
+- Every multiple-choice question offers four choices, one right. `WordQuestions:::CHOICES` is the target for questions
+  built while the game runs; wrong words and sentences are tried at random and then searched in order, so a short list
+  is never left short.
+- The generator gives written questions their fourth choice (`german_choices.py`, run last by
+  `generate_german_pack.py`): a hand-picked one where meanings overlap (modal particles), then the closed family the
+  choices come from (articles, haben and sein, prepositions), another ending on the same stem, the answer's stem with
+  another ending when the prompt names the word, and other answers on the same grammar point that look like the answer.
+  A synonym (by English gloss) is never a wrong choice, and picks that turned out to be right are listed in `REJECTED`.
+  The English line under every gap sentence settles the rest.
+- `ContentCheck` reports a written question with fewer than four choices, and the test
+  `every-german-question-offers-four-answers` asks the word check for attacks and defences over 400 words with
+  `COLLECTOR_QUESTION_AUDIT`. Sort bins and sentence building aren't multiple choice and keep their counts.
+- The audit found that tier 2 plural questions for lexicon nouns failed (a `substring` length past the end), fixed here.
+
+**Why:** a question with one or two choices is won by guessing, which Dean called game-breaking. Not reviewed by Dean
+beyond the ask.
+
+## D-347: The bonus word is purple, apart from the amber selection
+
+- The battle's bonus word button (`.kind-bonus` in `games/collector/ui/panel.cosmos`) is tinted purple (`--bonus`,
+  `--bonus-soft` and `--bonus-strong` in `global.cosmos`), not amber. When it has focus it keeps a stronger purple with
+  the white focus border, rather than turning amber like every other focused button.
+- Purple, because green is the Team button and the health bar and blue is the Run button and the XP bar, so neither
+  would stand out as "bonus".
+
+**Why:** the bonus word and the focused answer were both amber, which Dean said looked like two words were selected.
+
+## D-348: Topic sorts ask only what a word's meaning tells
+
+Dean (2026-12-03) was asked by Wortjäger Kai whether "sehen" is a Tiere, Essen or Natur word. Verbs like sehen fit all
+three, das Wasser was filed under Essen though it is just as much Natur, and nothing said what was being sorted, so it
+looked like a question about monster types, which a player can't know at that point. An audit of the 34 topic sorts
+found four verbs per topic in every area sort (laufen as Tiere, kaufen as Essen), and the region 5 to 12 sorts drawing
+250 to 1,600 words each straight from the lexicon's topics, many misfiled or too abstract to place (das Monster as
+Gesellschaft, der Trick as Wissen).
+
+- A topic sort is a sort by meaning (`sortsByMeaning` in its parameters). Its words come from hand-picked lists in the
+  generator (`german_sort_words.py`): nouns that fit one topic and no other, a plainer list for regions 1 to 5 and a
+  harder one from region 6. The only verbs are essen, trinken and kochen, and only in Essen.
+- Words that fit two topics (das Wasser, der Fisch, die Küche, der Sommer, das Kino and about 70 more) are excluded
+  rather than accepted in either bin: a box that takes two answers teaches less, and the miss message would have to
+  explain both. The list goes in the pack file as `meaningSortAmbiguous`, with `meaningSortKinds` (`noun`) and
+  `meaningSortAlsoAllowed` (the three verbs).
+- The intro says the words are sorted by meaning, that the boxes share the monster types' names but this isn't about
+  monsters, and names each box in plain words ("Natur (nature: plants, land, sky and weather)"). Regions 1 to 4 say it
+  in English, 5 and 6 in German with an English line, 7 on in German. A miss says what the word means and why it
+  belongs ("Kuh means the cow: an animal").
+- `showMeaning` shows each word's English under it while it waits to be sorted, in regions 1 to 8, so a player who
+  hasn't met the word can still sort it. From region 9, where people speak only German, the English comes after the
+  pick, as before.
+- `MeaningSortCheck` in the content check refuses an item in a sort by meaning that has no `meaning`, isn't a kind the
+  pack allows or a text it names, is listed as ambiguous, or goes in another bin in another sort. The test
+  `a-sort-by-meaning-takes-only-words-with-one-meaning` shows the pack's sorts pass and a probe sort with each fault is
+  refused (`COLLECTOR_MEANING_SORT_PROBE`).
+- Kai and the other area sorters now say what they sort ("Help me sort words by what they mean: Tiere (animals),
+  Essen (food), Natur (nature)?"). No other minigame asks for a monster type.
+
+**Why:** a minigame the player can't reason about is a guess, and a guess teaches nothing. Not reviewed by Dean beyond
+the ask.
+
+## D-349: Ground tops have no sides, so tile edges never show as lines
+
+**Decision:** the collector draws each run of ground as a flat quad at the ground's height (`models/tile-top.glb`, a
+square one unit across with no sides) over a box that stops 2 cm below it: a thin one under flat ground, the column of
+earth under raised ground. Before, the top was itself a box.
+
+**Why:** Dean (2026-12-03) saw black streaks run across the screen as he walked. A box's front side shares its top edge
+with the next row's top, at exactly the same depth. When that edge lands on a row of pixels, which happens at some
+camera positions and not others, the row drawn first wins the depth test and its side shows as a one-pixel line across
+the whole screen. It isn't a T-junction (splitting runs per tile changed nothing) and isn't shadows, ambient occlusion,
+FXAA or reflections. With no side on the top and the box tucked under, nothing meets a neighbour's top on its edge.
+`engine/tests/screenshots/ground-tiles-show-no-seams-as-the-camera-moves` renders ground drawn this way over 48 camera
+positions and fails on any such line; drawn as boxes, 10 of the 48 show one.
+
+**Provisional** (not reviewed by Dean): the 2 cm gap. A step's face starts 2 cm below the top's edge, which can't be seen
+at the collector's camera distance.
+
+## D-350: The team screen lists every word a monster learns
+
+Dean (2026-12-03) asked for a list on the monster's summary page of every word it can learn and at what level, with
+locked words hidden as ???, so the player can see how far away the next word is and when a monster won't learn any
+more.
+
+- The team screen's detail panel adds the monster's attack and speed and a line saying when its next learnset word
+  comes ("Next word at Lv 8, 3 levels to go"), that its learnset is done, or that it learns nothing more.
+- L (View on a gamepad) swaps the stats for the list: one row per learnset word in level order with a level column,
+  learned words by name with their gloss and power, words still to come as ??? with "in 3 levels", "next level" or
+  "when it evolves". It opens on the next word to come, Up and Down scroll, A and D (L1 and R1) page, L or Esc closes.
+  Learned lexicon words follow as "Extra" rows, and the last row counts the lexicon words of its type it has learned
+  ("12 of 646 Essen words") and when the next can come, or says "Learns nothing more".
+- `LearnPlans:::Of` (games/collector/progress/learn-plan.nyx) works the plan out from the same rules the battle uses:
+  a later form's learnset replaces the old one's from the evolve level, words and evolutions past
+  `Growth:::MAXIMUM_LEVEL` are left out because the monster never reaches them, and a word the old form would teach
+  after evolving is dropped unless the new form teaches it too.
+- Locked lexicon words are counted, never listed: the plan checks the pool once per band and form (at most a dozen
+  lookups), and the team screen keeps the plan until the monster's id, form, level or lexicon words change, so a
+  10,000-word pack costs nothing per frame.
+- Test: `the-team-screen-lists-every-word-a-monster-learns`. `COLLECTOR_SHOWCASE=collection:learns` opens the list.
+
+**Why:** Dean's ask. Hiding locked words keeps the surprise while still showing the level. Not reviewed by Dean beyond
+the ask.
+
+## D-351: Lexicon words come only from mastering a word
+
+Dean (2026-12-03) noticed monsters learning words faster than he could level each one up. Counting the German pack: a
+learnset holds about 12 words (one every 3 to 4 levels), but every level up and every mastered word also taught a
+lexicon word, so a Lv 20 monster had about 8 learnset words and 19 or more lexicon words for its four slots, each
+needing 8 landings to master.
+
+- Reaching a level no longer teaches a lexicon word. Mastering a word still does (`MonsterBattle:::LearnFromPool`), so
+  new lexicon words come as fast as old ones are learned.
+- The learnset still teaches at its levels, and evolving still teaches the new form's words.
+
+**Why:** Dean chose "only on mastering a word" on a decision card, over every third level plus mastery and keeping it
+as it was.
+
+Found while counting: player monsters stop at `Growth:::MAXIMUM_LEVEL` (50), but 40 of the 90 evolutions are above
+Lv 50, 558 of 2,181 learnset entries (26%) are above it, and opponents go up to Lv 157. That's left for its own change.
+
+## D-352: The collector's compendium: every monster, and a dictionary of the words met
+
+- A compendium (`games/collector/modes/compendium-mode.nyx`, `ui/compendium-*.chaos`, `ui/compendium.cosmos`) opens
+  with C (R3, a click of the right stick, on a gamepad, since View opens the team screen's learnset list) from the walk
+  and from the team screen. It has two books: **Monsters**, every definition
+  in pack order and numbered ("No. 013"), "???" until seen, with seen and caught counts; and **Words**, every action
+  from A to Z, listing by default only the words met. A word is unknown until met, then seen, learning or learnt, with
+  the colours the text boxes use (D-328). The detail gives a monster's description, evolution line (later forms "???"
+  until seen), where it lives (places not visited yet counted, not named) and, once caught, its base numbers and words;
+  a word's English, kind, level, other forms, example sentence, which monsters know it at what word level, and where
+  it was first met.
+- Save format 4: `caught` lists every definition ever owned (an evolved monster keeps its earlier form), and
+  `seenWords` maps each word to the area it was first met in. Versions 2 and 3 still load. After every load and every
+  battle outcome, every owned monster is seen and caught and every word it has learned is met
+  (`Progress.RecordWhatIsOwned`), so a save from before the compendium starts with what the player clearly knows.
+- Words are met in text boxes (as before), and now also in a battle's prompt, buttons and pages, a word game's tiles and
+  a shop's lines, with the text box's rule (only sentences mostly in the pack's language), and by being learned.
+- What the compendium reads is indexed once per pack, the first time it opens (`game/compendium-index.nyx`): about
+  a second for the German pack's 10,989 words in a cloud session. Filtering then runs on the index's arrays by
+  position, without copying them.
+
+**Why:** Dean asked for a Pokédex-like list of the monsters seen and caught, and the same for words: "like a dictionary
+but only for words you have already seen, everything else is unknown until you see it." Not reviewed by Dean beyond
+the ask.
+
+## D-353: A pack names its regions and word levels for the compendium
+
+- `pack.calamus` may list `regions` (`name`, `label`, `areaIds`) and `wordLevelNames`. An area belongs to the region
+  listing its id, or the longest listed id it starts with plus `-`, as the German generator's `german_ramp.region_of`
+  does. The German pack's twelve regions are labelled with their CEFR half-level (A1.1 to C2.2), from
+  `german_ramp.REGION_AREAS`.
+- The compendium's region filter is where a word was first met, or where a monster lives in the wild. The level filter
+  is the word's lexicon `level`, which the German pack names A1, A2, B1, B2 and C1. Provisional: the lexicon's five
+  levels were written as "first words" to "hardest", not against a CEFR list, so a word's label is a guide.
+
+**Why:** the compendium was asked to filter by region and CEFR level; the regions already are half a CEFR level each
+(collector-cefr-regions), but nothing in the content said so. Not reviewed by Dean.
+
+## D-354: The compendium searches without text input
+
+- The engine has no text input, so `InputSettings` binds each letter key to an action (`letter_a` to `letter_z`) and
+  the compendium's search reads them while it has focus; Backspace takes a letter off. On a gamepad, Up and Down pick a
+  letter, A adds it and X takes one off.
+- A search matches a word's German (with its article) or its English, folded to lower case with ä, ö, ü and ß as a, o,
+  u and ss, so "schon" finds "schön". Words not met never match, so a search can't reveal them.
+- Keys in the compendium: Up and Down choose, Left and Right or A and D (L1 and R1) turn a page, C (R3) switches book,
+  X (X) opens the filters, S (Y) searches, Esc (B) goes back. The gap is in `games/collector/docs/gap-list.md`.
+
+**Why:** a 10,000-word dictionary needs a search, and Dean plays on a gamepad too. Not reviewed by Dean.
+
+## D-356: The word sorter shows the English only after a pick
+
+Dean (2026-12-03) found that the English line under each word in a sort by meaning ("the grass: which one?", D-348)
+gives the answer away: the player reads the English instead of working out the German.
+
+- The question card shows only the word and "Which one?". The `showMeaning` sort parameter is gone.
+- The English comes after the pick: a right pick says "Richtig! das Gras: Natur. (the grass)", a wrong one "Not Tiere:
+  das Gras (the grass) goes in Natur." and then why.
+- The intros say the English comes after each pick instead of under each word.
+- No other minigame shows the answer's English before the pick: the article, plural and helper sorts show only the
+  word, and where a quiz or a Satzbau shows English first, the English is the question (translate it), not the answer.
+
+**Why:** a hint that answers the question teaches nothing. Not reviewed by Dean beyond the ask.
+
+## D-357: Level cap 100, and a monster's words hold its level back
+
+Dean (2026-12-03) approved the plan from the learnset-list analysis (D-350, D-351): one level cap for every monster, with
+mastery holding levels back, rather than a cap per monster. Player monsters stopped at Lv 50 while the German pack went
+to Lv 157, so a quarter of the learnset words were never learned and almost half the evolution lines couldn't evolve.
+
+- `Growth:::MAXIMUM_LEVEL` is 100.
+- The German pack's levels are fitted under it by `german_levels.py`, the generator's step before the four-choices
+  pass. One rising curve maps every level it writes (learnsets, evolutions, trainers' opponents, wild encounters and
+  gifts): up to Lv 30 nothing changes (regions 1 to 3), and above it levels are squeezed in proportion so the old top,
+  157, lands on 98. Gym leaders now top out at 13, 26, 33, 39, 45, 51, 58, 63, 70, 76, 82 and 89 across the 12 regions,
+  and a monster caught in a region still learns that region's words at that region's levels. 2,014 levels moved.
+- A monster still earns experience, but it can't reach the level of its next learnset word until it has mastered
+  every learnset word it has (`Growth:::HeldAtLevel`, `Growth:::WordsToMaster`). Lexicon words don't count. Its
+  experience fills to the next level's and waits, so mastering the last word takes it to that level at once, where the
+  new word holds it again. Experience past that is lost, so a held monster can't bank its way past later words.
+- The battle says "Krümelix waits at Lv 7: master trinken, heiß, Brot and backen to reach Lv 8." the first time its
+  experience fills and after each knock-out. The team screen's experience line says "XP full: master 4 more words for
+  Lv 8", the next-word line names the words, the learn list's gated row says "master 4 more words", and while it can
+  still grow the next-word line adds ": master 4 more words first". A Goldbrezel isn't used on a held monster.
+- Saves keep their shape (format 3): a monster keeps its level and experience, and the gate applies from then on.
+- The content check reports any learnset level, evolve level, opponent or wild level above the cap.
+- Debug teams take a level of "7+90" (that much experience on top) and a third part of "*" for its learnset words,
+  so "kruemelix:7:*:8" has mastered them.
+- Tests: `a-monster-waits-at-its-next-word-until-its-words-are-mastered`,
+  `monsters-grow-to-level-100-and-evolve-above-the-old-cap` and
+  `a-save-from-before-the-word-gates-loads-with-its-level-and-experience`.
+
+**Why:** Dean's choice. A per-monster cap would feel random and leave small lines behind big ones for good; with
+gates every monster can reach 100 but none can skip its words. Not reviewed by Dean: keeping regions 1 to 3 as they
+were, the curve's shape, and capping the waiting experience at the next level.
+
+## D-358: Lexicon words are the player's collection
+
+Dean (2026-12-03) agreed to stop lexicon words coming to a monster on their own (D-351 gave one per level, then one per
+mastered word). Every monster ended up with a long list it could never work through, and nothing made a word worth
+mastering beyond the next one arriving.
+
+- The player collects lexicon words into one collection, kept whichever monsters come and go. A trainer beaten for the
+  first time teaches 2 words of its monsters' topics (a gym leader 3), from the easiest band its monsters use. A
+  Wortrolle (an item of kind `words`, found in bags from the first region and sold by Netzhändler Olaf in Sternheim)
+  teaches 3 words of the chosen monster's topic, up to its band, and is spent only when it teaches one. Minigames and
+  people come later.
+- A monster uses every collected word of its own topic up to its band (`Growth:::PoolLevel`), so its list holds tens of
+  words, not thousands. The list puts words due for review first, then words not yet mastered, then mastered ones.
+- Mastery of a lexicon word is the player's: landings count once, whichever monster lands it, and every monster that
+  can use the word shares them (`Progress.ShareLexicon`). Learnset words stay each monster's own and keep holding its
+  level back (D-357); only learnset words make a word master.
+- Save format 5 keeps `collectedWords` (each with where it came from) and `wordLandings`. A version 4 save's monsters'
+  lexicon words join the collection, each with the most landings any monster had.
+- Rejected: making every lexicon word a learnset word. About 10,500 words at about 12 per monster would need around 875
+  monsters, and a learnset works best as a monster's identity.
+
+## D-359: Topic ranks reward mastered lexicon words
+
+Every 25 mastered lexicon words of a topic raise the player's rank in it, up to 10, and each rank makes the player's
+monsters of that type hit 2% harder (`Growth:::AttackOf`). The team screen's lexicon row shows the rank. A word due for
+review doesn't count until it is landed again. Gates that ask for a number of mastered words of a topic come later.
+
+## D-360: Mastered lexicon words come back for review on real days
+
+Dean (2026-12-03) liked the spaced repetition idea and chose real days over play time. A lexicon word's first review
+is set the day it is mastered, one day later; each review passed (landing the word again once it is due) sets the next
+after 3, 7, 14 and then every 30 days (`Growth:::ReviewGapDays`). A word due for review shows "Review" on the team
+screen, comes first in its monster's list, and doesn't count towards a topic rank until it is landed. Days are counted
+from the local date (`Calendar`); `COLLECTOR_TODAY` stands in for it in tests. Save format 5 keeps `wordReviewDue` and
+`wordReviewStep`. Real days were chosen because reviews are about the player's memory, which fades while the game is
+closed; play time would let a word stay "fresh" for months between sessions.
+
+## D-361: Words hold evolution, not levels
+
+Dean (2026-12-03, after playing D-357): a monster held at Lv 4 until it mastered 3 words couldn't keep up with the
+first area's Lv 7s. He chose, on a card, to move the gate: a monster now levels freely up to its evolve level whatever
+its words, and waits there, neither growing nor evolving, until every learnset word it has is mastered
+(`Growth:::GateLevel`, `Growth:::ReadyToEvolve`). A form that doesn't evolve (or is already past its evolve level) waits
+at each tenth level (10, 20, ...) the same way. One evolution happens per win: a monster past two evolve levels evolves
+once, then masters the new form's words before the next. Lexicon words still don't count. The battle and team screen
+say "master ... to evolve" at an evolve level and "to reach Lv N" at a tenth level. This replaces D-357's gate at the
+level before each new learnset word. Not chosen for now: a level cap per badge (10 at first, Lv 100 from the tenth
+badge).
+
+## D-365: UI text fits its box, and a check fails when it doesn't
+
+Dean (2026-12-03): text was spilling out of the collector's panels. Until now `lantern:::chaosui` drew every `<text>` on one
+line and a game wrapped long text into rows itself, by counting characters, which a proportional font (Fira Sans) and
+long German compounds kept getting wrong. The engine now does it with the font's real widths, driven by two Cosmos
+properties Cosmos already parsed: `white-space: normal` wraps text at spaces to its room, and `text-overflow: ellipsis`
+cuts a line that is still too wide with `…` (`TextFit.nox`). Both are opt-in per rule, so text without them (key caps,
+chips, badges) and the platformer's UI lay out as before. A row too wide for its frame shrinks the children holding such
+text in proportion to their widths, as CSS's `flex-shrink` does, measured the same way in layout and drawing so the two
+agree. A frame's children are measured against its width after `max-width`, which a fixed `width` used to skip.
+
+`ChaosUi.TextOverflows` lists every text, and every box with a background or border, drawn past the nearest box around
+it (or the screen). The tests `collector-text-stays-inside-its-panels` and `collector-menus-keep-their-text-inside-their-panels`
+open 20 screens with the pack's longest names, words, glosses and lines, in the game's own font, at 1280x720 and at
+1024x768 (the narrowest window the collector supports), and fail on any. 1280x800 (Steam Deck) and 1920x1080 were
+checked too but found nothing those two don't, so they were left out to keep the run short. `LANTERN_WINDOW_SIZE=WxH`
+opens the window at another size for screenshots.
+
+Text sizes no longer snap to multiples of 8 points with a TrueType font. The snapping was for the 8x8 bitmap font, whose
+pixels smear between whole scales; Fira Sans is rasterised at 4 times its drawn size, so it now scales in quarter steps
+(`Font.scaleStep`) and a 20 px rule draws at 20, where it used to draw at 24. The bitmap font still snaps. A row never
+shrinks a child below its `min-width`, so a short label beside a long one ("Pow 22" beside a long word) stays whole and
+the long one is cut instead; and a line cut down to a lone `…` is left out, since it says nothing.
+
+Not chosen: shrinking the font to fit, which makes one screen's text sizes disagree; and clipping text at its frame's
+edge, which hides text without saying so. Paging and scrolling of long lists stay with the components card.
+
+## D-366: How the collector's screens fit their text
+
+The fixes to the overflows the D-365 audit found (`games/collector/docs/ui-audit.md`):
+
+- Names in rows and cards (team cards, word rows, compendium rows, battle buttons, health cards) end with `…` when there
+  is no room. The detail pane beside them shows the whole name, wrapped, and cut only when one word is wider than the
+  pane.
+- Descriptions, the next-word line, compendium detail lines, a word game host's title and the area plate wrap. The modes
+  no longer wrap text into rows by character count; they hand the UI the whole text.
+- "Master ... to evolve" names up to 8 words. With more it says how many and that L lists them, so the stats don't run
+  off the panel (a monster at Lv 60 had 20).
+- After Dean looked at the screenshots (2026-12-03: "make some of the text smaller, especially the text in the topic
+  chip, we might need to abbreviate some"): topic chips are 14 px, battle word buttons 20 px and wrap to two lines so
+  the whole word shows, and a pack can give a topic a short name for chips in rows, cards and buttons
+  (`topicShortNames`; the German pack shows "Gesell." for "Gesellschaft"). Detail panes keep the whole name. Names and
+  Pow labels in rows keep a minimum width, so the gloss beside them is cut first.
+- The team and compendium lists take a share of the panel (49% and 53%) instead of a fixed 560 and 600 points, so the
+  detail pane keeps its room in a narrow window.
+
+## D-362: Towns are safe havens
+
+Dean (2026-12-03, playtest): trainer battles in towns kept him from resting his monsters. Towns and cities are safe
+havens; the battles belong on the routes and in the caves.
+
+- An Area may be a `haven`: a town, or a building in one. The content check reports any character in a haven whose
+  challenge uses the pack's battle rule set. Lessons, minigames and the inns' sparring partners (who only fight when
+  asked) are fine there, and gyms aren't havens.
+- The German generator (`german_havens.py` in the project files' `collector/tools`, run after every pass that adds
+  trainers) marks every town, the Sternheim quarters and every building in them except gyms as havens, and moves the 37
+  trainers that stood in Lindenstadt, Steinburg, Quellbad, Nadelstadt, Mühlental, Uhrenberg and Möwenhafen onto the
+  routes and into the caves of the same region, taken in turn. Regions 5 to 12 had none in town.
+- A moved trainer keeps its challenge and dialog ids, so a battle won before stays won (`won:<challengeId>`), and its
+  team and region level bump stay as they were. A cave trainer is placed outside the cave's dark tiles.
+- A town's plain tall grass becomes lawn, so no wild monster attacks there either. Hidden grass behind a field skill
+  (Mühlental's boulder garden) and swimming water stay: the player opts into both.
+- The routes that took the trainers are as they were; making them bigger and more varied, more so the further in, is
+  the epic's second feature.
+
+**Why:** Dean's call. Moving rather than deleting keeps each region's battle count and difficulty. Not reviewed by
+Dean: which route each town's trainers went to. Mowing the town grass was his choice on a decision card.
+
+## D-370: Collected words are easy to find and use
+
+Dean (2026-12-03) couldn't find a way to give his monsters lexicon words. His save beat trainers before D-358, and
+trainers teach only on a first win, so it had none; a new game had none until the first trainer; and nothing said where
+to equip them. Now a save that loads teaches the words of every challenge it has won and not yet been taught by (the
+`taught:<challengeId>` flag, set whenever a trainer teaches), and the arrival toast says how many and "Press Tab, then
+W, to give them to a monster." A new German game starts with a Wortrolle beside its two Tees. A trainer's lesson ends
+with the same hint, and reading a scroll on the team screen says to press W. In the word chooser a collected word that
+isn't in use and has never been landed shows "New" where its level would be. Keys in these hints follow the gamepad
+when one is in use.
+
+## D-363: The routes are drawn by hand, and grow more varied further in
+
+After D-362 moved the town trainers out, Dean (2026-12-03) asked for bigger routes that aren't simple plains, and more
+interesting the further into the game. The seven routes the trainers moved to are now drawn by hand:
+
+- A route's picture is one string per row in the map's own legend, plus `Z` for a plank bridge (walkable, drawn over
+  water with rails on its water sides) and `I` for a cliff, with exits drawn as digits. `german_routes.py` in the
+  project files' `collector/tools` lays it down, and the route function names the exits and places its people.
+- A route can list terraces: rectangles raised a level after the hills are laid, with stairs wherever a path crosses
+  the edge. Nested terraces climb in steps, and a cliff line along an edge leaves the stairs as the only way up.
+- A route can list spots for the trainers D-362 moves in, so they stand somewhere chosen rather than wherever fits.
+- Region 1: Wiesenpfad (a stream with two bridges, a fenced garden, a terrace) and Dunkelwald (bigger, a river with a
+  bridge and a boardwalk, clearings and a hedged nook). Region 2: Bergpass (switchbacks between rock ridges, a stream
+  bridge, two terraces; the Kristallhöhle door moved to its east side) and Uferweg (a lake jetty, a brook with two
+  bridges, a lookout terrace and a raised meadow). Region 3: Sonnenfeld (a canal with two bridges, fenced fields, an
+  orchard terrace and a hay meadow) and Nebelmoor (bog pools crossed by boardwalks, an island, a stone circle on a
+  mound; the Moorgrotte door moved). Region 4: Wolkenhang (a cliffside climbed in three steps, a tarn, a stream with two
+  bridges and a lookout; the Windhöhle door moved low on the west side).
+- The bridge is a new floor piece in `world/area-scene.nyx`.
+
+**Why:** Dean's ask. Hand-drawn pictures make each route's shape a choice rather than a few rectangles, and keep the
+regions' looks and weather. Not reviewed by Dean: every layout, where the cave doors went, and that Feldweg, Fernweg and
+Herzsee (which took no town trainers) wait for the later stories along with regions 5 to 12.
+
+## D-364: Regions 5 to 8 get hand-drawn routes too
+
+The second step of D-363, on Dean's "keep going" (2026-12-03). The eight routes of regions 5 to 8 are drawn by hand,
+each bigger than before (60 to 64 tiles wide) and each with its own idea:
+
+- Region 5: Gelehrtenpfad (a hedge maze with a gardener's prize at its heart, a river with two bridges, an observatory
+  on two terraces; the cave door moved) and Ratswiese (a lime avenue, a council mound stepped in three terraces with
+  statues, a duck pond with an islet and a footbridge).
+- Region 6: Frostweg (a frozen river with a bridge, two cliff terraces climbed by stairs to a mountain hut, the stuck
+  lorry by the road; the Eisgrotte door moved to the west end of the cliff path) and Schneehain (a frozen lake whose
+  ice is a wild zone drawn as pale blue ground around an open hole, a winter market with stalls and lamps, and a
+  sledging hill on two terraces with Frau Holle at the top).
+- Region 7: Rebenhang (three vineyard terraces with rows of vines, a switchback path up to the Tropfsteinhöhle, whose
+  door moved, and a winery by the low road) and Auenwald (a winding river, a bridge on the main path and a boardwalk
+  loop through the reeds past an oxbow lake, a beaver clearing up a side path, and the Sternheim road leaving from the
+  boardwalk).
+- Region 8: Dünenweg (the sea along the north with a pier and a sandbank only swimmers reach, a cliff headland up to
+  the Klippenhöhle, and dunes raised as terraces) and Salzmarsch (a dyke with the main path on top, tidal creeks with a
+  bridge, a mudflat walk to a wreck whose grass floods at high tide, and a polder road below the dyke). The flooding
+  box in `german_traversal.coast` moved to the new mudflat.
+- A zone can name a piece the scene doesn't build (the lake's `ice`), which leaves it as plain ground in the legend's
+  colour instead of tall grass.
+
+**Why:** Dean asked for routes that grow more interesting further into the game. Every route keeps its trainers,
+hosts, wild monsters, signs and gates; only where they stand changed. Not reviewed by Dean: every layout and the
+moved cave doors. Regions 9 to 12, Feldweg, Fernweg, Herzsee and varied cave layouts come next.
+
+## D-367: Regions 9 to 12 get hand-drawn routes too
+
+The third step of D-363, on Dean's "keep going" (2026-12-03). The eight routes of regions 9 to 12 are drawn by hand at
+64 by 40 tiles:
+
+- Region 9: Bahndamm (the railway on a raised embankment, fenced off but for one level crossing, a halt, old sidings
+  with wagons, allotments and a stream bridge; the Bahntunnel door moved) and Kastanienhain (a gorge lined with cliffs
+  and crossed by two bridges, a chestnut hill on two terraces with a hut, and a mushroom glade).
+- Region 10: Kurpark (the Kurhaus behind a fountain pond with statues, hedged flower beds, a promenade, the
+  Gradierwerk, and a spa trail up two terraces to the Quellgrotte, whose door moved) and Gartenhang (an allotment club
+  climbing three terraces: fenced plots along the lower lanes, compost heaps and a pond in the middle, the clubhouse
+  on top).
+- Region 11: Seenplatte (an isthmus between two lakes, a jetty out to the fisher, the research station on an island
+  reached by boardwalks, and the Silberstollen behind a southern rise, whose door moved) and Wacholderheide (a juniper
+  heath with a dolmen on a raised hill, a field of erratic boulders with a trainer at the end of its path, a pond and a
+  shepherd's pen).
+- Region 12: Zeitenweg (a cobbled Roman road past a raised villa ruin, a temple ruin, an aqueduct and a stream bridge
+  to the wayside inn, with the Katakomben under a southern rise, whose door moved) and Kanalviertel (canals crossed by
+  bridges and a lock, the north bank raised above the water with houses along it, and back courtyards to the south).
+- A route with no walled-off pocket gets one (a ring of rocks or hedges), so the bike ramp's prize sits in it rather
+  than on a ledge at the map's edge.
+
+**Why:** Dean asked for routes that grow more interesting further into the game. Every route keeps its trainers,
+hosts, wild monsters, signs and gates; only where they stand changed. Not reviewed by Dean: every layout and the
+moved cave doors. Feldweg, Fernweg, Herzsee and varied cave layouts come next.
+
+## D-368: The caves of regions 9 to 12 are drawn by hand, and Fernweg and Herzsee too
+
+The last step of D-363 (2026-12-03). The early caves keep the shared shape, four chambers on a loop; the four caves of
+regions 9 to 12 each get their own (`CAVE_SHAPES` in the generator's `german_caves.py`, a picture with the people's
+spots marked in it):
+
+- Alter Bahntunnel: a long bore with workers' niches and a collapsed side cavern, the master on the old platform.
+- Quellgrotte: a spring lake crossed on causeways, an island of wild grass, warm pools to either side.
+- Silberstollen: zigzag galleries, old workings, and the silver chamber at the deepest point.
+- Katakomben: narrow passages lined with burial niches, a crypt hall, and the chapel.
+
+In each, the master's hall is reached only past the dark passage that needs light, as before; the dark tiles come from
+the picture instead of fixed positions. Fernweg (60 by 30) forks into a hill path with a viewpoint and a low road over a
+stream bridge, with a campsite; Herzsee (48 by 44) rings a heart-shaped lake with a footbridge to an island, a pier and
+the hut below the lake's tip. Feldweg stays as it is: it is the first route, and tests walk its tiles.
+
+**Why:** Dean asked for routes that grow more interesting further into the game. Not reviewed by Dean: every layout.
+
+## D-369: A collector area's look sets its colour-grade contrast, and its shade must not crush to black
+
+The reviewer found Kanalviertel's arrival (the east edge, beside a wall of trees) nearly black, with a big shadow over the
+player, before and after #305. Two things made it:
+
+- The colour grade's contrast scales each channel away from 0.5 in linear light, after tone mapping and before the
+  sRGB encoding, so contrast `c` turns everything darker than `0.5 - 0.5 / c` to pure black. The collector graded every
+  area at 1.12, a black point of 0.054 linear (about a quarter of the way up the screen's brightness). Out of the sun an
+  outdoor area is lit by its sky alone, and Kanalviertel's sky (`1A1E2A`) lights mid-grey ground to about 0.005: every
+  shadow there was exactly (0, 0, 0).
+- Its moon sat at `sunHeight` 0.12 (the floor of 0.15 in `AreaAtmosphere`), east of the arrival, so the tree wall cast
+  a shadow about 20 tiles long across it.
+
+So `AreaLook` has a `contrast` (default 1.12, what every area had), and the content check (`ShadeProblem` in
+`library/content-check.nyx`) reports any outdoor, non-dark area whose sky-lit shade of mid-grey ground (albedo 0.4,
+times the exposure) falls under its contrast's black point. Six German areas failed it: Kanalviertel, Sternheim,
+Leuchtenburg, Dunkelwald, Hammerstadt and Weisenburg. They now grade at contrast 1.0, and Kanalviertel's moon is at
+0.25. The generator's `german_biomes.py` (project files, `collector/tools`) carries the same values. Test:
+`engine/tests/collector/the-kanalviertel-arrival-is-not-pure-black`.
+
+**Why:** a game-side fix leaves the engine's grade, and the platformer's night look Dean approved, untouched. Not
+reviewed by Dean: whether the engine's contrast should pivot in display space instead (the card
+`grade-contrast-in-display-space` in `engine-follow-ups` asks), and the six areas' new contrast.
+
+## D-373: A cone-shaped cutaway with an inked edge keeps the player in view
+
+Dean (2026-12-04): in the collector, buildings, walls and trees often stand between the camera and the player and hide
+them; he asked for the cut-away effect of a top-down role-playing game, with an edge that fits the illustrated look.
+
+- The hole is cut in the lit shader, not in a pass of its own: a draw marked `DrawItem.cutaway` discards its pixels inside a
+  cone from the camera through `RenderWorld.cutaway.focus`, so the hole is the same size on screen at any depth. It stops a
+  little before the focus and never reaches below a floor height. `LightUniforms` grows by four vec4s (240 bytes) and
+  `MaterialUniforms` by one (96 bytes, `flags.x` is the mark).
+- Only marked draws are cut, rather than everything near the line, so characters and anything a game wants solid stay.
+- The edge is a ragged outline from world-space value noise (fixed to the wall, not crawling), a pen stroke of varying
+  width, a fainter second stroke with gaps, and a paper wash with screen-space hatching. Colours are settings, brown ink
+  and cream paper by default.
+- Nyx: `lantern:::world:::SetCutaway(entity, bool)` and `lantern:::camera:::SetCutawayFocus(focus, radius, strength,
+  floorHeight)`. `LookAt` clears the cutaway, so a camera placed by another mode (a battle) never carries a stale hole.
+- The collector marks every area piece and its follow camera keeps the hole on the player's chest, opening it like an iris
+  when an area loads. The platformer doesn't use it yet; its photo mode would set the strength to 0.
+- Guide: `docs/cutaway.md`. Tests: `the-cutaway-opens-an-inked-hole-to-the-focus`, `the-cutaway-matches-its-screenshot`.
+
+**Why:** a hole through only what is in the way keeps the town readable, which fading whole buildings or moving the camera
+doesn't. Not reviewed by Dean: the radius (2 m at the player), the edge's look and that the whole area is marked.
+
+## D-371: UI icons are pixel-art PNGs in the game project, baked into one picture and drawn from the font atlas
+
+Dean (2026-12-03) asked for icons to carry information the text chips spelled out, and chose little pixel-art PNGs for
+them. The engine now draws Chaos's `<icon icon="name" />`:
+
+- **Where they live.** A game's icons are the PNG files under its `icons/` folder, named by their path without `.png`
+  (`icons/coin.png` is `coin`, `icons/german/essen.png` is `german/essen`). The collector's are 16 by 16, drawn by hand
+  in a script kept in the project files (`collector-ui/icons/tools/`).
+- **The bake.** Running a game bakes them, as it bakes Calamus content, into `assets/icons.png` (every icon side by side)
+  and `assets/icons.json` (each name and place), writing only what changed (`lantern:::icons:::BakeGameIcons`). The game
+  reads only the bake, per the asset rule. The committed bake is checked by
+  `the-committed-baked-icons-match-the-icon-files`.
+- **Drawing.** At start the engine packs the baked icons into the overlay font's atlas, below the glyphs, each blown up
+  four times with hard edges (`lantern:::renderer:::AddIcons`), and keeps them for any font chosen later. The overlay
+  stays one texture and one draw call, and the linear filtering the font needs doesn't blur the pixel art at the sizes
+  the UI uses. An icon is a square the size of its `font-size`. An unknown name draws nothing. The overflow check
+  (D-365) covers icons.
+- **The collector.** A pack names each topic's icon (`topicIcons`); a topic chip in a row, card, button or health card
+  shows just the icon in the topic's colour, and a detail pane the icon with the name (the team screen's short name,
+  the compendium's whole one). The items list shows an icon for heal, words and boost items, and the HUD shows coins,
+  caught and badges as icons with their numbers.
+
+Not chosen: a second overlay texture with nearest sampling for icons, which would need a second draw call and pipeline
+state; and `<image src>` with a file path, which would read PNGs at run time.
+
+## D-372: Long lists scroll inside a `<scroll>` that keeps the chosen row in view
+
+Dean (2026-12-03) asked for menus that hold more. The engine now draws Chaos's `<scroll>`:
+
+- **Layout.** A scroll is a column whose children keep their own heights; it takes the height its style gives it
+  (`height`, or `flex-grow` in a column), or at most the room around it, and keeps room at its right for its bar.
+- **Clipping.** The overlay clips what it draws to a rectangle (`Overlay.PushClip`), cutting triangles on the CPU, so it
+  stays one draw call. Everything inside a scroll is clipped to it, nested scrolls to their overlap. Rows scrolled out
+  of sight don't count as overflowing (D-365), and the mouse can't click them.
+- **The bar.** When the children are taller than the scroll, a track and a thumb are drawn at its right, coloured by
+  Cosmos's `scrollbar-color` and sized by `scrollbar-width`.
+- **What it shows.** The mouse wheel scrolls the innermost scroll under the pointer. `keepInView={index}`, a prop added
+  to Chaos's `<scroll>` for this (Dean's choice), scrolls that child into view whenever the number changes, and focus
+  moving to a button inside a scroll brings that button into view. In between the wheel moves it freely.
+- **The collector.** The team screen's words, learnset and items lists hold every row in a scroll that keeps the cursor
+  in view, instead of a window of six or eight rows. The team panel now takes 92% of the window's height so the list
+  has room.
+
+Not chosen: following a Cosmos class such as `team-move-selected`, which would tie the engine to a game's class names;
+and scrolling only with the mouse and focus, which would leave the keyboard-driven lists paged.
+
+## D-374: Words of different colours flow and wrap inside an `<inline>`
+
+The dialog box coloured each word, so each word was its own `<text>`, and the game split a page into rows by counting
+characters (62 to a row, with a margin for wide letters). The engine now draws Chaos's `<inline>`:
+
+- **Layout.** An inline's children go left to right, `gap` apart, and the next one that would pass the inline's width
+  starts a new line, `gap` below. A child wider than the inline takes a line to itself. Each child is centred in its
+  line's height, so an icon beside words sits in the middle of the line.
+- **Text only.** An `<inline>` holding only text, with no elements inside, is drawn as a `<text>`.
+- **Shrinking.** In a row that is too narrow, an inline gives up width like wrapping text does (it can shrink).
+- **The collector.** The dialog box hands the whole page's words to one `<inline>`, which wraps them at the box's real
+  width, so a line is never cut short by the count's safety margin and never runs past the box.
+
+Not chosen: one `<text>` with colour runs inside it, which would need a markup in the text and a change to how Chaos
+passes text; and keeping the character count, which can't know how wide a word draws.
+
+## D-375: The collector's screens look like a field guide
+
+Dean (2026-12-04) picked a light, paper-like look for the restyle and liked the field guide idea. Every panel the
+collector draws over the world (the team screen, the compendium, battles and the shop, the dialog box, the title menu
+and the HUD) is now cream paper with a brown binding, ink-brown text and an ochre accent for what the player does:
+
+- **Tokens.** `global.cosmos` names the palette (`--paper-top`, `--paper-bottom`, `--text`, `--muted`, `--accent`,
+  `--raise`, `--line`, `--binding`, `--shadow`, `--card-top`) and the four word colours, darkened so they read on paper.
+  Screens use the tokens instead of white-on-dark literals.
+- **What is picked.** A selected card or row is a white card with an ochre border, like a marked page; a focused button
+  takes a pale ochre wash.
+- **Kept.** The topic chips keep their eight tones, the main battle menu its four coloured buttons (now with white
+  labels set inside them), and the table screen its wooden host plate, dark speech box and chalkboard, which belong to
+  the room rather than the book.
+
+Not chosen: tidying the dark look (Dean's other options were that and a pixel-art frame).
+
+
+## D-376: A notepad pause list opens the field guide at the page picked, and every menu uses one set of keys
+
+Dean (2026-12-04) found that too many keyboard shortcuts were doing what menus should. He chose a plain pause list
+that looks like a notepad: picking a line opens the field guide at that page, and the guide's tabs flip from there.
+He didn't want a menu that opens at a fixed page and makes you tab to the one you want, because it is slow.
+
+- **Keys.** Esc or Start opens the notepad (`MENU`). Enter, Space or gamepad South confirms. Esc or gamepad East goes
+  back one level everywhere, and from a guide page returns to the notepad. Q and E, or the shoulder buttons, flip the
+  guide's tabs (`TAB_PREVIOUS`, `TAB_NEXT`). Pages turn with A and D or the triggers, so the shoulders no longer do two
+  jobs. The per-screen "done" keys (W, I, L, X) are gone, and so is the C key that switched the compendium's book.
+- **The notepad** (`modes/pause-mode.nyx`) lists Team, Monsters, Words, Save, and Title screen or Quit. Each line says
+  how many you have, and the cursor comes back to the line you last used.
+- **The field guide** (`modes/guide.nyx`) keeps one page per tab, built once, so opening a page or flipping to it
+  builds nothing new. A page asks for a tab change by naming it in `guideRequest` and closing itself; the mode below
+  opens the page it names.
+- **Shortcuts.** Tab and C still open the Team and Monsters pages from the world. No hint lists them.
+- **Engine.** A Chaos button with `autofocus={1}` takes focus when nothing has focus, so the notepad opens with its
+  remembered line focused.
+
+Not chosen: a book that opens at its last page with tabs to reach the others, which Dean found slow.
+
+## D-377: The engine eases Cosmos transitions and starts new nodes from `@starting-style`
+
+Dean (2026-12-04) wanted the menus to feel nicer to open and use. The engine now plays Cosmos's `transition` and
+`@starting-style`, which Cosmos already resolved:
+
+- **What eases.** Opacity, the offsets (`top`, `left`, `right`, `bottom`, `inset`, in pixels) and the background, border
+  and text colours, each over its transition's duration along `ease`, `linear`, `ease-in`, `ease-out` or
+  `ease-in-out` (`engine/src/chaosui/Motion.nox`).
+- **New nodes.** A node that appears with a `@starting-style` starts from it and eases to its style. A node without
+  one appears as it is.
+- **Following nodes.** Each node's motion is kept by its id from frame to frame, so a style change (focus moving to a
+  row) eases from where the last change had reached. An offset moves the node and everything inside it; it doesn't
+  change the layout around it.
+- **Input never waits.** Animations only change how a frame is drawn. The collector's menus open in 0.12 to 0.18
+  seconds, and the keys work from the first frame.
+
+Not chosen: easing `transform: scale`, which would need scaled text; it can follow.
+
+## D-378: Icons are illustrations, baked at up to 64 px and drawn on the paper
+
+Dean (2026-12-04) moved the icons from 16 px pixel art (D-371) to an illustrated field-guide look, and supplied the
+drawings as one atlas picture. It stays in the project files, with the script that slices it
+(`collector-ui/illustrated-icons/tools/slice-icon-atlas.py`). The script finds each drawing against the picture's
+background, cuts it out and writes a 128 px PNG into `games/collector/icons/` under the icon's existing name.
+
+- **The bake.** A drawing bigger than 64 px is shrunk by the smallest whole number of times that fits, averaging
+  colours by alpha so edges don't darken (`lantern:::icons:::ShrunkToFit`). The baked picture is 512 px wide.
+- **The atlas.** Icons up to 32 px are pixel art and are still blown up 4 times with hard edges. Bigger ones go in at
+  their own size, and the atlas's mip levels shrink them smoothly. Icons were already drawn in their own colours.
+- **The collector.** A topic in a row or on a button is its drawing straight on the paper, 32 px, with no coloured
+  pill; with its name (a detail pane) it is still a chip in the topic's colour. A compendium status is its drawing
+  alone. `german/freizeit`, `item-gear` and `status-caught` keep their pixel icons until Dean has drawings for them.
+
+Not chosen: keeping the coloured pills behind the drawings, which clashed with their own colours.
+
+## D-379: The collector's text is set in Kalam, a handwritten face
+
+Dean (2026-12-04) chose Kalam (Indian Type Foundry, SIL Open Font License 1.1) for the field guide's illustrated look.
+`games/collector/assets/fonts/Kalam-Regular.ttf` replaces Fira Sans in the collector's `game.json`, with its licence
+beside it as `Kalam-LICENSE.txt`, and the text-fit tests measure in it. It covers `ä ö ü ß`. The platformer keeps Fira
+Sans. Only the regular weight is used, since the overlay draws one font.
+
+## D-380: Ink outlines are drawn by the composite from depth, normals and a per-draw weight
+
+Dean (2026-12-04): give the collector an illustrated field-guide look through the renderer, as one setting the collector
+turns on and the platformer leaves off, built in four layers (ink outlines, inked shading, paper grain and hatching, a
+colour grade). This is the first layer. Card `renderer-visuals/illustrated-field-guide-look`.
+
+- The lines are drawn in the composite pass, not a pass of their own: it already reads the depth buffer, and the surface
+  buffer the scene pass writes for reflections already holds every pixel's normal. With outlines on the scene pass stores
+  the surface buffer even when reflections are off.
+- Silhouettes come from the second difference of one over the distance along four lines through the pixel (more than 2%
+  of the pixel's own value), which is zero on any flat surface however steeply it is seen, and is positive only on the
+  near side of an edge. Creases come from a normal turn of more than 50 degrees between neighbours at about the same
+  distance, at half the line width out.
+- The per-draw line weight (`DrawItem.inkWeight`, Nyx `lantern:::world:::SetInkWeight`) travels in the scene texture's alpha,
+  which opaque draws never blended. Translucent pipelines now keep the destination's alpha (source factor zero, destination
+  one) so the weight behind glass survives. `MaterialUniforms.flags.y` is the weight and `flags.z` marks blending draws.
+  `CompositeUniforms` grows by two vec4s to 496 bytes.
+- The ink is laid over the picture after the colour grade, as a linear colour defaulting to the cutaway's brown ink, and
+  never lightens what is under it, so night areas get a darker line instead of a brown one. Its width is in pixels at 720
+  high, scaled with the picture, at least one pixel.
+- Nyx: `lantern:::graphics:::SetInkOutlines(enabled, width, ink)`. The collector turns them on at width 1.25 and gives every
+  part of a person or monster weight 2.
+- Guide: `docs/ink-outlines.md`. Tests: `ink-outlines-follow-silhouettes-at-each-draw-s-weight`,
+  `ink-outlines-match-their-screenshot`.
+
+**Why:** the collector has no painted textures, so the line work has to come from the renderer, and a few texture reads in
+a pass that already runs keep it well inside 60 fps. Not reviewed by Dean: the width, the thresholds, the darker line at
+night and the weight-2 figures.
+
+
+## D-381: Inked shading and pen hatching are drawn by the lit shader, banding each light separately
+
+Dean (2026-12-04): build the remaining layers of the illustrated look in one go, to judge the whole before tuning. This is
+layers two and three's shading half. Cards `inked-shading-flat-light-bands-and-warm-shadows` and
+`paper-grain-and-pen-hatching-in-shadows` under `renderer-visuals/illustrated-field-guide-look`.
+
+- Each light's share of a surface (cosine times shadow, and for a local light its falloff and cone) is rounded to one of
+  `bands` steps with a soft edge of `softness` of a band (`BandedLight`), and its radiance is scaled so `EvaluateLight`
+  gives that band. Rounding rather than flooring keeps the scene's overall brightness. The sun and each local light band
+  separately, so lamps make rings. Ambient and sky light aren't banded.
+- The shade is one minus the sum of the banded shares. The ambient and sky light move towards the shadow hue by
+  `shadowWarmth` times the shade, keeping their brightness: only the hue counts.
+- Hatching is drawn in world space on the plane a surface faces most, so it doesn't swim as the camera moves; one set
+  below half light, a fainter crossing set in full shade, fading to an even tone where lines would be closer than about
+  three pixels. Its ink never lightens the surface, as with the outlines.
+- All of it sits in `RenderWorld.inkedShading` (`InkedShading`), off by default. `LightUniforms` grows by three vec4s to
+  288 bytes, so every material shader is rebuilt. Nyx: `lantern:::graphics:::SetInkedShading(enabled, bands, softness,
+  shadowTint, shadowWarmth)` and `SetPenHatching(strength, spacing, ink)`.
+- Guide: `docs/inked-shading.md`. Tests: `inked-shading-bands-the-light-warms-and-hatches-the-shade`,
+  `the-illustrated-look-matches-its-screenshot`.
+
+**Why:** the lit shader is the only place that knows how much light each pixel gets, and world-space hatching has to be
+drawn where the world position is. Not reviewed by Dean: three bands, the softness, the hue and warmth, the hatching
+thresholds and spacing.
+
+## D-382: Paper tones and grain are the composite's last steps, apart from the colour grade
+
+Dean (2026-12-04), as D-381. Cards `field-guide-colour-grade` and `paper-grain-and-pen-hatching-in-shadows`.
+
+- A split-tone grade (shadows, midtones and highlights each multiplied by a colour, weighted by the square root of luma)
+  and an ink black point run after `ColorGrade` and before the ink outlines. Grain runs last, over the ink too, as paper
+  shows through ink.
+- They live in `PostSettings.paperTones` (`PaperTones`), not in `ColorGrade`, so `SetColorGrade` (which the collector calls
+  for every area) leaves them alone. The defaults change nothing.
+- Grain is value noise fixed to the screen, a fine layer and a coarser one stretched sideways like paper fibres, sized by
+  the picture's height, a little stronger on light pixels.
+- `CompositeUniforms` grows by four vec4s to 576 bytes. Nyx: `lantern:::graphics:::SetPaperTones(shadows, midtones,
+  highlights, blackPoint, grain)`. The collector uses buff shadows, ochre middles, cream highlights, a dark brown black
+  point and grain 0.5.
+- Guide: `docs/paper-tones.md`. Tests: `paper-tones-tint-lift-and-grain-the-picture`,
+  `the-illustrated-look-matches-its-screenshot`.
+
+**Why:** the per-area grades stay a game's tool for each place's mood, and the paper look sits on top of all of them. Not
+reviewed by Dean: the tone colours, the black point and the grain strength.
+
+## D-383: The collector's illustrated look is drawn in black ink
+
+Dean (2026-12-04), after comparing all four layers in brown and in black: "the black looks way better". Card
+`renderer-visuals/illustrated-field-guide-look`.
+
+- The collector's outlines and hatching use ink `"030303"`, its shadows are neutral (shadow warmth 0) and its paper tones
+  neutral with a faint cream in the highlights and a black black point. Grain stays at 0.5.
+- The cutaway's edge matches: new Nyx `lantern:::camera:::SetCutawayInk(ink, paper)` sets `Cutaway.ink` and
+  `Cutaway.paper`, and the collector sets black ink on near-white paper (`"F5F2EB"`). It lasts until set again; `LookAt`
+  doesn't clear it.
+- The engine's defaults (brown ink, cream paper) don't change, so the platformer and the reference screenshots are as before.
+
+**Why:** Dean's choice; black is what you write in. Not reviewed by Dean: the paper colour of the cutaway's wash.
+
+## D-384: Walking shows only the world and what E does here
+
+Dean (2026-12-04): "finish everything that was started", the world screen slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../world-screen-shows-only-what-you-can-do`.
+
+- The controls bar is gone. A **first-time tip** explains a control once per save, in the bottom-left corner for six
+  seconds, one at a time: walking, E and the field guide on the first steps, Shift once the running shoes are in the bag,
+  B once there is a bike, F once a word takes you places. The save remembers each as a flag (`tip:walk`, `tip:run`,
+  `tip:bike`, `tip:travel`).
+- The **area plate** shows for three seconds after arriving somewhere new, and the **counters** (team, coins, caught,
+  badges) for three seconds after one changes. Both then fade over 0.6 s. They stay mounted while hidden, so the change
+  is a class (`hud-faded`) that `hud.cosmos` eases.
+- A slow frame counts as at most 0.1 s for these timers, so the first frame after loading an area doesn't use them up.
+- Facing a ramp with a bike, the hint says "E  Get on the bike" and E does it. B stays as a quiet shortcut; the Bag page
+  will offer the bike too.
+- F stays as a quiet shortcut into travel until the Map page offers it.
+
+**Why:** the plan's principle 3: show what the current task needs. Not reviewed by Dean: the timings and which tips
+there are.
+
+## D-385: The collector's music is layered stems chosen from the screen and the map, with generated placeholders
+
+Dean (2026-12-04) approved layered audio and paper sounds for the field guide. Card
+`collector-layered-audio-field-guide-sounds-and-area-ambience`.
+
+- The engine generates 24 more placeholder sounds (`lantern:::synth`): a second world piece in seven stems, a two-stem
+  battle piece, three stingers, five paper sounds and seven ambience beds. All stems are 8 seconds at 120 beats a
+  minute, so every stem of a piece stays in step. Nothing recorded or licensed is in the repository; a WAV at
+  `games/collector/assets/sounds/<name>.wav` replaces any of them.
+- `games/collector/audio/SoundDirector` starts all nine music layers at once, silent, and moves each to a target picked
+  from the screen, the battle, the area (haven or not), the map (indoors, dark) and whether an unbeaten trainer is within
+  five tiles. The ambience comes from the map's weather and light, so no area or content file names a sound.
+- `UiSound` plays the menu and paper sounds; focus moving between buttons on the same screen is a move blip, found by
+  watching `lantern:::ui:::FocusedButton`, so no button needs its own handler.
+
+**Why:** the engine already had layers, fades and buses; deriving the sound from what the content already says means
+every area has sound now and the packs stay unchanged. Not reviewed by Dean: every placeholder's sound, the layer levels,
+the five-tile alert distance, the half-volume duck for the guide, and which weather maps to which bed.
+
+## D-386: A monster's actions are a menu on it, and the team page is short
+
+Dean (2026-12-04): "finish everything that was started", the team page slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../team-page-action-menu-and-summary`.
+
+- **Enter on a monster opens its action menu**, a small notepad over the page titled with its name: Summary, Words,
+  Items, What it learns, and Make lead (a party member that isn't first) or Bring along (someone waiting at the inn).
+  The lines are buttons, as on the pause list, so the arrows, Enter and the mouse all work; Esc closes it. It reopens on
+  the line picked last.
+- **The page's right side is short:** health, experience and the words in use. **Summary** adds the description, attack
+  and speed, the next word and evolution. Esc goes back from it to the page.
+- Enter no longer makes a monster lead straight away. W, I and L stay as quiet shortcuts to Words, Items and What it
+  learns, and the hints list only Enter, A/D when there are pages, and Esc.
+- The header's seen, caught, words and badges stay until the Player page takes them (the Map and Player slice).
+
+**Why:** the plan's principles 2 and 3: actions live in a menu on the thing you picked, and details sit a step away.
+Not reviewed by Dean: the menu sitting in the middle of the page rather than beside the card.
+
+## D-387: The bag is a page of the field guide, and asks who an item is for
+
+Dean (2026-12-04): "finish everything that was started", the Bag slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../bag-page-with-who-for`.
+
+- The field guide's tabs are Team, Bag, Monsters, Words, and the pause list has a Bag line after Team.
+- The page lists everything carried, pocket by pocket (Food, Boosts, Scrolls, Nets, Gear), with the item under the
+  cursor on the right: its pocket, how many, its description and what Enter does with it.
+- **Enter on food, a boost or a scroll asks "who for?"**: a small notepad (the team page's action menu, now
+  `action-menu.chaos`) lists the team with their health, and the monster picked gets the item, with the same rules as
+  the team page's Items. Enter on the bike gets on or off it; on a net or the running shoes it says how they're used.
+- The battle keeps its own Bag menu for now. Making it the same page is its own card.
+
+**Why:** the plan's principle 2: you have an apple, who needs it. Not reviewed by Dean: the pocket names and order.
+
+## D-388: The compendium scrolls, folds what isn't met, and has one Filter button
+
+Dean (2026-12-04): "finish everything that was started", the compendium slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../compendium-filter-button-and-collapsed-unseen`.
+
+- **The list scrolls** instead of paging. Only the entries near the cursor are built (up to 60, in steps of 20), so the
+  words book, with thousands of entries, opens as fast as a short list. Left and right (A and D) jump ten entries.
+- **A run of entries not met yet is one row**: "No. 014–022 ??? not seen yet" for monsters, "??? 278 words not met yet"
+  for words. Its detail says how many there are and where to look.
+- **The position shows once**, at the top right: "12 of 29", counting rows.
+- **One Filter button** above the list says what is filtered ("Filter: Caught, Essen", or "none"). Up from the first
+  entry reaches it, Enter opens the panel of filter chips under it, and the panel's last chip is Search: Enter on it
+  starts typing, and Esc goes back to the panel. X and S stay as quiet shortcuts.
+- The hints are Up/Down and Esc, or Enter and Esc on the Filter button.
+
+**Why:** the plan's principle 3 and its speed rules. Not reviewed by Dean: the window size and folding the words book's
+unknown words as well as the monsters.
+
+## D-389: Large UI drawings are pictures, loaded when drawn, not icons
+
+Dean (2026-12-04) wants monster entries in the compendium drawn as field sketches. Card
+`illustrated-icons/the-field-guide-draws-its-monsters-and-its-map/engine-draws-baked-pictures-in-the-ui`.
+
+- A game's `pictures/` folder bakes into `assets/pictures/` and `pictures.json` (keyed, cropped, at most 256 px), and
+  the game reads only the bake. `pictures/generated/` holds stand-ins that a drawing of the same name replaces.
+- An `<icon>` the atlas doesn't have draws the picture of that name, so no new Chaos element was needed. The overlay
+  draws each picture as a run with its own texture between the atlas's runs; the engine uploads a picture the first
+  time it's drawn and keeps at most 24.
+- `name@ink` and `name@outline` draw a picture's ink lines or a dotted outline, made on the CPU when it loads, so one
+  drawing serves every stage of a compendium entry.
+
+**Why:** 177 sketches at 256 px don't fit the font atlas, and the guide must open in one frame (the speed rules), so a
+picture loads only when shown. Not reviewed by Dean: the suffix spelling, the 24-picture limit, the 256 px size.
+
+## D-390: PNGs the engine writes are compressed
+
+The PNG writer stored rows raw, so a 1280x720 capture was 3.5 MB and 177 sketches would have added 600 MB. It now picks
+a filter per row (None, Sub, Up or Paeth, by the smallest sum) and compresses with DEFLATE's fixed Huffman code and
+LZ77 matches over a 32 KiB window (`engine/src/renderer/Deflate.nox`). A sketch is now about 35 KB and the collector's
+`icons.png` 250 KB.
+
+**Why:** baked pictures and stand-ins are committed. Not reviewed by Dean.
+
+## D-391: Stand-in monster sketches are the monsters' own figures, drawn in the inked look
+
+Card `bake-a-field-sketch-for-every-monster`. Dean draws the final sketches himself; until then each monster's sketch is
+its in-game figure (`Figures:::Monster`, from its `look`) rendered by the sketch studio (`COLLECTOR_SHOWCASE=sketches`,
+`mist run collector-sketches`) in the collector's black-ink look, three-quarter view facing left, against a flat green
+the bake keys out. The compendium shows a dotted outline before a monster is seen, its ink lines once seen (`@ink`) and
+the whole sketch once caught.
+
+**Why:** every monster gets a sketch on day one that matches what the player met, and a hand drawing replaces it with
+no code change. Not reviewed by Dean: the camera angle, the stage styles (outline, ink, colour), and showing the
+outline of a monster not yet seen.
+
+## D-392: The field guide gets a Map page and a Player page
+
+Dean (2026-12-04): "finish everything that was started", the Map and Player slice of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../map-and-player-pages`.
+
+- **Two more tabs**, after the compendium's two books: Team, Bag, Monsters, Words, Map, Player. The pause list gets a
+  line for each, before Save and Leave.
+- **The map** lists where you are first, then every place a travel word can take you that you have been to, grouped
+  by region. The place under the cursor is described on the right. Once you know the travel word, Enter travels there:
+  the guide and the pause list both close and you arrive. Without the word, indoors, or on where you are, it says why
+  not. F still opens the quick travel list from the walk.
+- **The player's card** lists badges, monsters seen and caught, words known and met, coins and time played, with the
+  badges won beside them. The team page's header line of counts is gone; the team page now shows "Your team" or
+  "Waiting at the inn" under the tabs instead.
+- Showcases `map` and `player`, and `COLLECTOR_AREAS` unlocks areas for a screenshot or a test.
+
+**Why:** the plan's principle 1 (one place to look for each thing) and principle 2 (things you can do, not keys). Not
+reviewed by Dean: the facts on the card and the crown for "you are here".
+
+## D-393: Anything drawn over the world sits on paper
+
+Dean (2026-12-04): "finish everything that was started", the paper backing card of the illustrated icons story. Card
+`illustrated-icons/.../paper-backing-for-icons-over-the-world`.
+
+- The HUD's counters and the walk's controls tip are solid paper now, with the area plate's binding edge and shadow,
+  instead of see-through cream, so an icon's cut-out edge never shows the scene through it.
+- The word table's key hints, which were bare text over the room, sit on a small paper tag (`.paper-tag` in
+  global.cosmos), the class to use for anything else that ends up straight over the world.
+- The battle's icons already sat on its paper cards and needed nothing.
+
+**Why:** the illustrated look (D-383): ink drawings belong on paper. Not reviewed by Dean.
+
+## D-394: The pause list and the guide tabs show a drawing beside each name
+
+Dean (2026-12-04): "finish everything that was started", the menu icons card of the illustrated icons story. Card
+`illustrated-icons/.../icons-for-menus-and-guide-tabs`.
+
+- Each pause list line has a drawing before its name, from `GuideTab:::Icon`: Team the crown, Bag the first-aid kit,
+  Monsters the net, Words the scroll, Player the medal. They come from the atlas Dean already drew; nothing new was
+  drawn. Along the guide's tabs only the open one wears its drawing: six would not fit a 1024 wide window.
+- Map, Save and Quit have no drawing yet and keep a blank space on the pause list, so the names still line up. They
+  wait for Dean's drawings, as do a bag for the Bag tab and a redrawn net.
+- The bag's pockets needed nothing: each row already shows its pocket's drawing.
+
+**Why:** the plan's icon pass, so a page can be found by its picture. Not reviewed by Dean: which drawing stands for
+each page.
+
+## D-396: The Map page is a journey map drawn from the areas' exits
+
+Dean (2026-12-04) picked a journey map of towns and routes over area floor plans, for the field guide's Map page
+(the plan in project files `collector-ui/field-sketches-and-map/plan.md`). It replaces D-392's list of places, keeping
+its travel.
+
+- **Where places sit** lives in the pack: `world-map.calamus` (`@type WorldMap`) places each outdoor area in the pixels
+  of a 2048 by 1152 drawing, the size of a background Dean may draw. `games/collector/tools/lay-out-world-map.py` wrote
+  the first layout from the exits (an exit on an area's east edge puts its neighbour east), relaxed so places don't
+  crowd, spread to fill the page and kept 110 pixels apart; after that the file is edited by hand. Rooms aren't placed:
+  they show as the town they open off. The content check holds every outdoor area to being placed once.
+- **What's drawn** fills in as you travel: a place you've been to gets its mark (a town icon, a ring for a route, a dark
+  square for a cave) and a watercolour wash in its region's colour; a route between two such places is inked solid, and
+  a route on to somewhere not reached is dashed to a faint unnamed mark. The rest is blank paper. Towns are named; a
+  route or cave only under the cursor, so a late game's map stays readable. A red pin marks where you are.
+- **Moving and travelling**: the arrows move to the nearest drawn place in that direction. Once you know a travel word,
+  the towns it can land in are numbered; Enter on one, or its number, travels and closes the guide, and anywhere else it
+  says why not. F opens the same map from the walk, titled "Where to?", in place of the old list (travel-mode.nyx is
+  gone).
+- **Routes are turned frames**: the engine gained `turn` on a `<frame>` (its background drawn turned about its centre),
+  so a route is a few bars rather than a run of dots. Each route bends a little at its middle, as if drawn by hand.
+
+**Why:** it reads as the notebook the rest of the guide is, shows how the world fits together, and needs no art to work.
+Dean's background drawing and map marks can replace the plain paper and icons later. Not reviewed by Dean: the layout
+itself, the wash colours, and naming routes only under the cursor.
+
+## D-395: Every screen opens, and every focus moves, with a short ease
+
+Dean (2026-12-04): "finish everything that was started"; he wants animations around the menus so they feel nicer, kept
+short, and input never waits for them.
+
+- The pause list, the field guide's panel and the action menu already slid and faded in. Now the dialog box rises in
+  from the bottom, and the battle and the title screen fade in.
+- Focus eases between choice buttons, team cards, compendium rows, word tiles, save slots, title buttons and guide tabs,
+  as it already did on the pause list and in the bag.
+- Every ease is 0.1 to 0.14 seconds and only changes how things look: the engine eases the style while the mode has
+  already acted on the key, so nothing waits for an animation.
+
+**Why:** Dean's note on the menu shape (Hogwarts Legacy's menu felt slow because of its load and transition). Not
+reviewed by Dean: the lengths.
+
+## D-397: The battle and the table say each thing once
+
+Dean (2026-12-04): "finish everything that was started", the battle and dialog tidy of the collector UX plan. Card
+`menus-instead-of-shortcuts/.../battle-and-dialog-tidy`.
+
+- **Moves:** each button shows the word and its topic drawing. What a move does (Pow, an effect, its word level) shows
+  for the focused move only, in the line under "Which move?": "fotografieren: Pow 11". On the bonus word it also says
+  why it is special. Before anything is focused the line names the bonus word, as before.
+- **No hint line in a battle** while choosing. The Back button stays as the visible way out, and Esc does the same.
+  The word table keeps its hints, on their paper tag.
+- **The table names its host once**, on the speech box's plate. The top banner holds only the round and the misses.
+  During the lesson the plate reads "Besucher · Satzbau: Hauptsätze", and a page that starts with the host's name loses
+  it.
+- **After six dialog pages** in a session, "Enter continue" becomes a small blinking arrow at the bottom right of the
+  box.
+- The battle's Bag stays its own menu for now (card `battle-bag-uses-the-bag-page`).
+
+**Why:** the plan's principle 4 (say each thing once, where you are looking). Not reviewed by Dean: six pages, and the
+arrow glyph.
+
+## D-398: The cutaway opens only while something marked hides the player, and fades in and out
+
+Dean (2026-12-04): the cutaway was always on. With the player in the open on grass, a large inked hole was cut into the
+building beside them. He wants it only when geometry obstructs the player, fading in from there.
+
+- The cone cut everything marked within 2 m of the line to the chest, whether or not anything hid the player, so a wall
+  beside them was cut. The shape of the hole stays as D-373 made it; what changes is when it opens.
+- Each frame, after the draws are extracted, the game host checks three sight lines from the camera (to the chest, just
+  above the feet and the head) against every marked draw's mesh bounds, in the mesh's own space. A crossing counts only
+  above the floor height and short of `stopBeforeFocus`, where the cut can't reach anyway. Bounds come from a new
+  `RenderBackend.MeshBounds`.
+- `Cutaway.opening` moves towards 1 while a line is blocked and towards 0 once none is, over `fadeSeconds` (0.3 s), and
+  the shader's strength is the game's strength times `opening` eased with a smoothstep (`Cutaway.OpenStrength`). The hole
+  grows and shrinks like an iris; no shader change.
+- `SetCutawayFocus` keeps its signature: the game's strength is now the most the hole may open. The collector's follow
+  camera is unchanged.
+- Guide: `docs/cutaway.md`. Test: `the-cutaway-opens-only-while-something-hides-the-focus`.
+
+**Why:** a hole where nothing is in the way is noise, and cuts the town for no reason. Box bounds are cheap and exact for
+the collector's cubes; a roof or tree canopy's box is a little larger than its shape, so the hole may open a moment early
+at its edge. Not reviewed by Dean: the three sight lines, the 0.3 s fade, and fading by the iris rather than by alpha.
+
+## D-399: Four word tiles sit two by two
+
+Dean (2026-12-04): with four choices the table screen laid three tiles in a row and the fourth centred under them, so
+right from tile 1 went to tile 4, whose centre was nearer than tile 2's. He asked for a 2x2 grid.
+
+- The tile tray takes its columns from the choice count: two when there are four, three otherwise, as before
+  (`CollectorUiModel.TableTilesPerRow` and `TablePosition`). Tile numbers still run along each row, so 1 and 2 are on
+  top and 3 and 4 below them.
+- The arrow keys are unchanged: the engine moves focus to the nearest button that way, which the grid now makes the
+  one beside or under it.
+- Test: `four-word-tiles-sit-in-a-two-by-two-grid`.
+
+**Why:** a grid the eye reads the same way the keys move. Not reviewed by Dean: other counts (five, seven) keep rows of
+three with a centred short last row.
+
+## D-400: Choices that change the game ask first
+
+Dean (2026-12-04): "are you sure" prompts for things that need them, such as choosing the first monster, doing lessons
+and saving, so the player has some choice in what they do. Card
+`menus-instead-of-shortcuts/ask-before-choices-that-change-the-game-a-partner-a-lesson-saving`.
+
+- **A dialog that takes a monster or starts a challenge asks** after its last page, in the same box: "Take Brotling as
+  your partner?" (a starter, whose once flag is `starter-chosen`), "Take X with you?" (any other monster), or "Start
+  Gegenteile now?", with the yes and "Not yet" as two buttons in place of the page number. Enter takes the focused
+  button, which starts on the yes, so a player pressing Enter through the dialog goes ahead as before. Not yet, or Esc,
+  closes the dialog with nothing run and its once flag unset, so the player can come back and choose.
+- **Battles the game adds itself don't ask**: a trainer who spots the player still challenges them.
+- **The pause list's Save and Title screen (or Quit) ask**: the notepad turns into "Save now" (or "Save and go to the
+  title screen") and "Not yet". Esc goes back to the list, on the line picked. Its lines are keyed by what they do, so
+  the keyboard lands on the right one each way.
+- **Not asked:** shops (each buy is one press per item with its price shown), healing, and gifts of items or coins.
+- Test: `choices-that-change-the-game-ask-first`.
+
+**Why:** a starter is for the whole game, and a lesson is a commitment of a few minutes; the player should get to say
+no. Not reviewed by Dean: yes focused first, and the list of what asks.
+
+## D-401: Each move button shows its word level as a chip
+
+Dean (2026-12-04): put the level in a chip next to the type icon, with MAX for the max level, so it's easy to see which
+words need attention. Card `menus-instead-of-shortcuts/each-move-button-shows-its-word-level-in-a-chip-beside-the-topic-drawing-max-when-mastered`.
+
+- `BattleChoice` and `ChoiceView` get a `level`: "Lv 1", "Lv 2" or "MAX" (word level 3, `Growth:::MAXIMUM_WORD_LEVEL`).
+  The move button draws it as a small chip just left of the topic drawing: muted while the word is still being learnt,
+  white on the mastered-word green once it is MAX, the same green the dialog uses for a learnt word.
+- The level leaves the focused move's line ("süß: Pow 7"), so it is said once (D-397).
+- A battle that doesn't check words (no word levels) shows no chip.
+
+**Why:** a glance at the four buttons shows which words still need practice. Not reviewed by Dean: Lv 1 shown on every
+fresh word, and the green for MAX.
+
+## D-402: Time played counts only real play
+
+Dean (2026-12-04): track time played on the save, to see how long the game takes to get through. The save already kept
+`playSeconds`, and the Player page and the title menu's save slots already show it. What it counted was every frame
+while a slot was played, so a paused game, a sleeping laptop or the game left running all added to it.
+
+- A frame counts unless the pause list or the title menu is showing, and at most 0.25 s of it counts, so a hitch or a
+  window that slept doesn't add minutes.
+- The clock stops once nobody has touched the controls for 60 s (`InputSettings:::AnyUsed`: moving, or holding any of
+  the game's buttons), and starts again at the next press. Reading a long page within the minute still counts.
+- Test: `time-played-counts-only-play`.
+
+**Why:** the number is for judging how long the game takes, so it should be time spent playing. Not reviewed by Dean:
+the 60 s idle limit, and the field guide (team, words, map) counting as play.
+
+## D-403: The pack's onboarding is a schedule of introductions
+
+Dean (2026-12-04): region 1 dumped everything on the player at once. Spread the mechanics and explanations over the
+first regions, assume zero German, and make region 1 very hand-holding; more minigames will come later, so gating has to
+be data. Plan: `games/collector/docs/onboarding-design.md`. Epic `collector-onboarding-teach-before-you-test`.
+
+- An Introduction file (`contract/introduction.nyx`, the German pack's `introductions/`) is one idea taught once. It
+  lists the keys it opens: `question:<kind>`, `shape:<name>` and `feature:<name>`.
+- A key is closed while some introduction lists it and none listing it is open. A key no introduction lists is always
+  open, so a pack with no introductions plays as before.
+- An introduction opens with the flag `introduced:<id>`: a teacher's dialog effect `introduce` (its card's pages follow
+  the teacher's own lines), or on its own when `automatic` and its `opensWhen` holds; then its card shows the next time
+  the player is walking.
+- Saves from before the schedule open every introduction when loaded, so nobody is sent back to region 1's lessons.
+- Battle and minigame seeds count only played flags (`PlayedFlagCount`), so opening introductions never moves a
+  battle's dice.
+
+**Why:** the teacher and the moment decide when an idea arrives, and the pack decides what it is; new minigames slot in
+by naming a shape. Not reviewed by Dean: the key prefixes and the toast wording.
+
+## D-404: A word's first uses carry their answer, then a tip, then nothing
+
+Same request. A move's question shows its answer ("Tip: ...") while the move's word has never been mastered, a rule tip
+(such as the verb ending) until the word reaches level 2, and nothing after. Questions only ask kinds that are open.
+Until "sentence-meaning" opens, the opponent's word is a plain meaning question.
+
+**Why:** the player can answer correctly from the very first battle and learns by reading the answer. Not reviewed by
+Dean: level 2 as the point the tip fades.
+
+## D-405: Minigames have shapes, and region 1 plays only the simplest
+
+Dean (2026-12-04): keep every idea simple at the start, repurpose the minigames that don't fit, have A1.1 done by
+Dunkelwald, and let harder grammar bring new shapes of minigame in later regions. He clarified that the field-skill
+areas and German-only wanderers stay as rewards for coming back; only region 1's word practice stops mattering.
+
+- A sentence table's round, a sort's item and a quiz's question may name a `shape`; it plays only once its shape is
+  open. A minigame with nothing open says "Nothing here uses what you have learned yet."
+- Region 1 by area: Ahornbach greetings and a practice battle that can't be lost; Feldweg short phrases; Lindenstadt
+  articles, sein and haben, opposites; Wiesenpfad subject-verb-object and nicht; Dunkelwald questions, bonus words,
+  word effects and topics. Steinburg adds nothing new.
+- Regions 2 and 3 open plural subjects, plurals, verb-second, accusative, possessives and perfekt, then comparing,
+  commands, separable verbs, dative, modal verbs and adjective endings, each from a gym or school win.
+- Region 1's sorts keep 12 early words, listed on the lesson page; its tables are hand-written for their shape.
+- The German pack's post-pass `german_onboarding.py` (in the project's tools beside `generate_german_pack.py`) writes
+  the introductions and the region 1 rewrite.
+
+**Why:** a returning player finds nothing left to practise in region 1, so its minigames teach the first shape of each
+idea and later regions grow them. Not reviewed by Dean: the exact areas each idea opens in, and the practice battle.
+
+## D-406: The continue arrow comes after four page turns
+
+Region 1's dialogs are now two or three pages, so D-397's six pages would keep "Enter continue" up into the third
+conversation. Not reviewed by Dean: four.
+
+## D-407: The Steam Deck build opens a 1280x800 window
+
+**Decision:** `mist run package-collector-deck` also sets `LANTERN_WINDOW_SIZE=1280x800` in the collector's launcher, so
+the game fills the Deck's 16:10 screen. A 1280x720 window is scaled by gamescope and letterboxed top and bottom. The
+launcher sets it only when it isn't already set, so `LANTERN_WINDOW_SIZE=1280x720 ./collector.sh` brings the old size
+back. The collector's screens were checked at 1280x800 in the text overflow audit.
+
+The build made in a cloud session (Ubuntu 24.04) needs glibc 2.38; SteamOS 3.8 has 2.41. Not yet tried on a real Deck:
+gamescope, Wayland, the Deck's own Vulkan driver and Steam Input's virtual gamepad.
+
+**Why:** Dean (2026-12-04): "Can you please create a Linux build for me so I can try this on my Steam Deck?"
+
+## D-408: The arrow keys walk in the collector
+
+**Decision:** the collector's move action also takes the arrow keys, beside WASD, the left stick and the D-pad.
+
+Started outside Steam, as from Konsole in Desktop Mode, a Steam Deck's controls reach the game through Steam's desktop
+layout, which sends the D-pad and the left stick as arrow keys. The menus already took the arrows, so they moved, but
+the player didn't walk. Started from Steam, Steam Input hands the game a gamepad and the D-pad and stick work as
+gamepad input, as before. Nothing in the overworld used the arrows for anything else.
+
+**Why:** Dean (2026-12-04), on the first Deck build: "I can move the menu with the stick, but I can't seem to move the
+player character around with the stick or the D-pad. Ideally, it should work for both."
+
+## D-409: `mist run deck` builds the Deck's folder in Docker on the Mac and copies it over SSH
+
+**Decision:** `engine/tools/deploy-to-steam-deck.sh` (`mist run deck`) builds the collector's Linux folder in an x86-64
+Ubuntu 24.04 container (`engine/tools/steam-deck/Dockerfile`) and streams it over SSH into `~/Games/` on the Deck.
+
+- The container copies the checkout into its own workspace, leaving out build folders, `mist_packages/`, saves and
+  `mist.local.json`, so the Mac's own builds are untouched. It then runs `cloud-bootstrap.sh` and
+  `mist run package-collector-deck`.
+- Its tools and Mist cache live in the `lantern-steam-deck-home` volume, with a Mist cache of its own
+  (`MIST_CACHE_DIR`), so cached cloud builds of SDL aren't reused.
+- The image has the audio, Wayland, X11, libdecor, udev and D-Bus headers, so SDL is built with sound. The cloud image
+  lacks the audio ones, so the earlier Deck builds were silent.
+- `cloud-bootstrap.sh` takes `LANTERN_GITHUB_TOKEN`: git gets it through `GIT_CONFIG_*` environment variables and curl
+  through a header, so it isn't written to disk. The deploy script takes it from `gh auth token`.
+- Ubuntu 24.04 keeps the glibc floor at 2.38, under SteamOS 3.8's 2.41.
+
+**Why:** Dean (2026-12-05) wanted "an easy way to push updates of the game to the Steam Deck, preferably with just like
+a simple command", and chose one command on the Mac over a public GitHub release the Deck downloads, or building on the
+Deck.
+
+## D-410: The collector is called Lexifera
+
+**Decision:** the creature collector is called **Lexifera**, in what a player sees and in the code. The title screen
+and the window title (`game.json`) say Lexifera, with the pack's display name as the subtitle under it (the German pack
+shows "Deutsch A1: Der Weg zum Meer"), so a later language pack is a sequel under the same name.
+
+- The game moved from `games/collector` to `games/lexifera`, and every name followed: the `Lexifera` application class,
+  `LexiferaGame`, `LexiferaUiModel`, the `Lexifera/` debug keys, the `LEXIFERA_*` settings (`LEXIFERA_PACK`,
+  `LEXIFERA_SLOT`, `LEXIFERA_SHOWCASE` and the rest), `engine/tests/lexifera/` and its test support, and the Mist
+  scripts `lexifera`, `lexifera-sketches` and `package-lexifera-deck`.
+- Saves start over: slots are `lexifera-<pack>-<n>.json`, and the Linux and Deck launcher keeps them in
+  `~/.local/share/lantern/lexifera/saves/`.
+- The Linux and Deck folder is `lexifera-linux-x86_64/lexifera.sh`. `mist run deck` removes the old
+  `collector-linux-x86_64` folder on the Deck and says so; the Steam shortcut has to be added again (docs/steam-deck.md).
+- Card names on the board and earlier entries in this log keep the old name, as history.
+
+**Why:** Dean (2026-12-05) chose Lexifera, Greek *lexis* (word) and Latin *fera* (wild beast), as a language-neutral
+name so later packs can be sequels ("Lexifera: Der Weg zum Meer"), after turning down -mon names as too close to the
+games the collector is like. Asked whether to rename the code too, he said "rename everything but don't be too worried
+about losing saves", since only he plays it and is in the first area.
+
+## D-411: On a gamepad, B confirms and A backs out
+
+**Decision:** Lexifera's gamepad face buttons follow a Nintendo-style layout. The right button (East: B on a Steam Deck
+or an Xbox pad) interacts, continues dialog and confirms in menus, as E and Enter do on the keyboard. The bottom button
+(South: A) backs out of menus, as Escape does, and runs while held in the world, as Shift does. Start still opens the
+pause list. The hints show B for E, Enter and Space, and A for Esc and Shift. The keyboard is unchanged.
+
+This covers the game started from Steam, where Steam Input hands it a gamepad. Started outside Steam, Steam's desktop
+layout sends A as Enter and B as Escape, so there A still confirms and B opens the pause list.
+
+**Why:** Dean (2026-12-05), playing on the Deck: "b - opens start menu, should act as the E; a - works in menus as enter
+would, this should be cancel in menus and run in the world".
+## D-412: The memory vault builds each floor from the due words
+
+Dean (2026-12-04): a dungeon in the hub city that only spawns monsters for the words due for review, different every
+time, 24 due words a floor with stairs down to fresh floors ("this place is intentionally a grind"), a missed word
+drops a step, open from reaching Sternheim. Design in `games/lexifera/docs/endgame-design.md`, Part 2; cards under
+`collector-endgame`.
+
+- **Generated content.** `game/memory-vault.nyx` builds each floor's area, tile map and challenges at run time and puts
+  them in `ContentLibrary` (`PutGeneratedArea`, `PutGeneratedChallenge`), which looks there before the baked content.
+  The vault's settings (`MemoryVault`) and its eight hand-drawn rooms (`RoomTemplate`) are baked content, written by
+  the German pack's generator (`german_vault.py`); the game never reads Calamus.
+- **Words.** A floor takes the lapsed due words first, then due words no floor of this visit offered, oldest due
+  first, up to 24. With none left it is a practice floor from unmastered words. Words are grouped by topic, one to
+  three per memory, three memories a room.
+- **Layout.** A random walk on a 5 by 5 grid of rooms from the entry at the bottom, plus a loop on floors of seven rooms
+  or more; the stairs go in the room furthest from the entry, then a chest room, a rest room every third floor, and
+  battle rooms. Each room is a template turned or mirrored one of eight ways. The look follows the topic most of the
+  floor's words belong to, and one of four lights (torches, crystals, lamps, glowing mushrooms) is picked per floor.
+- **Memories** stand pale in the rooms and fight with lent words (`monster-battle`'s `memory`): a landed word passes its
+  review (`Progress.LandLentWord`), a missed one drops a step and stays due as lapsed (`Progress.ReviewMissed`), and
+  comes first on the next floor. The player's own moves do no damage and a memory can't be caught.
+- **Defending isn't a review.** A memory's attack uses the lent words too, but answering its defence right lands
+  nothing there: in the vault a word's review is passed or failed only by using it, so a missed word stays lapsed.
+  Outside the vault, defending against one of your words still counts as practice.
+- **Rewards.** Coins per memory (10 plus 4 per band), halved on a day's first three practice floors and none after; a
+  chest a floor; a stamp once a day when nothing is due any more (7, 30 and 100 stamps give a Goldbrezel, a Meisternetz
+  and a Sternennetz); a well in the first room that heals once a visit.
+- **Saves.** Format 6 adds the lapsed words, the stamps, the visit count and the day's paid practice floors. A save made
+  in the vault loads on a fresh first floor, since floors aren't saved.
+
+**Why:** building from the progress keeps the vault content-neutral and always about the words due now. Not reviewed
+by Dean: the eight room templates, the 15 topic looks and four lights, a lapsed word's next gap being its new step's
+(not one day), the stamp needing a day with no due word left, the battle arena staying the usual meadow, and the void
+past the vault's edge being black.
+
+## D-413: A practice floor in the vault takes the words of jobs under way first
+
+Dean (2026-12-05): a job's words must be reviewable in the vault too, not only at the job's practice. Card
+`collector-endgame.../job-words-come-back-in-the-vault-like-any-collected-word`.
+
+- Job words already come back like any collected word: due reviews on a floor, and unmastered words on practice floors.
+- A practice floor now fills from the unmastered words of every job taken and not yet finished (`Jobs:::WordsUnderWay`)
+  first, shuffled, then from the other unmastered words, so a floor helps finish the jobs the player is on.
+- Test: `a-practice-floor-puts-the-words-of-jobs-under-way-first`.
+
+**Why:** the player took the job to learn those words, and finishing it pays. Not reviewed by Dean: job words taking the
+whole floor when a job has 24 or more left.
+
+## D-414: The player goes into the memory vault alone, with Fokus
+
+Dean (2026-12-05): the vault must not give experience, or a player could over-level the whole game; it should be its own
+zone with its own rules, without the player's monsters. Feature
+`collector-endgame.../the-vault-plays-by-its-own-rules`, story
+`you-go-into-the-vault-alone-with-a-memory-companion-and-fokus`.
+
+- A memory's battle uses the vault's own rule set (`MemoryVault.ruleSetId`, `memory-recall` in the German pack,
+  `pack-rules/german/memory-recall.nyx`). The player's side is "You", with no monster: no experience, no health lost,
+  no bag and no catching.
+- Recall: the memory shows a word's English and the player picks the German (a noun with its article). Right passes
+  its review once; wrong fails it once (`lentWordsMissed`), queues it again and costs one Fokus. The memory is won
+  when every word is recalled, and pays its coins.
+- Parry: between recalls the memory says a word and the player picks its meaning, its article, or its article in the
+  accusative or dative. Wrong costs one Fokus; a parry decides no review.
+- Fokus (`MemoryVaultSettings.fokus`, 10) is set on entering, carried from battle to battle (`BattleOutcome.fokusLeft`,
+  `Progress.vaultFokus`, not saved), refilled by the well and the rest spring. At none the player wakes at the vault's
+  exit in the library (`wokeLine`).
+- "Step back" leaves a memory on a recall turn, as running did.
+- Tests: `a-due-word-landed-in-the-vault-passes-its-review` (team experience unchanged, Fokus 10),
+  `a-due-word-missed-in-the-vault-drops-a-step-and-comes-back`, `losing-all-fokus-in-the-vault-wakes-you-in-the-library`.
+
+**Why:** the vault reviews words; leaving the team out keeps levels where the routes put them. Not reviewed by Dean:
+Fokus 10, a parry every other turn, waking in the library rather than at the vault's first room, the old memory path in
+`monster-battle.nyx` left in place until a cleanup.
+
+## D-415: In the memory vault the player types the word, with an on-screen keyboard
+
+Dean (2026-12-05): typing a word teaches more than picking it, but controller players need a keyboard; a noun needs its
+article, and in a sentence that wants the accusative or dative, the article in that case. Story
+`type-the-word-to-attack-with-an-on-screen-keyboard-for-controllers`.
+
+- A rule set can offer a choice of kind "typed": the battle screen shows the typing panel (`ui/typing-panel.chaos`)
+  in place of buttons, and passes what was typed to `Apply` in `BattleChoice.typed`. `BattleSession.expectedTyped`
+  is the perfect answer, for tests (debug `Battle/ExpectedTyped`, and `Battle/ExpectedTypedKeys` spelled for keys).
+- A keyboard types with its own letters, Space, Backspace and Enter; Enter and Space mean only themselves there, even
+  when a key of the on-screen keyboard has the focus. A controller moves over the on-screen keyboard with the D-pad,
+  presses a key with B, erases with X and checks with Start. The mouse clicks keys.
+- `memory-recall`: a recall is typed (the noun with its article). Case, spaces, and ae/oe/ue/ss for ä/ö/ü/ß don't
+  count. The right noun with a wrong article or none, or one letter off in a word of four letters or more, is "almost":
+  no Fokus lost, the review not failed, the right form shown, and the word comes round again. A parry that asks the
+  article in the accusative or dative is typed; the meaning and plain-article parries stay picked.
+- Fixed with it: `WordQuestions:::CaseArticle` marked the first option right whatever the noun's gender, so a die or
+  das noun's case question in monster battles took den or dem.
+- No automatic introduction opens in the vault (the "four words" one did).
+- Tests: `a-word-almost-right-in-the-vault-costs-nothing-and-comes-round-again`, and the vault tests now type.
+
+**Why:** recall is the bigger learning gain, and an almost-right answer is a spelling or gender slip worth showing, not
+a lapse. Not reviewed by Dean: the near-miss rules, and that meaning parries stay picked.
+
+## D-416: The memory vault pays keepsakes, spent at its own shop
+
+Dean (2026-12-05): the vault earns its own currency, and a shop there sells unique clothing, word packs and some
+late-game monsters that start at level 1, fairly expensive. Story `the-vault-pays-its-own-currency-and-has-its-own-shop`.
+
+- A memory pays keepsakes (`BattleOutcome.keepsakesDelta`, `Progress.keepsakes`, saved from format version 7), never
+  coins: `MemoryVaultSettings.keepsakesPerMemory` and `keepsakesPerBand` replace the coin fields, at the same amounts.
+- The vault's first room has a shopkeeper (`shopkeeper`, "Die Archivarin", on the room's first memory spot); talking to
+  them says `shopLine` and opens `VaultShopMode` (dialog effect "vaultShop"), which sells `offers` for keepsakes.
+- German offers: Wortrolle 80, Wortpaket 200 (a new item: eight words of a monster's topic), and Laternchen and
+  Sanduhrling (1500), Kesseldrache (2500) and Uhrwerkdrache (3500) at level 1, monsters first met at level 70 or later.
+  A monster can be bought once (flag `vault-bought:<id>`). A floor of due words pays about 100 to 150.
+- Test: `the-vault-shop-sells-for-keepsakes-and-a-monster-only-once`; `a-due-word-landed-in-the-vault-passes-its-review`
+  checks keepsakes are paid and coins aren't.
+
+**Why:** the vault rewards coming back without feeding coins or levels into the main game. Not reviewed by Dean: the
+currency's name, the prices, which monsters, and clothing waiting for the customisation epic.
+
+## D-417: A memory regains its colour a strand at a time, and the old memory path goes
+
+Stories `memories-fade-in-strands-one-per-word` and the cleanup D-414 left open.
+
+- `BattleSession.opponentRemembered` becomes `opponentFade` (0 to 1, `Figures:::Faded`). `memory-recall` draws a memory
+  `REMEMBERED_FADE` times the share of its words still waiting, so it gets its colour back with each word recalled and
+  is whole when cleared; its card reads "1 of 3 strands back".
+- `monster-battle` no longer has a memory path (lent words, `memory` parameters, `Fighter.memoryWords`): the vault
+  only plays `memory-recall`, now the default `MemoryVault.ruleSetId`, and `MemoryVault.Enter`/`Descend` no longer take
+  the pack's battle rule set.
+- The content check covers the vault shop's offers (an item or a monster that exists, with a price) and its rule set.
+
+**Why:** the strands make progress through a memory visible in the scene, not only on the card; the dead path could
+only mislead. Not reviewed by Dean: the fade curve.
+
+## D-418: Clothing is pack content, owned and worn in the save
+
+Dean (2026-12-05): build the wardrobe, so quests and the memory vault can give clothing as rewards. Epic
+`lexifera-character-customisation-and-clothing`, feature `clothing-pieces-and-the-saved-wardrobe`.
+
+- A piece of clothing is a `Garment` (`contract/garment.nyx`), one Calamus file each in a pack's `garments/`: its German
+  name, article (or `plural` for a pair), English, slot (`hair`, `head`, `neck`, `top`, `legs`, `feet`), one colour with
+  its German colour word, a stand-in `shape`, an `icon` for later art, and `starter`/`wornAtStart`.
+- `Progress` keeps `wardrobe` (owned ids, in the order they came), `wardrobeSources` (where each came from) and `outfit`
+  (slot to id). The save format goes to 8; an older save gets the pack's starter clothes and wears the `wornAtStart`
+  ones (`Wardrobe:::DressNewcomer`), so every old save loads dressed as before.
+- `game/wardrobe.nyx` holds the rules: hair, top and legs are never empty; a hat, scarf or shoes can come off.
+  `Wardrobe:::ColourPhrase` says a piece's colour with the right ending ("eine grüne Mütze", "grüne Stiefel").
+- The German pack has 19 pieces: four hair colours, a red T-shirt and blue trousers to start, and 13 to earn. They come
+  from `german_wardrobe.py` in the project files, which the pack generator runs last.
+- Tests: `an-older-save-wears-the-clothes-the-player-set-out-in`,
+  `the-wardrobe-puts-clothes-on-and-the-save-keeps-them`.
+
+**Why:** clothing is a reward that feeds nothing back into battles, and naming it in German teaches articles, plurals
+and adjective endings for free. Not reviewed by Dean: no stats on clothing, one colour per piece (a dye shop later),
+and the starter set.
+
+## D-419: The wardrobe is a page of the field guide
+
+Feature `wardrobe-page-in-the-field-guide`.
+
+- `WardrobeMode` is the guide's seventh tab, after the others, and a line in the Esc pause list ("N pieces"). It reads
+  only the progress and the library, so it opens at once.
+- The left column lists the pieces slot by slot, each with a colour swatch, its article and a "worn" mark; the right
+  pane shows the piece with its article in its gender's colour (der blue, die red, das green, plural purple), the
+  colour phrase, the English, where it came from and what Enter does. Enter puts a piece on or takes it off.
+- The player's figure is dressed again when the page closes, so trying things on costs nothing while it is open.
+- Seven tabs fit at 1024 wide with the guide tabs' gap at 4px and their padding trimmed.
+
+**Why:** the field guide is where the player already looks at what they have. Not reviewed by Dean: the article
+colours, and the tab's place and missing icon until he draws one.
+
+## D-420: The player's figure is built from the outfit, with stand-in shapes
+
+Feature `clothes-show-on-the-player-in-the-world`.
+
+- `Figures:::DressedPerson` builds a person from an `OutfitLook` (one shape and colour per slot), and `GridWalker`
+  builds the player's body from it under the shape group `player body`. `GridWalker.Dress` rebuilds it only when the
+  look changed (`Figures:::LookKey`). The bike keeps its seated height.
+- Stand-ins per slot: beanie, cap, sun hat, feathered hat; scarf; shirt, jacket, coat; trousers, shorts, skirt;
+  trainers, boots. A garment's `icon` is where an illustrated piece replaces its stand-in, one at a time.
+- `LEXIFERA_SHOWCASE=outfits` (`OutfitStudioMode`) shows a lookbook of outfits side by side on plain paper, for
+  comparing stand-ins now and Dean's art later.
+
+**Why:** the figures are still made of shapes, so the clothes are too, sized to read from the world camera. Not
+reviewed by Dean: the shapes and their proportions.
+
+## D-421: Jobs, dialogs and the vault shop give clothing
+
+Feature `quests-and-the-vault-shop-hand-out-clothing`.
+
+- A job's reward has `garmentId`; seven German jobs give a piece when mastered (Familienfest a green beanie,
+  Bauernhof a yellow sun hat, Schneiderei a white shirt, Hafen a yellow fisher's jacket, Markt a blue cap, Sterne a grey
+  jumper, Bahnhof white trainers). A dialog effect `giveGarment` (`itemId`) gives one too.
+- The vault shop sells garments (offer `kind` "garment"), once each: a purple scarf 300, black boots 450 and a brown
+  coat 600 keepsakes. The shop shows five offers a page, with "More" to turn it.
+- `LexiferaGame.GiveGarment` gives a piece once, marks its name as a word met, and shows "New clothes: …".
+- The content check lists a reward, effect or offer naming a garment that doesn't exist, and a garment that breaks the
+  contract's rules.
+- Test: `a-job-and-the-vault-shop-give-clothes`.
+
+**Why:** clothing rewards give the jobs and the vault something to earn that is not power. Not reviewed by Dean:
+which pieces are quest-only and which the vault sells, and the prices.
+
+## D-422: Shops list their wares beside a picture of the one picked
+
+Dean (2026-12-05, on the vault shop's screenshot): a list on the left and an image and description on the right would
+be better. Story `shops-list-their-wares-beside-a-picture-and-description`.
+
+- The town shops (`ShopMode`) and the memory vault's shop (`VaultShopMode`) draw one screen, `ui/shop-screen.chaos`, in
+  the field guide's look: the keeper's name and the player's money at the top, the wares on the left in a scrolling
+  list with their prices, and the one under the cursor on the right. The right side shows a picture, its name, what it
+  is, the player's count or what it means, its description, its price, what Enter does, and the shopkeeper's last line.
+- The picture is the item's icon, a monster's field sketch (ink until caught, then its colours), or a garment's own
+  drawing once it has one and its colour until then.
+- The vault groups its offers into Items, Clothes and Monsters. A piece of clothing already owned reads "yours" and a
+  monster that has gone with the player reads "gone". The pages and "More" go. A town shop is no longer cut off at six
+  items.
+- Up and Down choose, Enter buys and Esc leaves, as on the field guide's pages. The number keys and buttons go with
+  the old layout.
+- The notice board keeps the battle screen's buttons, as its own `Screen:::Board` ("board" in the debug values), so
+  "shop" now means only a shop.
+- Shared code: `modes/shop-page.nyx` (`ShopPage`). `Wardrobe:::SwatchClass` moved out of the wardrobe page so the shop
+  can colour garments.
+- Tests: `the-vault-shop-sells-for-keepsakes-and-a-monster-only-once` and `a-job-and-the-vault-shop-give-clothes` walk
+  the list, and the notice board tests wait for "board".
+
+**Why:** a shop is where the player decides what to spend on, so seeing what a thing is before buying it matters more
+than buying it in one key press. Not reviewed by Dean: dropping the number keys and mouse buttons, and the ink sketch
+for monsters not caught yet.
+
+## D-423: Every item, piece of clothing and menu line has its own drawing
+
+Dean (2026-12-05) drew three sheets after the list of everything that needed an image: the 23 bag items, the 19 pieces
+of clothing, and 34 menu, map and key drawings. Task `every-bag-item-has-its-own-drawing`, story
+`icons-for-each-piece-from-the-illustrated-atlas`, task `icons-for-menus-and-guide-tabs`.
+
+- `Item` gets an `icon` field like `Garment`'s: the atlas name of its own drawing (`items/netz` is
+  `games/lexifera/icons/items/netz.png`), and "" keeps its pocket's (`item-catch`). `BagMode:::ItemIcon` picks it, and
+  the bag, the town shops, the vault shop and the team screen's items list all use it.
+- Each garment names `garments/<id>`. The wardrobe's rows and detail draw it, and keep the colour swatch for a piece
+  with no drawing. The figure in the world still wears the stand-in shapes.
+- The guide tabs and pause lines are `tab-<id>`; Save and Quit are `menu-save` and `menu-leave`. The HUD's net and bike
+  chips are `hud-nets` and `hud-bike`. The player card's Words known, Words met and Played lines get `words-known`,
+  `words-met` and `play-time`.
+- The journey map names `routeIcon`, `caveIcon` and `pinIcon` beside `townIcon`. A visited route or cave is drawn 24
+  points across with its drawing, and the pin stands over the place the player is in.
+- Key hints draw a key with a drawing (`UiLook:::KeyIcon`: Enter, Shift, Tab, X, Z, C) as that drawing; Esc and the rest
+  keep their boxed names.
+- Baked but not drawn anywhere yet: `keepsake`, `stamp`, `fokus`, `job-board`, `shop` and the six `slot-*` drawings.
+- The sheets were cut with `lexifera-art/image-list/tools/cut-icon-sheet.py` in the project files (alpha mask, pieces
+  found as connected shapes, 128 px squares). The pack generator's `calamus_writer` adds `icon` to an item or garment
+  whose drawing exists.
+
+**Why:** every net, food and scroll looked the same as the others in its pocket. Not reviewed by Dean: the map's mark
+sizes, the pin's place, and key caps mixing drawings with boxed names.
+
+## D-424: A job can need solving: questions about its reading, or someone to find
+
+Dean (2026-12-05) wants the late game to lead by reading, not markers, and quests that are more than a stack of words:
+mysteries, a timetable, a reporter, letters. Story `job-tasks-a-reading-and-questions-a-job-must-be-solved-with-d-424`,
+story `spur-jobs-a-reading-points-to-someone-in-the-world-who-solves-the-job`.
+
+- `Job` gets `kind` (shown on the board as `kind: title`), `reading` (pages read with Read it), `tasks` (`JobTask`: a
+  prompt, choices, the answer, why, and the job words a right answer lands) and `solvedInWorld`.
+- A job with tasks or `solvedInWorld` needs solving, kept as `job:solved:<id>`. It pays only once solved.
+- Its practice asks the tasks first, their choices mixed, then its words. Every task answered right in one practice sets
+  the flag; a right task lands each of its words.
+- A `solvedInWorld` job is solved by a dialog that sets the flag: the reading names a person and a place in German, and
+  talking to them there solves it. Nothing on the map points to them.
+- The content check wants a reading on a job that needs solving, tasks with a prompt, two choices or more, an answer in
+  range and only the job's own words, and a dialog that sets the flag of every `solvedInWorld` job.
+
+**Why:** the reading is the puzzle, so understanding German is what moves the quest on. Not reviewed by Dean: that a
+practice with one wrong task must be played again whole.
+
+## D-425: Lexicon words master at 5 landings, and a setting turns it
+
+Dean (2026-12-05, decision card) chose 5 landings for a lexicon word (learnset words stay at 8), and asked for a
+setting to turn it up or down. Story `lexicon-words-master-at-5-landings-with-a-setting-dean-2026-12-05`.
+
+- `Growth:::LEXICON_MASTERY` is 5. A lexicon word reaches level 2 at two fifths of it and level 3 at it.
+- The pause list gets a Mastery line (before Save): Enter cycles 3, 4, 5, 6, 8 and 10. It is kept in the save's
+  settings as `masteryLandings`, and every monster's lexicon words follow it at once.
+- Learnset words keep their 8 landings and are not touched by the setting.
+
+**Why:** about 10,500 lexicon words at 8 landings was more than a player can finish; at 5, with jobs counting double, the
+whole lexicon is in reach. Not reviewed by Dean: the choices offered and the line's place in the pause list.
+
+## D-426: Keepsakes have their own bag pocket
+
+Late jobs give unique things to keep: a return ticket, a postcard, a press card. An item of kind `keepsake` goes in a
+Keepsakes pocket of the bag and can't be used ("A keepsake: yours to keep"). Gastheim's board (region 9) gives the first
+three, beside two pieces of clothing (a white chef's apron and a blue conductor's cap).
+
+**Why:** rewards should be unique and worth looking at again, not more coins. Not reviewed by Dean.
+
+## D-427: Grammar that came too late is taught in regions 4 to 6
+
+The 2026-12-05 audit of the German pack found grammar a usual course teaches by B1 arriving late or never: the full
+Präteritum only in Sternheim's museum, indirect questions only in Sternheim, temporal clauses with no lesson, zu +
+infinitive only as um ... zu, the order of time, manner and place only in region 10, and no n-Deklination. Dean asked
+(2026-12-05) for the gaps to be fixed. Story `lessons-for-the-late-grammar-in-regions-4-to-6`.
+
+- Region 4 (A2.2), Möwenhafen's school: Herr Ordnung's lesson on wann – warum – wie – wo, and Schüler Paul's six
+  sentences to build in that order. Explained in English, as region 4's lessons are.
+- Region 5 (B1.1), Weisenburg's school: Herr Damals (regular, irregular, mixed and modal Präteritum forms), Herr Versuch
+  (zu + infinitive after verbs and phrases, where it is left out, and separable verbs) and Frau Kunde (the
+  n-Deklination, with Herr → Herrn and Name → Namens). In the library, Märchenerzähler Jakob's fairy tale in six
+  Präteritum sentences.
+- Region 6 (B1.2), Hammerstadt's school: Frau Sobald (als, wenn, bevor, nachdem, während, seit, bis, sobald, and wann as
+  a question word), Herr Ob (indirect questions with ob and question words) and Frau Lass (lassen in its meanings, and
+  werden as a verb of its own). In the Werkhalle, Vorarbeiterin Greta's five sentences with temporal clauses.
+- Every lesson has twelve gap-fill questions with four written choices and a grammar tag of its own, so the choice
+  padder adds nothing to them. German with English in brackets, as in regions 5 and 6.
+- New people stand on the free side spots of the existing rooms; no map is redrawn and no id changes, so old saves load.
+  Sternheim's Präteritum and indirect-question lessons stay as later reviews.
+- Written by `german_grammar_gaps.py` in the project files' `collector/tools`, hooked into `german_maps.all_maps` after
+  `german_density`.
+
+**Why:** these are A2 and B1 topics, and the late regions' German leans on them (every story and newspaper is in the
+Präteritum). Not reviewed by Dean: which region each topic sits in, the teachers' names, and leaving Präteritum forms off
+lexicon verbs, which would need a new pack field (left on the feature).
+
+## D-428: Lexicon words get example sentences, most common first, asked with a gap
+
+Dean (2026-12-05) asked to fix the gaps the German content audit found; only about 40 of the 10,562 lexicon words had an
+example. Feature `example-sentences-for-the-most-common-lexicon-words`, stories
+`example-sentences-reach-every-place-a-word-is-shown-or-asked` and `examples-for-the-most-common-words-ranks-1-to-1-500`.
+
+- Examples are written by hand in the generator's `lexicon/examples/band-NN.txt` (project files `collector/tools`),
+  one line per word: `id | German with the word's form in [brackets] = English`. They sit beside the topic files, so
+  threads adding words don't touch them. `german_lexicon.load()` merges them, so a full regeneration keeps them, and
+  `apply_lexicon_examples.py` writes them into the pack's lexicon files in place.
+- Words are taken in frequency order: the rank of the headword's most common single-word form (noun, plural, infinitive,
+  an unseparated verb's present forms, participle, adjective) in the hermitdave `de_50k` subtitle list
+  (`lexifera-examples/tools/rank_lexicon.py`). Band 1 is ranks 1 to 1,500 (607 words), band 2 1,501 to 3,000 (611),
+  band 3 3,001 to 5,000 (876). The 2026-12-05 frequency list's lemma ranks were not used: its lemmatiser folded
+  common forms into rare words (war into Ware, an into anhaben).
+- A sentence uses the word in the sense the lexicon glosses, at the band's level (band 1 A1 to A2), in a typical
+  context, with cases varied. `german_lexicon_examples.py` refuses an unknown or repeated id, a gap that isn't a form
+  of the word, a determiner that can't go with the noun's gender in any case, and a missing full stop. Verb forms it
+  can't derive (Präteritum, some imperatives) go in `checked-by-hand.list` after a look.
+- The example gets `gap` and `blanked`. `WordQuestions:::InSentence` asks the blanked sentence under its English, with
+  three other words' gaps of the same kind as wrong choices (capitalised to match when the gap starts the sentence), as
+  kind `example`, so it waits for the "words in sentences" introduction like the hand-written words' example questions.
+  The opponent's sentence-meaning defence already read `example`.
+- The word chooser shows the picked word's example above the list, the words book already showed it, and the vault
+  adds "In a sentence: ..." after a word is recalled or missed.
+
+**Why:** a word met only on its own is hard to keep; seeing it in a sentence, and having to pick it by meaning from a
+sentence, ties it to use. Not reviewed by Dean: the sentences themselves (a sample is in the PR), the frequency bands,
+and the wrong choices coming from other words' gaps, which don't always fit the sentence's grammar.
+
+## D-430: Regions 5 to 8 get two boards a town, and help fades region by region
+
+Dean (2026-12-05) asked for the audit's learning gaps to be closed. Regions 5 to 8 had about 45 activities each and no
+jobs, so each town gets two notice boards of seven jobs: the Schwarzes Brett outside and one in a building that fits the
+town (Weisenburg's library, Hammerstadt's Werkhalle, Kelterburg's Weinkeller, Leuchtenburg's lighthouse). That is 56
+jobs and 820 words, about 200 a region, common words first.
+
+- Kinds mix: word stacks, and jobs with a reading and questions (D-424): Besorgung (an errand list), Fundbüro (lost and
+  found), Schicht (a shift's orders), Rezept, Dolmetschen (between a tourist and a local), Fahrplan, Brief and Aushang.
+- Help fades: region 5 glosses every line in English; region 6 keeps English only in the givers' story lines; regions 7
+  and 8 are German only, and a question's line under it and its explanation say hard words in simpler German.
+- Stories cross towns: Lina writes once a region as the player's pen pal; Jonas, the apprentice from Uhrenberg, builds
+  Kelterburg's festival tent; Anton and Greta's 1925 love letter in Weisenburg's library turns up again on a wine label
+  and in the lighthouse logbook; Kalle and Oma Hilde finally meet at Leuchtenburg's lighthouse.
+- Rewards: 18 keepsakes (postcards, a pocket watch, recipe cards, a ferry ticket, amber, a message in a bottle) and six
+  new garments (scholar's scarf, mountain boots, bobble hat, work jacket, sailor's jumper, captain's cap). The three
+  festival garments that were waiting for a quest (Lederhose, red skirt, green Trachtenhut) are Kelterburg's.
+- Bands: regions 5 and 6 use words up to band 3, regions 7 and 8 up to band 4.
+
+**Why:** the lexicon is about 10,500 words but a run practised about 1,300; the middle regions are where vocabulary has to
+grow from A2 toward B2. Not reviewed by Dean: the texts, the pay (320 to 520 coins) and which garments go where.
+
+## D-431: The middle and late boards split the lexicon by level
+
+The regions 5 to 8 boards and the regions 9 to 12 boards are written by two generators
+(`german_job_boards_middle.py`, `german_job_boards_late.py`, beside `german_jobs.py`). So that no word is in two jobs:
+levels 1 to 3 of every topic go to the middle boards first, and the late boards take what they leave; level 4 of Arbeit,
+Menschen, Natur, Gefühle, Tiere and Freizeit is the middle boards'; the rest of level 4 and all of level 5 are the late
+boards'. The late generator reads the middle file and drops any word it uses.
+
+**Why:** two threads wrote the boards at once, and the content check refuses a word in two jobs. Not reviewed by Dean.
+
+## D-432: Paulina's letters are jobs on the next badge town's board
+
+The pen pal from the quest plan is Paulina from Sternheim. After each badge a letter from her is posted on the board of
+the town the player reaches next, as a `Brief` job (order 100 plus its number, `opensWhen` the badge's
+`won:gym-<id>`), so it waits there like any other job. Its words are picked with the late boards' and never repeat a
+word of another job. Letters 1, 2, 3 and 8 to 12 are in; letters 4 to 7 wait for the regions 5 to 8 boards, which they
+are posted on. The last letter's mastered reward is a keepsake, Paulina's bundle of letters.
+
+- A letter's band is its board's, except the first, which is held to band 2 so the player can read it in Nadelstadt.
+- Sternheim's board (region 12, about 200 words) has the last two letters, beside its own eight jobs: the landmarks,
+  the Bürgeramt, the station diversion, the town hall clock, Pjotr the violinist's lost music book (a trail to Geigerin
+  Johanna in the Kanalviertel), the Zeitenweg, Lena's front page and the premiere at the theatre, which opens after it.
+
+**Why:** a letter that arrives after every badge, harder each time, shows the player how far they have come, and a board
+is where the player already looks for work. Not reviewed by Dean: the letters' boards, that letter 1 is held to band 2,
+and that the replies are the job's practice rather than a written answer.
+
+## D-429: Regions 5 to 12 get as much to do as their German needs, and region 12's own areas teach
+
+The 2026-12-05 content audit counted about 70 activities in each of regions 1 to 4, about 45 in regions 5 to 8 and
+about 35 in regions 9 to 11, and no lessons in region 12's Zeitenweg, Kanalviertel and Katakomben (their lessons were
+all in Sternheim). `german_extras` skips German-only maps, so regions 9 to 12 had no route trainers, word quizzes,
+sorts or sparring at all. Feature `fill-out-regions-9-to-12` (now "Fill out regions 5 to 12"), stories
+`lessons-in-region-12-s-own-areas`, `more-trainers-sparring-word-quizzes-and-sorts-in-regions-5-to-12` and
+`sentence-tables-in-the-late-caves`.
+
+- The generator's new `german_late_content.py` (project files, run by `german_maps.all_maps()` after
+  `german_density`) adds, in each region's own language (German with English glosses in regions 5 and 6, German only
+  from region 7): two route trainers on every outdoor area with wild monsters in regions 5 to 8 and three in regions 9
+  to 12; two trainers and a sentence table in every cave, placed in front of its dark tiles so the darkness still
+  hides only the cave's master; two sparring partners in every inn; a word quiz on lexicon words of the area's monster
+  topics at the region's word levels (bands 2 to 3 in regions 5 and 6, 3 to 4 in 7 and 8, 4 to 5 from 9) on every
+  outdoor area with wild monsters, with a meaning sort beside it from region 9; and an article sort on lexicon nouns
+  in every town.
+- Region 12's own areas get five C2.2 lessons and a sentence table on them: claims with sollen and wollen (with laut
+  and zufolge), conditions without wenn, word building, the old Konjunktiv II forms (käme, gäbe, stünde, hülfe) and zu
+  with the past infinitive (plus sein and haben with zu).
+- In all: 72 trainer battles, 16 word quizzes, 16 sorts, 5 lessons and 9 sentence tables. Regions 9 to 11 go from about
+  35 activities each to 51, and regions 5 to 8 from about 45 to 55 to 62.
+- Every person and challenge is new, with a new id; nothing existing changes except where the generator moves
+  bushes, boulders and items lying about to make room. Old saves load.
+
+**Why:** each region is half a CEFR level, and the step from B1 to C2 is bigger than from A1 to A2, so the late game
+should not be the thinnest part. Not reviewed by Dean: the counts per area, the word levels the quizzes draw from, and
+the region 12 topics. The grammar the audit found late in regions 4 to 6 is a separate change.
+
+## D-433: Every lexicon word has a job, and mastering a topic pays at each quarter
+
+Dean (2026-12-05): a player should be able to master the whole lexicon, about 10,500 words, and it should be rewarding.
+
+- **Wörterbuch jobs.** After the last badge (`won:gym-vesper`) every town board posts jobs for Das Große Sternheimer
+  Wörterbuch, from the lexicon words no other job uses (about 8,400). Each topic belongs to the town that fits it
+  (Kleidung and Zuhause in Nadelstadt, Zeit in Uhrenberg, Essen in Gastheim, Wissen and Stadt in Sternheim, ...). A
+  stack is about 30 words, common words first (the frequency list), and a town's topics take turns, so its board's six
+  shown jobs mix them. Jobs are generated (`collector/tools/german_lexicon_rest.py`) and their stacks frozen, so they
+  don't move when other boards change.
+- **Milestones.** A pack type `Milestone` (topic, share, lines, title, reward) and the flag `milestone:<id>`. A word
+  counts once its landings reached mastery, so a review coming due doesn't take a milestone back. Back in the world, a
+  milestone reached is announced in a dialog and paid: 25% coins and Goldbrezeln, 50% a Meisternetz, 75% a keepsake
+  page of the dictionary, 100% a piece of clothing and a title ("Meisterbrief: Tiere"). The whole lexicon has its own
+  four, the last a Sternenmantel and the title "Großer Meisterbrief des Wortschatzes"; its flag
+  (`milestone:lexikon-100`) is what the word-building mythic can wait for.
+- The player card shows how much of the lexicon is mastered and the best title earned (the whole lexicon's before a
+  topic's).
+
+**Why:** with every word in some job and a reward at each quarter of a topic, the whole lexicon is always in reach and
+progress shows. Not reviewed by Dean: the town for each topic, stacks of 30, the rewards and the titles, and that the
+Wörterbuch jobs wait for the last badge.

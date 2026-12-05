@@ -1,0 +1,723 @@
+ContentLibrary :: import ContentLibrary;
+EncounterKind :: import EncounterKind;
+Growth :: import Growth;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+Jobs :: import Jobs;
+Math :: import standard:::Math;
+MoveChecks :: import MoveChecks;
+Pack :: import Pack;
+RoutePoint :: import RoutePoint;
+RuleSets :: import RuleSets;
+TileKind :: import TileKind;
+TileMap :: import TileMap;
+Wardrobe :: import Wardrobe;
+
+// Holds the sorts by meaning (`sortsByMeaning` in a sort's parameters) to the pack's meaning-sort rules
+// (contract/pack.nyx): each item has a `meaning`, is a kind the pack allows or one it names, isn't one the pack lists as
+// fitting more than one bin, and goes in the same bin in every sort it is checked against. One check is kept across a
+// pack's sorts so that last rule can compare them.
+MeaningSortCheck :: class {
+public:
+    binsByText~ Dictionary<string, string> = {};
+
+    Check~: (owner: string, parameters: Json:::Value, pack: Pack) -> Array<string> {
+        problems~ Array<string> = [];
+        guard JsonRead:::Flag(parameters, "sortsByMeaning", false) return problems;
+        for item in JsonRead:::Objects(parameters, "items") {
+            text := JsonRead:::Text(item, "text", "");
+            bin := JsonRead:::Text(item, "bin", "");
+            kind := JsonRead:::Text(item, "kind", "");
+            itemOwner := `${owner}: '${text}'`;
+            if JsonRead:::Text(item, "meaning", "") == "" {
+                problems.add(`${itemOwner} has no meaning to sort it by`);
+            }
+            if pack.meaningSortKinds.length() > 0 && !pack.meaningSortKinds.contains(kind) && !pack.meaningSortAlsoAllowed.contains(text) {
+                problems.add(`${itemOwner} is a ${kind == "" ? "word of no kind" : kind}, which a sort by meaning can't place`);
+            }
+            if pack.meaningSortAmbiguous.contains(text) {
+                problems.add(`${itemOwner} fits more than one bin`);
+            }
+            if !binsByText.containsKey(text) {
+                binsByText[text] = bin;
+            } else if binsByText[text] != bin {
+                problems.add(`${itemOwner} goes in ${bin} here and in ${binsByText[text]} elsewhere`);
+            }
+        }
+        return problems;
+    }
+}
+
+// Checks that a pack's files point at each other correctly: every id a file names exists, every challenge's rule set is
+// one the game knows, and every map has a spawn tile it can stand on. It also checks that every multiple-choice list a
+// file writes (`choices` in a challenge's questions or an action's questions) offers at least FEWEST_CHOICES, so no
+// question can be won by guessing among one or two, and holds every sort by meaning to the pack's rules
+// (MeaningSortCheck). It also checks that no outdoor area's shade turns pure black (ShadeProblem), and that a pack's
+// world map places every outdoor area once and nothing else. The game warns about each problem once at start and keeps
+// going, so one broken reference doesn't stop a writer trying the rest of their content.
+ContentCheck :: namespace {
+    FEWEST_CHOICES :: 4;
+    GAME_NAME :: "lexifera";
+    GLOSS_KEYS :: ["english", "meaning", "description", "en"];
+    SHADE_ALBEDO :: 0.4f;
+
+    // The onboarding schedule (contract/introduction.nyx): every introduction opens something with a known prefix, one
+    // that opens on its own has a card to show, and no two share an order.
+    IntroductionProblems :: (library: ContentLibrary) -> Array<string> {
+        problems~ Array<string> = [];
+        orders~ Array<i32> = [];
+        for introduction in library.ReadIntroductions() {
+            owner := `introduction ${introduction.id}`;
+            if introduction.title == "" {
+                problems.add(`${owner} has no title`);
+            }
+            if introduction.automatic && introduction.pages.length() == 0 {
+                problems.add(`${owner} opens on its own but has no pages to show`);
+            }
+            if orders.contains(introduction.order) {
+                problems.add(`${owner} shares its order ${introduction.order:d} with another introduction`);
+            }
+            orders.add(introduction.order);
+            for key in introduction.opens {
+                if !key.startsWith("question:") && !key.startsWith("shape:") && !key.startsWith("feature:") {
+                    problems.add(`${owner} opens '${key}', which isn't a question:, shape: or feature: key`);
+                }
+            }
+        }
+        return problems;
+    }
+
+    Problems :: (library: ContentLibrary) -> Array<string> {
+        problems~ Array<string> = [];
+        pack := library.ReadPack();
+        if !library.Has("Area", pack.startAreaId) {
+            problems.add(`pack: start area '${pack.startAreaId}' doesn't exist`);
+        }
+        for definitionId in pack.startingCollection {
+            if !library.Has("Definition", definitionId) {
+                problems.add(`pack: starting definition '${definitionId}' doesn't exist`);
+            }
+        }
+        worldMap := library.ReadWorldMap();
+        placed~ Array<string> = [];
+        for place in worldMap.places {
+            if !library.Has("Area", place.areaId) {
+                problems.add(`world map: place '${place.areaId}' isn't an area`);
+            }
+            if placed.contains(place.areaId) {
+                problems.add(`world map: '${place.areaId}' is placed twice`);
+            }
+            placed.add(place.areaId);
+        }
+        vaultAreaId := library.ReadMemoryVault()?.areaId ?? "";
+        for areaId in library.IdsOf("Area") {
+            guard area := library.FindArea(areaId) continue;
+            if library.RawAtPath(area.mapPath) == null {
+                problems.add(`area ${areaId}: map '${area.mapPath}' doesn't exist`);
+                continue;
+            }
+            guard map := library.FindTileMap(area.mapPath) continue;
+            if worldMap.places.length() > 0 && !map.indoors && !placed.contains(areaId) {
+                problems.add(`world map: outdoor area ${areaId} isn't placed on it`);
+            }
+            if area.gateId != "" && !library.Has("Gate", area.gateId) {
+                problems.add(`area ${areaId}: gate '${area.gateId}' doesn't exist`);
+            }
+            if map.TileAt(map.spawnX, map.spawnZ).kind == TileKind:::Wall {
+                problems.add(`map ${area.mapPath}: the spawn tile is a wall`);
+            }
+            if problem := ShadeProblem(area.mapPath, map) {
+                problems.add(problem);
+            }
+            for entry in map.legend {
+                if entry.kind == TileKind:::Zone && area.FindZone(entry.zoneId) == null {
+                    problems.add(`map ${area.mapPath}: zone '${entry.zoneId}' isn't in area ${areaId}`);
+                }
+                if entry.kind == TileKind:::Exit && !library.Has("Area", entry.toAreaId) && entry.toAreaId != vaultAreaId {
+                    problems.add(`map ${area.mapPath}: exit to '${entry.toAreaId}', which doesn't exist`);
+                }
+                if entry.kind == TileKind:::Gate && !library.Has("Gate", entry.gateId) {
+                    problems.add(`map ${area.mapPath}: gate '${entry.gateId}' doesn't exist`);
+                }
+            }
+            for character in map.characters {
+                if character.dialogId != "" && !library.Has("Dialog", character.dialogId) {
+                    problems.add(`map ${area.mapPath}: ${character.id}'s dialog '${character.dialogId}' doesn't exist`);
+                }
+                if character.dialogId == "" && character.challengeId == "" {
+                    problems.add(`map ${area.mapPath}: ${character.id} has nothing to say`);
+                }
+                if character.challengeId != "" && !library.Has("Challenge", character.challengeId) {
+                    problems.add(`map ${area.mapPath}: ${character.id}'s challenge '${character.challengeId}' doesn't exist`);
+                }
+                if character.afterDialogId != "" && !library.Has("Dialog", character.afterDialogId) {
+                    problems.add(`map ${area.mapPath}: ${character.id}'s dialog '${character.afterDialogId}' doesn't exist`);
+                }
+                if map.TileAt(character.x, character.z).kind == TileKind:::Wall {
+                    problems.add(`map ${area.mapPath}: ${character.id} stands on a wall`);
+                }
+                if area.haven && character.challengeId != "" {
+                    if challenge := library.FindChallenge(character.challengeId) {
+                        if challenge.ruleSetId == pack.battleRuleSetId {
+                            problems.add(`map ${area.mapPath}: ${character.id} starts a battle in ${areaId}, a haven where nobody fights`);
+                        }
+                    }
+                }
+            }
+            for pickup in map.pickups {
+                if !library.Has("Item", pickup.itemId) {
+                    problems.add(`map ${area.mapPath}: pickup ${pickup.id}'s item '${pickup.itemId}' doesn't exist`);
+                }
+                tile := map.TileAt(pickup.x, pickup.z);
+                if tile.kind != TileKind:::Floor && tile.kind != TileKind:::Zone {
+                    problems.add(`map ${area.mapPath}: pickup ${pickup.id} at ${pickup.x:d},${pickup.z:d} isn't on floor or grass`);
+                }
+            }
+            extras := library.ExtrasFor(area.mapPath);
+            bikeTiles~ Array<RoutePoint> = extras.ramps;
+            for ledge in extras.ledges {
+                bikeTiles.add(ledge);
+            }
+            for tile in bikeTiles {
+                if map.TileAt(tile.x, tile.z).needs != ContentLibrary:::BIKE_NEED {
+                    problems.add(`map ${area.mapPath}: the bike tile at ${tile.x:d},${tile.z:d} couldn't be laid (off the map, or no symbol left)`);
+                }
+            }
+            for sign in map.signs {
+                if map.TileAt(sign.x, sign.z).kind != TileKind:::Wall {
+                    problems.add(`map ${area.mapPath}: the sign at ${sign.x:d},${sign.z:d} isn't on a wall tile`);
+                }
+            }
+            if map.heights.length() > 0 && map.heights.length() != map.Height() {
+                problems.add(`map ${area.mapPath}: ${map.heights.length():d} rows of heights for ${map.Height():d} rows of tiles`);
+            }
+            for row in map.heights {
+                if row.length() != map.Width() {
+                    problems.add(`map ${area.mapPath}: a row of heights is ${row.length():d} tiles wide, not ${map.Width():d}`);
+                    break;
+                }
+            }
+            for entry in map.legend {
+                if entry.kind == TileKind:::Exit {
+                    guard target := library.FindArea(entry.toAreaId) continue;
+                    guard targetMap := library.FindTileMap(target.mapPath) continue;
+                    if targetMap.TileAt(entry.toX, entry.toZ).kind == TileKind:::Wall {
+                        problems.add(`map ${area.mapPath}: exit '${entry.symbol}' lands on a wall in ${entry.toAreaId} at ${entry.toX:d},${entry.toZ:d}`);
+                    }
+                    if !map.indoors && !targetMap.indoors {
+                        guard tile := map.FindSymbol(entry.symbol) continue;
+                        here := map.LevelAt(tile.x, tile.z);
+                        there := targetMap.LevelAt(entry.toX, entry.toZ);
+                        if here - there > 1 || there - here > 1 {
+                            problems.add(`map ${area.mapPath}: exit '${entry.symbol}' at level ${here:d} lands at level ${there:d} in ${entry.toAreaId}`);
+                        }
+                    }
+                }
+            }
+            for zone in area.zones {
+                for entry in zone.table {
+                    typeName := when entry.kind <EncounterKind> {
+                        (Wild || Collect) -> "Definition",
+                        Battle -> "Challenge",
+                        Dialog -> "Dialog"
+                    };
+                    if !library.Has(typeName, entry.targetId) {
+                        problems.add(`area ${areaId}, zone ${zone.id}: ${typeName} '${entry.targetId}' doesn't exist`);
+                    }
+                    if entry.kind != EncounterKind:::Battle && entry.kind != EncounterKind:::Dialog && entry.maxLevel > Growth:::MAXIMUM_LEVEL {
+                        problems.add(`area ${areaId}, zone ${zone.id}: '${entry.targetId}' comes at Lv ${entry.maxLevel:d}, above the level cap`);
+                    }
+                }
+            }
+        }
+        meaningSorts ~= new MeaningSortCheck();
+        for challengeId in library.IdsOf("Challenge") {
+            guard challenge := library.FindChallenge(challengeId) continue;
+            if RuleSets:::Find(challenge.ruleSetId) == null {
+                problems.add(`challenge ${challengeId}: rule set '${challenge.ruleSetId}' isn't one this game knows`);
+            }
+            guard parameters := challenge.parameters continue;
+            for question in JsonRead:::Objects(parameters, "questions") {
+                if problem := ChoicesProblem(`challenge ${challengeId}`, question) {
+                    problems.add(problem);
+                }
+            }
+            for problem in meaningSorts.Check(`challenge ${challengeId}`, parameters, pack) {
+                problems.add(problem);
+            }
+            for opponent in JsonRead:::Objects(parameters, "opponents") {
+                opponentId := JsonRead:::Text(opponent, "definitionId", "");
+                if !library.Has("Definition", opponentId) {
+                    problems.add(`challenge ${challengeId}: opponent '${opponentId}' doesn't exist`);
+                }
+                opponentLevel := JsonRead:::Whole(opponent, "level", 1);
+                if opponentLevel > Growth:::MAXIMUM_LEVEL {
+                    problems.add(`challenge ${challengeId}: opponent '${opponentId}' is Lv ${opponentLevel:d}, above the level cap`);
+                }
+            }
+        }
+        if pack.moveCheckId != "" && MoveChecks:::Find(pack.moveCheckId) == null {
+            problems.add(`pack: move check '${pack.moveCheckId}' isn't one this game knows`);
+        }
+        for definitionId in library.IdsOf("Definition") {
+            guard definition := library.FindDefinition(definitionId) continue;
+            for learned in definition.learnset {
+                if !library.Has("Action", learned.actionId) {
+                    problems.add(`definition ${definitionId}: action '${learned.actionId}' doesn't exist`);
+                }
+                if learned.level > Growth:::MAXIMUM_LEVEL {
+                    problems.add(`definition ${definitionId}: '${learned.actionId}' comes at Lv ${learned.level:d}, above the level cap`);
+                }
+            }
+            if definition.evolvesTo != "" && definition.evolveLevel > Growth:::MAXIMUM_LEVEL {
+                problems.add(`definition ${definitionId}: evolves at Lv ${definition.evolveLevel:d}, above the level cap`);
+            }
+            if definition.evolvesTo != "" && !library.Has("Definition", definition.evolvesTo) {
+                problems.add(`definition ${definitionId}: evolves to '${definition.evolvesTo}', which doesn't exist`);
+            }
+        }
+        for stack in pack.startingItems {
+            if !library.Has("Item", stack.itemId) {
+                problems.add(`pack: starting item '${stack.itemId}' doesn't exist`);
+            }
+        }
+        for gateId in library.IdsOf("Gate") {
+            guard gate := library.FindGate(gateId) continue;
+            if !library.Has("Challenge", gate.challengeId) {
+                problems.add(`gate ${gateId}: challenge '${gate.challengeId}' doesn't exist`);
+            }
+            if gate.unlocksAreaId != "" && !library.Has("Area", gate.unlocksAreaId) {
+                problems.add(`gate ${gateId}: unlocks '${gate.unlocksAreaId}', which doesn't exist`);
+            }
+        }
+        for dialogId in library.IdsOf("Dialog") {
+            guard dialog := library.FindDialog(dialogId) continue;
+            for effect in dialog.effects {
+                if effect.kind == "startChallenge" && !library.Has("Challenge", effect.challengeId) {
+                    problems.add(`dialog ${dialogId}: challenge '${effect.challengeId}' doesn't exist`);
+                }
+                if effect.kind == "collect" && !library.Has("Definition", effect.definitionId) {
+                    problems.add(`dialog ${dialogId}: definition '${effect.definitionId}' doesn't exist`);
+                }
+                if effect.kind == "giveItem" && !library.Has("Item", effect.itemId) {
+                    problems.add(`dialog ${dialogId}: item '${effect.itemId}' doesn't exist`);
+                }
+                if effect.kind == "giveGarment" && !library.Has("Garment", effect.itemId) {
+                    problems.add(`dialog ${dialogId}: garment '${effect.itemId}' doesn't exist`);
+                }
+                if effect.kind == "introduce" && !library.Has("Introduction", effect.introductionId) {
+                    problems.add(`dialog ${dialogId}: introduction '${effect.introductionId}' doesn't exist`);
+                }
+                for itemId in effect.itemIds {
+                    if !library.Has("Item", itemId) {
+                        problems.add(`dialog ${dialogId}: shop item '${itemId}' doesn't exist`);
+                    }
+                }
+            }
+        }
+        for problem in IntroductionProblems(library) {
+            problems.add(problem);
+        }
+        for problem in JobProblems(library) {
+            problems.add(problem);
+        }
+        for problem in GarmentProblems(library) {
+            problems.add(problem);
+        }
+        for problem in GameNameProblems(library) {
+            problems.add(problem);
+        }
+        for problem in MilestoneProblems(library) {
+            problems.add(problem);
+        }
+        actionCount := library.CountOf("Action");
+        for index~ i32 = 0; index < actionCount; index++ {
+            actionId := library.IdOfAt("Action", index);
+            guard action := library.Raw("Action", actionId) continue;
+            for question in JsonRead:::Objects(action, "questions") {
+                if problem := ChoicesProblem(`action ${actionId}`, question) {
+                    problems.add(problem);
+                }
+            }
+        }
+        for extrasId in library.IdsOf("MapExtras") {
+            guard value := library.Raw("MapExtras", extrasId) continue;
+            mapPath := JsonRead:::Text(value, "mapPath", "");
+            if library.RawAtPath(mapPath) == null {
+                problems.add(`extras ${extrasId}: map '${mapPath}' doesn't exist`);
+            }
+        }
+        for problem in VaultProblems(library) {
+            problems.add(problem);
+        }
+        return problems;
+    }
+
+    OpenTiles :: (tiles: string) -> bool {
+        for index~ i32 = 0; index < tiles.length(); index++ {
+            tile := tiles.substring(index, 1);
+            if tile != "." && tile != "r" {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The memory vault's settings and room templates: where it leads back to, the items it gives, what its shop sells,
+    // and rooms that are squares with a middle row and column of floor and rug (where the doors open) and every spot a
+    // floor needs.
+    VaultProblems :: (library: ContentLibrary) -> Array<string> {
+        problems~ Array<string> = [];
+        guard vault := library.ReadMemoryVault() return problems;
+        if vault.areaId == "" || library.Has("Area", vault.areaId) {
+            problems.add(`vault: its area '${vault.areaId}' must be a new id, which the vault builds`);
+        }
+        if !library.Has("Area", vault.exitAreaId) {
+            problems.add(`vault: exit area '${vault.exitAreaId}' doesn't exist`);
+        }
+        for itemId in vault.chestItemIds {
+            if !library.Has("Item", itemId) {
+                problems.add(`vault: chest item '${itemId}' doesn't exist`);
+            }
+        }
+        for reward in vault.stampRewards {
+            if !library.Has("Item", reward.itemId) {
+                problems.add(`vault: stamp reward '${reward.itemId}' doesn't exist`);
+            }
+        }
+        for offer in vault.offers {
+            kindType := when offer.kind {
+                "monster" -> "Definition",
+                "item" -> "Item",
+                "garment" -> "Garment",
+                default -> ""
+            };
+            if kindType == "" {
+                problems.add(`vault: shop offer '${offer.id}' is a '${offer.kind}', not an item, a garment or a monster`);
+            } else if !library.Has(kindType, offer.id) {
+                problems.add(`vault: shop offer ${offer.kind} '${offer.id}' doesn't exist`);
+            }
+            if offer.price <= 0 {
+                problems.add(`vault: shop offer '${offer.id}' has no price`);
+            }
+        }
+        if vault.ruleSetId == "" {
+            problems.add("vault: it has no rule set");
+        }
+        if vault.lights.length() == 0 {
+            problems.add("vault: it has no lights");
+        }
+        templates := library.ReadRoomTemplates();
+        if templates.length() == 0 {
+            problems.add("vault: there are no room templates");
+        }
+        for template in templates {
+            size := template.rows.length();
+            if size < 5 || size % 2 == 0 {
+                problems.add(`room ${template.id}: it is ${size:d} rows, not an odd number of at least 5`);
+                continue;
+            }
+            middle := size / 2;
+            joined~ string = "";
+            for z~ i32 = 0; z < size; z++ {
+                row := template.rows[z];
+                if row.codePointCount() != size {
+                    problems.add(`room ${template.id}: row ${z:d} is ${row.codePointCount():d} tiles wide, not ${size:d}`);
+                    break;
+                }
+                joined = `${joined}${row}`;
+                if !OpenTiles(z == middle ? row : row.substring(middle, 1)) {
+                    problems.add(`room ${template.id}: its middle row and column must be only floor and rug`);
+                    break;
+                }
+            }
+            for spot in ["c", "s"] {
+                if joined.indexOf(spot, 0) < 0 {
+                    problems.add(`room ${template.id}: it has no '${spot}' spot`);
+                }
+            }
+            memorySpots := joined.split("m").length() - 1;
+            if memorySpots < vault.memoriesPerRoom {
+                problems.add(`room ${template.id}: it has ${memorySpots:d} memory spots, not ${vault.memoriesPerRoom:d}`);
+            }
+        }
+        return problems;
+    }
+
+    // The notice boards' jobs (contract/job.nyx): each is on a board a dialog opens, has words, and every word is a lexicon
+    // word no harder than the job's band, in no other job; its practice's rule set and its rewards' items exist. A board a
+    // dialog opens has jobs. A job's tasks have a prompt, two choices or more with the answer among them, land only the
+    // job's words, and come with something to read.
+    // Every piece of clothing is worn in a known slot, in a hex colour with a German colour word, and has a German name
+    // with its article. At most one starter piece per slot is worn at the start, and a pack with clothing gives a new
+    // player hair, a top and something for their legs.
+    GarmentProblems :: (library: ContentLibrary) -> Array<string> {
+        problems~ Array<string> = [];
+        garmentIds := library.IdsOf("Garment");
+        guard garmentIds.length() > 0 return problems;
+        wornAtStart~ Dictionary<string, string> = {};
+        for garmentId in garmentIds {
+            guard garment := library.FindGarment(garmentId) continue;
+            if !Wardrobe:::Slots().contains(garment.slot) {
+                problems.add(`garment ${garmentId}: slot '${garment.slot}' isn't one of hair, head, neck, top, legs or feet`);
+            }
+            if garment.colour.length() != 6 {
+                problems.add(`garment ${garmentId}: colour '${garment.colour}' isn't six hex digits`);
+            }
+            if garment.colourWord == "" {
+                problems.add(`garment ${garmentId}: it has no German colour word`);
+            }
+            if garment.article != "der" && garment.article != "die" && garment.article != "das" {
+                problems.add(`garment ${garmentId}: article '${garment.article}' isn't der, die or das`);
+            }
+            if garment.plural && garment.article != "die" {
+                problems.add(`garment ${garmentId}: a plural's article is die, not '${garment.article}'`);
+            }
+            if garment.displayName == "" || garment.english == "" {
+                problems.add(`garment ${garmentId}: it needs its German name and its English`);
+            }
+            if garment.wornAtStart && !garment.starter {
+                problems.add(`garment ${garmentId}: it is worn at the start but isn't a starter piece`);
+            }
+            if garment.wornAtStart {
+                if wornAtStart.containsKey(garment.slot) {
+                    problems.add(`garment ${garmentId}: ${wornAtStart[garment.slot]} is already worn at the start in slot '${garment.slot}'`);
+                } else {
+                    wornAtStart[garment.slot] = garmentId;
+                }
+            }
+        }
+        for slot in Wardrobe:::Slots() {
+            if Wardrobe:::IsAlwaysFilled(slot) && !wornAtStart.containsKey(slot) {
+                problems.add(`garments: nothing is worn at the start in slot '${slot}', which is never empty`);
+            }
+        }
+        for jobId in library.IdsOf("Job") {
+            guard job := library.FindJob(jobId) continue;
+            for garmentId in [job.reward.garmentId, job.masteredReward.garmentId] {
+                if garmentId != "" && !library.Has("Garment", garmentId) {
+                    problems.add(`job ${jobId}: reward garment '${garmentId}' doesn't exist`);
+                }
+            }
+        }
+        return problems;
+    }
+
+    // Every milestone names a lexicon topic (or "" for the whole lexicon), a share above 0 and at most 1, and rewards
+    // that exist; no two milestones of one topic share a share.
+    MilestoneProblems :: (library: ContentLibrary) -> Array<string> {
+        problems~ Array<string> = [];
+        seen~ Array<string> = [];
+        for milestoneId in library.IdsOf("Milestone") {
+            guard milestone := library.FindMilestone(milestoneId) continue;
+            owner := `milestone ${milestoneId}`;
+            if milestone.topic != "" && library.PoolSize(milestone.topic) == 0 {
+                problems.add(`${owner}: topic '${milestone.topic}' has no lexicon words`);
+            }
+            if milestone.share <= 0.0f || milestone.share > 1.0f {
+                problems.add(`${owner}: its share must be above 0 and at most 1`);
+            }
+            key := `${milestone.topic}@${milestone.share:.3f}`;
+            if seen.contains(key) {
+                problems.add(`${owner}: another milestone of '${milestone.topic}' has the same share`);
+            }
+            seen.add(key);
+            if milestone.reward.itemId != "" && !library.Has("Item", milestone.reward.itemId) {
+                problems.add(`${owner}: reward item '${milestone.reward.itemId}' doesn't exist`);
+            }
+            if milestone.reward.garmentId != "" && !library.Has("Garment", milestone.reward.garmentId) {
+                problems.add(`${owner}: reward garment '${milestone.reward.garmentId}' doesn't exist`);
+            }
+            if milestone.lines.length() == 0 {
+                problems.add(`${owner}: it has no lines to announce it`);
+            }
+        }
+        return problems;
+    }
+
+    JobProblems :: (library: ContentLibrary) -> Array<string> {
+        problems~ Array<string> = [];
+        boards~ Array<string> = [];
+        for dialogId in library.IdsOf("Dialog") {
+            guard dialog := library.FindDialog(dialogId) continue;
+            for effect in dialog.effects {
+                guard effect.kind == "jobs" continue;
+                if !boards.contains(effect.boardId) {
+                    boards.add(effect.boardId);
+                }
+                if library.ReadJobs(effect.boardId).length() == 0 {
+                    problems.add(`dialog ${dialogId}: board '${effect.boardId}' has no jobs`);
+                }
+            }
+        }
+        solvedFlags~ Array<string> = [];
+        for dialogId in library.IdsOf("Dialog") {
+            guard dialog := library.FindDialog(dialogId) continue;
+            for effect in dialog.effects {
+                if effect.kind == "setFlag" && effect.flag.startsWith("job:solved:") {
+                    solvedFlags.add(effect.flag);
+                }
+            }
+        }
+        jobOfWord~ Dictionary<string, string> = {};
+        for jobId in library.IdsOf("Job") {
+            guard job := library.FindJob(jobId) continue;
+            owner := `job ${jobId}`;
+            if job.title == "" {
+                problems.add(`${owner} has no title`);
+            }
+            if !boards.contains(job.board) {
+                problems.add(`${owner}: no dialog opens its board '${job.board}'`);
+            }
+            if job.words.length() == 0 {
+                problems.add(`${owner} has no words`);
+            }
+            if job.payShare <= 0.0f || job.payShare > 1.0f {
+                problems.add(`${owner}: its pay share must be above 0 and at most 1`);
+            }
+            if RuleSets:::Find(job.practiceRuleSetId) == null {
+                problems.add(`${owner}: practice rule set '${job.practiceRuleSetId}' isn't one the game knows`);
+            }
+            for itemId in [job.reward.itemId, job.masteredReward.itemId] {
+                if itemId != "" && !library.Has("Item", itemId) {
+                    problems.add(`${owner}: reward item '${itemId}' doesn't exist`);
+                }
+            }
+            for wordId in job.words {
+                if !library.IsPoolWord(wordId) {
+                    problems.add(`${owner}: '${wordId}' isn't a lexicon word`);
+                    continue;
+                }
+                band := library.PoolWordLevel(wordId);
+                if band > job.maximumBand {
+                    problems.add(`${owner}: '${wordId}' is band ${band:d}, harder than the job's ${job.maximumBand:d}`);
+                }
+                if jobOfWord.containsKey(wordId) {
+                    problems.add(`${owner}: '${wordId}' is in job ${jobOfWord[wordId]} too`);
+                }
+                jobOfWord[wordId] = jobId;
+            }
+            for index~ i32 = 0; index < job.tasks.length(); index++ {
+                task := job.tasks[index];
+                number := index + 1;
+                where := `${owner} task ${number:d}`;
+                if task.prompt == "" {
+                    problems.add(`${where} has no prompt`);
+                }
+                if task.choices.length() < 2 {
+                    problems.add(`${where} needs at least two choices`);
+                }
+                if task.answerIndex < 0 || task.answerIndex >= task.choices.length() {
+                    problems.add(`${where}: its answer ${task.answerIndex:d} isn't one of its choices`);
+                }
+                for wordId in task.words {
+                    if !job.words.contains(wordId) {
+                        problems.add(`${where}: '${wordId}' isn't one of the job's words`);
+                    }
+                }
+            }
+            if Jobs:::NeedsSolving(job) && job.reading.length() == 0 {
+                problems.add(`${owner} has to be solved but has nothing to read`);
+            }
+            if job.solvedInWorld && !solvedFlags.contains(Jobs:::SolvedFlag(job)) {
+                problems.add(`${owner}: no dialog sets ${Jobs:::SolvedFlag(job)}, so it can't be solved`);
+            }
+        }
+        return problems;
+    }
+
+    // The game's own name never stands for a word: a meaning, an English gloss or a description that says "Lexifera"
+    // is text a rename overwrote (der Sammler once meant "Lexifera" instead of "the collector").
+    GameNameProblems :: (library: ContentLibrary) -> Array<string> {
+        problems~ Array<string> = [];
+        for typeName in ["Action", "Definition", "Challenge", "Item", "Garment", "Dialog", "Job"] {
+            for id in library.IdsOf(typeName) {
+                guard value := library.Raw(typeName, id) continue;
+                for problem in GameNameIn(`${typeName.toLower()} ${id}`, "", value) {
+                    problems.add(problem);
+                }
+            }
+        }
+        return problems;
+    }
+
+    GameNameIn :: (owner: string, key: string, value: Json:::Value) -> Array<string> {
+        problems~ Array<string> = [];
+        if Json:::isString(value) {
+            if GLOSS_KEYS.contains(key) && Json:::asString(value).toLower().contains(GAME_NAME) {
+                problems.add(`${owner}: its ${key} "${Json:::asString(value)}" names the game, not a word`);
+            }
+            return problems;
+        }
+        if Json:::isArray(value) {
+            for index~ i32 = 0; index < Json:::size(value); index++ {
+                for problem in GameNameIn(owner, key, Json:::at(value, index)) {
+                    problems.add(problem);
+                }
+            }
+            return problems;
+        }
+        guard Json:::isObject(value) return problems;
+        for name in Json:::keys(value) {
+            guard entry := Json:::get(value, name) continue;
+            for problem in GameNameIn(owner, name, entry) {
+                problems.add(problem);
+            }
+        }
+        return problems;
+    }
+
+    // What MeaningSortCheck says about one more sort's `parametersText` (JSON), checked after every sort in the pack, so
+    // a test can show the check refuses what it should without a broken sort in any pack.
+    MeaningSortProbe :: (library: ContentLibrary, parametersText: string) -> Array<string> {
+        pack := library.ReadPack();
+        meaningSorts ~= new MeaningSortCheck();
+        for challengeId in library.IdsOf("Challenge") {
+            guard challenge := library.FindChallenge(challengeId) continue;
+            guard parameters := challenge.parameters continue;
+            meaningSorts.Check(`challenge ${challengeId}`, parameters, pack);
+        }
+        return meaningSorts.Check("probe", Json:::parseString(parametersText), pack);
+    }
+
+    // A problem when `question` lists choices but fewer than FEWEST_CHOICES of them. A question without `choices` (a
+    // sort bin, a sentence to build) isn't multiple choice and has nothing to check.
+    ChoicesProblem :: (owner: string, question: Json:::Value) -> string? {
+        choices := JsonRead:::TextList(question, "choices");
+        guard choices.length() > 0 && choices.length() < FEWEST_CHOICES return null;
+        prompt := JsonRead:::Text(question, "sentence", JsonRead:::Text(question, "prompt", ""));
+        return `${owner}: "${prompt}" offers ${choices.length():d} choices, not ${FEWEST_CHOICES:d}`;
+    }
+
+    // Out of the sun, the ground of an outdoor area is lit by its sky alone (world/area-atmosphere.nyx). The colour grade
+    // then scales each channel away from middle grey by the look's contrast, so everything darker than its black point,
+    // 0.5 - 0.5 / contrast in linear light, comes out pure black. A night area with a dark sky and the default contrast
+    // turns its shadows into black holes (Kanalviertel's arrival was one). The shade is measured as a mid-grey ground,
+    // SHADE_ALBEDO, under the sky's brightness and the look's exposure. Dark areas (caves) are lit differently and skipped.
+    ShadeProblem :: (mapPath: string, map: TileMap) -> string? {
+        guard !map.indoors && !map.look.dark return null;
+        blackPoint := 0.5f - 0.5f / map.look.contrast;
+        shade := SkyBrightness(map.look.sky) * SHADE_ALBEDO * map.look.exposure;
+        guard shade < blackPoint return null;
+        return `map ${mapPath}: its sky lights the shade to ${shade:.3f}, under the black point ${blackPoint:.3f} of contrast ${map.look.contrast:.2f}, so shade shows as pure black; lower the look's contrast`;
+    }
+
+    // The brightness (relative luminance, in linear light) of a "RRGGBB" colour.
+    SkyBrightness :: (color: string) -> f32 {
+        guard color.length() == 6 return 1.0f;
+        red := LinearChannel(color.substring(0, 2));
+        green := LinearChannel(color.substring(2, 2));
+        blue := LinearChannel(color.substring(4, 2));
+        return 0.2126f * red + 0.7152f * green + 0.0722f * blue;
+    }
+
+    LinearChannel :: (pair: string) -> f32 {
+        digits := "0123456789ABCDEF0123456789abcdef";
+        high := digits.indexOf(pair.substring(0, 1), 0);
+        low := digits.indexOf(pair.substring(1, 1), 0);
+        guard high >= 0 && low >= 0 return 1.0f;
+        encoded := f32(high % 16 * 16 + low % 16) / 255.0f;
+        guard encoded > 0.04045f return encoded / 12.92f;
+        return Math:::pow((encoded + 0.055f) / 1.055f, 2.4f);
+    }
+}

@@ -1,0 +1,49 @@
+Action :: import Action;
+AttackAsk :: import AttackAsk;
+ContentLibrary :: import ContentLibrary;
+MoveCheck :: import MoveCheck;
+MoveQuestion :: import MoveQuestion;
+RandomNumbers :: import RandomNumbers;
+
+// What a question audit found: how many questions it asked for, the fewest choices any of them offered, the prompt
+// of the first question that offered that few, and how many asked a word in its example sentence with a gap.
+QuestionAuditResult :: data {
+    asked: i32 = 0;
+    fewestChoices: i32 = 0;
+    fewestPrompt: string = "";
+    inSentence: i32 = 0;
+}
+
+// Asks the pack's move check for questions the way a battle does, over a spread of the pack's actions, and reports the
+// fewest choices any of them offered. The content check (library/content-check.nyx) covers the questions files write
+// out; this covers the ones a move check builds while the game runs, such as wrong choices picked from other words.
+// The game runs it only when LEXIFERA_QUESTION_AUDIT is set, for a test.
+QuestionAudit :: namespace {
+    WORDS_AUDITED :: 400;
+    HIGHEST_TIER :: 3;
+
+    Run :: (moveCheck: MoveCheck, library: ContentLibrary, random~ RandomNumbers) -> QuestionAuditResult {
+        result~ QuestionAuditResult = {};
+        count := library.CountOf("Action");
+        guard count > 0 return result;
+        stride := count > WORDS_AUDITED ? count / WORDS_AUDITED : 1;
+        for index~ i32 = 0; index < count; index += stride {
+            guard action := library.FindAction(library.IdOfAt("Action", index)) continue;
+            for tier~ i32 = 1; tier <= HIGHEST_TIER; tier++ {
+                result = Counted(result, moveCheck.Attack(action, AttackAsk { opened: tier, hint: 2 }, library, random));
+            }
+            result = Counted(result, moveCheck.Attack(action, AttackAsk { opened: HIGHEST_TIER, hardest: true }, library, random));
+            result = Counted(result, moveCheck.Defence(action, HIGHEST_TIER, [], library, random));
+            result = Counted(result, moveCheck.Defence(action, HIGHEST_TIER, ["sentence-meaning"], library, random));
+        }
+        return result;
+    }
+
+    Counted :: (result: QuestionAuditResult, asked: MoveQuestion?) -> QuestionAuditResult {
+        guard question := asked return result;
+        offered := question.choices.length();
+        inSentence := result.inSentence + (question.kind == "example" && question.prompt.indexOf("___", 0) >= 0 ? 1 : 0);
+        guard result.asked == 0 || offered < result.fewestChoices return { ...result, asked: result.asked + 1, inSentence: inSentence };
+        return { asked: result.asked + 1, fewestChoices: offered, fewestPrompt: question.prompt, inSentence: inSentence };
+    }
+}

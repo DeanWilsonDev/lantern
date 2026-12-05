@@ -1,0 +1,93 @@
+Item :: import Item;
+InputSettings :: import InputSettings;
+LexiferaGame :: import LexiferaGame;
+Math :: import standard:::Math;
+Screen :: import Screen;
+ShopDetailView :: import ShopDetailView;
+ShopPage :: import ShopPage;
+ShopRowView :: import ShopRowView;
+UiSound :: import UiSound;
+
+// A shop: the items a shopkeeper sells for coins. The wares are listed on the left, each with its price, and the one
+// under the cursor is shown on the right with its picture, what it is and how many the player has (modes/shop-page.nyx,
+// ui/shop-screen.chaos). Up and Down choose, Enter buys one, and Esc leaves. Buying takes its price in coins and adds it
+// to the bag; the line under the picture says what happened.
+ShopMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    shopName~ string = "";
+    items~ Array<Item> = [];
+    message~ string = "";
+    cursor~ i32 = 0;
+
+    ShopMode~: (owner~ LexiferaGame, keeper: string, itemIds: Array<string>) {
+        game = owner;
+        shopName = keeper;
+        for itemId in itemIds {
+            if item := owner.library.FindItem(itemId) {
+                items.add(item);
+            }
+        }
+        message = "What would you like?";
+    }
+
+    OnEnter~: () -> void {
+        Show();
+        game.SeeWordsIn(items.map((item: Item) -> item.displayName));
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            UiSound:::Play(UiSound:::BACK);
+            lantern:::modes:::Pop();
+            return;
+        }
+        cursor = ShopPage:::MovedCursor(cursor, items.length());
+        if items.length() > 0 && lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
+            Buy(items[Math:::clamp(cursor, 0, items.length() - 1)]);
+        }
+        Show();
+    }
+
+private:
+    Buy~: (item: Item) -> void {
+        if game.progress.coins < item.price {
+            UiSound:::Play(UiSound:::ERROR);
+            message = `You need ${item.price:d} coins for a ${item.displayName}.`;
+            return;
+        }
+        UiSound:::Play(UiSound:::SELECT);
+        game.progress.coins -= item.price;
+        game.progress.ChangeItem(item.id, 1);
+        message = `You bought a ${item.displayName}. You have ${game.progress.ItemCount(item.id):d} now.`;
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Shop);
+        game.ui.SetControls([]);
+        cursor = Math:::clamp(cursor, 0, Math:::max(items.length() - 1, 0));
+        rows~ Array<ShopRowView> = [];
+        for index~ i32 = 0; index < items.length(); index++ {
+            rows.add({
+                icon: ShopPage:::ItemIcon(items[index]),
+                label: items[index].displayName,
+                price: `${items[index].price:d}`,
+                selected: index == cursor
+            });
+        }
+        detail: ShopDetailView = items.length() == 0
+            ? { name: "Nothing for sale", notice: message }
+            : {
+                picture: ShopPage:::ItemIcon(items[cursor]),
+                name: items[cursor].displayName,
+                kind: ShopPage:::PocketOf(items[cursor]),
+                summary: game.progress.ItemCount(items[cursor].id) > 0 ? `You have ${game.progress.ItemCount(items[cursor].id):d}.` : "You have none yet.",
+                description: items[cursor].description,
+                price: `${items[cursor].price:d} coins`,
+                use: "Enter: buy one",
+                notice: message
+            };
+        game.ui.SetShop(shopName, `${game.progress.coins:d} coins`, rows, cursor, detail, ShopPage:::Hints());
+        game.SeeWordsIn([message]);
+    }
+}

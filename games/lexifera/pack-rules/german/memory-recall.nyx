@@ -1,0 +1,395 @@
+BattleChoice :: import BattleChoice;
+BattleOutcome :: import BattleOutcome;
+BattleSession :: import BattleSession;
+Challenge :: import Challenge;
+ContentLibrary :: import ContentLibrary;
+Json :: import standard:::Json;
+Figures :: import Figures;
+JsonRead :: import JsonRead;
+MoveQuestion :: import MoveQuestion;
+Progress :: import Progress;
+RandomNumbers :: import RandomNumbers;
+RuleSet :: import RuleSet;
+WordQuestions :: import WordQuestions;
+
+// The memory vault's own battle (game/memory-vault.nyx): the player goes in alone, without their team, and recalls a
+// memory's words. Nothing here gives experience, uses the bag or catches anything.
+//
+// A memory is faded, one strand for each of its words, and gets its colour back a strand at a time (`opponentFade`),
+// whole once every word is recalled. In turn:
+// - Recall: the player is given a word's English and types the German word, a noun with its article (ae, oe, ue and ss
+//   stand for ä, ö, ü and ß; case and spaces don't count). Right, the word's strand comes back (and its review passes,
+//   unless it was missed earlier in this battle); wrong, it costs a Fokus and the word's review fails, once, and it comes
+//   round again after the others. Almost right (the right noun with the wrong article or none, or one letter off) costs
+//   nothing and fails nothing, but the word comes round again.
+// - Parry: the memory says one of its words, and the player picks what it means or a noun's article, or types the
+//   noun's article in the case a sentence wants. Wrong costs a Fokus. A parry never passes or fails a review.
+//
+// Fokus is the player's health here, kept on the progress for the whole visit (`vaultFokus`): with none left the battle
+// is lost and the player wakes outside the vault. The player can step back from a memory at any recall.
+//
+// The challenge's parameters, as the vault writes them:
+// - `keepsakes` (named `currencyName`): the vault's currency for clearing the memory.
+// - `fokusMaximum`: the most Fokus the player can have.
+// - `opponents`: one memory, `{definitionId, level, words}`, drawn pale as a monster of its words' topic.
+MemoryRecallSession :: class : BattleSession {
+public:
+    words~ Array<string> = [];
+    waiting~ Array<string> = [];
+    missed~ Array<string> = [];
+    fokus~ i32 = 0;
+    fokusMaximum~ i32 = 10;
+    reward~ i32 = 0;
+    currencyName~ string = "keepsakes";
+    parrying~ bool = false;
+    parries~ i32 = 0;
+    wordId~ string = "";
+    question~ MoveQuestion = {};
+    typing~ bool = false;
+    typedAnswer~ string = "";
+    random~ RandomNumbers = new RandomNumbers(i64(1));
+}
+
+MemoryRecall :: class {
+implements:
+    RuleSet;
+
+public:
+    static STEP_BACK :: "step-back";
+    static TYPED_ANSWER :: "typed-answer";
+    static ARTICLES :: ["der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer"];
+
+    Id :: () -> string {
+        return "memory-recall";
+    }
+
+    Begin :: (challenge: Challenge, progress: Progress, library: ContentLibrary) -> BattleSession {
+        session ~= new MemoryRecallSession();
+        session.challengeId = challenge.id;
+        session.title = challenge.displayName;
+        session.opponentName = challenge.opponentName;
+        session.random = new RandomNumbers(i64(progress.vaultVisits * 7919 + progress.collectedWords.length() * 131 + challenge.id.length() * 31 + 11));
+        if parameters := challenge.parameters {
+            session.reward = JsonRead:::Whole(parameters, "keepsakes", 0);
+            session.currencyName = JsonRead:::Text(parameters, "currencyName", "keepsakes");
+            session.fokusMaximum = JsonRead:::Whole(parameters, "fokusMaximum", 10);
+            for opponent in JsonRead:::Objects(parameters, "opponents") {
+                session.opponentDefinitionId = JsonRead:::Text(opponent, "definitionId", "");
+                for wordId in JsonRead:::TextList(opponent, "words") {
+                    if library.Raw("Action", wordId) != null && !session.words.contains(wordId) {
+                        session.words.add(wordId);
+                    }
+                }
+            }
+        }
+        session.fokus = progress.vaultFokus >= 0 ? progress.vaultFokus : session.fokusMaximum;
+        session.waiting = session.words;
+        guard session.words.length() > 0 return Over(session, "This memory has nothing left to recall.");
+        guard session.fokus > 0 return Over(session, "You have no Fokus left. Drink from a well first.");
+        session.introPages.add(`A memory of ${session.opponentName} stirs. Recall its words to bring it back!`);
+        NextRecall(session, library);
+        return session;
+    }
+
+    AvailableActions :: (session: BattleSession) -> Array<BattleChoice> {
+        choices~ Array<BattleChoice> = [];
+        guard !session.finished return choices;
+        guard recall := session as MemoryRecallSession return choices;
+        if recall.typing {
+            choices.add({ id: TYPED_ANSWER, kind: "typed" });
+        } else {
+            for index~ i32 = 0; index < recall.question.choices.length(); index++ {
+                choices.add({ id: `answer:${index:d}`, label: recall.question.choices[index] });
+            }
+        }
+        if !recall.parrying {
+            choices.add({ id: STEP_BACK, label: "Step back", kind: "back" });
+        }
+        return choices;
+    }
+
+    Apply :: (session~ BattleSession, choice: BattleChoice, library: ContentLibrary) -> BattleOutcome {
+        outcome~ BattleOutcome = {};
+        guard recall ~= session as MemoryRecallSession return outcome;
+        guard !recall.finished return outcome;
+        if choice.id == STEP_BACK {
+            outcome.messages.add("You step back, and the memory sinks into the dark again.");
+            return Finish(recall, outcome, false, false);
+        }
+        grade := recall.typing ? Graded(choice.typed, recall.typedAnswer) : (choice.id == `answer:${recall.question.answerIndex:d}` ? "right" : "wrong");
+        return recall.parrying ? Parried(recall, grade == "right", library, outcome) : Recalled(recall, grade, choice.typed, library, outcome);
+    }
+
+    // How close a typed answer is to the right one: "right", "article" (the right noun with the wrong article or none),
+    // "spelling" (one letter off, in a word of four letters or more) or "wrong".
+    static Graded :: (typed: string, answer: string) -> string {
+        given := Plain(typed);
+        wanted := Plain(answer);
+        guard given != "" return "wrong";
+        guard given != wanted return "right";
+        spaceAt := answer.indexOf(" ", 0);
+        if spaceAt > 0 && ARTICLES.contains(answer.substring(0, spaceAt)) {
+            noun := Plain(answer.substring(spaceAt + 1, answer.length() - spaceAt - 1));
+            if given.endsWith(noun) && (given == noun || ARTICLES.contains(given.substring(0, given.length() - noun.length()))) {
+                return "article";
+            }
+        }
+        guard wanted.length() >= 4 && OneLetterOff(given, wanted) return "wrong";
+        return "spelling";
+    }
+
+    // Lower case, with ä, ö, ü and ß as ae, oe, ue and ss, and anything but the letters a to z left out.
+    static Plain :: (text: string) -> string {
+        spelled := text.toLower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("Ä", "ae").replace("Ö", "oe").replace("Ü", "ue").replace("ß", "ss");
+        letters := "abcdefghijklmnopqrstuvwxyz";
+        kept~ string = "";
+        for position~ i32 = 0; position < spelled.length(); position++ {
+            character := spelled.substring(position, 1);
+            if letters.contains(character) {
+                kept = `${kept}${character}`;
+            }
+        }
+        return kept;
+    }
+
+    // Whether one letter added, left out or changed turns `given` into `wanted`.
+    static OneLetterOff :: (given: string, wanted: string) -> bool {
+        difference := given.length() - wanted.length();
+        guard difference >= -1 && difference <= 1 return false;
+        longer := difference >= 0 ? given : wanted;
+        shorter := difference >= 0 ? wanted : given;
+        start~ i32 = 0;
+        while start < shorter.length() && longer.substring(start, 1) == shorter.substring(start, 1) {
+            start++;
+        }
+        guard start < shorter.length() return true;
+        shorterRest := difference == 0 ? start + 1 : start;
+        return longer.substring(start + 1, longer.length() - start - 1) == shorter.substring(shorterRest, shorter.length() - shorterRest);
+    }
+
+    static Recalled :: (recall~ MemoryRecallSession, grade: string, typed: string, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        wordId := recall.wordId;
+        shown := ShownOf(wordId, library);
+        recall.waiting.remove(wordId);
+        if grade == "article" || grade == "spelling" {
+            recall.waiting.add(wordId);
+            wrote := typed.trim();
+            result.messages.add(grade == "article"
+                ? `Almost! You wrote "${wrote}": it is ${shown}, with ${shown.substring(0, shown.indexOf(" ", 0))}. It will come round again.`
+                : `Almost! You wrote "${wrote}": it is spelt ${shown}. It will come round again.`);
+        } else if grade == "right" {
+            if !recall.missed.contains(wordId) {
+                result.lentWordsLanded.add(wordId);
+            }
+            result.messages.add(`You remember ${shown}: a strand of the memory comes back.`);
+            result = WithExample(result, wordId, library);
+            if recall.waiting.length() == 0 {
+                result.messages.add(`The memory of ${recall.opponentName} is whole again.`);
+                if recall.reward > 0 {
+                    result.keepsakesDelta += recall.reward;
+                    result.messages.add(`You keep ${recall.reward:d} ${recall.currencyName}.`);
+                }
+                return Finish(recall, result, true, false);
+            }
+        } else {
+            recall.waiting.add(wordId);
+            if typed.trim() != "" {
+                result.messages.add(`You wrote "${typed.trim()}".`);
+            }
+            if !recall.missed.contains(wordId) {
+                recall.missed.add(wordId);
+                result.lentWordsMissed.add(wordId);
+            }
+            result.messages.add(`Not quite: ${recall.question.why} It will come round again.`);
+            result = WithExample(result, wordId, library);
+            result = LoseFokus(recall, result);
+            guard !recall.finished return result;
+        }
+        NextParry(recall, library);
+        result.messages.add(`The memory says: ${recall.question.prompt}`);
+        return Shown(recall, result);
+    }
+
+    static Parried :: (recall~ MemoryRecallSession, right: bool, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        if right {
+            result.messages.add(`You parry it. ${recall.question.why}`);
+        } else {
+            result.messages.add(recall.typing ? `It gets through: ${recall.typedAnswer}. ${recall.question.why}` : `It gets through. ${recall.question.why}`);
+            result = LoseFokus(recall, result);
+            guard !recall.finished return result;
+        }
+        NextRecall(recall, library);
+        return Shown(recall, result);
+    }
+
+    // The word in its example sentence, after it is recalled or missed, so it is met in use as well as on its own.
+    static WithExample :: (outcome: BattleOutcome, wordId: string, library: ContentLibrary) -> BattleOutcome {
+        guard word := library.Raw("Action", wordId) return outcome;
+        guard example := Json:::get(word, "example") return outcome;
+        german := JsonRead:::Text(example, "de", "");
+        guard german != "" return outcome;
+        result~ BattleOutcome = outcome;
+        result.messages.add(`In a sentence: ${german} (${JsonRead:::Text(example, "en", "")})`);
+        return result;
+    }
+
+    static LoseFokus :: (recall~ MemoryRecallSession, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        recall.fokus = recall.fokus > 0 ? recall.fokus - 1 : 0;
+        guard recall.fokus == 0 return result;
+        result.messages.add("Your Fokus is gone. The memories crowd in, and everything goes dark.");
+        return Finish(recall, result, false, true);
+    }
+
+    // The next word to recall: the first one still waiting. Its question gives the English and asks for the German, a
+    // noun with its article.
+    static NextRecall :: (recall~ MemoryRecallSession, library: ContentLibrary) -> void {
+        recall.parrying = false;
+        recall.wordId = recall.waiting[0];
+        recall.question = RecallQuestion(recall.wordId, recall.words, library, recall.random);
+        recall.typing = true;
+        recall.typedAnswer = ShownOf(recall.wordId, library);
+        Describe(recall);
+    }
+
+    // The memory's next word, in turn through all of them. A noun's parry asks in turn what it means, its article, what
+    // it means again, then its article in a sentence that wants the accusative or the dative; any other word asks what it
+    // means.
+    static NextParry :: (recall~ MemoryRecallSession, library: ContentLibrary) -> void {
+        recall.parrying = true;
+        wordId := recall.words[recall.parries % recall.words.length()];
+        recall.question = ParryQuestion(wordId, recall.parries, library, recall.random);
+        recall.parries++;
+        recall.typing = recall.question.kind == "accusative" || recall.question.kind == "dative";
+        recall.typedAnswer = recall.typing && recall.question.answerIndex >= 0 && recall.question.answerIndex < recall.question.choices.length() ? recall.question.choices[recall.question.answerIndex] : "";
+        Describe(recall);
+    }
+
+    static RecallQuestion :: (wordId: string, peers: Array<string>, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion {
+        guard word := library.Raw("Action", wordId) return { prompt: wordId, choices: [wordId] };
+        answer := WordQuestions:::Shown(word);
+        english := JsonRead:::Text(word, "english", "");
+        options~ Array<string> = [answer];
+        kind := JsonRead:::Text(word, "kind", "");
+        for peerId in random.Shuffled(peers) {
+            options = WithShownOther(options, peerId, kind, english, library);
+        }
+        count := library.CountOf("Action");
+        for attempt~ i32 = 0; attempt < WordQuestions:::TRIES && options.length() < WordQuestions:::CHOICES && count > 0; attempt++ {
+            options = WithShownOther(options, library.IdOfAt("Action", random.Below(count)), kind, english, library);
+        }
+        return WordQuestions:::Mixed({
+            prompt: `${english} = ${WordQuestions:::GAP}`,
+            detail: kind == "noun" ? "Type the German word, with its article." : "Type the German word.",
+            choices: options,
+            why: `"${english}" is ${answer}.`,
+            tier: 1,
+            kind: "recall"
+        }, random);
+    }
+
+    static ParryQuestion :: (wordId: string, turn: i32, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion {
+        guard word := library.Raw("Action", wordId) return { prompt: wordId, choices: [wordId] };
+        shape := turn % 4;
+        if shape == 1 {
+            if article := Article(word, random) {
+                return article;
+            }
+        }
+        if shape == 3 {
+            if inCase := WordQuestions:::CaseArticle(word, (turn / 4) % 2 == 0 ? "akkusativ" : "dativ") {
+                return WordQuestions:::Mixed(inCase, random);
+            }
+        }
+        if meaning := WordQuestions:::Meaning(word, WordQuestions:::Shown(word), library, random) {
+            return meaning;
+        }
+        return { prompt: WordQuestions:::Shown(word), choices: [JsonRead:::Text(word, "english", wordId)], why: "" };
+    }
+
+    static Article :: (word: Json:::Value, random~ RandomNumbers) -> MoveQuestion? {
+        article := JsonRead:::Text(word, "article", "");
+        noun := JsonRead:::Text(word, "noun", "");
+        articles := ["der", "die", "das"];
+        guard noun != "" && articles.contains(article) return null;
+        answerIndex~ i32 = 0;
+        for index~ i32 = 0; index < articles.length(); index++ {
+            if articles[index] == article {
+                answerIndex = index;
+            }
+        }
+        return WordQuestions:::Mixed({
+            prompt: `${WordQuestions:::GAP} ${noun}`,
+            detail: JsonRead:::Text(word, "english", ""),
+            choices: articles,
+            answerIndex: answerIndex,
+            why: `${article} ${noun}: ${JsonRead:::Text(word, "english", "")}.`,
+            tier: 1,
+            kind: "article"
+        }, random);
+    }
+
+    // `options` with the shown form of another word of the same kind, unless it means the same or is already there.
+    static WithShownOther :: (options: Array<string>, id: string, kind: string, english: string, library: ContentLibrary) -> Array<string> {
+        guard options.length() < WordQuestions:::CHOICES return options;
+        guard other := library.Raw("Action", id) return options;
+        guard JsonRead:::Text(other, "kind", "") == kind && JsonRead:::Text(other, "english", "") != english return options;
+        candidate := WordQuestions:::Shown(other);
+        guard candidate != "" && !options.contains(candidate) return options;
+        grown~ Array<string> = options;
+        grown.add(candidate);
+        return grown;
+    }
+
+    static ShownOf :: (wordId: string, library: ContentLibrary) -> string {
+        guard word := library.Raw("Action", wordId) return wordId;
+        return WordQuestions:::Shown(word);
+    }
+
+    static Shown :: (recall~ MemoryRecallSession, outcome: BattleOutcome) -> BattleOutcome {
+        return { ...outcome, fokusLeft: recall.fokus };
+    }
+
+    static Finish :: (recall~ MemoryRecallSession, outcome: BattleOutcome, won: bool, defeated: bool) -> BattleOutcome {
+        recall.finished = true;
+        recall.won = won;
+        Describe(recall);
+        recall.prompt = won ? "The memory is clear again." : (defeated ? "Everything goes dark." : "You step back.");
+        return { ...outcome, finished: true, won: won, defeated: defeated, fokusLeft: recall.fokus };
+    }
+
+    static Over :: (recall~ MemoryRecallSession, reason: string) -> BattleSession {
+        recall.prompt = reason;
+        recall.finished = true;
+        recall.won = false;
+        return recall;
+    }
+
+    static Describe :: (recall~ MemoryRecallSession) -> void {
+        restored := recall.words.length() - recall.waiting.length();
+        recall.playerCardName = "You";
+        recall.playerCardBadge = "";
+        recall.playerCardTag = "";
+        recall.playerCardHealth = `Fokus ${recall.fokus:d} / ${recall.fokusMaximum:d}`;
+        recall.playerHealth = recall.fokusMaximum > 0 ? f32(recall.fokus) / f32(recall.fokusMaximum) : 0.0f;
+        recall.playerCardExperience = -1.0f;
+        recall.playerLine = recall.playerCardHealth;
+        recall.opponentCardName = recall.opponentName;
+        recall.opponentCardBadge = "";
+        recall.opponentCardHealth = `${restored:d} of ${recall.words.length():d} strands back`;
+        recall.opponentFade = recall.words.length() > 0 ? Figures:::REMEMBERED_FADE * f32(recall.words.length() - restored) / f32(recall.words.length()) : 0.0f;
+        recall.opponentHealth = recall.words.length() > 0 ? f32(restored) / f32(recall.words.length()) : 0.0f;
+        recall.opponentLine = recall.opponentCardHealth;
+        recall.cardMeterLabel = "";
+        recall.playerDefinitionId = "";
+        recall.prompt = recall.question.prompt;
+        recall.promptDetail = recall.parrying ? `Parry it: ${recall.question.detail}` : recall.question.detail;
+        recall.expectedChoice = recall.typing ? -1 : recall.question.answerIndex;
+        recall.expectedTyped = recall.typing ? recall.typedAnswer : "";
+        if recall.typing && recall.parrying {
+            recall.promptDetail = `Parry it: type the article. ${recall.question.detail}`;
+        }
+    }
+}

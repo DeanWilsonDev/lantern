@@ -1,0 +1,263 @@
+BattleChoice :: import BattleChoice;
+BattleOutcome :: import BattleOutcome;
+BattleSession :: import BattleSession;
+Challenge :: import Challenge;
+ContentLibrary :: import ContentLibrary;
+Introductions :: import Introductions;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+MoveQuestion :: import MoveQuestion;
+Progress :: import Progress;
+RandomNumbers :: import RandomNumbers;
+RuleSet :: import RuleSet;
+WordQuestions :: import WordQuestions;
+
+// The German pack's word practice: quick questions about a stack of lexicon words, at the study table, for a notice
+// board's job (game/jobs.nyx). Each question asks about one word, in turn: what it means, which German word an English
+// one is, and a noun's article once articles have been taught. Every right answer lands its word, so it counts toward
+// mastering it as a word landed in a battle does; a wrong one shows the answer and lands nothing. A practice can't be
+// lost: it ends after its questions, and a better score only means more words landed.
+//
+// The challenge's parameters:
+// - `words`: the lexicon word ids, asked in this order and round again.
+// - `count`: how many questions (10 when 0).
+// - `landingsPerAnswer`: how many landings a right answer is worth.
+// - `lessonPages`: shown before the first question.
+// - `tasks`: questions written for the job (contract/job.nyx's JobTask), asked first, in order, their choices mixed. A
+//   right one lands each of its `words`. `solvedFlag` is set when every task was answered right.
+PracticeQuestion :: data {
+    wordId: string = "";
+    question: MoveQuestion = {};
+    taskWords: Array<string> = [];
+    task: bool = false;
+}
+
+WordPracticeSession :: class : BattleSession {
+public:
+    questions~ Array<PracticeQuestion> = [];
+    questionIndex~ i32 = 0;
+    right~ i32 = 0;
+    landingsPerAnswer~ f32 = 1.0f;
+    tasks~ i32 = 0;
+    tasksRight~ i32 = 0;
+    solvedFlag~ string = "";
+}
+
+WordPractice :: class {
+implements:
+    RuleSet;
+
+public:
+    static DEFAULT_COUNT :: 10;
+
+    Id :: () -> string {
+        return "word-practice";
+    }
+
+    Begin :: (challenge: Challenge, progress: Progress, library: ContentLibrary) -> BattleSession {
+        session ~= new WordPracticeSession();
+        session.challengeId = challenge.id;
+        session.title = challenge.displayName;
+        session.opponentName = challenge.opponentName;
+        random ~= new RandomNumbers(i64(progress.coins * 37 + progress.collectedWords.length() * 101 + progress.PlayedFlagCount() * 13 + challenge.id.length() * 7 + 3));
+        if parameters := challenge.parameters {
+            session.introPages = JsonRead:::TextList(parameters, "lessonPages");
+            session.landingsPerAnswer = f32(JsonRead:::Whole(parameters, "landingsPerAnswer", 1));
+            count~ i32 = JsonRead:::Whole(parameters, "count", 0);
+            if count <= 0 {
+                count = DEFAULT_COUNT;
+            }
+            session.solvedFlag = JsonRead:::Text(parameters, "solvedFlag", "");
+            for task in JsonRead:::Objects(parameters, "tasks") {
+                if asked := Task(task, random) {
+                    session.questions.add(asked);
+                    session.tasks += 1;
+                }
+            }
+            count += session.tasks;
+            articlesOpen := !Introductions:::Closed(Introductions:::QUESTION_PREFIX, library.ReadIntroductions(), progress).contains("article");
+            words~ Array<string> = [];
+            for wordId in JsonRead:::TextList(parameters, "words") {
+                if library.IsPoolWord(wordId) {
+                    words.add(wordId);
+                }
+            }
+            for index~ i32 = 0; index < count * 2 && session.questions.length() < count && words.length() > 0; index++ {
+                wordId := words[index % words.length()];
+                guard word := library.Raw("Action", wordId) continue;
+                if question := Ask(word, index % 3, articlesOpen, words, library, random) {
+                    session.questions.add({ wordId: wordId, question: question });
+                }
+            }
+        }
+        if session.questions.length() == 0 {
+            session.prompt = "There are no words to practise here.";
+            session.finished = true;
+            return session;
+        }
+        Show(session);
+        return session;
+    }
+
+    AvailableActions :: (session: BattleSession) -> Array<BattleChoice> {
+        choices~ Array<BattleChoice> = [];
+        guard !session.finished return choices;
+        guard practice := session as WordPracticeSession return choices;
+        question := practice.questions[practice.questionIndex].question;
+        for index~ i32 = 0; index < question.choices.length(); index++ {
+            choices.add({ id: `${index:d}`, label: question.choices[index] });
+        }
+        return choices;
+    }
+
+    Apply :: (session~ BattleSession, choice: BattleChoice, library: ContentLibrary) -> BattleOutcome {
+        outcome~ BattleOutcome = {};
+        guard practice ~= session as WordPracticeSession return outcome;
+        guard !practice.finished return outcome;
+        asked := practice.questions[practice.questionIndex];
+        question := asked.question;
+        answer := question.choices[question.answerIndex];
+        if choice.label == answer {
+            practice.right += 1;
+            if asked.task {
+                practice.tasksRight += 1;
+                for wordId in asked.taskWords {
+                    outcome.landedWords.add({ wordId: wordId, landings: practice.landingsPerAnswer });
+                }
+            } else {
+                outcome.landedWords.add({ wordId: asked.wordId, landings: practice.landingsPerAnswer });
+            }
+            outcome.messages.add(`Richtig! ${question.why}`);
+        } else {
+            outcome.messages.add(`Not quite. ${question.why}`);
+        }
+        practice.questionIndex += 1;
+        if practice.questionIndex >= practice.questions.length() {
+            practice.finished = true;
+            practice.won = true;
+            practice.expectedChoice = -1;
+            practice.prompt = "Fertig!";
+            practice.promptDetail = "Done!";
+            practice.ShowTally(0, practice.questions.length(), practice.questions.length() - (practice.questionIndex - practice.right), practice.questions.length(), `Right ${practice.right:d}`);
+            outcome.messages.add(`${practice.right:d} of ${practice.questions.length():d} right. Every right answer counts toward mastering its word.`);
+            if practice.tasks > 0 && practice.solvedFlag != "" {
+                if practice.tasksRight == practice.tasks {
+                    outcome.setFlags.add(practice.solvedFlag);
+                    outcome.messages.add("Gelöst! You understood all of it.");
+                } else {
+                    outcome.messages.add(`${practice.tasksRight:d} of ${practice.tasks:d} questions about the story right. Read it again and try once more.`);
+                }
+            }
+            return { ...outcome, finished: true, won: true };
+        }
+        Show(practice);
+        return outcome;
+    }
+
+private:
+    static Task :: (task: Json:::Value, random~ RandomNumbers) -> PracticeQuestion? {
+        choices := JsonRead:::TextList(task, "choices");
+        answerIndex := JsonRead:::Whole(task, "answerIndex", 0);
+        guard choices.length() > 1 && answerIndex >= 0 && answerIndex < choices.length() return null;
+        question := WordQuestions:::Mixed({
+            prompt: JsonRead:::Text(task, "prompt", ""),
+            detail: JsonRead:::Text(task, "detail", ""),
+            choices: choices,
+            answerIndex: answerIndex,
+            why: JsonRead:::Text(task, "why", ""),
+            tier: 1,
+            kind: "task"
+        }, random);
+        return PracticeQuestion { question: question, taskWords: JsonRead:::TextList(task, "words"), task: true };
+    }
+
+    // One question about a word: 0 asks what it means, 1 which German word an English one is, 2 a noun's article (when
+    // articles are open; else what it means). Its wrong choices come from the other words being practised first, then
+    // from the lexicon. Null when the word can't make that question.
+    static Ask :: (word: Json:::Value, shape: i32, articlesOpen: bool, peers: Array<string>, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
+        german := WordQuestions:::Shown(word);
+        english := JsonRead:::Text(word, "english", "");
+        guard german != "" && english != "" return null;
+        if shape == 2 && articlesOpen {
+            if article := Article(word, english, random) {
+                return article;
+            }
+        }
+        if shape == 1 {
+            answer := JsonRead:::Text(word, "displayName", german);
+            options := PeerOptions(word, "displayName", answer, english, peers, library, random);
+            if options.length() > 1 {
+                return WordQuestions:::Mixed({
+                    prompt: `${english} = ${WordQuestions:::GAP}`,
+                    detail: "Which German word is it?",
+                    choices: options,
+                    why: `"${english}" is ${german}.`,
+                    tier: 1,
+                    kind: "translate"
+                }, random);
+            }
+        }
+        options := PeerOptions(word, "english", english, english, peers, library, random);
+        guard options.length() > 1 return null;
+        return WordQuestions:::Mixed({
+            prompt: german,
+            detail: "What does it mean?",
+            choices: options,
+            why: `${german} means "${english}".`,
+            tier: 1,
+            kind: "meaning"
+        }, random);
+    }
+
+    // `answer` and up to three wrong choices of the word's kind: the other practised words' `field` first, then the
+    // lexicon's, so a practice about the kitchen offers kitchen words.
+    static PeerOptions :: (word: Json:::Value, field: string, answer: string, english: string, peers: Array<string>, library: ContentLibrary, random~ RandomNumbers) -> Array<string> {
+        kind := JsonRead:::Text(word, "kind", "");
+        options~ Array<string> = [answer];
+        for peerId in random.Shuffled(peers) {
+            if options.length() < WordQuestions:::CHOICES {
+                options = WordQuestions:::WithOther(options, peerId, kind, field, english, library);
+            }
+        }
+        guard options.length() < WordQuestions:::CHOICES return options;
+        for other in WordQuestions:::Others(kind, field, answer, english, library, random) {
+            if options.length() < WordQuestions:::CHOICES && !options.contains(other) {
+                options.add(other);
+            }
+        }
+        return options;
+    }
+
+    static Article :: (word: Json:::Value, english: string, random~ RandomNumbers) -> MoveQuestion? {
+        article := JsonRead:::Text(word, "article", "");
+        noun := JsonRead:::Text(word, "noun", "");
+        articles := ["der", "die", "das"];
+        guard noun != "" && articles.contains(article) return null;
+        answerIndex~ i32 = 0;
+        for index~ i32 = 0; index < articles.length(); index++ {
+            if articles[index] == article {
+                answerIndex = index;
+            }
+        }
+        return WordQuestions:::Mixed({
+            prompt: `${WordQuestions:::GAP} ${noun}`,
+            detail: english,
+            choices: articles,
+            answerIndex: answerIndex,
+            why: `${article} ${noun}: ${english}.`,
+            tier: 1,
+            kind: "article"
+        }, random);
+    }
+
+    static Show :: (practice~ WordPracticeSession) -> void {
+        question := practice.questions[practice.questionIndex].question;
+        practice.prompt = question.prompt;
+        practice.promptDetail = question.detail;
+        practice.expectedChoice = question.answerIndex;
+        misses := practice.questionIndex - practice.right;
+        practice.playerLine = `Right ${practice.right:d}`;
+        practice.opponentLine = `${practice.opponentName}: ${practice.questions.length() - practice.questionIndex:d} to go`;
+        practice.ShowTally(practice.questions.length() - practice.questionIndex, practice.questions.length(), practice.questions.length() - misses, practice.questions.length(), `Right ${practice.right:d}`);
+    }
+}

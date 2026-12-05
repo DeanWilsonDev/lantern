@@ -1,0 +1,330 @@
+Action :: import Action;
+AttackAsk :: import AttackAsk;
+Definition :: import Definition;
+ContentLibrary :: import ContentLibrary;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+MoveCheck :: import MoveCheck;
+MoveQuestion :: import MoveQuestion;
+RandomNumbers :: import RandomNumbers;
+WordQuestions :: import WordQuestions;
+
+// The German pack's move check: every move is a German word, and to land one you have to use it right. The battle
+// (rules/monster-battle.nyx) asks this check for a question before each move, and knows nothing about German.
+//
+// What "right" means depends on the word's `kind`, read from the word's own fields in its action file:
+// - A noun (`article`, `noun`, `plural`): pick its article. "___ Apfel" is "der".
+// - A verb (`infinitive`, `forms` with ich, du, er, wir, ihr and sie): conjugate it for the subject shown.
+//   "du ___ (spielen)" is "spielst".
+// - An adjective (`gaps`, sentences with a gap; `distractors`, words that don't fit): fill the gap by meaning.
+//
+// When the opponent uses a word, the player sees its `example` sentence in German and picks what it means; another
+// word's example gives the wrong choices. Understood, the blow is softened.
+//
+// A word also carries `questions`: a pool of gap sentences, each with the tier (`stage`) it opens at. Tier 1 holds the
+// word in its example sentence and its translation; later tiers hold a noun's plural, its accusative and dative, a verb's
+// Perfekt participle and auxiliary, an adjective's comparative and endings. The battle says which tiers are open (the
+// monster's evolution stage, or the word's own level from using it right, whichever is higher), and any open question
+// may be asked, so the same word is used in more and harder contexts as the monster and the word grow. `examples` does
+// the same for the opponent's sentences.
+//
+// A word with no `questions`, such as one from the pack's lexicon, gets its questions built from its fields instead
+// (pack-rules/german/word-questions.nyx).
+//
+// Every question is built from the word's data, so a new word needs a file and no code. docs/german-pack-extensions.md
+// lists these fields.
+//
+// Every question has a kind ("meaning", "translate", "article", "conjugate", "adjective-gap", or a `questions` entry's
+// own `kind`), and a kind the battle says is still closed is never asked: what the word means is always open, so a word
+// can always be asked something. A verb's ending asks only ich, du and er/sie/es until "conjugate-plural" is open, and
+// the opponent's whole sentence is asked only once "sentence-meaning" is; before that, the opponent's word. A word used
+// for the first time shows its answer as a hint, and until it reaches word level 2 its tip (docs/onboarding-design.md).
+WordCheck :: class {
+implements:
+    MoveCheck;
+
+public:
+    static GAP :: "___";
+    static PLURAL_SUBJECTS :: "conjugate-plural";
+    static SENTENCE_MEANING :: "sentence-meaning";
+    static OPPONENT_WORD :: "opponent-word";
+    static ANSWER_HINT :: 2;
+    static TIP_HINT :: 1;
+
+    Id :: () -> string {
+        return "german-words";
+    }
+
+    Attack :: (action: Action, ask: AttackAsk, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
+        guard word := action.source return null;
+        candidates~ Array<MoveQuestion> = OpenedQuestions(word, ask.opened);
+        if Json:::get(word, "questions") == null {
+            for question in WordQuestions:::Derived(word, ask.opened, library, random) {
+                candidates.add(question);
+            }
+        } else if ask.hint > 0 {
+            if meaning := OwnMeaning(action, word, library) {
+                candidates.add(meaning);
+            }
+        }
+        if first := FirstQuestion(word, !ask.closedKinds.contains(PLURAL_SUBJECTS), library, random) {
+            candidates.add(first);
+        }
+        pool~ Array<MoveQuestion> = [];
+        for question in candidates {
+            if !ask.closedKinds.contains(question.kind) {
+                pool.add(question);
+            }
+        }
+        if pool.length() == 0 {
+            if meaning := OwnMeaning(action, word, library) {
+                pool.add(meaning);
+            }
+        }
+        guard pool.length() > 0 return null;
+        if ask.hardest {
+            pool = Hardest(pool);
+        }
+        picked := pool[random.Below(pool.length())];
+        return Hinted(Shuffled(picked, picked.choices, picked.choices[picked.answerIndex], random), ask.hint);
+    }
+
+    Defence :: (action: Action, stage: i32, closedKinds: Array<string>, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
+        guard word := action.source return null;
+        if closedKinds.contains(SENTENCE_MEANING) {
+            guard meaning := WordQuestions:::Meaning(word, action.displayName, library, random) return null;
+            return MoveQuestion { ...meaning, detail: "Their word. What does it mean?", kind: OPPONENT_WORD };
+        }
+        germans~ Array<string> = [];
+        meanings~ Array<string> = [];
+        if example := Json:::get(word, "example") {
+            germans.add(JsonRead:::Text(example, "de", ""));
+            meanings.add(JsonRead:::Text(example, "en", ""));
+        }
+        for example in JsonRead:::Objects(word, "examples") {
+            if JsonRead:::Whole(example, "stage", 1) <= stage {
+                germans.add(JsonRead:::Text(example, "de", ""));
+                meanings.add(JsonRead:::Text(example, "en", ""));
+            }
+        }
+        if germans.length() == 0 {
+            return WordQuestions:::Meaning(word, action.displayName, library, random);
+        }
+        chosen := random.Below(germans.length());
+        german := germans[chosen];
+        meaning := meanings[chosen];
+        guard german != "" && meaning != "" return null;
+        options := WordQuestions:::OtherExampleMeanings(meaning, library, random);
+        return Shuffled({ prompt: german, detail: "What does it mean?", why: `"${german}" means "${meaning}"`, kind: SENTENCE_MEANING }, options, meaning, random);
+    }
+
+    Evolved :: (definition: Definition, library: ContentLibrary) -> string {
+        guard value := definition.source return "";
+        return JsonRead:::Text(value, "evolutionPage", "");
+    }
+
+    Lesson :: (action: Action, library: ContentLibrary) -> string {
+        guard word := action.source return "";
+        english := JsonRead:::Text(word, "english", "");
+        page~ string = `${action.displayName}: ${english}.`;
+        when JsonRead:::Text(word, "kind", "") {
+            "noun" -> {
+                plural := JsonRead:::Text(word, "plural", "");
+                if plural != "" {
+                    page = `${page} Plural: ${plural}.`;
+                }
+            },
+            "verb" -> {
+                if forms := Json:::get(word, "forms") {
+                    page = `${page} ich ${JsonRead:::Text(forms, "ich", "")}, du ${JsonRead:::Text(forms, "du", "")}, er ${JsonRead:::Text(forms, "er", "")}, wir ${JsonRead:::Text(forms, "wir", "")}.`;
+                }
+            },
+            default -> { }
+        }
+        if example := Json:::get(word, "example") {
+            page = `${page} ${JsonRead:::Text(example, "de", "")} (${JsonRead:::Text(example, "en", "")})`;
+        }
+        return page;
+    }
+
+private:
+    // What the word means, with its wrong choices drawn from the word's own numbers, so offering it leaves the battle's
+    // random numbers as they were.
+    static OwnMeaning :: (action: Action, word: Json:::Value, library: ContentLibrary) -> MoveQuestion? {
+        seed~ i64 = i64(7);
+        for index~ i32 = 0; index < action.id.length(); index++ {
+            seed = (seed * i64(31) + i64("abcdefghijklmnopqrstuvwxyz-0123456789".indexOf(action.id.substring(index, 1), 0) + 2)) % i64(1000000007);
+        }
+        own ~= new RandomNumbers(seed);
+        return WordQuestions:::Meaning(word, action.displayName, library, own);
+    }
+
+    // The hint a question shows under its prompt: its answer the first time a word is used, its tip while the word is
+    // being learnt.
+    static Hinted :: (question: MoveQuestion, hint: i32) -> MoveQuestion {
+        tip := hint >= ANSWER_HINT ? question.why : (hint == TIP_HINT ? question.tip : "");
+        guard tip != "" return question;
+        detail := question.detail == "" ? `Tip: ${tip}` : `${question.detail}  Tip: ${tip}`;
+        return { ...question, detail: detail };
+    }
+
+    static FirstQuestion :: (word: Json:::Value, pluralSubjects: bool, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
+        return when JsonRead:::Text(word, "kind", "") {
+            "noun" -> NounQuestion(word),
+            "verb" -> VerbQuestion(word, pluralSubjects, random),
+            "adjective" -> AdjectiveQuestion(word, library, random),
+            default -> null
+        };
+    }
+
+    // The word's `questions` whose tier is open.
+    static OpenedQuestions :: (word: Json:::Value, opened: i32) -> Array<MoveQuestion> {
+        questions~ Array<MoveQuestion> = [];
+        for item in JsonRead:::Objects(word, "questions") {
+            tier := JsonRead:::Whole(item, "stage", 1);
+            guard tier <= opened continue;
+            choices := JsonRead:::TextList(item, "choices");
+            answer := JsonRead:::Text(item, "answer", "");
+            guard choices.length() > 1 && choices.contains(answer) continue;
+            answerIndex~ i32 = 0;
+            for index~ i32 = 0; index < choices.length(); index++ {
+                if choices[index] == answer {
+                    answerIndex = index;
+                }
+            }
+            questions.add({
+                prompt: JsonRead:::Text(item, "prompt", ""),
+                detail: JsonRead:::Text(item, "detail", ""),
+                choices: choices,
+                answerIndex: answerIndex,
+                why: JsonRead:::Text(item, "why", ""),
+                tier: tier,
+                kind: JsonRead:::Text(item, "kind", "")
+            });
+        }
+        return questions;
+    }
+
+    // The questions of the highest tier in `pool`.
+    static Hardest :: (pool: Array<MoveQuestion>) -> Array<MoveQuestion> {
+        top := pool.reduce((highest: i32, question: MoveQuestion) -> question.tier > highest ? question.tier : highest, 1);
+        hardest~ Array<MoveQuestion> = [];
+        for question in pool {
+            guard question.tier == top continue;
+            hardest.add(question);
+        }
+        return hardest;
+    }
+
+    // "___ Apfel": der, die or das.
+    static NounQuestion :: (word: Json:::Value) -> MoveQuestion? {
+        article := JsonRead:::Text(word, "article", "");
+        noun := JsonRead:::Text(word, "noun", "");
+        guard article != "" && noun != "" return null;
+        articles: Array<string> = ["der", "die", "das", "den"];
+        answer~ i32 = 0;
+        for index~ i32 = 0; index < articles.length(); index++ {
+            if articles[index] == article {
+                answer = index;
+            }
+        }
+        gender := when article {
+            "der" -> "masculine",
+            "die" -> "feminine",
+            default -> "neuter"
+        };
+        plural := JsonRead:::Text(word, "plural", "");
+        why := plural == "" ? `${noun} is ${gender}: ${article} ${noun}.` : `${noun} is ${gender}: ${article} ${noun}. Plural: ${plural}.`;
+        return MoveQuestion {
+            prompt: `${GAP} ${noun}`,
+            detail: JsonRead:::Text(word, "english", ""),
+            choices: articles,
+            answerIndex: answer,
+            why: why,
+            kind: "article"
+        };
+    }
+
+    // "du ___ (spielen)": the right form among three others from the same verb's table, or its infinitive.
+    static VerbQuestion :: (word: Json:::Value, pluralSubjects: bool, random~ RandomNumbers) -> MoveQuestion? {
+        guard forms := Json:::get(word, "forms") return null;
+        infinitive := JsonRead:::Text(word, "infinitive", "");
+        subjects: Array<string> = ["ich", "du", "er", "wir", "ihr", "sie"];
+        asked: Array<string> = pluralSubjects ? subjects : ["ich", "du", "er"];
+        subject := asked[random.Below(asked.length())];
+        form := JsonRead:::Text(forms, subject, "");
+        guard form != "" return null;
+        options~ Array<string> = [form];
+        for other in random.Shuffled(subjects) {
+            candidate := JsonRead:::Text(forms, other, "");
+            if candidate != "" && !options.contains(candidate) && options.length() < WordQuestions:::CHOICES {
+                options.add(candidate);
+            }
+        }
+        stem := infinitive.endsWith("en") ? infinitive.substring(0, infinitive.length() - 2) : infinitive;
+        for candidate in [infinitive, `${stem}st`, `${stem}et`, `ge${stem}t`] {
+            if candidate != "" && !options.contains(candidate) && options.length() < WordQuestions:::CHOICES {
+                options.add(candidate);
+            }
+        }
+        shown := subject == "er" ? "er / sie / es" : (subject == "sie" ? "sie (they) / Sie" : subject);
+        return Shuffled({
+            prompt: `${shown} ${GAP} (${infinitive})`,
+            detail: JsonRead:::Text(word, "english", ""),
+            why: `${subject} ${form}. ${EndingRule(subject)}`,
+            kind: "conjugate",
+            tip: EndingRule(subject)
+        }, options, form, random);
+    }
+
+    static EndingRule :: (subject: string) -> string {
+        return when subject {
+            "ich" -> "With ich, a regular verb ends in -e.",
+            "du" -> "With du, a regular verb ends in -st.",
+            "er" -> "With er, sie and es, a regular verb ends in -t.",
+            "ihr" -> "With ihr, a regular verb ends in -t.",
+            default -> "With wir, sie and Sie, the verb looks like the infinitive."
+        };
+    }
+
+    // A sentence with a gap that only this adjective fits.
+    static AdjectiveQuestion :: (word: Json:::Value, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
+        gaps := JsonRead:::Objects(word, "gaps");
+        guard gaps.length() > 0 return null;
+        gap := gaps[random.Below(gaps.length())];
+        adjective := JsonRead:::Text(word, "adjective", "");
+        guard adjective != "" return null;
+        options~ Array<string> = [adjective];
+        for distractor in JsonRead:::TextList(word, "distractors") {
+            if options.length() < WordQuestions:::CHOICES && !options.contains(distractor) {
+                options.add(distractor);
+            }
+        }
+        if options.length() < WordQuestions:::CHOICES {
+            for other in WordQuestions:::Others("adjective", "displayName", adjective, JsonRead:::Text(word, "english", ""), library, random) {
+                if options.length() < WordQuestions:::CHOICES && !options.contains(other) {
+                    options.add(other);
+                }
+            }
+        }
+        sentence := JsonRead:::Text(gap, "sentence", "");
+        return Shuffled({
+            prompt: sentence,
+            detail: JsonRead:::Text(gap, "english", ""),
+            why: `${sentence.replace(GAP, adjective)} (${adjective}: ${JsonRead:::Text(word, "english", "")})`,
+            kind: "adjective-gap"
+        }, options, adjective, random);
+    }
+
+    // The question with its options in a random order, and the answer's place among them.
+    static Shuffled :: (question: MoveQuestion, options: Array<string>, answer: string, random~ RandomNumbers) -> MoveQuestion {
+        shuffled := random.Shuffled(options);
+        answerIndex~ i32 = 0;
+        for index~ i32 = 0; index < shuffled.length(); index++ {
+            if shuffled[index] == answer {
+                answerIndex = index;
+            }
+        }
+        return { ...question, choices: shuffled, answerIndex: answerIndex };
+    }
+}

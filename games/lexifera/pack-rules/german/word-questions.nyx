@@ -1,0 +1,401 @@
+ContentLibrary :: import ContentLibrary;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+MoveQuestion :: import MoveQuestion;
+RandomNumbers :: import RandomNumbers;
+
+// Questions built from a word's own fields, for a word that carries no `questions` of its own, such as the thousands in
+// the German pack's lexicon (content/packs/german/lexicon/). Nothing here is stored per word: the same few shapes are
+// filled in from the word's kind, gloss, article, plural, verb forms and comparison.
+//
+// Tier 1 asks what the word means, both ways. Tier 2 asks a noun's plural, a verb's Perfekt participle and an
+// adjective's comparative. Tier 3 asks a noun's accusative and dative article, a verb's helper (haben or sein) and an
+// adjective's superlative. Wrong choices come from other words of the same kind. Every question offers CHOICES choices,
+// one of them right.
+WordQuestions :: namespace {
+    GAP :: "___";
+    CHOICES :: 4;
+    TRIES :: 64;
+
+    Derived :: (word: Json:::Value, opened: i32, library: ContentLibrary, random~ RandomNumbers) -> Array<MoveQuestion> {
+        questions~ Array<MoveQuestion> = [];
+        kind := JsonRead:::Text(word, "kind", "");
+        german := Shown(word);
+        english := JsonRead:::Text(word, "english", "");
+        guard german != "" && english != "" return questions;
+        if translate := Translate(word, german, english, library, random) {
+            questions.add(translate);
+        }
+        if meaning := Meaning(word, german, library, random) {
+            questions.add(meaning);
+        }
+        if inSentence := InSentence(word, library, random) {
+            questions.add(inSentence);
+        }
+        if opened >= 2 {
+            second := when kind {
+                "noun" -> Plural(word),
+                "verb" -> Participle(word),
+                "adjective" -> Comparative(word),
+                default -> null
+            };
+            if question := second {
+                questions.add(Mixed(question, random));
+            }
+        }
+        if opened >= 3 {
+            when kind {
+                "noun" -> {
+                    if accusative := CaseArticle(word, "akkusativ") {
+                        questions.add(Mixed(accusative, random));
+                    }
+                    if dative := CaseArticle(word, "dativ") {
+                        questions.add(Mixed(dative, random));
+                    }
+                },
+                "verb" -> {
+                    if helper := Helper(word) {
+                        questions.add(Mixed(helper, random));
+                    }
+                },
+                "adjective" -> {
+                    if superlative := Superlative(word) {
+                        questions.add(Mixed(superlative, random));
+                    }
+                },
+                default -> { }
+            }
+        }
+        return questions;
+    }
+
+    // "Apfel" and the gloss "the apple": which of four meanings is it? `german` is how the word is shown.
+    Meaning :: (word: Json:::Value, german: string, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
+        english := JsonRead:::Text(word, "english", "");
+        guard english != "" return null;
+        options := Others(JsonRead:::Text(word, "kind", ""), "english", english, english, library, random);
+        guard options.length() > 1 return null;
+        return Mixed({
+            prompt: Shown(word) != "" ? Shown(word) : german,
+            detail: "What does it mean?",
+            choices: options,
+            why: `${Shown(word)} means "${english}".`,
+            tier: 1,
+            kind: "meaning"
+        }, random);
+    }
+
+    // The word in its example sentence, blanked out ("Ich ___ die Antwort nicht.") under the sentence's English: which
+    // word fits? The example's `gap` is the word's form in the sentence and `blanked` the sentence without it; the wrong
+    // choices are other words' gaps of the same kind. A word with no example, or an example with no gap, isn't asked.
+    InSentence :: (word: Json:::Value, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
+        guard example := Json:::get(word, "example") return null;
+        gap := JsonRead:::Text(example, "gap", "");
+        blanked := JsonRead:::Text(example, "blanked", "");
+        german := JsonRead:::Text(example, "de", "");
+        english := JsonRead:::Text(example, "en", "");
+        guard gap != "" && blanked != "" && english != "" return null;
+        options := OtherGaps(JsonRead:::Text(word, "kind", ""), gap, JsonRead:::Text(word, "english", ""), library, random);
+        guard options.length() > 1 return null;
+        return Mixed({
+            prompt: blanked,
+            detail: english,
+            choices: options,
+            why: `${german} (${english})`,
+            tier: 1,
+            kind: "example"
+        }, random);
+    }
+
+    Translate :: (word: Json:::Value, german: string, english: string, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
+        answer := JsonRead:::Text(word, "displayName", german);
+        options := Others(JsonRead:::Text(word, "kind", ""), "displayName", answer, english, library, random);
+        guard options.length() > 1 return null;
+        return Mixed({
+            prompt: `${english} = ${GAP}`,
+            detail: "Which German word is it?",
+            choices: options,
+            why: `"${english}" is ${german}.`,
+            tier: 1,
+            kind: "translate"
+        }, random);
+    }
+
+    // The word as a learner should see it: a noun with its article.
+    Shown :: (word: Json:::Value) -> string {
+        name := JsonRead:::Text(word, "displayName", "");
+        guard JsonRead:::Text(word, "kind", "") == "noun" return name;
+        article := JsonRead:::Text(word, "article", "");
+        guard article != "" return name;
+        return `${article} ${JsonRead:::Text(word, "noun", name)}`;
+    }
+
+    Plural :: (word: Json:::Value) -> MoveQuestion? {
+        noun := JsonRead:::Text(word, "noun", "");
+        full := JsonRead:::Text(word, "plural", "");
+        guard noun != "" && full != "" return null;
+        plural := full.startsWith("die ") ? full.substring(4, full.length() - 4) : full;
+        options~ Array<string> = [plural];
+        for ending in ["e", "en", "er", "s", "n", "", "nen"] {
+            candidate := `${noun}${ending}`;
+            if options.length() < CHOICES && !options.contains(candidate) {
+                options.add(candidate);
+            }
+        }
+        return MoveQuestion {
+            prompt: `ein ${noun}, zwei ${GAP}`,
+            detail: `one ${JsonRead:::Text(word, "english", "")}, two ...`,
+            choices: options,
+            why: `The plural of ${noun} is die ${plural}.`,
+            tier: 2,
+            kind: "plural"
+        };
+    }
+
+    CaseArticle :: (word: Json:::Value, grammaticalCase: string) -> MoveQuestion? {
+        article := JsonRead:::Text(word, "article", "");
+        noun := JsonRead:::Text(word, "noun", "");
+        guard article != "" && noun != "" return null;
+        accusative := grammaticalCase == "akkusativ";
+        answer := when article {
+            "der" -> accusative ? "den" : "dem",
+            "die" -> accusative ? "die" : "der",
+            default -> accusative ? "das" : "dem"
+        };
+        options := accusative ? ["den", "die", "das", "dem"] : ["dem", "der", "den", "des"];
+        answerIndex~ i32 = 0;
+        for index~ i32 = 0; index < options.length(); index++ {
+            if options[index] == answer {
+                answerIndex = index;
+            }
+        }
+        return MoveQuestion {
+            prompt: accusative ? `Ich sehe ${GAP} ${noun}.` : `Ich komme mit ${GAP} ${noun}.`,
+            detail: accusative ? `I see the ... (${article} ${noun}, Akkusativ)` : `I'm coming with the ... (${article} ${noun}, Dativ)`,
+            choices: options,
+            answerIndex: answerIndex,
+            why: accusative
+                ? `After sehen the noun is in the Akkusativ: ${article} → ${answer}. Only der changes (to den).`
+                : `mit always takes the Dativ: der → dem, die → der, das → dem. ${article} ${noun} → mit ${answer} ${noun}.`,
+            tier: 3,
+            kind: accusative ? "accusative" : "dative"
+        };
+    }
+
+    Participle :: (word: Json:::Value) -> MoveQuestion? {
+        infinitive := JsonRead:::Text(word, "infinitive", "");
+        guard perfekt := Json:::get(word, "perfekt") return null;
+        participle := JsonRead:::Text(perfekt, "participle", "");
+        helper := JsonRead:::Text(perfekt, "helper", "haben");
+        guard infinitive != "" && participle != "" return null;
+        stem := infinitive.endsWith("en") ? infinitive.substring(0, infinitive.length() - 2) : infinitive;
+        options~ Array<string> = [participle];
+        for candidate in [`ge${stem}t`, `ge${infinitive}`, infinitive, `ge${stem}en`, `${stem}t`] {
+            if options.length() < CHOICES && !options.contains(candidate) {
+                options.add(candidate);
+            }
+        }
+        helperForm := helper == "sein" ? "bin" : "habe";
+        return MoveQuestion {
+            prompt: `Ich ${helperForm} gestern ${GAP}. (${infinitive})`,
+            detail: `Yesterday I ... (${JsonRead:::Text(word, "english", "")}, Perfekt)`,
+            choices: options,
+            why: `The Perfekt of ${infinitive} is ${helper == "sein" ? "ist" : "hat"} ${participle}.`,
+            tier: 2,
+            kind: "perfekt"
+        };
+    }
+
+    Helper :: (word: Json:::Value) -> MoveQuestion? {
+        guard perfekt := Json:::get(word, "perfekt") return null;
+        participle := JsonRead:::Text(perfekt, "participle", "");
+        helper := JsonRead:::Text(perfekt, "helper", "haben");
+        guard participle != "" return null;
+        answer := helper == "sein" ? "sind" : "haben";
+        return MoveQuestion {
+            prompt: `Wir ${GAP} gestern ${participle}.`,
+            detail: `We ... yesterday (${JsonRead:::Text(word, "infinitive", "")}).`,
+            choices: ["haben", "sind", "hat", "ist"],
+            why: helper == "sein"
+                ? `${JsonRead:::Text(word, "infinitive", "")} takes sein: verbs of moving from place to place or changing state do.`
+                : `${JsonRead:::Text(word, "infinitive", "")} takes haben, like most verbs.`,
+            tier: 3,
+            kind: "helper",
+            answerIndex: helper == "sein" ? 1 : 0
+        };
+    }
+
+    Comparative :: (word: Json:::Value) -> MoveQuestion? {
+        adjective := JsonRead:::Text(word, "adjective", "");
+        comparative := JsonRead:::Text(word, "comparative", "");
+        guard adjective != "" && comparative != "" return null;
+        options~ Array<string> = [comparative];
+        for candidate in [`${adjective}er`, `mehr ${adjective}`, `${adjective}ste`, adjective, `${adjective}erer`] {
+            if options.length() < CHOICES && !options.contains(candidate) {
+                options.add(candidate);
+            }
+        }
+        return MoveQuestion {
+            prompt: `${adjective}, ${GAP}, am ...`,
+            detail: `${JsonRead:::Text(word, "english", "")}, more so: the comparative`,
+            choices: options,
+            why: `${adjective} → ${comparative}. German adds -er, never "mehr".`,
+            tier: 2,
+            kind: "comparative"
+        };
+    }
+
+    Superlative :: (word: Json:::Value) -> MoveQuestion? {
+        adjective := JsonRead:::Text(word, "adjective", "");
+        superlative := JsonRead:::Text(word, "superlative", "");
+        guard adjective != "" && superlative != "" return null;
+        answer := `am ${superlative}`;
+        options~ Array<string> = [answer];
+        for candidate in [`am ${adjective}sten`, `am ${adjective}er`, `das ${adjective}ste`, `am ${adjective}`, `am ${adjective}esten`] {
+            if options.length() < CHOICES && !options.contains(candidate) {
+                options.add(candidate);
+            }
+        }
+        return MoveQuestion {
+            prompt: `Er ist ${GAP}. (${adjective})`,
+            detail: `He is the most ... (${JsonRead:::Text(word, "english", "")})`,
+            choices: options,
+            why: `${adjective}, ${JsonRead:::Text(word, "comparative", "")}, am ${superlative}.`,
+            tier: 3,
+            kind: "superlative"
+        };
+    }
+
+    // `answer` and up to three other words' `field` of the same kind, the answer first. A word that means `english`
+    // too is never a wrong choice, so "however = ___" can't offer both jedoch and allerdings. Random words are tried
+    // first; when they run out, the rest are taken in order from a random place, so a short list is never left short.
+    Others :: (kind: string, field: string, answer: string, english: string, library: ContentLibrary, random~ RandomNumbers) -> Array<string> {
+        options~ Array<string> = [answer];
+        count := library.CountOf("Action");
+        guard count > 0 return options;
+        for attempt~ i32 = 0; attempt < TRIES && options.length() < CHOICES; attempt++ {
+            options = WithOther(options, library.IdOfAt("Action", random.Below(count)), kind, field, english, library);
+        }
+        start := random.Below(count);
+        for step~ i32 = 0; step < count && options.length() < CHOICES; step++ {
+            options = WithOther(options, library.IdOfAt("Action", (start + step) % count), kind, field, english, library);
+        }
+        return options;
+    }
+
+    // `meaning` and up to three other words' example sentences in English, `meaning` first. Most words in a big pack
+    // have no example sentence, so the search goes on through every word until it finds enough.
+    OtherExampleMeanings :: (meaning: string, library: ContentLibrary, random~ RandomNumbers) -> Array<string> {
+        options~ Array<string> = [meaning];
+        count := library.CountOf("Action");
+        guard count > 0 return options;
+        for attempt~ i32 = 0; attempt < TRIES && options.length() < CHOICES; attempt++ {
+            options = WithExampleMeaning(options, library.IdOfAt("Action", random.Below(count)), library);
+        }
+        for index~ i32 = 0; index < count && options.length() < CHOICES; index++ {
+            options = WithExampleMeaning(options, library.IdOfAt("Action", index), library);
+        }
+        return options;
+    }
+
+    // `gap` and up to three other words' example gaps of the same kind, `gap` first, skipping words that mean `english`
+    // too. Only some words have an example, so the search goes on through every word until it finds enough.
+    OtherGaps :: (kind: string, gap: string, english: string, library: ContentLibrary, random~ RandomNumbers) -> Array<string> {
+        options~ Array<string> = [gap];
+        count := library.CountOf("Action");
+        guard count > 0 return options;
+        for attempt~ i32 = 0; attempt < TRIES && options.length() < CHOICES; attempt++ {
+            options = WithOtherGap(options, library.IdOfAt("Action", random.Below(count)), kind, gap, english, library);
+        }
+        start := random.Below(count);
+        for step~ i32 = 0; step < count && options.length() < CHOICES; step++ {
+            options = WithOtherGap(options, library.IdOfAt("Action", (start + step) % count), kind, gap, english, library);
+        }
+        return options;
+    }
+
+    // Another word's gap as a wrong choice, starting with a capital letter when `gap` does and the words aren't nouns, and
+    // without the capital its own sentence gave it otherwise, so a gap at the start of a sentence isn't given away.
+    WithOtherGap :: (options: Array<string>, id: string, kind: string, gap: string, english: string, library: ContentLibrary) -> Array<string> {
+        guard other := library.Raw("Action", id) return options;
+        guard JsonRead:::Text(other, "kind", "") == kind return options;
+        guard JsonRead:::Text(other, "english", "") != english return options;
+        guard example := Json:::get(other, "example") return options;
+        own := JsonRead:::Text(example, "gap", "");
+        guard own != "" return options;
+        startsSentence := JsonRead:::Text(example, "blanked", "").indexOf(GAP, 0) == 0;
+        candidate := kind == "noun" ? own : (StartsCapital(gap) ? Capitalised(own) : (startsSentence ? Uncapitalised(own) : own));
+        guard !options.contains(candidate) return options;
+        grown~ Array<string> = options;
+        grown.add(candidate);
+        return grown;
+    }
+
+    WithOther :: (options: Array<string>, id: string, kind: string, field: string, english: string, library: ContentLibrary) -> Array<string> {
+        guard other := library.Raw("Action", id) return options;
+        guard JsonRead:::Text(other, "kind", "") == kind return options;
+        guard JsonRead:::Text(other, "english", "") != english return options;
+        candidate := JsonRead:::Text(other, field, "");
+        guard candidate != "" && !options.contains(candidate) return options;
+        grown~ Array<string> = options;
+        grown.add(candidate);
+        return grown;
+    }
+
+    WithExampleMeaning :: (options: Array<string>, id: string, library: ContentLibrary) -> Array<string> {
+        guard word := library.Raw("Action", id) return options;
+        guard example := Json:::get(word, "example") return options;
+        candidate := JsonRead:::Text(example, "en", "");
+        guard candidate != "" && !options.contains(candidate) return options;
+        grown~ Array<string> = options;
+        grown.add(candidate);
+        return grown;
+    }
+
+    LOWER_UMLAUTS :: ["ä", "ö", "ü"];
+    UPPER_UMLAUTS :: ["Ä", "Ö", "Ü"];
+
+    StartsCapital :: (text: string) -> bool {
+        for upper in UPPER_UMLAUTS {
+            if text.indexOf(upper, 0) == 0 {
+                return true;
+            }
+        }
+        guard text.length() > 0 return false;
+        first := text.substring(0, 1);
+        return first.toUpper() == first && first.toLower() != first;
+    }
+
+    Capitalised :: (text: string) -> string {
+        for index~ i32 = 0; index < LOWER_UMLAUTS.length(); index++ {
+            if text.indexOf(LOWER_UMLAUTS[index], 0) == 0 {
+                return `${UPPER_UMLAUTS[index]}${text.substring(LOWER_UMLAUTS[index].length(), text.length() - LOWER_UMLAUTS[index].length())}`;
+            }
+        }
+        guard text.length() > 0 return text;
+        return `${text.substring(0, 1).toUpper()}${text.substring(1, text.length() - 1)}`;
+    }
+
+    Uncapitalised :: (text: string) -> string {
+        for index~ i32 = 0; index < UPPER_UMLAUTS.length(); index++ {
+            if text.indexOf(UPPER_UMLAUTS[index], 0) == 0 {
+                return `${LOWER_UMLAUTS[index]}${text.substring(UPPER_UMLAUTS[index].length(), text.length() - UPPER_UMLAUTS[index].length())}`;
+            }
+        }
+        guard text.length() > 0 return text;
+        return `${text.substring(0, 1).toLower()}${text.substring(1, text.length() - 1)}`;
+    }
+
+    // The question with its choices in a random order. The answer is the choice at `answerIndex` before mixing.
+    Mixed :: (question: MoveQuestion, random~ RandomNumbers) -> MoveQuestion {
+        answer := question.choices[question.answerIndex];
+        shuffled := random.Shuffled(question.choices);
+        answerIndex~ i32 = 0;
+        for index~ i32 = 0; index < shuffled.length(); index++ {
+            if shuffled[index] == answer {
+                answerIndex = index;
+            }
+        }
+        return { ...question, choices: shuffled, answerIndex: answerIndex };
+    }
+}

@@ -444,6 +444,14 @@ lantern:::gpu :: namespace {
             }
         }
 
+        /** The mesh's bounds in its own space, as uploaded, or null for a removed mesh. */
+        MeshBounds :: (handle: lantern:::core:::Handle<lantern:::renderer:::MeshTag>) -> lantern:::core:::Aabb? {
+            if mesh := meshes->Get(lantern:::core:::CastHandle<lantern:::renderer:::MeshTag, GpuMesh>(handle)) {
+                return mesh.bounds;
+            }
+            return null;
+        }
+
         /**
          * Frees a mesh's GPU buffers. Its handle, and any copy of it, stops matching; draws that still use it are
          * skipped with a warning.
@@ -1059,7 +1067,7 @@ lantern:::gpu :: namespace {
                         texture: postTargets.surfaceTexture,
                         clear_color: Sdl:::SDL_FColor { r: 0.5f, g: 0.5f, b: 1.0f, a: 0.0f },
                         load_op: Sdl:::SDL_GPU_LOADOP_CLEAR,
-                        store_op: reflectionsDrawn ? Sdl:::SDL_GPU_STOREOP_STORE : Sdl:::SDL_GPU_STOREOP_DONT_CARE
+                        store_op: reflectionsDrawn || InkOutlinesDrawn(renderWorld) ? Sdl:::SDL_GPU_STOREOP_STORE : Sdl:::SDL_GPU_STOREOP_DONT_CARE
                     }
                 ];
                 firstSceneTarget: Sdl:::SDL_GPUColorTargetInfo* = reinterpret<Sdl:::SDL_GPUColorTargetInfo>(sceneTargets);
@@ -1260,7 +1268,7 @@ lantern:::gpu :: namespace {
          * The scene pass's draw: the lit meshes. The per-frame uniforms (view-projection, camera position, the sun, the local lights
          * and fog) are pushed once. Then for each visible draw, in sorted order: rebind the mesh's vertex and index buffers only if the
          * mesh changed, rebind the texture only if it changed, push the per-draw uniforms (model matrix, normal matrix,
-         * tint) and issue one indexed draw. The byte counts pushed (80, 112, 528, 1024, 128, 80) are the uniform structs' sizes. The two shadow maps bind once,
+         * tint) and issue one indexed draw. The byte counts pushed (80, 240, 528, 1024, 128, 96) are the uniform structs' sizes. The two shadow maps bind once,
          * to sampler slots 1 and 2 (slot 0 is the draw's texture).
          */
         DrawMeshes~: (commandBuffer: raw Sdl:::SDL_GPUCommandBuffer~*, pass: raw Sdl:::SDL_GPURenderPass~*, renderWorld: lantern:::renderer:::RenderWorld*, visibleDraws: Array<VisibleDraw>, translucentPhase: bool, chosenLights: Array<u32>, shadowPlan: lantern:::renderer:::ShadowPlan*, viewProjection: Mat4, fogColor: lantern:::core:::Color, encodeFlag: f32, report: lantern:::renderer:::RenderReport~*) -> void {
@@ -1277,6 +1285,8 @@ lantern:::gpu :: namespace {
             frameUniforms := MatrixAndVectorUniforms { matrix: viewProjection.elements, vector: [cameraPosition.x, cameraPosition.y, cameraPosition.z, 1.0f] };
             directionToLight: Vec3 = lantern:::core:::NormalizeOr3(Vec3 { } - renderWorld->light.direction, lantern:::core:::WorldUp());
             skyLight: SkyLightUniforms = PackSkyLightUniforms(renderWorld);
+            cutaway: lantern:::renderer:::Cutaway = renderWorld->cutaway;
+            shading: lantern:::renderer:::InkedShading = renderWorld->inkedShading;
             lightUniforms := LightUniforms {
                 directionToLight: [directionToLight.x, directionToLight.y, directionToLight.z, 0.0f],
                 lightColor: renderWorld->light.color.ToArray(),
@@ -1288,7 +1298,14 @@ lantern:::gpu :: namespace {
                 skyHorizon: skyLight.horizon,
                 skyGround: skyLight.ground,
                 skyStrengthAndIntensity: skyLight.strengthAndIntensity,
-                cameraPosition: [cameraPosition.x, cameraPosition.y, cameraPosition.z, renderWorld->timeSeconds]
+                cameraPosition: [cameraPosition.x, cameraPosition.y, cameraPosition.z, renderWorld->timeSeconds],
+                cutawayFocus: [cutaway.focus.x, cutaway.focus.y, cutaway.focus.z, Math:::max(cutaway.radius, 0.01f)],
+                cutawayShape: [cutaway.OpenStrength(), cutaway.floorHeight, Math:::max(cutaway.stopBeforeFocus, 0.0f), 0.0f],
+                cutawayInk: cutaway.ink.ToArray(),
+                cutawayPaper: cutaway.paper.ToArray(),
+                inkedShading: [shading.enabled ? 1.0f : 0.0f, Math:::clamp(f32(shading.bands), 2.0f, 8.0f), Math:::clamp(shading.softness, 0.0f, 0.5f), Math:::clamp(shading.shadowWarmth, 0.0f, 1.0f)],
+                shadowTintAndHatch: [shading.shadowTint.r, shading.shadowTint.g, shading.shadowTint.b, shading.enabled ? Math:::clamp(shading.hatchStrength, 0.0f, 1.0f) : 0.0f],
+                hatchInkAndSpacing: [shading.hatchInk.r, shading.hatchInk.g, shading.hatchInk.b, Math:::max(shading.hatchSpacing, 0.005f)]
             };
             localLightUniforms: LocalLightUniforms = PackLocalLights(renderWorld->lights, chosenLights, shadowPlan);
             shadowUniforms: ShadowUniforms = PackShadowUniforms(shadowPlan, renderWorld->camera.forward, renderWorld->shadows);
@@ -1297,7 +1314,7 @@ lantern:::gpu :: namespace {
                     isSkinnedPass: bool = passIndex == 1;
                     Sdl:::SDL_BindGPUGraphicsPipeline(pass, isSkinnedPass ? pipelines.litSkinned : pipelines.lit);
                     PushVertexUniforms(commandBuffer, 0, reinterpret<u8>(frameUniforms), 80);
-                    PushFragmentUniforms(commandBuffer, 0, reinterpret<u8>(lightUniforms), 176);
+                    PushFragmentUniforms(commandBuffer, 0, reinterpret<u8>(lightUniforms), 288);
                     PushFragmentUniforms(commandBuffer, 2, reinterpret<u8>(localLightUniforms), 528);
                     PushFragmentUniforms(commandBuffer, 3, reinterpret<u8>(shadowUniforms), 1024);
                     shadowBindings: Sdl:::SDL_GPUTextureSamplerBinding[2] = [
@@ -1368,14 +1385,15 @@ lantern:::gpu :: namespace {
                                 tint: draw.color.ToArray(),
                                 surface: [draw.material.metallic, draw.material.roughness, normalStrength, Math:::max(draw.material.wetness, renderWorld->worldWetness)],
                                 emissive: [draw.material.emissive.r, draw.material.emissive.g, draw.material.emissive.b, Math:::max(draw.material.puddles, renderWorld->worldPuddles)],
-                                parameters: ParametersOf(draw, boundParameters)
+                                parameters: ParametersOf(draw, boundParameters),
+                                flags: [draw.cutaway ? 1.0f : 0.0f, Math:::max(draw.inkWeight, 0.0f), translucentPhase ? 1.0f : 0.0f, 0.0f]
                             };
                             PushVertexUniforms(commandBuffer, 1, reinterpret<u8>(objectUniforms), 128);
                             if isSkinnedPass {
                                 jointUniforms: JointUniforms = PackJointUniforms(renderWorld, draw.jointOffset);
                                 PushVertexUniforms(commandBuffer, 2, reinterpret<u8>(jointUniforms), 2048);
                             }
-                            PushFragmentUniforms(commandBuffer, 1, reinterpret<u8>(materialUniforms), 80);
+                            PushFragmentUniforms(commandBuffer, 1, reinterpret<u8>(materialUniforms), 96);
                             Sdl:::SDL_DrawGPUIndexedPrimitives(pass, mesh.indexCount, 1, 0, 0, 0);
                             report->drawsSubmitted += 1;
                             report->triangles += u64(mesh.indexCount / 3);
@@ -1433,11 +1451,34 @@ lantern:::gpu :: namespace {
                 Sdl:::SDL_BindGPUGraphicsPipeline(pass, pipelines.overlay);
                 screenUniforms := VectorUniforms { values: [f32(width), f32(height), 0.0f, encodeFlag] };
                 PushVertexUniforms(commandBuffer, 0, reinterpret<u8>(screenUniforms), 16);
-                atlasBinding := Sdl:::SDL_GPUTextureSamplerBinding { texture: atlas.texture, sampler: atlas.sampler };
-                Sdl:::SDL_BindGPUFragmentSamplers(pass, 0, atlasBinding, 1);
                 overlayBinding := Sdl:::SDL_GPUBufferBinding { buffer: overlayBuffer.buffer, offset: 0 };
                 Sdl:::SDL_BindGPUVertexBuffers(pass, 0, overlayBinding, 1);
-                Sdl:::SDL_DrawGPUPrimitives(pass, overlayVertexCount, 1, 0, 0);
+            }
+            overlay: lantern:::renderer:::Overlay* = renderWorld->overlay;
+            if overlay->batches.length() == 0 {
+                DrawOverlayRun(pass, atlas, 0, overlayVertexCount);
+                return;
+            }
+            for batchIndex~ usize = 0; batchIndex < overlay->batches.length(); batchIndex++ {
+                batch: lantern:::renderer:::OverlayBatch = overlay->batches[batchIndex];
+                end: u32 = batchIndex + 1 < overlay->batches.length() ? overlay->batches[batchIndex + 1].firstVertex : overlayVertexCount;
+                texture~ GpuTexture = atlas;
+                if batch.picture >= 0 && usize(batch.picture) < overlay->drawnPictureTextures.length() {
+                    texture = TextureOrWhite(overlay->drawnPictureTextures[usize(batch.picture)]);
+                }
+                DrawOverlayRun(pass, texture, batch.firstVertex, end);
+            }
+        }
+
+        /** Draws the overlay's vertices from `first` up to `end` sampling `texture`. */
+        DrawOverlayRun~: (pass: raw Sdl:::SDL_GPURenderPass~*, texture: GpuTexture, first: u32, end: u32) -> void {
+            if end <= first {
+                return;
+            }
+            unsafe {
+                binding := Sdl:::SDL_GPUTextureSamplerBinding { texture: texture.texture, sampler: texture.sampler };
+                Sdl:::SDL_BindGPUFragmentSamplers(pass, 0, binding, 1);
+                Sdl:::SDL_DrawGPUPrimitives(pass, end - first, 1, first, 0);
             }
         }
     }

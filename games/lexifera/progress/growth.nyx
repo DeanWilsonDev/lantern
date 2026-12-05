@@ -1,0 +1,256 @@
+Definition :: import Definition;
+Math :: import standard:::Math;
+OwnedInstance :: import OwnedInstance;
+
+// What experience did to an instance: the instance as it now is, the levels it reached, the actions those levels
+// taught it, and whether its words held it back (`held`: it earned more than it could take).
+GrowthResult :: data {
+    instance: OwnedInstance = {};
+    levelsReached: Array<i32> = [];
+    learnedActionIds: Array<string> = [];
+    held: bool = false;
+}
+
+// How an instance grows with its level: the numbers a battle uses, and the experience each level takes. These are the
+// framework's rules, the same for every pack; a pack sets the base numbers on its definitions and the levels its
+// learnsets teach at.
+//
+// - Health grows by a fifth of the base for each level above 1, attack and speed by an eighth.
+// - Reaching level L takes 7 × (L − 1)² experience in all, so level 5 is 112 and level 14 is 1183.
+// - Every monster can reach MAXIMUM_LEVEL, but not past its words: it can't reach the level of its next learnset word
+//   until it has mastered every learnset word it has. Its experience waits there, full, until it does. Words from its
+//   type's pool don't count.
+// - Beating an opponent is worth its definition's `experience` × its level ÷ 5, half as much again from a trainer.
+// - A boost item adds a share to one instance's attack or maximum health for good, kept in its numbers as
+//   "boost:attack" and "boost:health", up to MAXIMUM_BOOST each.
+Growth :: namespace {
+    MAXIMUM_LEVEL :: 100;
+    MOVE_SLOTS :: 4;
+    MASTERY :: "mastery";
+    LEVEL_TWO_MASTERY :: 3.0f;
+    LEVEL_THREE_MASTERY :: 8.0f;
+    LEXICON_MASTERY :: 5.0f;
+    LEXICON_MASTERY_NUMBER :: "lexiconMastery";
+    LEXICON_MASTERY_CHOICES :: [3, 4, 5, 6, 8, 10];
+    MAXIMUM_WORD_LEVEL :: 3;
+    WORD_MASTER_BONUS :: 1.2f;
+    PARTY_SIZE :: 6;
+    MAXIMUM_POOL_LEVEL :: 5;
+    BOOST_PREFIX :: "boost:";
+    MAXIMUM_BOOST :: 0.25f;
+    TOPIC_RANK :: "topicRank";
+    TOPIC_RANK_WORDS :: 25;
+    MAXIMUM_TOPIC_RANK :: 10;
+    TOPIC_RANK_BONUS :: 0.02f;
+    LAST_REVIEW_STEP :: 4;
+    TENTH_LEVEL_GATE :: 10;
+
+    MaximumHealth :: (definition: Definition, level: i32) -> f32 {
+        base := definition.Attribute("health", 10.0f);
+        return Math:::round(base * (1.0f + 0.2f * f32(level - 1)));
+    }
+
+    Attack :: (definition: Definition, level: i32) -> f32 {
+        return definition.Attribute("attack", 4.0f) * (1.0f + 0.125f * f32(level - 1));
+    }
+
+    // An instance's own maximum health and attack: the definition's at its level, raised by its boosts.
+    MaximumHealthOf :: (definition: Definition, instance: OwnedInstance) -> f32 {
+        return Math:::round(MaximumHealth(definition, instance.level) * (1.0f + Boost(instance, "health")));
+    }
+
+    AttackOf :: (definition: Definition, instance: OwnedInstance) -> f32 {
+        topic := TOPIC_RANK_BONUS * Math:::min(f32(MAXIMUM_TOPIC_RANK), instance.Number(TOPIC_RANK));
+        return Attack(definition, instance.level) * (1.0f + Boost(instance, "attack") + topic);
+    }
+
+    Boost :: (instance: OwnedInstance, stat: string) -> f32 {
+        return Math:::min(MAXIMUM_BOOST, instance.Number(`${BOOST_PREFIX}${stat}`));
+    }
+
+    Speed :: (definition: Definition, level: i32) -> f32 {
+        return definition.Attribute("speed", 4.0f) * (1.0f + 0.125f * f32(level - 1));
+    }
+
+    ExperienceForLevel :: (level: i32) -> i32 {
+        steps := level - 1;
+        return 7 * steps * steps;
+    }
+
+    // A word's own level on a monster, from how many times the monster has landed it right: 1, then 2 at 3 landings and
+    // 3 (the most) at 8. A lexicon word (one of its type's pool) masters at the player's setting, 5 landings unless they
+    // changed it (Dean, 2026-12-05), which the progress keeps on every monster as its LEXICON_MASTERY_NUMBER. A word at
+    // the top level is mastered: it earns no more word experience.
+    WordLevel :: (instance: OwnedInstance, actionId: string) -> i32 {
+        landed := instance.Number(`${MASTERY}:${actionId}`);
+        guard !instance.poolActionIds.contains(actionId) return LexiconLevelForLandings(landed, LexiconMasteryOf(instance));
+        return LevelForLandings(landed);
+    }
+
+    LexiconMasteryOf :: (instance: OwnedInstance) -> f32 {
+        mastery := instance.Number(LEXICON_MASTERY_NUMBER);
+        return mastery > 0.0f ? mastery : LEXICON_MASTERY;
+    }
+
+    // The word level `landed` landings give a learnset word: 1, 2 from LEVEL_TWO_MASTERY, 3 from LEVEL_THREE_MASTERY.
+    LevelForLandings :: (landed: f32) -> i32 {
+        return when (landed >= LEVEL_THREE_MASTERY) {
+            true -> MAXIMUM_WORD_LEVEL,
+            false -> landed >= LEVEL_TWO_MASTERY ? 2 : 1
+        };
+    }
+
+    // The word level `landed` landings give a lexicon word that masters at `mastery`: 3 from `mastery`, 2 from two
+    // fifths of it, else 1.
+    LexiconLevelForLandings :: (landed: f32, mastery: f32) -> i32 {
+        return when (landed >= mastery) {
+            true -> MAXIMUM_WORD_LEVEL,
+            false -> landed >= Math:::max(1.0f, Math:::round(mastery * 0.4f)) ? 2 : 1
+        };
+    }
+
+    // Every action the instance has learned: what its definition's learnset has taught by its level, then what it
+    // learned from its type's pool.
+    Learned :: (instance: OwnedInstance, definition: Definition) -> Array<string> {
+        learned~ Array<string> = definition.LearnedUpTo(instance.level);
+        for actionId in instance.poolActionIds {
+            if !learned.contains(actionId) {
+                learned.add(actionId);
+            }
+        }
+        return learned;
+    }
+
+    // The days until a mastered lexicon word's next review, after `step` reviews passed: 1, 3, 7, 14, then every 30.
+    ReviewGapDays :: (step: i32) -> i32 {
+        return when step {
+            0 -> 1,
+            1 -> 3,
+            2 -> 7,
+            3 -> 14,
+            default -> 30
+        };
+    }
+
+    // The hardest lexicon word an instance may use: one band per ten levels, and one more per evolution stage.
+    PoolLevel :: (instance: OwnedInstance, definition: Definition) -> i32 {
+        return Math:::min(MAXIMUM_POOL_LEVEL, 1 + instance.level / 10 + (definition.stage - 1));
+    }
+
+    // How many of the words the instance has learned it has mastered.
+    MasteredCount :: (instance: OwnedInstance, definition: Definition) -> i32 {
+        mastered~ i32 = 0;
+        for actionId in Learned(instance, definition) {
+            if WordLevel(instance, actionId) >= MAXIMUM_WORD_LEVEL {
+                mastered++;
+            }
+        }
+        return mastered;
+    }
+
+    // A word master has mastered every learnset word it has learned so far, and hits harder for it. Learning a new one
+    // ends that until the new word is mastered too. Lexicon words don't count: they are the player's, and there are many.
+    IsWordMaster :: (instance: OwnedInstance, definition: Definition) -> bool {
+        return definition.LearnedUpTo(instance.level).length() > 0 && WordsToMaster(instance, definition).length() == 0;
+    }
+
+    // The learnset words the instance has and hasn't mastered: what holds it at its GateLevel.
+    WordsToMaster :: (instance: OwnedInstance, definition: Definition) -> Array<string> {
+        left~ Array<string> = [];
+        for actionId in definition.LearnedUpTo(instance.level) {
+            if WordLevel(instance, actionId) < MAXIMUM_WORD_LEVEL {
+                left.add(actionId);
+            }
+        }
+        return left;
+    }
+
+    // Where the instance's words can hold it: its evolve level while it still has one to reach, else the next tenth
+    // level (10, 20, ...) from its own.
+    GateLevel :: (instance: OwnedInstance, definition: Definition) -> i32 {
+        guard definition.evolvesTo == "" || definition.evolveLevel < instance.level return Math:::min(definition.evolveLevel, MAXIMUM_LEVEL);
+        return Math:::min(MAXIMUM_LEVEL, ((instance.level + TENTH_LEVEL_GATE - 1) / TENTH_LEVEL_GATE) * TENTH_LEVEL_GATE);
+    }
+
+    // The level the instance waits at, neither growing past it nor evolving, until it masters its learnset words (its
+    // GateLevel); 0 when its words are mastered and nothing holds it back.
+    HeldAtLevel :: (instance: OwnedInstance, definition: Definition) -> i32 {
+        guard WordsToMaster(instance, definition).length() > 0 return 0;
+        return GateLevel(instance, definition);
+    }
+
+    // Whether the instance has reached its evolve level and its words are mastered.
+    ReadyToEvolve :: (instance: OwnedInstance, definition: Definition) -> bool {
+        return definition.EvolvesAt(instance.level) && WordsToMaster(instance, definition).length() == 0;
+    }
+
+    // Experience for landing a word that isn't mastered yet: practice pays, more at higher levels.
+    WordExperience :: (level: i32) -> i32 {
+        return Math:::max(2, i32(Math:::round(f32(level) * 0.6f)));
+    }
+
+    // `moves` with each of `learned` it doesn't have added while a slot is free.
+    WithLearned :: (moves: Array<string>, learned: Array<string>) -> Array<string> {
+        equipped~ Array<string> = moves;
+        for actionId in learned {
+            if equipped.length() < MOVE_SLOTS && !equipped.contains(actionId) {
+                equipped.add(actionId);
+            }
+        }
+        return equipped;
+    }
+
+    // How far `experience` has come from the start of `level` to the next, from 0 to 1. 1 at the top level.
+    LevelProgress :: (level: i32, experience: i32) -> f32 {
+        levelStart := ExperienceForLevel(level);
+        levelEnd := ExperienceForLevel(level + 1);
+        guard level < MAXIMUM_LEVEL && levelEnd > levelStart return 1.0f;
+        return Math:::clamp(f32(experience - levelStart) / f32(levelEnd - levelStart), 0.0f, 1.0f);
+    }
+
+    // The level a total of `experience` reaches.
+    LevelFor :: (experience: i32) -> i32 {
+        level~ i32 = 1;
+        while level < MAXIMUM_LEVEL && ExperienceForLevel(level + 1) <= experience {
+            level++;
+        }
+        return level;
+    }
+
+    ExperienceFor :: (definition: Definition, level: i32, fromTrainer: bool) -> i32 {
+        earned := f32(definition.experience) * f32(level) / 5.0f;
+        return i32(Math:::round(fromTrainer ? earned * 1.5f : earned));
+    }
+
+    // Adds experience. Each level reached raises the maximum health (and the health with it, so a level-up heals by the
+    // difference) and teaches the actions the learnset lists for it. A new word takes a free move slot; with all four
+    // full the player keeps the words they chose and can swap the new one in from the team screen. Levelling stops
+    // where the instance is held (HeldAtLevel: its evolve level, or a tenth level for a final form), and its experience
+    // fills only up to the next level's, so mastering its words lets it reach that level at once and no further.
+    Gain :: (instance: OwnedInstance, definition: Definition, amount: i32) -> GrowthResult {
+        grown~ OwnedInstance = instance;
+        levels~ Array<i32> = [];
+        learned~ Array<string> = [];
+        held~ bool = false;
+        grown.experience = grown.experience + amount;
+        reached := LevelFor(grown.experience);
+        while grown.level < reached {
+            if HeldAtLevel(grown, definition) == grown.level {
+                held = true;
+                break;
+            }
+            before := MaximumHealthOf(definition, grown);
+            grown.level = grown.level + 1;
+            grown.health = grown.health + MaximumHealthOf(definition, grown) - before;
+            levels.add(grown.level);
+            for actionId in definition.LearnedAt(grown.level) {
+                learned.add(actionId);
+            }
+        }
+        if held {
+            grown.experience = Math:::max(instance.experience, ExperienceForLevel(grown.level + 1));
+        }
+        grown.knownActionIds = WithLearned(grown.knownActionIds, learned);
+        return { instance: grown, levelsReached: levels, learnedActionIds: learned, held: held };
+    }
+}

@@ -39,6 +39,8 @@ lantern:::host :: namespace {
         leftWentDown~ bool = false;
         leftWentUp~ bool = false;
         leftHeld~ bool = false;
+        /** How far the wheel turned since the UI last took the mouse; positive is away from the user. */
+        wheel~ f32 = 0.0f;
     }
 
     /**
@@ -165,7 +167,7 @@ lantern:::host :: namespace {
                     Call(GameHook:::OnStart, noArguments);
                     delete noArguments;
                     if running ~= session {
-                        running->UpdateUi();
+                        running->UpdateUi(0.0f);
                     }
                     ReportUiMessages();
                 },
@@ -189,7 +191,7 @@ lantern:::host :: namespace {
 
         /**
          * Gives the game's UI this frame's input: the mouse (unless the game has captured it) and the game's own
-         * previous, next and confirm actions.
+         * previous, next, confirm and direction actions.
          */
         NavigateUi~: () -> void {
             taken: MouseForUi = mouse;
@@ -202,6 +204,7 @@ lantern:::host :: namespace {
                         pressed: taken.leftWentDown,
                         released: taken.leftWentUp,
                         held: taken.leftHeld,
+                        wheel: taken.wheel,
                     };
                 }
             }
@@ -210,6 +213,12 @@ lantern:::host :: namespace {
                 uiNavigation.previous = ActionPressed(actions->previous);
                 uiNavigation.next = ActionPressed(actions->next);
                 uiNavigation.confirm = ActionPressed(actions->confirm);
+            }
+            if directions := running->UiDirectionActions() {
+                uiNavigation.up = ActionPressed(directions->up);
+                uiNavigation.down = ActionPressed(directions->down);
+                uiNavigation.left = ActionPressed(directions->left);
+                uiNavigation.right = ActionPressed(directions->right);
             }
             running->NavigateUi(uiNavigation);
             ReportUiMessages();
@@ -449,6 +458,8 @@ lantern:::host :: namespace {
                 MouseWheel(deltaY) -> {
                     if state->debugWindow->visible && state->debugWindow->focused {
                         state->debugWindow->ScrollWheel(deltaY);
+                    } else {
+                        mouse.wheel += deltaY;
                     }
                 },
                 MouseMoved(_, _, x, y) -> {
@@ -585,7 +596,8 @@ lantern:::host :: namespace {
          * 2. The script's `OnRender` sets the camera, light and fog and may add its own draws, lines and text.
          * 3. The game's UI is laid out and drawn into the overlay.
          * 4. The animators advance by `frame.frameSeconds`, then `ExtractDraws` adds a draw for every visible entity, interpolated by
-         *    `frame.alpha`, and the animation system adds the skinned draws of the animated ones.
+         *    `frame.alpha`, and the animation system adds the skinned draws of the animated ones. Then the cutaway fades
+         *    open or shut by whether a marked draw hides its focus (`UpdateCutawayOpening`).
          * 5. A script error, if any, and the debug HUD go on the overlay last, so they're on top.
          * 6. `RenderBackend.Render`. On the last frame, the frame is also captured if a capture path was set.
          */
@@ -601,7 +613,7 @@ lantern:::host :: namespace {
             }
             state->debugWindow->budget->Stop(lantern:::core:::BUDGET_PHASE_ANIMATION, particleTimer);
             if running ~= session {
-                running->UpdateUi();
+                running->UpdateUi(frame.frameSeconds);
             }
             ReportUiMessages();
             engineState: raw EngineState~* = StatePointer();
@@ -630,6 +642,7 @@ lantern:::host :: namespace {
                 PlaceAnimatedFeet(engineState->animationSystem, engineState->entityWorld, engineState->collision, frame.frameSeconds);
                 lantern:::engine:::ExtractDraws(engineState->entityWorld, frame.alpha, engineState->renderWorld);
                 engineState->animationSystem->Extract(engineState->entityWorld, frame.alpha, engineState->renderWorld);
+                lantern:::renderer:::UpdateCutawayOpening(engineState->renderWorld, engineState->renderBackend, frame.frameSeconds);
             }
             state->debugWindow->budget->Stop(lantern:::core:::BUDGET_PHASE_ANIMATION, animationTimer);
             if error := scriptError {
@@ -643,6 +656,7 @@ lantern:::host :: namespace {
             reportFromRender~ lantern:::renderer:::RenderReport? = null;
             renderTimer: u64 = state->debugWindow->budget->Start();
             unsafe {
+                engineState->ResolvePictures();
                 rendered := engineState->renderBackend->Render(engineState->renderWorld);
                 when rendered! {
                     Result:::Ok(report) -> {

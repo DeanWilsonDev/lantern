@@ -23,16 +23,24 @@
 //   2  an ACES fit by Krzysztof Narkowicz: f(x) = (x (2.51 x + 0.03)) / (x (2.43 x + 0.59) + 0.14). An "S": a lifted toe, a
 //      contrasty middle and a long shoulder. More cinematic, but it brightens and desaturates pastel colours.
 //
-// After the tone mapping comes the colour grade (saturation, contrast, tint, vignette), a game's hook for a chapter's look.
+// After the tone mapping comes the colour grade (saturation, contrast, tint, vignette), a game's hook for a chapter's look,
+// then the paper tones (a split-tone grade and an ink black point, PaperTones below), then, when a game turns them on, ink
+// outlines drawn over the finished picture (InkOutlines below), and last the paper's grain over everything.
 //
 // The output is encoded to sRGB here when the target can't do it itself (see GpuDevice.nox), so the lit pass can stay in
 // linear light.
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "surface-common.glsl"
 
 layout(set = 2, binding = 0) uniform sampler2D scene_image;
 layout(set = 2, binding = 1) uniform sampler2D bloom_image;
 layout(set = 2, binding = 2) uniform sampler2D occlusion_image;
 layout(set = 2, binding = 3) uniform sampler2D depth_image;
+// The surface buffer (each pixel's normal) and the lit pass's own picture, whose alpha is each pixel's ink weight. Read
+// only when ink outlines are on; the scene picture is bound in their place otherwise.
+layout(set = 2, binding = 4) uniform sampler2D surface_image;
+layout(set = 2, binding = 5) uniform sampler2D ink_weight_image;
 
 // Slot 0: x: exposure, y: bloom strength (0 when bloom is off), z: the tone mapper (0, 1 or 2 above), w: 1 to sRGB-encode.
 layout(set = 3, binding = 0) uniform CompositeUniforms {
@@ -60,6 +68,17 @@ layout(set = 3, binding = 0) uniform CompositeUniforms {
     vec4 grade_saturation_contrast_vignette;
     // rgb: the colour the picture is multiplied by after grading; white leaves it as it is.
     vec4 grade_tint;
+    // Ink outlines. rgb: the ink's colour, w: how dark the line is (0 to 1).
+    vec4 ink_color_and_strength;
+    // x: 1 when outlines are drawn, y: a weight-1 line's width in pixels, z: the depth jump that makes a silhouette, as a
+    // fraction of the distance, w: the cosine of the angle between two normals that makes a crease.
+    vec4 ink_shape;
+    // Paper tones: what the dark, middle and light tones are multiplied by, and the colour black is lifted to. The first's w is
+    // how strong the paper grain is, the last's w the grain's size in pixels.
+    vec4 tone_shadows_and_grain;
+    vec4 tone_midtones;
+    vec4 tone_highlights;
+    vec4 tone_black_point_and_grain_size;
     // Blob shadows, two vec4s each: xyz the point on the ground it sits on and w its radius in metres, then x its darkness (0
     // to 1) and y how far above and below that point, in metres, it still darkens. flags.w says how many are used.
     vec4 blobs[16];
@@ -219,6 +238,116 @@ vec3 ColorGrade(vec3 color, vec2 uv) {
     return clamp(color, 0.0, 1.0);
 }
 
+// Paper tones: the last of the grade, which makes the picture read as ink and paint on paper. Each pixel's colour is
+// multiplied by a blend of three colours, the shadows' for dark pixels, the midtones' for middling ones and the highlights'
+// for light ones, weighted by how light the pixel looks (the square root of its luma, close to how bright it seems); then
+// black is lifted to the black point's colour, everything else in proportion, so the darkest ink is brown, not black. With
+// white tones and a black black point it changes nothing.
+vec3 PaperTones(vec3 color) {
+    float lightness = sqrt(clamp(dot(color, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0));
+    float shadow_weight = (1.0 - lightness) * (1.0 - lightness);
+    float highlight_weight = lightness * lightness;
+    float midtone_weight = 1.0 - shadow_weight - highlight_weight;
+    color *= settings.tone_shadows_and_grain.rgb * shadow_weight + settings.tone_midtones.rgb * midtone_weight + settings.tone_highlights.rgb * highlight_weight;
+    vec3 black_point = settings.tone_black_point_and_grain_size.rgb;
+    return clamp(black_point + color * (1.0 - black_point), 0.0, 1.0);
+}
+
+float GrainHash(vec2 cell) {
+    return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float GrainNoise(vec2 point) {
+    vec2 cell = floor(point);
+    vec2 within = fract(point);
+    vec2 eased = within * within * (3.0 - 2.0 * within);
+    float bottom = mix(GrainHash(cell), GrainHash(cell + vec2(1.0, 0.0)), eased.x);
+    float top = mix(GrainHash(cell + vec2(0.0, 1.0)), GrainHash(cell + vec2(1.0, 1.0)), eased.x);
+    return mix(bottom, top, eased.y);
+}
+
+// The paper's grain: a fine mottling fixed to the screen, as the paper is fixed under a drawing, made of a fine noise and a
+// coarser one stretched sideways like the fibres in a sheet. Light pixels show it a little more than dark ones, as paper
+// shows through a thin wash more than through thick ink. Its size scales with the picture so it looks the same at any
+// resolution.
+vec3 PaperGrain(vec3 color, vec2 pixel) {
+    float strength = settings.tone_shadows_and_grain.w;
+    float size = settings.tone_black_point_and_grain_size.w;
+    float fine = GrainNoise(pixel / (1.3 * size));
+    float fibres = GrainNoise(pixel / (vec2(9.0, 2.5) * size) + vec2(31.0, 7.0));
+    float grain = (fine - 0.5) * 0.6 + (fibres - 0.5) * 0.4;
+    float lightness = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    return clamp(color * (1.0 + strength * grain * (0.2 + 0.25 * lightness)), 0.0, 1.0);
+}
+
+// Ink outlines: how much ink covers this pixel, 0 to 1. A line goes where something passes in front of something else (a
+// silhouette) and where a surface turns a corner (a crease), the two kinds of line an illustrator draws.
+//
+// A silhouette is found from depth, on four lines through this pixel (across, down and the two diagonals), each with a
+// neighbour on either side of it. One over the distance changes evenly across the screen on any flat surface, so on a flat
+// surface the two neighbours average to this pixel. When together they are farther away than that by more than a fraction
+// of this pixel's distance, something ends here and this pixel is on its near side, so it is inked; on the far side the
+// sum turns the other way and nothing is drawn. A floor seen almost edge-on changes depth fast from pixel to pixel, but evenly, so it is never mistaken
+// for an edge. Only the near side is inked, so a character's outline lies on the character, drawn at the character's
+// weight, and the wall behind it isn't touched.
+//
+// A crease is found from the surface buffer's normals. A neighbour on a ring half as wide whose normal points more than the
+// crease angle away from this pixel's inks it, as long as the two are at about the same distance: across a silhouette the
+// far side would otherwise be inked too. Both sides of a crease see each other, so the half-width ring gives a line as
+// wide as a silhouette's.
+//
+// Ink never lightens what it is drawn on: in a night scene darker than the ink, the line is a darker shade of what is
+// under it instead.
+//
+// The ring's radius is the line's width: the setting times this pixel's ink weight, which the lit pass wrote into its
+// picture's alpha (DrawItem.inkWeight). A weight of 0 means no line at all.
+float InverseDistanceAt(vec2 uv) {
+    float depth = texture(depth_image, uv).r;
+    return IsBackground(depth) ? 0.0 : 1.0 / LinearDistance(depth);
+}
+
+float InkCoverage(vec2 uv) {
+    float depth = texture(depth_image, uv).r;
+    if (IsBackground(depth)) {
+        return 0.0;
+    }
+    float weight = texture(ink_weight_image, uv).a;
+    if (weight <= 0.01) {
+        return 0.0;
+    }
+    vec2 texel = 1.0 / vec2(textureSize(depth_image, 0));
+    float radius = settings.ink_shape.y * weight;
+    float distance_here = LinearDistance(depth);
+    float inverse_here = 1.0 / distance_here;
+    vec3 normal_here = DecodeNormal(texture(surface_image, uv).rg);
+    float silhouette_threshold = settings.ink_shape.z;
+    float crease_cosine = settings.ink_shape.w;
+    const vec2 LINES[4] = vec2[4](vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(0.7071, 0.7071), vec2(0.7071, -0.7071));
+    float coverage = 0.0;
+    for (int line_index = 0; line_index < 4; line_index++) {
+        vec2 step_out = LINES[line_index] * (radius * texel);
+        float inverse_ahead = InverseDistanceAt(uv + step_out);
+        float inverse_behind = InverseDistanceAt(uv - step_out);
+        float farther_than_predicted = (2.0 * inverse_here - inverse_behind - inverse_ahead) / inverse_here;
+        coverage = max(coverage, smoothstep(silhouette_threshold, silhouette_threshold * 1.25, farther_than_predicted));
+        for (int side = -1; side <= 1; side += 2) {
+            vec2 inner = uv + float(side) * 0.5 * step_out;
+            float inner_inverse = InverseDistanceAt(inner);
+            if (inner_inverse > 0.0 && abs(inner_inverse - inverse_here) / inverse_here < silhouette_threshold) {
+                float turn = dot(DecodeNormal(texture(surface_image, inner).rg), normal_here);
+                coverage = max(coverage, 1.0 - smoothstep(crease_cosine - 0.05, crease_cosine, turn));
+            }
+        }
+    }
+    return coverage;
+}
+
+// The pixel's ray from the camera, unnormalized: forward plus the right and up vectors scaled to where the pixel lies.
+vec3 PixelRay(vec2 uv) {
+    vec2 ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    return settings.camera_forward.xyz + settings.camera_right.xyz * (ndc.x * settings.projection_terms.x) + settings.camera_up.xyz * (ndc.y * settings.projection_terms.y);
+}
+
 void main() {
     vec3 scene = texture(scene_image, source_uv).rgb;
     if (settings.flags.x > 0.5) {
@@ -226,8 +355,7 @@ void main() {
     }
     if (settings.flags.y > 0.5 || settings.flags.z > 0.5 || settings.flags.w > 0.5) {
         float depth = texture(depth_image, source_uv).r;
-        vec2 ndc = vec2(source_uv.x * 2.0 - 1.0, 1.0 - source_uv.y * 2.0);
-        vec3 unnormalized = settings.camera_forward.xyz + settings.camera_right.xyz * (ndc.x * settings.projection_terms.x) + settings.camera_up.xyz * (ndc.y * settings.projection_terms.y);
+        vec3 unnormalized = PixelRay(source_uv);
         vec3 ray = normalize(unnormalized);
         if (settings.flags.w > 0.5 && !IsBackground(depth)) {
             scene = ApplyBlobShadows(scene, settings.camera_position_and_falloff.xyz + unnormalized * LinearDistance(depth));
@@ -246,6 +374,15 @@ void main() {
     vec3 exposed = scene * settings.exposure_bloom_tonemap_encode.x;
     vec3 display = ToneMap(exposed, settings.exposure_bloom_tonemap_encode.z);
     display = ColorGrade(display, source_uv);
+    display = PaperTones(display);
+    if (settings.ink_shape.x > 0.5) {
+        float ink = InkCoverage(source_uv);
+        vec3 ink_color = min(settings.ink_color_and_strength.rgb, display * 0.35);
+        display = mix(display, ink_color, ink * settings.ink_color_and_strength.w);
+    }
+    if (settings.tone_shadows_and_grain.w > 0.0) {
+        display = PaperGrain(display, gl_FragCoord.xy);
+    }
     if (settings.exposure_bloom_tonemap_encode.w > 0.5) {
         display = EncodeSrgb(display);
     }

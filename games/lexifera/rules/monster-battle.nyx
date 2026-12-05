@@ -1,0 +1,814 @@
+Action :: import Action;
+BattleChoice :: import BattleChoice;
+BattleOutcome :: import BattleOutcome;
+BattleSession :: import BattleSession;
+Challenge :: import Challenge;
+ContentLibrary :: import ContentLibrary;
+Definition :: import Definition;
+Fighter :: import Fighter;
+Growth :: import Growth;
+Item :: import Item;
+JsonRead :: import JsonRead;
+Math :: import standard:::Math;
+AttackAsk :: import AttackAsk;
+Introductions :: import Introductions;
+MoveCheck :: import MoveCheck;
+MoveChecks :: import MoveChecks;
+MoveQuestion :: import MoveQuestion;
+OwnedInstance :: import OwnedInstance;
+Progress :: import Progress;
+RandomNumbers :: import RandomNumbers;
+RuleSet :: import RuleSet;
+TypeChart :: import TypeChart;
+WordEffects :: import WordEffects;
+
+// The monster battle: the player's team against a wild definition or a trainer's team, one at a time, until one side
+// has nobody left standing. It is the rule set every pack's wild and trainer battles use (`battleRuleSetId` in the pack),
+// and it names no content: a definition's numbers come from its attributes and level (progress/growth.nyx), a move's
+// strength from its action's `power`, and how well it works from the pack's type chart.
+//
+// A turn, as the player sees it:
+// 1. The menu: Fight, Bag, Team or Run.
+// 2. Fight lists the active monster's moves. When the pack has a move check, the player answers its question to land
+//    the move: right, it hits; wrong, it misses and the check says why. With no check, every move hits.
+//    - Each move landed right counts towards that move's own level on that monster (its "mastery:<move>" number): level
+//      2 at 3, level 3 at 8. A move's question can be as hard as the higher of its level and the monster's evolution
+//      stage, and a harder question landed right does more damage (+30% a tier).
+//    - Each turn one move is the bonus word: its question is always the hardest it has opened, and landed it does half as
+//      much again. The same move twice in a row does less (×0.6). Together they pay the player to use every word.
+// 3. Then the opponent uses one of its moves. With a move check, the player answers a question about it, and a right
+//    answer halves the damage.
+// 4. A monster at 0 health is out of the fight. The winner of each knock-out gains experience, and levels it reaches
+//    teach it the moves its learnset lists. Reaching its definition's evolve level turns it into the next definition
+//    in its line.
+//
+// The challenge's parameters: `opponents` (each a `definitionId` and a `level`), `wild` (it can be caught and run from),
+// `reward` (coins for winning), `lessonPages` (shown before the first turn) and `practice` (the player's monsters never
+// fall below 1 health, so a first battle can't be lost).
+//
+// The pack's introductions (game/introductions.nyx) decide which kinds of question the move check may ask yet, and
+// whether there is a bonus word ("feature:bonus-word"). A word is hinted while it is new to the monster using it.
+//
+// A catch item works more often the weaker the opponent is, and every failed throw makes the next one likelier.
+// Where the player is in a turn.
+BattleStage :: enum {
+    Menu,
+    Fight,
+    AttackQuestion,
+    DefenceQuestion,
+    Bag,
+    Team,
+    ForcedSwitch
+}
+
+MonsterBattleSession :: class : BattleSession {
+public:
+    team~ Array<Fighter> = [];
+    active~ i32 = 0;
+    opponents~ Array<Fighter> = [];
+    opponentIndex~ i32 = 0;
+    wild~ bool = false;
+    reward~ i32 = 0;
+    stage~ BattleStage = BattleStage:::Menu;
+    question~ MoveQuestion = {};
+    pendingActionId~ string = "";
+    itemCounts~ Dictionary<string, i32> = {};
+    typeChart~ TypeChart = {};
+    moveCheck~ MoveCheck? = null;
+    random~ RandomNumbers = new RandomNumbers(i64(1));
+    opponentTurns~ i32 = 0;
+    turnOver~ bool = false;
+    featuredActionId~ string = "";
+    lastActionId~ string = "";
+    failedThrows~ i32 = 0;
+    moveChoices~ Dictionary<string, BattleChoice> = {};
+    itemLabels~ Dictionary<string, string> = {};
+    closedKinds~ Array<string> = [];
+    bonusWords~ bool = true;
+    practice~ bool = false;
+    collectedWordIds~ Array<string> = [];
+}
+
+MonsterBattle :: class {
+implements:
+    RuleSet;
+
+public:
+    static BACK :: "back";
+    static TIER_BONUS :: 0.3f;
+    static FEATURED_BONUS :: 1.5f;
+    static REPEAT_PENALTY :: 0.6f;
+    static BONUS_WORD_FEATURE :: "feature:bonus-word";
+    static OPPONENT_REVIEW_WORDS :: 2;
+
+    Id :: () -> string {
+        return "monster-battle";
+    }
+
+    Begin :: (challenge: Challenge, progress: Progress, library: ContentLibrary) -> BattleSession {
+        battle ~= new MonsterBattleSession();
+        battle.challengeId = challenge.id;
+        battle.title = challenge.displayName;
+        battle.opponentName = challenge.opponentName;
+        battle.typeChart = library.ReadTypeChart();
+        battle.moveCheck = MoveChecks:::Find(library.ReadPack().moveCheckId);
+        battle.random = new RandomNumbers(Seed(challenge, progress));
+        battle.itemCounts = progress.items;
+        battle.collectedWordIds = progress.collectedWords;
+        schedule := library.ReadIntroductions();
+        battle.closedKinds = Introductions:::Closed(Introductions:::QUESTION_PREFIX, schedule, progress);
+        battle.bonusWords = Introductions:::IsOpen(BONUS_WORD_FEATURE, schedule, progress);
+        if parameters := challenge.parameters {
+            battle.wild = JsonRead:::Flag(parameters, "wild", false);
+            battle.practice = JsonRead:::Flag(parameters, "practice", false);
+            battle.reward = JsonRead:::Whole(parameters, "reward", 0);
+            battle.introPages = JsonRead:::TextList(parameters, "lessonPages");
+            for opponent in JsonRead:::Objects(parameters, "opponents") {
+                guard definition := library.FindDefinition(JsonRead:::Text(opponent, "definitionId", "")) continue;
+                level := JsonRead:::Whole(opponent, "level", 1);
+                instance~ OwnedInstance = {
+                    definitionId: definition.id,
+                    level: level,
+                    experience: Growth:::ExperienceForLevel(level),
+                    health: Growth:::MaximumHealth(definition, level),
+                    knownActionIds: definition.ActionsAt(level)
+                };
+                if battle.bonusWords && battle.moveCheck != null {
+                    instance.knownActionIds = WithPlayersWords(instance, definition, progress, library);
+                }
+                battle.opponents.add(MakeFighter(definition, instance));
+            }
+        }
+        guard battle.opponents.length() > 0 return Unplayable(battle, "There is nobody to battle.");
+        for member in progress.PartyInstances() {
+            guard definition := library.FindDefinition(member.definitionId) continue;
+            battle.team.add(MakeFighter(definition, member));
+        }
+        battle.active = FirstStanding(battle);
+        guard battle.active >= 0 return Unplayable(battle, "Your team needs a rest first.");
+        opener := battle.wild ? `A wild ${battle.opponents[battle.opponentIndex].Name()} appears!` : `${battle.opponentName} wants to battle!`;
+        battle.introPages.add(opener);
+        battle.introPages.add(`Go, ${battle.team[battle.active].Name()}!`);
+        Describe(battle, library);
+        return battle;
+    }
+
+    AvailableActions :: (session: BattleSession) -> Array<BattleChoice> {
+        choices~ Array<BattleChoice> = [];
+        guard !session.finished return choices;
+        guard battle := session as MonsterBattleSession return choices;
+        when battle.stage <BattleStage> {
+            Menu -> {
+                choices.add({ id: "menu:fight", label: "Fight", kind: "fight" });
+                choices.add({ id: "menu:bag", label: "Bag", kind: "bag" });
+                choices.add({ id: "menu:team", label: "Team", kind: "team" });
+                choices.add({ id: "menu:run", label: "Run", kind: "run" });
+            },
+            Fight -> {
+                for actionId in battle.team[battle.active].instance.knownActionIds {
+                    choices.add(battle.moveChoices.containsKey(actionId) ? battle.moveChoices[actionId] : { id: `move:${actionId}`, label: actionId });
+                }
+                choices.add({ id: BACK, label: "Back", kind: "back" });
+            },
+            (AttackQuestion || DefenceQuestion) -> {
+                for index~ i32 = 0; index < battle.question.choices.length(); index++ {
+                    choices.add({ id: `answer:${index:d}`, label: battle.question.choices[index] });
+                }
+            },
+            Bag -> {
+                for itemId in battle.itemCounts.keys() {
+                    count := battle.itemCounts[itemId];
+                    if count > 0 && battle.itemLabels.containsKey(itemId) {
+                        choices.add({ id: `item:${itemId}`, label: battle.itemLabels[itemId], note: `x${count:d}` });
+                    }
+                }
+                choices.add({ id: BACK, label: "Back", kind: "back" });
+            },
+            (Team || ForcedSwitch) -> {
+                for index~ i32 = 0; index < battle.team.length(); index++ {
+                    member := battle.team[index];
+                    if index != battle.active && !member.IsOut() {
+                        choices.add({ id: `switch:${index:d}`, label: member.Name(), tag: member.definition.type, note: `Lv ${member.instance.level:d}  HP ${member.HealthText()}` });
+                    }
+                }
+                if battle.stage == BattleStage:::Team {
+                    choices.add({ id: BACK, label: "Back", kind: "back" });
+                }
+            }
+        }
+        return choices;
+    }
+
+    Apply :: (session~ BattleSession, choice: BattleChoice, library: ContentLibrary) -> BattleOutcome {
+        outcome~ BattleOutcome = {};
+        guard battle ~= session as MonsterBattleSession return outcome;
+        guard !battle.finished return outcome;
+        if choice.id == BACK {
+            battle.stage = BattleStage:::Menu;
+        } else if choice.id == "menu:fight" {
+            battle.stage = BattleStage:::Fight;
+            Feature(battle);
+        } else if choice.id == "menu:bag" {
+            battle.stage = BattleStage:::Bag;
+        } else if choice.id == "menu:team" {
+            battle.stage = BattleStage:::Team;
+        } else if choice.id == "menu:run" {
+            outcome = Run(battle, outcome);
+        } else if choice.id.startsWith("move:") {
+            outcome = ChooseMove(battle, choice.id.substring(5, choice.id.length() - 5), library, outcome);
+        } else if choice.id.startsWith("answer:") {
+            outcome = Answer(battle, choice.id == `answer:${battle.question.answerIndex:d}`, library, outcome);
+        } else if choice.id.startsWith("item:") {
+            outcome = UseItem(battle, choice.id.substring(5, choice.id.length() - 5), library, outcome);
+        } else if choice.id.startsWith("switch:") {
+            outcome = Switch(battle, choice.id, library, outcome);
+        }
+        return Done(battle, outcome, library);
+    }
+
+private:
+    static MakeFighter :: (definition: Definition, instance: OwnedInstance) -> Fighter {
+        fighter ~= new Fighter();
+        fighter.definition = definition;
+        fighter.instance = instance;
+        fighter.maximumHealth = Growth:::MaximumHealthOf(definition, instance);
+        return fighter;
+    }
+
+    // The same battle against the same progress plays out the same way, which keeps the tests repeatable.
+    static Seed :: (challenge: Challenge, progress: Progress) -> i64 {
+        seed~ i64 = i64(progress.nextInstanceId * 7919 + progress.coins * 31 + progress.PlayedFlagCount() * 131 + 17);
+        for index~ i32 = 0; index < challenge.id.length(); index++ {
+            seed = (seed * i64(31) + i64("abcdefghijklmnopqrstuvwxyz-:0123456789".indexOf(challenge.id.substring(index, 1), 0) + 2)) % i64(1000000007);
+        }
+        return seed;
+    }
+
+    static FirstStanding :: (battle: MonsterBattleSession) -> i32 {
+        for index~ i32 = 0; index < battle.team.length(); index++ {
+            if !battle.team[index].IsOut() {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    static Unplayable :: (battle~ MonsterBattleSession, reason: string) -> BattleSession {
+        battle.prompt = reason;
+        battle.finished = true;
+        battle.won = false;
+        return battle;
+    }
+
+    static FindAction :: (actionId: string, library: ContentLibrary) -> Action {
+        guard action := library.FindAction(actionId) return { id: actionId, displayName: actionId };
+        return action;
+    }
+
+    static Run :: (battle~ MonsterBattleSession, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        if !battle.wild {
+            result.messages.add(`You can't run from ${battle.opponentName}'s battle!`);
+            battle.stage = BattleStage:::Menu;
+            return result;
+        }
+        result.messages.add("You got away safely.");
+        return Finish(battle, result, false);
+    }
+
+    // The player picked a move: ask the move check's question, or land it straight away when there is none.
+    static ChooseMove :: (battle~ MonsterBattleSession, actionId: string, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        action := FindAction(actionId, library);
+        if check := battle.moveCheck {
+            fighter := battle.team[battle.active];
+            ask: AttackAsk = {
+                opened: Math:::max(fighter.definition.stage, Growth:::WordLevel(fighter.instance, actionId)),
+                hardest: actionId == battle.featuredActionId,
+                closedKinds: battle.closedKinds,
+                hint: Hint(fighter.instance, actionId)
+            };
+            if question := check.Attack(action, ask, library, battle.random) {
+                battle.question = question;
+                battle.pendingActionId = actionId;
+                battle.stage = BattleStage:::AttackQuestion;
+                if question.tier > 1 {
+                    battle.question = { ...question, detail: `${question.detail}  (tier ${question.tier:d}: +${i32(TIER_BONUS * 100.0f) * (question.tier - 1):d}% damage)` };
+                }
+                return outcome;
+            }
+        }
+        battle.question = {};
+        return ThenOpponent(battle, library, PlayerStrikes(battle, action, true, library, outcome));
+    }
+
+    // How much the question for a word shows: its answer the first time the monster lands it, its tip until the word
+    // reaches level 2, nothing after.
+    static Hint :: (instance: OwnedInstance, actionId: string) -> i32 {
+        guard instance.Number(`${Growth:::MASTERY}:${actionId}`) > 0.0f return 2;
+        return Growth:::WordLevel(instance, actionId) < 2 ? 1 : 0;
+    }
+
+    // Picks this turn's featured move: any the active monster knows except the one it just used. None until the bonus
+    // word has been introduced.
+    static Feature :: (battle~ MonsterBattleSession) -> void {
+        if !battle.bonusWords {
+            battle.featuredActionId = "";
+            return;
+        }
+        candidates~ Array<string> = [];
+        for actionId in battle.team[battle.active].instance.knownActionIds {
+            guard actionId != battle.lastActionId continue;
+            candidates.add(actionId);
+        }
+        battle.featuredActionId = candidates.length() > 0 ? candidates[battle.random.Below(candidates.length())] : "";
+    }
+
+    // After the player's move the opponent has its turn, unless the battle is over or a fresh opponent just came out.
+    static ThenOpponent :: (battle~ MonsterBattleSession, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        guard !battle.finished return outcome;
+        if battle.turnOver {
+            battle.turnOver = false;
+            return outcome;
+        }
+        return OpponentTurn(battle, library, outcome);
+    }
+
+    static Answer :: (battle~ MonsterBattleSession, right: bool, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        action := FindAction(battle.pendingActionId, library);
+        why := right ? "" : battle.question.why;
+        if battle.stage == BattleStage:::DefenceQuestion {
+            return WithLine(OpponentStrikes(battle, action, right, Defended(battle, action, right, outcome)), why);
+        }
+        return ThenOpponent(battle, library, WithLine(PlayerStrikes(battle, action, right, library, outcome), why));
+    }
+
+    // The opponent's moves with up to OPPONENT_REVIEW_WORDS of the player's collected words of its topic and band
+    // between them, due ones first, so being attacked reviews the player's own words.
+    static WithPlayersWords :: (instance: OwnedInstance, definition: Definition, progress: Progress, library: ContentLibrary) -> Array<string> {
+        words := progress.ReviewOrder(progress.UsableWords(library, definition.type, Growth:::PoolLevel(instance, definition)));
+        merged~ Array<string> = [];
+        wordIndex~ i32 = 0;
+        for actionId in instance.knownActionIds {
+            merged.add(actionId);
+            if wordIndex < words.length() && wordIndex < OPPONENT_REVIEW_WORDS {
+                merged.add(words[wordIndex]);
+                wordIndex++;
+            }
+        }
+        return merged;
+    }
+
+    // Understanding a collected lexicon word the opponent used lands it once for the player, as using it would, so
+    // being attacked with a word is practice too.
+    static Defended :: (battle: MonsterBattleSession, action: Action, understood: bool, outcome: BattleOutcome) -> BattleOutcome {
+        guard understood && battle.collectedWordIds.contains(action.id) return outcome;
+        result~ BattleOutcome = outcome;
+        result.landedWords.add({ wordId: action.id, landings: 1.0f });
+        result.messages.add(`You know ${action.displayName}: that counts toward mastering it.`);
+        return result;
+    }
+
+    static WithLine :: (outcome: BattleOutcome, line: string) -> BattleOutcome {
+        guard line != "" return outcome;
+        result~ BattleOutcome = outcome;
+        result.messages.add(line);
+        return result;
+    }
+
+    // The player's move lands, or misses. A knock-out gives experience and brings out the next opponent, or wins.
+    static PlayerStrikes :: (battle~ MonsterBattleSession, action: Action, landed: bool, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        player ~= battle.team[battle.active];
+        opponent ~= battle.opponents[battle.opponentIndex];
+        battle.stage = BattleStage:::Menu;
+        featured := action.id == battle.featuredActionId;
+        repeated := action.id == battle.lastActionId;
+        tier := battle.question.tier;
+        battle.lastActionId = action.id;
+        battle.featuredActionId = "";
+        battle.question = {};
+        if player.dazed {
+            player.dazed = false;
+            result.messages.add(`${player.Name()} is dazed: ${action.displayName} comes out wrong and does nothing.`);
+            return result;
+        }
+        if !landed {
+            result.messages.add(`${player.Name()} used ${action.displayName}, but it missed.`);
+            return result;
+        }
+        if battle.moveCheck != null {
+            name := `${Growth:::MASTERY}:${action.id}`;
+            before := Growth:::WordLevel(player.instance, action.id);
+            player.instance.numbers[name] = player.instance.Number(name) + 1.0f;
+            after := Growth:::WordLevel(player.instance, action.id);
+            if after > before {
+                result.messages.add(after >= Growth:::MAXIMUM_WORD_LEVEL
+                    ? `${action.displayName} is mastered! It earns no more word experience: swap in a new word from the team screen to keep growing.`
+                    : `${action.displayName} reached word level ${after:d}! Harder sentences open up for it, and they hit harder.`);
+                if after >= Growth:::MAXIMUM_WORD_LEVEL && Growth:::IsWordMaster(player.instance, player.definition) && !library.IsPoolWord(action.id) {
+                    result.messages.add(`${player.Name()} has mastered every word of its own: it's a word master and hits harder!`);
+                }
+            }
+            if before < Growth:::MAXIMUM_WORD_LEVEL {
+                practice := Growth:::WordExperience(player.instance.level);
+                if !IsFull(player) {
+                    result.messages.add(`Practising ${action.displayName}: +${practice:d} experience.`);
+                }
+                result = GainExperience(battle, player, practice, library, result, false);
+            }
+        }
+        multiplier := battle.typeChart.Multiplier(action.type, opponent.definition.type);
+        bonus~ f32 = 1.0f + TIER_BONUS * f32(tier - 1);
+        if featured {
+            bonus *= FEATURED_BONUS;
+        }
+        if repeated {
+            bonus *= REPEAT_PENALTY;
+        }
+        if action.effect != "" {
+            for line in WordEffects:::Apply(player, opponent, action, featured || tier > 1 ? 2 : 1, bonus) {
+                result.messages.add(line);
+            }
+            if repeated {
+                result.messages.add(`${action.displayName} again? The same word twice works less well. Try another one!`);
+            }
+            return result;
+        }
+        damage := Damage(player, opponent, action, multiplier * bonus);
+        opponent.instance.health = Math:::max(0.0f, opponent.instance.health - damage);
+        result.messages.add(`${player.Name()} used ${action.displayName}: ${i32(damage):d} damage.${Effectiveness(multiplier)}`);
+        if featured {
+            result.messages.add("The bonus word hits half as hard again!");
+        } else if tier > 1 {
+            result.messages.add(`A tier ${tier:d} sentence: it hits harder.`);
+        }
+        if repeated {
+            result.messages.add(`${action.displayName} again? The same word twice hits softer. Try another one!`);
+        }
+        guard opponent.IsOut() return result;
+        return KnockedOut(battle, player, opponent, library, result);
+    }
+
+    // The opponent is out: experience, then the next opponent, or the win and its reward.
+    static KnockedOut :: (battle~ MonsterBattleSession, player~ Fighter, opponent: Fighter, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        result.messages.add(`${opponent.Name()} is out of the fight!`);
+        result = Grow(battle, player, opponent, library, result);
+        if battle.opponentIndex + 1 < battle.opponents.length() {
+            battle.opponentIndex++;
+            battle.opponentTurns = 0;
+            battle.turnOver = true;
+            result.messages.add(`${battle.opponentName} sends out ${battle.opponents[battle.opponentIndex].Name()}!`);
+            return result;
+        }
+        if battle.reward > 0 {
+            result.coinsDelta += battle.reward;
+            result.messages.add(`You won ${battle.reward:d} coins.`);
+        }
+        return Finish(battle, result, true);
+    }
+
+    // Experience for beating `opponent`, and what reaching a new level teaches.
+    static Grow :: (battle~ MonsterBattleSession, player~ Fighter, opponent: Fighter, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        earned := Growth:::ExperienceFor(opponent.definition, opponent.instance.level, !battle.wild);
+        result.messages.add(`${player.Name()} gained ${earned:d} experience.`);
+        return GainExperience(battle, player, earned, library, result, true);
+    }
+
+    // Whether the fighter's experience is full where its words hold it: more would wait.
+    static IsFull :: (player: Fighter) -> bool {
+        held := Growth:::HeldAtLevel(player.instance, player.definition);
+        return held > 0 && held == player.instance.level
+            && player.instance.experience >= Growth:::ExperienceForLevel(held + 1);
+    }
+
+    // "Krümelix waits at Lv 7: master trinken and heiß to evolve." at its evolve level, "... to reach Lv 31." at a tenth level.
+    static HeldLine :: (player: Fighter, library: ContentLibrary) -> string {
+        names~ Array<string> = [];
+        for actionId in Growth:::WordsToMaster(player.instance, player.definition) {
+            names.add(FindAction(actionId, library).displayName);
+        }
+        listed~ string = "";
+        for index~ i32 = 0; index < names.length(); index++ {
+            separator := index == 0 ? "" : (index == names.length() - 1 ? " and " : ", ");
+            listed = `${listed}${separator}${names[index]}`;
+        }
+        level := player.instance.level;
+        goal := player.definition.EvolvesAt(level) ? "evolve" : `reach Lv ${level + 1:d}`;
+        return `${player.Name()} waits at Lv ${level:d}: master ${listed} to ${goal}.`;
+    }
+
+    // Adds experience to the player's fighter, with the levels it reaches, the words they teach and any evolution. When
+    // its words hold it back, says which words to master: the first time its experience fills, and after each knock-out
+    // when `remind` is set.
+    static GainExperience :: (battle~ MonsterBattleSession, player~ Fighter, earned: i32, library: ContentLibrary, outcome: BattleOutcome, remind: bool) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        wasFull := IsFull(player);
+        grown := Growth:::Gain(player.instance, player.definition, earned);
+        player.instance = grown.instance;
+        player.maximumHealth = Growth:::MaximumHealthOf(player.definition, player.instance);
+        for level in grown.levelsReached {
+            result.messages.add(`${player.Name()} grew to level ${level:d}!`);
+        }
+        for actionId in grown.learnedActionIds {
+            result = Learned(battle, player, actionId, library, result);
+        }
+        if grown.held && (remind || !wasFull) {
+            result.messages.add(HeldLine(player, library));
+        }
+        return Evolve(battle, player, library, result);
+    }
+
+    static Learned :: (battle: MonsterBattleSession, player: Fighter, actionId: string, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        action := FindAction(actionId, library);
+        result.messages.add(player.instance.knownActionIds.contains(actionId)
+            ? `${player.Name()} learned ${action.displayName}!`
+            : `${player.Name()} learned ${action.displayName}! It already uses four words: swap it in from the team screen.`);
+        if check := battle.moveCheck {
+            lesson := check.Lesson(action, library);
+            if lesson != "" {
+                result.messages.add(lesson);
+            }
+        }
+        return result;
+    }
+
+    // A fighter that has reached its definition's evolve level, with its learnset words mastered, becomes the next definition in its line: same level,
+    // experience and numbers, the new definition's health and the words its learnset has taught by now.
+    static Evolve :: (battle~ MonsterBattleSession, player~ Fighter, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        guard Growth:::ReadyToEvolve(player.instance, player.definition) return result;
+        guard next := library.FindDefinition(player.definition.evolvesTo) return result;
+        before := player.Name();
+        learnedBefore := player.definition.LearnedUpTo(player.instance.level);
+        missing := player.maximumHealth - player.instance.health;
+        player.definition = next;
+        player.instance.definitionId = next.id;
+        player.maximumHealth = Growth:::MaximumHealthOf(next, player.instance);
+        player.instance.health = Math:::max(1.0f, player.maximumHealth - missing);
+        fresh~ Array<string> = [];
+        for actionId in next.LearnedUpTo(player.instance.level) {
+            if !learnedBefore.contains(actionId) {
+                fresh.add(actionId);
+            }
+        }
+        player.instance.knownActionIds = Growth:::WithLearned(player.instance.knownActionIds, fresh);
+        result.messages.add(`What? ${before} is evolving!`);
+        result.messages.add(`${before} became ${next.displayName}!`);
+        if check := battle.moveCheck {
+            page := check.Evolved(next, library);
+            if page != "" {
+                result.messages.add(page);
+            }
+        }
+        for actionId in fresh {
+            result = Learned(battle, player, actionId, library, result);
+        }
+        return Evolve(battle, player, library, result);
+    }
+
+    // The opponent uses one of its moves, in turn. With a move check, the player first answers its question.
+    static OpponentTurn :: (battle~ MonsterBattleSession, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        opponent ~= battle.opponents[battle.opponentIndex];
+        if opponent.dazed {
+            opponent.dazed = false;
+            return WithLine(outcome, `${opponent.Name()} is dazed and loses its turn.`);
+        }
+        known := opponent.instance.knownActionIds;
+        guard known.length() > 0 return outcome;
+        actionId := known[battle.opponentTurns % known.length()];
+        battle.opponentTurns++;
+        action := FindAction(actionId, library);
+        result~ BattleOutcome = outcome;
+        if check := battle.moveCheck {
+            if question := check.Defence(action, opponent.definition.stage, battle.closedKinds, library, battle.random) {
+                result.messages.add(`${opponent.Name()} uses ${action.displayName}!`);
+                battle.question = question;
+                battle.pendingActionId = actionId;
+                battle.stage = BattleStage:::DefenceQuestion;
+                return result;
+            }
+        }
+        return OpponentStrikes(battle, action, false, result);
+    }
+
+    static OpponentStrikes :: (battle~ MonsterBattleSession, action: Action, understood: bool, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        player ~= battle.team[battle.active];
+        opponent ~= battle.opponents[battle.opponentIndex];
+        battle.stage = BattleStage:::Menu;
+        if action.effect != "" {
+            guard !understood return WithLine(result, `You understood ${action.displayName}, so it does nothing to ${player.Name()}.`);
+            for line in WordEffects:::Apply(opponent, player, action, 1, 1.0f) {
+                result.messages.add(line);
+            }
+            return result;
+        }
+        multiplier := battle.typeChart.Multiplier(action.type, player.definition.type);
+        damage~ f32 = Damage(opponent, player, action, multiplier);
+        if understood {
+            damage = Math:::max(1.0f, Math:::round(damage * 0.5f));
+        }
+        player.instance.health = Math:::max(battle.practice ? 1.0f : 0.0f, player.instance.health - damage);
+        heading := understood ? "You understood it, so it hurts less: " : `${opponent.Name()} used ${action.displayName}: `;
+        result.messages.add(`${heading}${i32(damage):d} damage.${Effectiveness(multiplier)}`);
+        guard player.IsOut() return result;
+        result.messages.add(`${player.Name()} is out of the fight!`);
+        if FirstStanding(battle) < 0 {
+            result.messages.add("Your whole team is out of the fight. You hurry back to rest.");
+            result.defeated = true;
+            return Finish(battle, result, false);
+        }
+        battle.stage = BattleStage:::ForcedSwitch;
+        return result;
+    }
+
+    static UseItem :: (battle~ MonsterBattleSession, itemId: string, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        guard item := library.FindItem(itemId) return result;
+        battle.stage = BattleStage:::Menu;
+        if item.kind == "catch" {
+            guard battle.wild return { ...result, messages: [`You can't catch ${battle.opponentName}'s monster!`] };
+            Spend(battle, itemId);
+            result.itemChanges.add({ itemId: itemId, delta: -1 });
+            opponent := battle.opponents[battle.opponentIndex];
+            chance := CatchChance(item.strength, opponent.definition.catchRate, opponent.HealthFraction(), battle.failedThrows);
+            result.messages.add(`You throw a ${item.displayName}...`);
+            roll := battle.random.Fraction();
+            if roll < chance {
+                result.messages.add(`Gotcha! ${opponent.Name()} was caught.`);
+                result.caught.add({ definitionId: opponent.definition.id, level: opponent.instance.level, health: opponent.instance.health });
+                return Finish(battle, result, true);
+            }
+            battle.failedThrows++;
+            result.messages.add(roll < chance + 0.2f ? `Argh! ${opponent.Name()} almost stayed in!` : `${opponent.Name()} broke free!`);
+            return OpponentTurn(battle, library, result);
+        }
+        player ~= battle.team[battle.active];
+        guard player.instance.health < player.maximumHealth return { ...result, messages: [`${player.Name()} is already at full health.`] };
+        Spend(battle, itemId);
+        result.itemChanges.add({ itemId: itemId, delta: -1 });
+        player.instance.health = Math:::min(player.maximumHealth, player.instance.health + item.strength);
+        result.messages.add(`${player.Name()} feels better after the ${item.displayName}.`);
+        return OpponentTurn(battle, library, result);
+    }
+
+    // How likely a throw is to catch: the item's strength times the definition's catch rate, much better on a weak
+    // opponent, and 12% better for every throw that already failed this battle.
+    static CatchChance :: (strength: f32, catchRate: f32, healthFraction: f32, failedThrows: i32) -> f32 {
+        base := strength * catchRate * (1.15f - 0.95f * healthFraction);
+        return Math:::clamp(base + 0.12f * f32(failedThrows), 0.05f, 0.95f);
+    }
+
+    static Spend :: (battle~ MonsterBattleSession, itemId: string) -> void {
+        guard battle.itemCounts.containsKey(itemId);
+        battle.itemCounts[itemId] = battle.itemCounts[itemId] - 1;
+    }
+
+    static Switch :: (battle~ MonsterBattleSession, choiceId: string, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        forced := battle.stage == BattleStage:::ForcedSwitch;
+        for index~ i32 = 0; index < battle.team.length(); index++ {
+            if choiceId == `switch:${index:d}` {
+                battle.active = index;
+            }
+        }
+        battle.stage = BattleStage:::Menu;
+        result.messages.add(`Go, ${battle.team[battle.active].Name()}!`);
+        guard !forced return result;
+        return OpponentTurn(battle, library, result);
+    }
+
+    // A move's damage: its power times the attacker's attack at its level, over 5, times the type chart's multiplier,
+    // raised or lowered by the attacker's attack stage and the defender's guard.
+    static Damage :: (attacker: Fighter, defender: Fighter, action: Action, multiplier: f32) -> f32 {
+        master := Growth:::IsWordMaster(attacker.instance, attacker.definition) ? Growth:::WORD_MASTER_BONUS : 1.0f;
+        attack := Growth:::AttackOf(attacker.definition, attacker.instance) * WordEffects:::AttackMultiplier(attacker) * master;
+        return Math:::max(1.0f, Math:::round(action.power * attack / 5.0f * multiplier * WordEffects:::GuardMultiplier(defender)));
+    }
+
+    static Effectiveness :: (multiplier: f32) -> string {
+        guard multiplier != 1.0f return "";
+        return multiplier > 1.0f ? " It's very effective!" : " It's not very effective.";
+    }
+
+    static Finish :: (battle~ MonsterBattleSession, outcome: BattleOutcome, won: bool) -> BattleOutcome {
+        battle.finished = true;
+        battle.won = won;
+        return { ...outcome, finished: true, won: won };
+    }
+
+    // Every Apply hands back the team as it now stands, and fills the screen's lines for the next turn.
+    static Done :: (battle~ MonsterBattleSession, outcome: BattleOutcome, library: ContentLibrary) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        for member in battle.team {
+            result.updatedInstances.add(member.instance);
+        }
+        Describe(battle, library);
+        return result;
+    }
+
+    static Describe :: (battle~ MonsterBattleSession, library: ContentLibrary) -> void {
+        player := battle.team[battle.active];
+        opponent := battle.opponents[battle.opponentIndex];
+        battle.playerLine = player.Line();
+        battle.opponentLine = opponent.Line();
+        battle.playerCardName = player.Name();
+        battle.playerCardBadge = `Lv ${player.instance.level:d}`;
+        battle.playerCardTag = player.definition.type;
+        battle.playerCardHealth = player.HealthText();
+        battle.playerCardExperience = Growth:::LevelProgress(player.instance.level, player.instance.experience);
+        battle.opponentCardName = opponent.Name();
+        battle.opponentCardBadge = `Lv ${opponent.instance.level:d}`;
+        battle.opponentCardTag = opponent.definition.type;
+        battle.opponentCardHealth = opponent.HealthText();
+        battle.playerHealth = player.HealthFraction();
+        battle.opponentHealth = opponent.HealthFraction();
+        battle.playerDefinitionId = player.definition.id;
+        battle.opponentDefinitionId = opponent.definition.id;
+        battle.promptDetail = "";
+        battle.expectedChoice = -1;
+        if battle.finished {
+            battle.prompt = battle.won ? "You won!" : "The battle is over.";
+            return;
+        }
+        when battle.stage <BattleStage> {
+            Menu -> {
+                battle.prompt = `What will ${player.Name()} do?`;
+                battle.expectedChoice = 0;
+            },
+            Fight -> {
+                battle.prompt = "Which move?";
+                if battle.featuredActionId != "" {
+                    battle.promptDetail = `Bonus word: ${FindAction(battle.featuredActionId, library).displayName}. Its hardest sentence, for half as much damage again.`;
+                }
+                battle.expectedChoice = StrongestMove(battle, library);
+                LabelMoves(battle, library);
+            },
+            (AttackQuestion || DefenceQuestion) -> {
+                battle.prompt = battle.question.prompt;
+                battle.promptDetail = battle.question.detail;
+                battle.expectedChoice = battle.question.answerIndex;
+            },
+            Bag -> {
+                battle.prompt = "Use which item?";
+                LabelItems(battle, library);
+                battle.expectedChoice = -1;
+            },
+            Team -> {
+                battle.prompt = "Who goes in?";
+            },
+            ForcedSwitch -> {
+                battle.prompt = `${player.Name()} can't go on. Who goes in next?`;
+                battle.expectedChoice = 0;
+            }
+        }
+    }
+
+    static LabelMoves :: (battle~ MonsterBattleSession, library: ContentLibrary) -> void {
+        instance := battle.team[battle.active].instance;
+        for actionId in instance.knownActionIds {
+            action := FindAction(actionId, library);
+            featured := actionId == battle.featuredActionId;
+            wordLevel := Growth:::WordLevel(instance, actionId);
+            level := battle.moveCheck == null ? "" : (wordLevel >= Growth:::MAXIMUM_WORD_LEVEL ? "MAX" : `Lv ${Math:::max(wordLevel, 1):d}`);
+            what := action.effect != "" ? WordEffects:::Label(action.effect) : `Pow ${i32(action.power):d}`;
+            note := featured ? `Bonus  ${what}` : what;
+            battle.moveChoices[actionId] = { id: `move:${actionId}`, label: action.displayName, tag: action.type, note: note, kind: featured ? "bonus" : "", level: level };
+        }
+    }
+
+    static LabelItems :: (battle~ MonsterBattleSession, library: ContentLibrary) -> void {
+        for itemId in battle.itemCounts.keys() {
+            if item := library.FindItem(itemId) {
+                if item.kind == "catch" || item.kind == "heal" {
+                    battle.itemLabels[itemId] = item.displayName;
+                }
+            }
+        }
+    }
+
+    // The index of the move that does the most damage to the opponent: power times the type chart's multiplier.
+    static StrongestMove :: (battle: MonsterBattleSession, library: ContentLibrary) -> i32 {
+        strongest~ i32 = 0;
+        strongestScore~ f32 = -1.0f;
+        known := battle.team[battle.active].instance.knownActionIds;
+        for index~ i32 = 0; index < known.length(); index++ {
+            action := FindAction(known[index], library);
+            score~ f32 = action.effect != "" ? 0.0f : action.power * battle.typeChart.Multiplier(action.type, battle.opponents[battle.opponentIndex].definition.type);
+            if known[index] == battle.featuredActionId {
+                score *= FEATURED_BONUS;
+            }
+            if known[index] == battle.lastActionId {
+                score *= REPEAT_PENALTY;
+            }
+            if score > strongestScore {
+                strongestScore = score;
+                strongest = index;
+            }
+        }
+        return strongest;
+    }
+}

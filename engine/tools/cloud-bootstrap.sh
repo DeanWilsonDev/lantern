@@ -9,7 +9,15 @@ export CC="${CC:-gcc-14}" CXX="${CXX:-g++-14}"
 export GIT_TERMINAL_PROMPT=0
 export PATH="$install_prefix/bin:$PATH"
 
-git config --global url."https://github.com/fearlessgamelabs/".insteadOf "https://github.com/fearlessgamedev/"
+if [[ -n "${LANTERN_GITHUB_TOKEN:-}" ]]; then
+    export GIT_CONFIG_COUNT=2
+    export GIT_CONFIG_KEY_0="url.https://x-access-token:${LANTERN_GITHUB_TOKEN}@github.com/.insteadOf" GIT_CONFIG_VALUE_0="https://github.com/"
+    export GIT_CONFIG_KEY_1="url.https://x-access-token:${LANTERN_GITHUB_TOKEN}@github.com/fearlessgamelabs/.insteadOf" GIT_CONFIG_VALUE_1="https://github.com/fearlessgamedev/"
+    github_api_headers=(-H "Authorization: Bearer $LANTERN_GITHUB_TOKEN")
+else
+    git config --global url."https://github.com/fearlessgamelabs/".insteadOf "https://github.com/fearlessgamedev/"
+    github_api_headers=()
+fi
 
 for required_tool in "$CC" "$CXX" cmake ninja git; do
     command -v "$required_tool" >/dev/null || { echo "cloud-bootstrap: $required_tool is missing" >&2; exit 1; }
@@ -27,14 +35,14 @@ checkout_directory_for() {
 
 release_asset_identifier() {
     local repository_name="$1" release_tag="$2" asset_name="$3"
-    curl -fsS "https://api.github.com/repos/fearlessgamelabs/$repository_name/releases/tags/$release_tag" \
+    curl -fsS "${github_api_headers[@]}" "https://api.github.com/repos/fearlessgamelabs/$repository_name/releases/tags/$release_tag" \
         | python3 -I -c 'import json,sys; print(next(a["id"] for a in json.load(sys.stdin)["assets"] if a["name"]==sys.argv[1]))' "$asset_name"
 }
 
 download_release_asset() {
     local repository_name="$1" release_tag="$2" asset_name="$3" destination_path="$4" asset_identifier
     asset_identifier="$(release_asset_identifier "$repository_name" "$release_tag" "$asset_name")" || return 1
-    curl -fsSL -H "Accept: application/octet-stream" -o "$destination_path" \
+    curl -fsSL "${github_api_headers[@]}" -H "Accept: application/octet-stream" -o "$destination_path" \
         "https://api.github.com/repos/fearlessgamelabs/$repository_name/releases/assets/$asset_identifier"
 }
 

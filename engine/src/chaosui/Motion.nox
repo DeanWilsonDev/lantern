@@ -1,0 +1,208 @@
+lantern:::chaosui :: namespace {
+    /**
+     * How far along a curve `progress` (0 to 1) of the way through a change is. Ease and EaseOut start briskly and
+     * settle; EaseIn starts slowly; EaseInOut does both.
+     */
+    Eased :: (curve: Easing, progress: f32) -> f32 {
+        clamped: f32 = Math:::clamp(progress, 0.0f, 1.0f);
+        remaining: f32 = 1.0f - clamped;
+        return when curve {
+            Easing:::Linear -> clamped,
+            Easing:::EaseIn -> clamped * clamped * clamped,
+            Easing:::EaseOut -> 1.0f - remaining * remaining * remaining,
+            Easing:::EaseInOut -> clamped < 0.5f ? 4.0f * clamped * clamped * clamped : 1.0f - 4.0f * remaining * remaining * remaining,
+            Easing:::Ease -> 1.0f - remaining * remaining,
+        };
+    }
+
+    /**
+     * A number easing from one value to another: where it set off, where it is going, and how far through the
+     * transition it is.
+     */
+    Tween :: struct {
+        from~ f32 = 0.0f;
+        to~ f32 = 0.0f;
+        elapsed~ f32 = 0.0f;
+        seconds~ f32 = 0.0f;
+        curve~ Easing = Easing:::Ease;
+
+        static At :: (value: f32) -> Tween {
+            return Tween { from: value, to: value };
+        }
+
+        Value :: () -> f32 {
+            if seconds <= 0.0f || elapsed >= seconds {
+                return to;
+            }
+            return from + (to - from) * Eased(curve, elapsed / seconds);
+        }
+
+        Advanced :: (frameSeconds: f32) -> Tween {
+            return Tween { from: from, to: to, elapsed: elapsed + frameSeconds, seconds: seconds, curve: curve };
+        }
+
+        /**
+         * The tween heading for `target`: unchanged when it already is, else setting off from where it is now along
+         * `timing` (at once when the timing has no duration).
+         */
+        Toward :: (target: f32, timing: StyleTransition) -> Tween {
+            if target == to {
+                return Tween { from: from, to: to, elapsed: elapsed, seconds: seconds, curve: curve };
+            }
+            return Tween { from: Value(), to: target, elapsed: 0.0f, seconds: timing.seconds, curve: timing.curve };
+        }
+    }
+
+    /**
+     * A colour easing from one to another, like Tween.
+     */
+    ColorTween :: struct {
+        from~ lantern:::core:::Color = lantern:::core:::Color { };
+        to~ lantern:::core:::Color = lantern:::core:::Color { };
+        elapsed~ f32 = 0.0f;
+        seconds~ f32 = 0.0f;
+        curve~ Easing = Easing:::Ease;
+
+        static At :: (value: lantern:::core:::Color) -> ColorTween {
+            return ColorTween { from: value, to: value };
+        }
+
+        Value :: () -> lantern:::core:::Color {
+            if seconds <= 0.0f || elapsed >= seconds {
+                return to;
+            }
+            return from.Lerp(to, Eased(curve, elapsed / seconds));
+        }
+
+        Settled :: () -> bool {
+            return seconds <= 0.0f || elapsed >= seconds;
+        }
+
+        Advanced :: (frameSeconds: f32) -> ColorTween {
+            return ColorTween { from: from, to: to, elapsed: elapsed + frameSeconds, seconds: seconds, curve: curve };
+        }
+
+        Toward :: (target: lantern:::core:::Color, timing: StyleTransition) -> ColorTween {
+            if target == to {
+                return ColorTween { from: from, to: to, elapsed: elapsed, seconds: seconds, curve: curve };
+            }
+            return ColorTween { from: Value(), to: target, elapsed: 0.0f, seconds: timing.seconds, curve: timing.curve };
+        }
+    }
+
+    /**
+     * What a node's transitions have reached: its opacity, its offset from where layout puts it (in logical pixels), and
+     * its background, border and text colours. Kept from frame to frame by the node's id.
+     */
+    NodeMotion :: struct {
+        id~ u64 = 0;
+        opacity~ Tween = Tween { };
+        offsetX~ Tween = Tween { };
+        offsetY~ Tween = Tween { };
+        background~ ColorTween = ColorTween { };
+        border~ ColorTween = ColorTween { };
+        text~ ColorTween = ColorTween { };
+    }
+
+    /**
+     * True when a style eases anything.
+     */
+    HasTransitions :: (style: Style) -> bool {
+        return style.opacityTransition.seconds > 0.0f || style.offsetTransition.seconds > 0.0f || style.colorTransition.seconds > 0.0f;
+    }
+
+    /**
+     * A length in logical pixels, or 0 when it isn't set or isn't in pixels.
+     */
+    PixelsOf :: (length: Length?) -> f32 {
+        if set := length {
+            if set.unit == LengthUnit:::Px {
+                return set.value;
+            }
+        }
+        return 0.0f;
+    }
+
+    /**
+     * How far a style's offsets move it across, in logical pixels: `left`, else minus `right`.
+     */
+    OffsetXOf :: (style: Style) -> f32 {
+        if style.left != null {
+            return PixelsOf(style.left);
+        }
+        return -PixelsOf(style.right);
+    }
+
+    /**
+     * How far a style's offsets move it down, in logical pixels: `top`, else minus `bottom`.
+     */
+    OffsetYOf :: (style: Style) -> f32 {
+        if style.top != null {
+            return PixelsOf(style.top);
+        }
+        return -PixelsOf(style.bottom);
+    }
+
+    /**
+     * A colour that may be unset, as a colour: unset is `other` made clear, so a colour fades in from nothing.
+     */
+    ColorOrClear :: (color: lantern:::core:::Color?, other: lantern:::core:::Color?) -> lantern:::core:::Color {
+        if set := color {
+            return set;
+        }
+        if seen := other {
+            return seen.WithAlpha(0.0f);
+        }
+        return lantern:::core:::Color { r: 0.0f, g: 0.0f, b: 0.0f, a: 0.0f };
+    }
+
+    /**
+     * A node's motion when it first appears: at its starting style (`@starting-style`) if it has one, else already at
+     * its style.
+     */
+    StartingMotion :: (id: u64, start: Style, target: Style) -> NodeMotion {
+        return NodeMotion {
+            id: id,
+            opacity: Tween:::At(start.opacity),
+            offsetX: Tween:::At(OffsetXOf(start)),
+            offsetY: Tween:::At(OffsetYOf(start)),
+            background: ColorTween:::At(ColorOrClear(start.background, target.background)),
+            border: ColorTween:::At(ColorOrClear(start.borderColor, target.borderColor)),
+            text: ColorTween:::At(ColorOrClear(start.textColor, target.textColor))
+        };
+    }
+
+    /**
+     * The motion `frameSeconds` on, heading for `target`'s values along its transitions.
+     */
+    MotionToward :: (motion: NodeMotion, target: Style, frameSeconds: f32) -> NodeMotion {
+        return NodeMotion {
+            id: motion.id,
+            opacity: motion.opacity.Advanced(frameSeconds).Toward(target.opacity, target.opacityTransition),
+            offsetX: motion.offsetX.Advanced(frameSeconds).Toward(OffsetXOf(target), target.offsetTransition),
+            offsetY: motion.offsetY.Advanced(frameSeconds).Toward(OffsetYOf(target), target.offsetTransition),
+            background: motion.background.Advanced(frameSeconds).Toward(ColorOrClear(target.background, motion.background.to), target.colorTransition),
+            border: motion.border.Advanced(frameSeconds).Toward(ColorOrClear(target.borderColor, motion.border.to), target.colorTransition),
+            text: motion.text.Advanced(frameSeconds).Toward(ColorOrClear(target.textColor, motion.text.to), target.colorTransition)
+        };
+    }
+
+    /**
+     * `style` as its motion draws it this frame: its opacity and colours where their transitions have reached. A colour
+     * the style leaves unset stays unset once its fade out has finished.
+     */
+    StyleInMotion :: (style: Style, motion: NodeMotion) -> Style {
+        moving~ Style = style;
+        moving.opacity = Math:::clamp(motion.opacity.Value(), 0.0f, 1.0f);
+        if style.background != null || !motion.background.Settled() {
+            moving.background = motion.background.Value();
+        }
+        if style.borderColor != null || !motion.border.Settled() {
+            moving.borderColor = motion.border.Value();
+        }
+        if style.textColor != null || !motion.text.Settled() {
+            moving.textColor = motion.text.Value();
+        }
+        return moving;
+    }
+}

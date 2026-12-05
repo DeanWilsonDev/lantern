@@ -5,6 +5,13 @@
 
 using namespace metal;
 
+// Implementation of the GLSL mod() function, which is slightly different than Metal fmod()
+template<typename Tx, typename Ty>
+inline Tx mod(Tx x, Ty y)
+{
+    return x - y * floor(x / y);
+}
+
 struct LocalLight
 {
     float4 position_and_range;
@@ -49,6 +56,13 @@ struct LightUniforms
     float4 sky_ground;
     float4 sky_strength_and_intensity;
     float4 camera_position;
+    float4 cutaway_focus;
+    float4 cutaway_shape;
+    float4 cutaway_ink;
+    float4 cutaway_paper;
+    float4 inked_shading;
+    float4 shadow_tint_and_hatch;
+    float4 hatch_ink_and_spacing;
 };
 
 struct MaterialUniforms
@@ -57,6 +71,7 @@ struct MaterialUniforms
     float4 surface;
     float4 emissive;
     float4 parameters[2];
+    float4 flags;
 };
 
 struct LocalLight_1
@@ -124,6 +139,62 @@ MaterialSurface SurfaceOf(thread const float2& uv, constant MaterialUniforms& ma
     surface.opacity = 1.0;
     surface.normal_strength = 0.0;
     return surface;
+}
+
+static inline __attribute__((always_inline))
+float CutawayHash(thread const float3& cell)
+{
+    return fract(sin(dot(cell, float3(127.09999847412109375, 311.70001220703125, 74.6999969482421875))) * 43758.546875);
+}
+
+static inline __attribute__((always_inline))
+float CutawayNoise(thread const float3& point)
+{
+    float3 cell = floor(point);
+    float3 within = fract(point);
+    float3 eased = (within * within) * (float3(3.0) - (within * 2.0));
+    float3 param = cell;
+    float3 param_1 = cell + float3(1.0, 0.0, 0.0);
+    float bottom_near = mix(CutawayHash(param), CutawayHash(param_1), eased.x);
+    float3 param_2 = cell + float3(0.0, 0.0, 1.0);
+    float3 param_3 = cell + float3(1.0, 0.0, 1.0);
+    float bottom_far = mix(CutawayHash(param_2), CutawayHash(param_3), eased.x);
+    float3 param_4 = cell + float3(0.0, 1.0, 0.0);
+    float3 param_5 = cell + float3(1.0, 1.0, 0.0);
+    float top_near = mix(CutawayHash(param_4), CutawayHash(param_5), eased.x);
+    float3 param_6 = cell + float3(0.0, 1.0, 1.0);
+    float3 param_7 = cell + float3(1.0);
+    float top_far = mix(CutawayHash(param_6), CutawayHash(param_7), eased.x);
+    return mix(mix(bottom_near, bottom_far, eased.z), mix(top_near, top_far, eased.z), eased.y);
+}
+
+static inline __attribute__((always_inline))
+float CutawayReach(thread const float3& position, constant LightUniforms& light)
+{
+    float strength = light.cutaway_shape.x;
+    float3 camera = light.camera_position.xyz;
+    float3 to_focus = light.cutaway_focus.xyz - camera;
+    float focus_distance = length(to_focus);
+    if ((strength <= 0.0) || (focus_distance < 0.001000000047497451305389404296875))
+    {
+        return 1000000.0;
+    }
+    float3 axis = to_focus / float3(focus_distance);
+    float along = dot(position - camera, axis);
+    if (along <= 0.0)
+    {
+        return 1000000.0;
+    }
+    float radius = fast::max(((light.cutaway_focus.w * strength) * along) / focus_distance, 9.9999997473787516355514526367188e-05);
+    float sideways = length((position - camera) - (axis * along)) / radius;
+    float close_length = fast::max(light.cutaway_focus.w * 0.5, 0.0500000007450580596923828125);
+    float closing = 1.0 + ((along - (focus_distance - light.cutaway_shape.z)) / close_length);
+    float flooring = 1.0 + ((light.cutaway_shape.y - position.y) / 0.1500000059604644775390625);
+    float reach = fast::max(sideways, fast::max(closing, flooring));
+    float3 param = position * 1.2000000476837158203125;
+    float3 param_1 = position * 7.0;
+    float wobble = ((CutawayNoise(param) - 0.5) * 0.4000000059604644775390625) + ((CutawayNoise(param_1) - 0.5) * 0.119999997317790985107421875);
+    return reach + wobble;
 }
 
 static inline __attribute__((always_inline))
@@ -221,8 +292,8 @@ float FilteredShadow(depth2d<float> shadow_map, sampler shadow_mapSmplr, thread 
         float ring = sqrt((float(sample_index) + 0.5) / float(sample_count)) * radius;
         float angle = (float(sample_index) * 2.3999631404876708984375) + turn;
         float2 sample_uv = fast::clamp(uv + ((float2(cos(angle), sin(angle)) * ring) * texel), tile_minimum + (texel * 0.5), tile_maximum - (texel * 0.5));
-        float3 _536 = float3(sample_uv, reference_depth);
-        lit_amount += shadow_map.sample_compare(shadow_mapSmplr, _536.xy, _536.z);
+        float3 _580 = float3(sample_uv, reference_depth);
+        lit_amount += shadow_map.sample_compare(shadow_mapSmplr, _580.xy, _580.z);
     }
     return lit_amount / float(sample_count);
 }
@@ -233,44 +304,44 @@ float CascadeShadow(thread const int& cascade, thread const float3& position, th
     float3 pushed = position + (normal * (shadows.cascade_texels[cascade] * shadows.cascade_texels.w));
     float4 clip = shadows.cascade_matrices[cascade] * float4(pushed, 1.0);
     float2 tile_uv = float2((clip.x * 0.5) + 0.5, 0.5 - (clip.y * 0.5));
-    bool _585 = clip.z > 1.0;
-    bool _592;
-    if (!_585)
+    bool _629 = clip.z > 1.0;
+    bool _636;
+    if (!_629)
     {
-        _592 = tile_uv.x < 0.0;
+        _636 = tile_uv.x < 0.0;
     }
     else
     {
-        _592 = _585;
+        _636 = _629;
     }
-    bool _599;
-    if (!_592)
+    bool _643;
+    if (!_636)
     {
-        _599 = tile_uv.x > 1.0;
+        _643 = tile_uv.x > 1.0;
     }
     else
     {
-        _599 = _592;
+        _643 = _636;
     }
-    bool _606;
-    if (!_599)
+    bool _650;
+    if (!_643)
     {
-        _606 = tile_uv.y < 0.0;
+        _650 = tile_uv.y < 0.0;
     }
     else
     {
-        _606 = _599;
+        _650 = _643;
     }
-    bool _613;
-    if (!_606)
+    bool _657;
+    if (!_650)
     {
-        _613 = tile_uv.y > 1.0;
+        _657 = tile_uv.y > 1.0;
     }
     else
     {
-        _613 = _606;
+        _657 = _650;
     }
-    if (_613)
+    if (_657)
     {
         return 1.0;
     }
@@ -328,23 +399,45 @@ float SunShadow(thread const float3& position, thread const float3& normal, cons
         float blend = smoothstep(cascade_end * (1.0 - blend_fraction), cascade_end, view_depth);
         if (blend > 0.0)
         {
-            float _748;
+            float _792;
             if (cascade < 2)
             {
                 int param_3 = cascade + 1;
                 float3 param_4 = position;
                 float3 param_5 = normal;
-                _748 = CascadeShadow(param_3, param_4, param_5, shadows, gl_FragCoord, sun_shadow_map, sun_shadow_mapSmplr);
+                _792 = CascadeShadow(param_3, param_4, param_5, shadows, gl_FragCoord, sun_shadow_map, sun_shadow_mapSmplr);
             }
             else
             {
-                _748 = 1.0;
+                _792 = 1.0;
             }
-            float neighbour = _748;
+            float neighbour = _792;
             shadow = mix(shadow, neighbour, blend);
         }
     }
     return shadow;
+}
+
+static inline __attribute__((always_inline))
+float BandedLight(thread const float& amount, constant LightUniforms& light)
+{
+    float bands = light.inked_shading.y;
+    float softness = fast::max(light.inked_shading.z, 0.001000000047497451305389404296875);
+    float scaled = fast::clamp(amount, 0.0, 1.0) * bands;
+    float whole_bands = floor(scaled);
+    float step_up = smoothstep(0.5 - softness, 0.5 + softness, scaled - whole_bands);
+    return fast::min((whole_bands + step_up) / bands, 1.0);
+}
+
+static inline __attribute__((always_inline))
+float BandedScale(thread const float& normal_dot_light, thread const float& share, constant LightUniforms& light)
+{
+    if (light.inked_shading.x < 0.5)
+    {
+        return share;
+    }
+    float param = normal_dot_light * share;
+    return BandedLight(param, light) / fast::max(normal_dot_light, 9.9999997473787516355514526367188e-05);
 }
 
 static inline __attribute__((always_inline))
@@ -414,17 +507,17 @@ float LocalShadow(thread const LocalLight& local, thread const float3& position,
     {
         float3 magnitude = abs(light_to_position);
         int face = 5;
-        bool _790 = magnitude.x >= magnitude.y;
-        bool _798;
-        if (_790)
+        bool _834 = magnitude.x >= magnitude.y;
+        bool _842;
+        if (_834)
         {
-            _798 = magnitude.x >= magnitude.z;
+            _842 = magnitude.x >= magnitude.z;
         }
         else
         {
-            _798 = _790;
+            _842 = _834;
         }
-        if (_798)
+        if (_842)
         {
             face = (light_to_position.x > 0.0) ? 0 : 1;
         }
@@ -445,44 +538,44 @@ float LocalShadow(thread const LocalLight& local, thread const float3& position,
     float4 clip = shadows.local_tile_matrices[tile] * float4(pushed, 1.0);
     float reference_depth = clip.z / clip.w;
     float2 tile_uv = float2(((clip.x / clip.w) * 0.5) + 0.5, 0.5 - ((clip.y / clip.w) * 0.5));
-    bool _873 = (clip.w <= 0.0) || (reference_depth > 1.0);
-    bool _880;
-    if (!_873)
+    bool _917 = (clip.w <= 0.0) || (reference_depth > 1.0);
+    bool _924;
+    if (!_917)
     {
-        _880 = tile_uv.x < 0.0;
+        _924 = tile_uv.x < 0.0;
     }
     else
     {
-        _880 = _873;
+        _924 = _917;
     }
-    bool _887;
-    if (!_880)
+    bool _931;
+    if (!_924)
     {
-        _887 = tile_uv.x > 1.0;
+        _931 = tile_uv.x > 1.0;
     }
     else
     {
-        _887 = _880;
+        _931 = _924;
     }
-    bool _894;
-    if (!_887)
+    bool _938;
+    if (!_931)
     {
-        _894 = tile_uv.y < 0.0;
+        _938 = tile_uv.y < 0.0;
     }
     else
     {
-        _894 = _887;
+        _938 = _931;
     }
-    bool _901;
-    if (!_894)
+    bool _945;
+    if (!_938)
     {
-        _901 = tile_uv.y > 1.0;
+        _945 = tile_uv.y > 1.0;
     }
     else
     {
-        _901 = _894;
+        _945 = _938;
     }
-    if (_901)
+    if (_945)
     {
         return 1.0;
     }
@@ -501,6 +594,109 @@ float LocalShadow(thread const LocalLight& local, thread const float3& position,
 }
 
 static inline __attribute__((always_inline))
+float3 WarmShadow(thread const float3& ambient_lit, thread const float& shade, constant LightUniforms& light)
+{
+    if (light.inked_shading.x < 0.5)
+    {
+        return ambient_lit;
+    }
+    float3 hue = fast::max(light.shadow_tint_and_hatch.xyz, float3(9.9999997473787516355514526367188e-05));
+    hue /= float3(fast::max(dot(hue, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875)), 9.9999997473787516355514526367188e-05));
+    float brightness = dot(ambient_lit, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875));
+    float3 tinted = mix(ambient_lit, hue * brightness, float3(0.800000011920928955078125));
+    return mix(ambient_lit, tinted, float3(light.inked_shading.w * shade));
+}
+
+static inline __attribute__((always_inline))
+float PenLines(thread const float3& position, thread const float3& normal, thread const float& spacing, thread const float& angle, thread const float& width)
+{
+    float3 facing = abs(normal);
+    float2 _1681;
+    if (facing.y > fast::max(facing.x, facing.z))
+    {
+        _1681 = position.xz;
+    }
+    else
+    {
+        float2 _1692;
+        if (facing.x > facing.z)
+        {
+            _1692 = position.zy;
+        }
+        else
+        {
+            _1692 = position.xy;
+        }
+        _1681 = _1692;
+    }
+    float2 plane = _1681;
+    float2 across = float2(cos(angle), sin(angle));
+    float3 param = position * (0.5 / spacing);
+    float wobble = (CutawayNoise(param) - 0.5) * 0.300000011920928955078125;
+    float coordinate = (dot(plane, across) / spacing) + wobble;
+    float pixel = fast::max(fwidth(coordinate), 9.9999997473787516355514526367188e-05);
+    float3 param_1 = (position * (1.5 / spacing)) + float3(3.0);
+    float thickness = width * (0.60000002384185791015625 + (0.800000011920928955078125 * CutawayNoise(param_1)));
+    float distance_to_line = abs(fract(coordinate) - 0.5);
+    float line = 1.0 - smoothstep(thickness - pixel, thickness + pixel, distance_to_line);
+    float even_tone = thickness * 2.0;
+    return mix(line, even_tone, smoothstep(0.20000000298023223876953125, 0.3499999940395355224609375, pixel));
+}
+
+static inline __attribute__((always_inline))
+float3 PenHatching(thread const float3& lit, thread const float3& position, thread const float3& normal, thread const float& shade, constant LightUniforms& light)
+{
+    float strength = light.shadow_tint_and_hatch.w;
+    if (((light.inked_shading.x < 0.5) || (strength <= 0.0)) || (shade <= 0.449999988079071044921875))
+    {
+        return lit;
+    }
+    float spacing = light.hatch_ink_and_spacing.w;
+    float3 param = position;
+    float3 param_1 = normal;
+    float param_2 = spacing;
+    float param_3 = 0.785000026226043701171875;
+    float param_4 = 0.0900000035762786865234375;
+    float first = PenLines(param, param_1, param_2, param_3, param_4) * smoothstep(0.449999988079071044921875, 0.60000002384185791015625, shade);
+    float3 param_5 = position;
+    float3 param_6 = normal;
+    float param_7 = spacing * 1.10000002384185791015625;
+    float param_8 = -0.785000026226043701171875;
+    float param_9 = 0.0599999986588954925537109375;
+    float second = (PenLines(param_5, param_6, param_7, param_8, param_9) * smoothstep(0.85000002384185791015625, 0.949999988079071044921875, shade)) * 0.699999988079071044921875;
+    float cover = fast::max(first, second) * strength;
+    float3 ink = fast::min(light.hatch_ink_and_spacing.xyz, lit * 0.449999988079071044921875);
+    return mix(lit, ink, float3(cover));
+}
+
+static inline __attribute__((always_inline))
+float3 CutawayEdge(thread const float3& lit, thread const float& reach, thread const float3& position, thread float4& gl_FragCoord, constant LightUniforms& light)
+{
+    float beyond = reach - 1.0;
+    float pixel = fast::clamp(fwidth(reach), 9.9999997473787516355514526367188e-05, 0.5);
+    if (beyond > 0.4000000059604644775390625)
+    {
+        return lit;
+    }
+    float brightness = dot(lit, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875));
+    float wash = (1.0 - smoothstep(0.0, 0.4000000059604644775390625, beyond)) * 0.60000002384185791015625;
+    float3 washed = mix(lit, light.cutaway_paper.xyz * fast::max(brightness * 1.2000000476837158203125, 0.0500000007450580596923828125), float3(wash));
+    float hatch_line = 1.0 - smoothstep(0.300000011920928955078125, 1.10000002384185791015625, abs(mod(gl_FragCoord.x - gl_FragCoord.y, 5.0) - 2.5));
+    washed = mix(washed, light.cutaway_ink.xyz, float3((0.3499999940395355224609375 * hatch_line) * wash));
+    float3 param = position * 9.0;
+    float stroke_width = 0.0350000001490116119384765625 * (0.4000000059604644775390625 + (1.39999997615814208984375 * CutawayNoise(param)));
+    float stroke = 1.0 - smoothstep(stroke_width - pixel, stroke_width + pixel, beyond);
+    float3 param_1 = (position * 2.2999999523162841796875) + float3(17.0);
+    float second_offset = 0.085000000894069671630859375 + (0.0500000007450580596923828125 * (CutawayNoise(param_1) - 0.5));
+    float3 param_2 = (position * 11.0) + float3(5.0);
+    float second_width = 0.01200000010430812835693359375 * (0.5 + CutawayNoise(param_2));
+    float second = 1.0 - smoothstep(second_width - pixel, second_width + pixel, abs(beyond - second_offset));
+    float3 param_3 = (position * 3.099999904632568359375) + float3(9.0);
+    second *= (0.60000002384185791015625 * smoothstep(0.3499999940395355224609375, 0.5, CutawayNoise(param_3)));
+    return mix(washed, light.cutaway_ink.xyz, float3(fast::max(0.920000016689300537109375 * stroke, second)));
+}
+
+static inline __attribute__((always_inline))
 float2 OctahedronWrap(thread const float2& folded)
 {
     return (float2(1.0) - abs(folded.yx)) * float2((folded.x >= 0.0) ? 1.0 : (-1.0), (folded.y >= 0.0) ? 1.0 : (-1.0));
@@ -510,17 +706,17 @@ static inline __attribute__((always_inline))
 float2 EncodeNormal(thread const float3& normal)
 {
     float3 on_octahedron = normal / float3((abs(normal.x) + abs(normal.y)) + abs(normal.z));
-    float2 _217;
+    float2 _261;
     if (on_octahedron.z >= 0.0)
     {
-        _217 = on_octahedron.xy;
+        _261 = on_octahedron.xy;
     }
     else
     {
         float2 param = on_octahedron.xy;
-        _217 = OctahedronWrap(param);
+        _261 = OctahedronWrap(param);
     }
-    float2 folded = _217;
+    float2 folded = _261;
     return (folded * 0.5) + float2(0.5);
 }
 
@@ -540,32 +736,42 @@ fragment main0_out main0(main0_in in [[stage_in]], constant LightUniforms& light
     {
         discard_fragment();
     }
+    float cutaway_reach = 1000000.0;
+    if (material.flags.x > 0.5)
+    {
+        float3 param_1 = in.world_position;
+        cutaway_reach = CutawayReach(param_1, light);
+        if (cutaway_reach < 1.0)
+        {
+            discard_fragment();
+        }
+    }
     float4 albedo = (float4(surface.base_color, 1.0) * in.surface_color) * material.color;
     float3 normal = fast::normalize(in.world_normal);
     if (surface.normal_strength > 0.0)
     {
-        float3 param_1 = normal;
-        float3 param_2 = in.world_position;
-        float2 param_3 = surface.normal_uv;
-        float3 param_4 = surface.tangent_normal;
-        float param_5 = surface.normal_strength;
-        normal = PerturbNormal(param_1, param_2, param_3, param_4, param_5);
+        float3 param_2 = normal;
+        float3 param_3 = in.world_position;
+        float2 param_4 = surface.normal_uv;
+        float3 param_5 = surface.tangent_normal;
+        float param_6 = surface.normal_strength;
+        normal = PerturbNormal(param_2, param_3, param_4, param_5, param_6);
     }
     float3 view = fast::normalize(light.camera_position.xyz - in.world_position);
     float metallic = fast::clamp(surface.metallic, 0.0, 1.0);
     float roughness = fast::clamp(surface.roughness, 0.039999999105930328369140625, 1.0);
     float wetness = fast::clamp(material.surface.w, 0.0, 1.0);
-    float3 param_6 = in.world_position;
-    float param_7 = fast::normalize(in.world_normal).y;
-    float param_8 = wetness * fast::clamp(material.emissive.w, 0.0, 1.0);
-    float puddle = PuddleMask(param_6, param_7, param_8);
+    float3 param_7 = in.world_position;
+    float param_8 = fast::normalize(in.world_normal).y;
+    float param_9 = wetness * fast::clamp(material.emissive.w, 0.0, 1.0);
+    float puddle = PuddleMask(param_7, param_8, param_9);
     float darkening = mix(1.0, 0.550000011920928955078125, wetness * (1.0 - metallic));
     darkening = mix(darkening, 0.300000011920928955078125, puddle);
-    float4 _1324 = albedo;
-    float3 _1326 = _1324.xyz * darkening;
-    albedo.x = _1326.x;
-    albedo.y = _1326.y;
-    albedo.z = _1326.z;
+    float4 _1999 = albedo;
+    float3 _2001 = _1999.xyz * darkening;
+    albedo.x = _2001.x;
+    albedo.y = _2001.y;
+    albedo.z = _2001.z;
     roughness = mix(roughness, 0.100000001490116119384765625, wetness * 0.800000011920928955078125);
     roughness = mix(roughness, 0.039999999105930328369140625, puddle);
     normal = fast::normalize(mix(normal, float3(0.0, 1.0, 0.0), float3(puddle)));
@@ -575,38 +781,44 @@ fragment main0_out main0(main0_in in [[stage_in]], constant LightUniforms& light
     float up_amount = 0.5 + (0.5 * normal.y);
     float3 ambient = mix(light.ground_ambient_color.xyz, light.ambient_color.xyz, float3(up_amount));
     float3 flat_ambient = ambient * (diffuse_color + (f0 * (1.0 - roughness)));
-    float3 param_9 = normal;
-    float3 param_10 = light.sky_zenith.xyz;
-    float3 param_11 = light.sky_horizon.xyz;
-    float3 param_12 = light.sky_ground.xyz;
-    float param_13 = 1.0;
-    float3 sky_diffuse = SkyGradient(param_9, param_10, param_11, param_12, param_13) * diffuse_color;
-    float3 param_14 = reflect(-view, normal);
-    float3 param_15 = light.sky_zenith.xyz;
-    float3 param_16 = light.sky_horizon.xyz;
-    float3 param_17 = light.sky_ground.xyz;
-    float param_18 = roughness;
-    float3 sky_reflection = SkyGradient(param_14, param_15, param_16, param_17, param_18);
-    float3 param_19 = f0;
-    float param_20 = roughness;
-    float param_21 = fast::max(dot(normal, view), 9.9999997473787516355514526367188e-05);
-    float3 sky_specular = sky_reflection * EnvironmentBrdf(param_19, param_20, param_21);
+    float3 param_10 = normal;
+    float3 param_11 = light.sky_zenith.xyz;
+    float3 param_12 = light.sky_horizon.xyz;
+    float3 param_13 = light.sky_ground.xyz;
+    float param_14 = 1.0;
+    float3 sky_diffuse = SkyGradient(param_10, param_11, param_12, param_13, param_14) * diffuse_color;
+    float3 param_15 = reflect(-view, normal);
+    float3 param_16 = light.sky_zenith.xyz;
+    float3 param_17 = light.sky_horizon.xyz;
+    float3 param_18 = light.sky_ground.xyz;
+    float param_19 = roughness;
+    float3 sky_reflection = SkyGradient(param_15, param_16, param_17, param_18, param_19);
+    float3 param_20 = f0;
+    float param_21 = roughness;
+    float param_22 = fast::max(dot(normal, view), 9.9999997473787516355514526367188e-05);
+    float3 sky_specular = sky_reflection * EnvironmentBrdf(param_20, param_21, param_22);
     float3 sky_ambient = (sky_diffuse + sky_specular) * light.sky_strength_and_intensity.y;
-    float3 lit = mix(flat_ambient, sky_ambient, float3(light.sky_strength_and_intensity.x));
-    float3 param_22 = in.world_position;
-    float3 param_23 = normal;
-    float sun_visibility = SunShadow(param_22, param_23, shadows, gl_FragCoord, sun_shadow_map, sun_shadow_mapSmplr, light);
+    float3 ambient_lit = mix(flat_ambient, sky_ambient, float3(light.sky_strength_and_intensity.x));
+    float3 param_23 = in.world_position;
     float3 param_24 = normal;
-    float3 param_25 = view;
-    float3 param_26 = light.direction_to_light.xyz;
-    float3 param_27 = light.light_color.xyz * sun_visibility;
-    float3 param_28 = diffuse_color;
-    float3 param_29 = f0;
-    float param_30 = alpha;
-    lit += EvaluateLight(param_24, param_25, param_26, param_27, param_28, param_29, param_30);
+    float sun_visibility = SunShadow(param_23, param_24, shadows, gl_FragCoord, sun_shadow_map, sun_shadow_mapSmplr, light);
+    float sun_cosine = fast::max(dot(normal, light.direction_to_light.xyz), 0.0);
+    float param_25 = sun_cosine;
+    float param_26 = sun_visibility;
+    float sun_scale = BandedScale(param_25, param_26, light);
+    float light_received = sun_cosine * sun_scale;
+    float3 lit = float3(0.0);
+    float3 param_27 = normal;
+    float3 param_28 = view;
+    float3 param_29 = light.direction_to_light.xyz;
+    float3 param_30 = light.light_color.xyz * sun_scale;
+    float3 param_31 = diffuse_color;
+    float3 param_32 = f0;
+    float param_33 = alpha;
+    lit += EvaluateLight(param_27, param_28, param_29, param_30, param_31, param_32, param_33);
     int local_count = min(int(locals.header.x), 8);
     LocalLight local;
-    float _1569;
+    float _2261;
     for (int index = 0; index < local_count; index++)
     {
         local.position_and_range = locals.lights[index].position_and_range;
@@ -620,9 +832,9 @@ fragment main0_out main0(main0_in in [[stage_in]], constant LightUniforms& light
             continue;
         }
         to_light /= float3(fast::max(distance_to_light, 9.9999997473787516355514526367188e-05));
-        float param_31 = distance_to_light;
-        float param_32 = local.position_and_range.w;
-        float strength = DistanceAttenuation(param_31, param_32);
+        float param_34 = distance_to_light;
+        float param_35 = local.position_and_range.w;
+        float strength = DistanceAttenuation(param_34, param_35);
         if (local.color_and_kind.w > 0.5)
         {
             float cosine_to_axis = dot(-to_light, local.direction_and_outer_cosine.xyz);
@@ -630,40 +842,68 @@ fragment main0_out main0(main0_in in [[stage_in]], constant LightUniforms& light
             float inner_cosine = local.cone.x;
             if ((inner_cosine - outer_cosine) > 9.9999997473787516355514526367188e-05)
             {
-                _1569 = smoothstep(outer_cosine, inner_cosine, cosine_to_axis);
+                _2261 = smoothstep(outer_cosine, inner_cosine, cosine_to_axis);
             }
             else
             {
-                _1569 = step(outer_cosine, cosine_to_axis);
+                _2261 = step(outer_cosine, cosine_to_axis);
             }
-            float cone_fade = _1569;
+            float cone_fade = _2261;
             strength *= cone_fade;
         }
-        LocalLight param_33 = local;
-        float3 param_34 = in.world_position;
-        float3 param_35 = normal;
-        float3 param_36 = (-to_light) * distance_to_light;
-        float param_37 = distance_to_light;
-        float visibility = LocalShadow(param_33, param_34, param_35, param_36, param_37, shadows, gl_FragCoord, local_shadow_map, local_shadow_mapSmplr);
+        LocalLight param_36 = local;
+        float3 param_37 = in.world_position;
         float3 param_38 = normal;
-        float3 param_39 = view;
-        float3 param_40 = to_light;
-        float3 param_41 = (local.color_and_kind.xyz * strength) * visibility;
-        float3 param_42 = diffuse_color;
-        float3 param_43 = f0;
-        float param_44 = alpha;
-        lit += EvaluateLight(param_38, param_39, param_40, param_41, param_42, param_43, param_44);
+        float3 param_39 = (-to_light) * distance_to_light;
+        float param_40 = distance_to_light;
+        float visibility = LocalShadow(param_36, param_37, param_38, param_39, param_40, shadows, gl_FragCoord, local_shadow_map, local_shadow_mapSmplr);
+        float local_cosine = fast::max(dot(normal, to_light), 0.0);
+        float param_41 = local_cosine;
+        float param_42 = strength * visibility;
+        float local_scale = BandedScale(param_41, param_42, light);
+        light_received += (local_cosine * local_scale);
+        float3 param_43 = normal;
+        float3 param_44 = view;
+        float3 param_45 = to_light;
+        float3 param_46 = local.color_and_kind.xyz * local_scale;
+        float3 param_47 = diffuse_color;
+        float3 param_48 = f0;
+        float param_49 = alpha;
+        lit += EvaluateLight(param_43, param_44, param_45, param_46, param_47, param_48, param_49);
     }
+    float shade = 1.0 - fast::clamp(light_received, 0.0, 1.0);
+    float3 param_50 = ambient_lit;
+    float param_51 = shade;
+    lit += WarmShadow(param_50, param_51, light);
+    float3 param_52 = lit;
+    float3 param_53 = in.world_position;
+    float3 param_54 = normal;
+    float param_55 = shade;
+    lit = PenHatching(param_52, param_53, param_54, param_55, light);
     lit += (fast::max(surface.emissive, float3(0.0)) + material.emissive.xyz);
+    float3 param_56 = lit;
+    float param_57 = cutaway_reach;
+    float3 param_58 = in.world_position;
+    lit = CutawayEdge(param_56, param_57, param_58, gl_FragCoord, light);
     float distance_to_camera = distance(in.world_position, light.camera_position.xyz);
     float fog_range = fast::max(light.fog_and_output.y - light.fog_and_output.x, 0.001000000047497451305389404296875);
     float fog = fast::clamp((distance_to_camera - light.fog_and_output.x) / fog_range, 0.0, 1.0);
     lit = mix(lit, light.fog_color.xyz, float3(fog));
-    out.output_color = float4(lit, fast::clamp(surface.opacity, 0.0, 1.0));
-    float3 param_45 = normal;
-    float param_46 = roughness;
-    float3 param_47 = f0;
-    out.output_surface = PackSurface(param_45, param_46, param_47);
+    float _2400;
+    if (material.flags.z > 0.5)
+    {
+        _2400 = fast::clamp(surface.opacity, 0.0, 1.0);
+    }
+    else
+    {
+        _2400 = fast::max(material.flags.y, 0.0);
+    }
+    float alpha_out = _2400;
+    out.output_color = float4(lit, alpha_out);
+    float3 param_59 = normal;
+    float param_60 = roughness;
+    float3 param_61 = f0;
+    out.output_surface = PackSurface(param_59, param_60, param_61);
     return out;
 }
 

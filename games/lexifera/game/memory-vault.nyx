@@ -1,0 +1,741 @@
+Area :: import Area;
+AreaLook :: import AreaLook;
+Challenge :: import Challenge;
+ContentLibrary :: import ContentLibrary;
+Definition :: import Definition;
+Dialog :: import Dialog;
+Growth :: import Growth;
+Jobs :: import Jobs;
+Json :: import standard:::Json;
+LegendEntry :: import LegendEntry;
+MapCharacter :: import MapCharacter;
+MapPickup :: import MapPickup;
+Math :: import standard:::Math;
+MemoryVaultSettings :: import MemoryVaultSettings;
+Progress :: import Progress;
+RandomNumbers :: import RandomNumbers;
+RoomTemplate :: import RoomTemplate;
+SaveFile :: import SaveFile;
+TileKind :: import TileKind;
+TileMap :: import TileMap;
+VaultLight :: import VaultLight;
+VaultLook :: import VaultLook;
+
+// One room of a floor: its cell on the floor's grid, what it is for ("entry", "battle", "chest", "rest" or "stairs"),
+// the template it was drawn from and how that was turned, and how many memories stand in it.
+VaultRoom :: data {
+    cellX~ i32 = 0;
+    cellZ~ i32 = 0;
+    kind~ string = "battle";
+    templateId~ string = "";
+    turn~ i32 = 0;
+    memories~ i32 = 0;
+}
+
+// A memory standing on the floor: the challenge it starts, the definition it is drawn as and the words it lends.
+VaultMemory :: data {
+    challengeId~ string = "";
+    definitionId~ string = "";
+    words~ Array<string> = [];
+    x~ i32 = 0;
+    z~ i32 = 0;
+}
+
+// A door between two rooms of a floor, by their places in the floor's room list.
+VaultLink :: data {
+    from: i32 = 0;
+    to: i32 = 0;
+}
+
+// The memory vault: a dungeon built afresh on every floor from the words the player has due for review (or, with none
+// due, from words they are still learning). The pack describes it (contract/memory-vault.nyx); this class builds its
+// floors and remembers what the player did on the one they stand on.
+//
+// A floor, step by step:
+// 1. Its words: up to `wordsPerFloor` due words, first those missed on an earlier floor (to be relearned), then those no
+//    earlier floor of the visit offered, oldest due first. With none left it is a practice floor, of collected words
+//    not mastered yet, those of jobs taken and not finished first.
+// 2. Its memories: the words grouped by topic, one to `wordsPerMemory` of a topic to each memory, drawn as a pale monster
+//    of that topic at the party's average level. Each memory is a challenge for the monster battle with `memory` set,
+//    which lends its words to the player (rules/monster-battle.nyx).
+// 3. Its rooms: the entry (with the way out and a well), battle rooms of up to `memoriesPerRoom` memories, a chest room,
+//    a rest room on every `restEvery`th floor and the stairs room. They are laid on a 5 by 5 grid by a random walk from
+//    the entry, which makes a tree with no room out of reach, with one more door for a loop on bigger floors. The stairs
+//    go in the room furthest from the entry.
+// 4. Its tiles: each room is a room template, perhaps mirrored or turned, with a door in the middle of each wall it shares
+//    with a linked room. The look comes from the topic most of its words belong to, and the light is one of the pack's.
+//
+// Every floor has its own seed, from the save, the day, how often the vault was entered and the floor's number, so no
+// two are the same.
+MemoryVault :: class {
+public:
+    settings~ MemoryVaultSettings = {};
+    templates~ Array<RoomTemplate> = [];
+    definitionIdsByType~ Dictionary<string, Array<string>> = {};
+    present~ bool = false;
+    floorNumber~ i32 = 0;
+    practice~ bool = false;
+    paidPractice~ bool = false;
+    floorWords~ Array<string> = [];
+    floorTopic~ string = "";
+    rooms~ Array<VaultRoom> = [];
+    links~ Array<VaultLink> = [];
+    memories~ Array<VaultMemory> = [];
+    beatenChallengeIds~ Array<string> = [];
+    offeredThisVisit~ Array<string> = [];
+    wellSpots~ Array<string> = [];
+    usedWellSpots~ Array<string> = [];
+    entryWellUsed~ bool = false;
+    reviewsPassedThisVisit~ i32 = 0;
+    layout~ string = "";
+
+    static GRID_SIZE :: 5;
+    static ENTRY_CELL_X :: 2;
+    static ENTRY_CELL_Z :: 4;
+    static LOOP_FROM_ROOMS :: 7;
+    static WALL :: "#";
+    static FLOOR :: ".";
+    static DECORATION :: "o";
+    static LIGHT :: "l";
+    static RUG :: "r";
+    static WELL :: "w";
+    static STAIRS :: "v";
+    static WAY_OUT :: "x";
+    static MEMORY_SPOT :: "m";
+    static CHEST_SPOT :: "c";
+    static OWN_SPOT :: "s";
+    static SHOP_DIALOG_ID :: "vault-shop";
+
+    // Reads the pack's vault, if it has one, and which definitions each topic has for its memories.
+    Load~: (library: ContentLibrary) -> void {
+        present = false;
+        definitionIdsByType = {};
+        guard read := library.ReadMemoryVault();
+        settings = read;
+        templates = library.ReadRoomTemplates();
+        guard templates.length() > 0 && settings.areaId != "";
+        present = true;
+        for definitionId in library.IdsOf("Definition") {
+            guard definition := library.FindDefinition(definitionId) continue;
+            if !definitionIdsByType.containsKey(definition.type) {
+                definitionIdsByType[definition.type] = [];
+            }
+            ids~ Array<string> = definitionIdsByType[definition.type];
+            ids.add(definition.id);
+            definitionIdsByType[definition.type] = ids;
+        }
+    }
+
+    IsVaultArea :: (areaId: string) -> bool {
+        return present && areaId == settings.areaId;
+    }
+
+    // Whether a challenge is one of this floor's memories.
+    // What the shopkeeper says before the shop opens.
+    ShopDialog :: () -> Dialog {
+        return { id: SHOP_DIALOG_ID, speaker: settings.shopkeeper, lines: [settings.shopLine], effects: [{ kind: "vaultShop" }] };
+    }
+
+    IsMemory :: (challengeId: string) -> bool {
+        for memory in memories {
+            if memory.challengeId == challengeId {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    RemainingMemories :: () -> i32 {
+        return memories.length() - beatenChallengeIds.length();
+    }
+
+    // The way in: the first floor of a new visit.
+    Enter~: (progress~ Progress, library~ ContentLibrary) -> void {
+        progress.vaultVisits++;
+        progress.vaultFokus = settings.fokus;
+        floorNumber = 0;
+        entryWellUsed = false;
+        reviewsPassedThisVisit = 0;
+        offeredThisVisit = [];
+        Descend(progress, library);
+    }
+
+    // The stairs: the next floor, built from the words due now.
+    Descend~: (progress~ Progress, library~ ContentLibrary) -> void {
+        floorNumber++;
+        random ~= new RandomNumbers(Seed(progress));
+        progress.ClearFlagsStartingWith(`picked:${settings.areaId}:`);
+        PickWords(progress, library, random);
+        groups := Groups(library, random);
+        level := PartyLevel(progress);
+        challenges := BuildMemories(groups, library, random, level);
+        LayRooms(random);
+        map := BuildMap(library, random);
+        library.ClearGeneratedChallenges();
+        for challenge in challenges {
+            library.PutGeneratedChallenge(challenge);
+        }
+        title := settings.displayName == "" ? settings.areaId : settings.displayName;
+        library.PutGeneratedArea({ id: settings.areaId, displayName: `${title} ${floorNumber:d}`, mapPath: `generated/${settings.areaId}` }, map);
+        Describe();
+    }
+
+    // A memory was beaten: it is gone from the floor.
+    Beaten~: (challengeId: string) -> void {
+        if !beatenChallengeIds.contains(challengeId) {
+            beatenChallengeIds.add(challengeId);
+        }
+    }
+
+    // The floor's map without the memories already beaten.
+    WithoutBeaten :: (map: TileMap) -> TileMap {
+        standing~ Array<MapCharacter> = [];
+        for character in map.characters {
+            if !beatenChallengeIds.contains(character.challengeId) {
+                standing.add(character);
+            }
+        }
+        return { ...map, characters: standing };
+    }
+
+    IsWell :: (x: i32, z: i32) -> bool {
+        return wellSpots.contains(`${x:d},${z:d}`);
+    }
+
+    // Drinks from a well: true the first time (the entry's well once a visit, a rest room's once a floor).
+    UseWell~: (x: i32, z: i32, entryRoom: bool) -> bool {
+        spot := `${x:d},${z:d}`;
+        guard IsWell(x, z) && !usedWellSpots.contains(spot) return false;
+        guard !entryRoom || !entryWellUsed return false;
+        usedWellSpots.add(spot);
+        if entryRoom {
+            entryWellUsed = true;
+        }
+        return true;
+    }
+
+    // Whether (x, z) lies in the entry room.
+    InEntryRoom :: (x: i32, z: i32) -> bool {
+        guard rooms.length() > 0 return false;
+        size := RoomSize();
+        return x / (size + 1) == ENTRY_CELL_X && z / (size + 1) == ENTRY_CELL_Z;
+    }
+
+    // A line of the pack's with its {name} parts filled in.
+    static Filled :: (line: string, words: i32, floor: i32, count: i32) -> string {
+        return line.replace("{words}", `${words:d}`).replace("{floor}", `${floor:d}`).replace("{count}", `${count:d}`).replace("{stamps}", `${count:d}`);
+    }
+
+private:
+    // The save, the day, the visits and the floor, mixed.
+    Seed :: (progress: Progress) -> i64 {
+        seed~ i64 = i64(17);
+        parts: Array<i32> = [progress.nextInstanceId, progress.today, progress.vaultVisits, floorNumber, progress.collectedWords.length()];
+        for part in parts {
+            seed = (seed * i64(7919) + i64(part) + i64(31)) % i64(1000000007);
+        }
+        return seed;
+    }
+
+    // The floor's words: the words missed on an earlier floor of this visit, to be relearned, then the due words not
+    // offered on an earlier floor yet, oldest due first. With none, words still being learned: those of jobs under way
+    // first.
+    PickWords~: (progress~ Progress, library: ContentLibrary, random~ RandomNumbers) -> void {
+        due := OldestDueFirst(progress, progress.DueReviews());
+        floorWords = [];
+        for relearning in [true, false] {
+            for wordId in due {
+                guard progress.wordReviewLapsed.contains(wordId) == relearning continue;
+                guard relearning || !offeredThisVisit.contains(wordId) continue;
+                if floorWords.length() < settings.wordsPerFloor && library.FindAction(wordId) != null && !floorWords.contains(wordId) {
+                    floorWords.add(wordId);
+                }
+            }
+        }
+        for wordId in floorWords {
+            if !offeredThisVisit.contains(wordId) {
+                offeredThisVisit.add(wordId);
+            }
+        }
+        practice = floorWords.length() == 0;
+        paidPractice = false;
+        guard practice;
+        paidPractice = progress.PayPracticeFloor(settings.paidPracticeFloors);
+        underWay := Jobs:::WordsUnderWay(progress, library);
+        others~ Array<string> = [];
+        for wordId in progress.UnmasteredWords() {
+            if !underWay.contains(wordId) {
+                others.add(wordId);
+            }
+        }
+        candidates~ Array<string> = random.Shuffled(underWay);
+        for wordId in random.Shuffled(others.length() > 0 || underWay.length() > 0 ? others : progress.collectedWords) {
+            candidates.add(wordId);
+        }
+        for wordId in candidates {
+            if floorWords.length() < settings.wordsPerFloor && library.FindAction(wordId) != null {
+                floorWords.add(wordId);
+            }
+        }
+    }
+
+    static OldestDueFirst :: (progress: Progress, wordIds: Array<string>) -> Array<string> {
+        ordered~ Array<string> = [];
+        for wordId in wordIds {
+            day := progress.wordReviewDue[wordId];
+            position~ i32 = ordered.length();
+            while position > 0 && progress.wordReviewDue[ordered[position - 1]] > day {
+                position--;
+            }
+            ordered.add(wordId);
+            for index~ i32 = ordered.length() - 1; index > position; index-- {
+                ordered[index] = ordered[index - 1];
+            }
+            ordered[position] = wordId;
+        }
+        return ordered;
+    }
+
+    // The floor's words in groups of one topic each, one to `wordsPerMemory` words long, topics in the order first met.
+    Groups~: (library: ContentLibrary, random~ RandomNumbers) -> Array<Array<string>> {
+        topics~ Array<string> = [];
+        byTopic~ Dictionary<string, Array<string>> = {};
+        for wordId in floorWords {
+            topic := library.PoolWordType(wordId) != "" ? library.PoolWordType(wordId) : (library.FindAction(wordId)?.type ?? "");
+            if !byTopic.containsKey(topic) {
+                byTopic[topic] = [];
+                topics.add(topic);
+            }
+            words~ Array<string> = byTopic[topic];
+            words.add(wordId);
+            byTopic[topic] = words;
+        }
+        groups~ Array<Array<string>> = [];
+        mostWords~ i32 = 0;
+        floorTopic = "";
+        for topic in topics {
+            words := byTopic[topic];
+            if words.length() > mostWords {
+                mostWords = words.length();
+                floorTopic = topic;
+            }
+            start~ i32 = 0;
+            while start < words.length() {
+                size := Math:::min(words.length() - start, 1 + random.Below(Math:::max(1, settings.wordsPerMemory)));
+                group~ Array<string> = [];
+                for index~ i32 = start; index < start + size; index++ {
+                    group.add(words[index]);
+                }
+                groups.add(group);
+                start += size;
+            }
+        }
+        return groups;
+    }
+
+    static PartyLevel :: (progress: Progress) -> i32 {
+        party := progress.PartyInstances();
+        guard party.length() > 0 return 5;
+        total~ i32 = 0;
+        for member in party {
+            total += member.level;
+        }
+        return Math:::max(1, total / party.length());
+    }
+
+    // A memory for each group, as a challenge, drawn as a monster of the group's topic.
+    BuildMemories~: (groups: Array<Array<string>>, library: ContentLibrary, random~ RandomNumbers, level: i32) -> Array<Challenge> {
+        memories = [];
+        beatenChallengeIds = [];
+        challenges~ Array<Challenge> = [];
+        for group in groups {
+            topic := library.PoolWordType(group[0]) != "" ? library.PoolWordType(group[0]) : (library.FindAction(group[0])?.type ?? "");
+            guard definition := MemoryDefinition(topic, library, random) continue;
+            challengeId := `${settings.areaId}:${floorNumber:d}:${memories.length() + 1:d}`;
+            band~ i32 = 1;
+            quoted~ Array<string> = [];
+            for wordId in group {
+                band = Math:::max(band, library.PoolWordLevel(wordId));
+                quoted.add(SaveFile:::Quoted(wordId));
+            }
+            keepsakes~ i32 = settings.keepsakesPerMemory + settings.keepsakesPerBand * band;
+            if practice {
+                keepsakes = paidPractice ? keepsakes / 2 : 0;
+            }
+            wordList := quoted.reduce((all: string, word: string) -> all == "" ? word : `${all}, ${word}`, "");
+            parameters := Json:::parseString(`{"memory": true, "keepsakes": ${keepsakes:d}, "currencyName": ${SaveFile:::Quoted(settings.currencyName)}, "fokusMaximum": ${settings.fokus:d}, "opponents": [{"definitionId": ${SaveFile:::Quoted(definition.id)}, "level": ${level:d}, "words": [${wordList}]}]}`);
+            challenges.add({
+                id: challengeId,
+                displayName: `Memory of ${definition.displayName}`,
+                opponentName: definition.displayName,
+                ruleSetId: settings.ruleSetId,
+                parameters: parameters
+            });
+            memories.add({ challengeId: challengeId, definitionId: definition.id, words: group });
+        }
+        return challenges;
+    }
+
+    // A definition of the topic for a memory to be drawn as; any definition when the topic has none.
+    MemoryDefinition~: (topic: string, library: ContentLibrary, random~ RandomNumbers) -> Definition? {
+        if definitionIdsByType.containsKey(topic) {
+            ids := definitionIdsByType[topic];
+            if ids.length() > 0 {
+                return library.FindDefinition(ids[random.Below(ids.length())]);
+            }
+        }
+        for type in definitionIdsByType.keys() {
+            ids := definitionIdsByType[type];
+            if ids.length() > 0 {
+                return library.FindDefinition(ids[0]);
+            }
+        }
+        return null;
+    }
+
+    // The rooms the floor needs, laid out by a random walk on the grid from the entry.
+    LayRooms~: (random~ RandomNumbers) -> void {
+        perRoom := Math:::max(1, settings.memoriesPerRoom);
+        battleRooms := (memories.length() + perRoom - 1) / perRoom;
+        resting := settings.restEvery > 0 && floorNumber % settings.restEvery == 0;
+        count := Math:::min(GRID_SIZE * GRID_SIZE, 3 + battleRooms + (resting ? 1 : 0));
+        rooms = [{ cellX: ENTRY_CELL_X, cellZ: ENTRY_CELL_Z, kind: "entry" }];
+        links = [];
+        steps: Array<Array<i32>> = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+        for attempt~ i32 = 0; attempt < 4000 && rooms.length() < count; attempt++ {
+            from := random.Below(rooms.length());
+            step := steps[random.Below(4)];
+            cellX := rooms[from].cellX + step[0];
+            cellZ := rooms[from].cellZ + step[1];
+            guard cellX >= 0 && cellX < GRID_SIZE && cellZ >= 0 && cellZ < GRID_SIZE && RoomAt(cellX, cellZ) < 0 continue;
+            rooms.add({ cellX: cellX, cellZ: cellZ });
+            links.add({ from: from, to: rooms.length() - 1 });
+        }
+        if rooms.length() >= LOOP_FROM_ROOMS {
+            for attempt~ i32 = 0; attempt < 40; attempt++ {
+                from := random.Below(rooms.length());
+                step := steps[random.Below(4)];
+                to := RoomAt(rooms[from].cellX + step[0], rooms[from].cellZ + step[1]);
+                guard to >= 0 && !Linked(from, to) continue;
+                links.add({ from: from, to: to });
+                break;
+            }
+        }
+        stairs := Furthest();
+        kinds~ Array<string> = ["chest"];
+        if resting {
+            kinds.add("rest");
+        }
+        others~ Array<string> = [];
+        for index~ i32 = 1; index < rooms.length(); index++ {
+            if index != stairs {
+                others.add(`${index:d}`);
+            }
+        }
+        others = random.Shuffled(others);
+        placed~ i32 = 0;
+        for index~ i32 = 0; index < others.length(); index++ {
+            roomIndex := WholeNumber(others[index]);
+            room~ VaultRoom = rooms[roomIndex];
+            if index < kinds.length() {
+                room.kind = kinds[index];
+            } else {
+                room.kind = "battle";
+                room.memories = Math:::min(perRoom, memories.length() - placed);
+                placed += room.memories;
+            }
+            rooms[roomIndex] = room;
+        }
+        if stairs > 0 {
+            stairsRoom~ VaultRoom = rooms[stairs];
+            stairsRoom.kind = "stairs";
+            rooms[stairs] = stairsRoom;
+        }
+        for index~ i32 = 0; index < rooms.length(); index++ {
+            room~ VaultRoom = rooms[index];
+            room.templateId = templates[random.Below(templates.length())].id;
+            room.turn = random.Below(8);
+            rooms[index] = room;
+        }
+    }
+
+    RoomAt :: (cellX: i32, cellZ: i32) -> i32 {
+        for index~ i32 = 0; index < rooms.length(); index++ {
+            if rooms[index].cellX == cellX && rooms[index].cellZ == cellZ {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    Linked :: (from: i32, to: i32) -> bool {
+        for link in links {
+            if (link.from == from && link.to == to) || (link.from == to && link.to == from) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The room the most doors away from the entry (the first such, in the order they were laid).
+    Furthest :: () -> i32 {
+        distances~ Array<i32> = [];
+        for index~ i32 = 0; index < rooms.length(); index++ {
+            distances.add(index == 0 ? 0 : -1);
+        }
+        frontier~ Array<i32> = [0];
+        while frontier.length() > 0 {
+            next~ Array<i32> = [];
+            for room in frontier {
+                for link in links {
+                    other := link.from == room ? link.to : (link.to == room ? link.from : -1);
+                    guard other >= 0 && distances[other] < 0 continue;
+                    distances[other] = distances[room] + 1;
+                    next.add(other);
+                }
+            }
+            frontier = next;
+        }
+        furthest~ i32 = 0;
+        for index~ i32 = 1; index < rooms.length(); index++ {
+            if distances[index] > distances[furthest] {
+                furthest = index;
+            }
+        }
+        return furthest;
+    }
+
+    RoomSize :: () -> i32 {
+        guard templates.length() > 0 return 7;
+        return templates[0].rows.length();
+    }
+
+    FindTemplate :: (templateId: string) -> RoomTemplate {
+        for template in templates {
+            if template.id == templateId {
+                return template;
+            }
+        }
+        return templates[0];
+    }
+
+    // The template's tile at (x, z) of the room as turned: bit 1 mirrors left to right, bit 2 top to bottom, and bit 4
+    // swaps rows and columns.
+    static TurnedTile :: (template: RoomTemplate, turn: i32, x: i32, z: i32) -> string {
+        size := template.rows.length();
+        swapped := (turn / 4) % 2 == 1;
+        column~ i32 = swapped ? z : x;
+        row~ i32 = swapped ? x : z;
+        if turn % 2 == 1 {
+            column = size - 1 - column;
+        }
+        if (turn / 2) % 2 == 1 {
+            row = size - 1 - row;
+        }
+        line := template.rows[row];
+        guard column < line.codePointCount() return FLOOR;
+        return line.substring(column, 1);
+    }
+
+    // The floor's tiles, legend and people.
+    BuildMap~: (library: ContentLibrary, random~ RandomNumbers) -> TileMap {
+        size := RoomSize();
+        stride := size + 1;
+        width := GRID_SIZE * stride + 1;
+        tiles~ Array<string> = [];
+        for index~ i32 = 0; index < width * width; index++ {
+            tiles.add(WALL);
+        }
+        characters~ Array<MapCharacter> = [];
+        pickups~ Array<MapPickup> = [];
+        wellSpots = [];
+        usedWellSpots = [];
+        memoryIndex~ i32 = 0;
+        shopPlaced~ bool = false;
+        updated~ Array<VaultMemory> = [];
+        for room in rooms {
+            template := FindTemplate(room.templateId);
+            originX := room.cellX * stride + 1;
+            originZ := room.cellZ * stride + 1;
+            spots~ Array<string> = [];
+            for z~ i32 = 0; z < size; z++ {
+                for x~ i32 = 0; x < size; x++ {
+                    tile := TurnedTile(template, room.turn, x, z);
+                    place := (originZ + z) * width + originX + x;
+                    when tile {
+                        "o" -> {
+                            tiles[place] = DECORATION;
+                        },
+                        "l" -> {
+                            tiles[place] = LIGHT;
+                        },
+                        "r" -> {
+                            tiles[place] = RUG;
+                        },
+                        "m" -> {
+                            tiles[place] = FLOOR;
+                            spots.add(`${originX + x:d},${originZ + z:d}`);
+                            if room.kind == "entry" && settings.shopkeeper != "" && !shopPlaced {
+                                characters.add(Shopkeeper(originX + x, originZ + z));
+                                shopPlaced = true;
+                            }
+                        },
+                        "c" -> {
+                            tiles[place] = FLOOR;
+                            if room.kind == "chest" {
+                                pickups.add(Chest(originX + x, originZ + z, random));
+                            }
+                        },
+                        "s" -> {
+                            tiles[place] = OwnSpot(room.kind);
+                            if room.kind == "entry" || room.kind == "rest" {
+                                wellSpots.add(`${originX + x:d},${originZ + z:d}`);
+                            }
+                        },
+                        default -> {
+                            tiles[place] = FLOOR;
+                        }
+                    }
+                }
+            }
+            spots = random.Shuffled(spots);
+            for index~ i32 = 0; index < room.memories && index < spots.length() && memoryIndex < memories.length(); index++ {
+                parts := spots[index].split(",");
+                memory~ VaultMemory = memories[memoryIndex];
+                memory.x = WholeNumber(parts[0]);
+                memory.z = WholeNumber(parts[1]);
+                updated.add(memory);
+                characters.add(Memory(memory, library, index));
+                memoryIndex++;
+            }
+        }
+        memories = updated;
+        for link in links {
+            from := rooms[link.from];
+            to := rooms[link.to];
+            middle := size / 2;
+            if from.cellZ == to.cellZ {
+                doorX := Math:::max(from.cellX, to.cellX) * stride;
+                tiles[(from.cellZ * stride + 1 + middle) * width + doorX] = FLOOR;
+            } else {
+                doorZ := Math:::max(from.cellZ, to.cellZ) * stride;
+                tiles[doorZ * width + from.cellX * stride + 1 + middle] = FLOOR;
+            }
+        }
+        wayOutX := ENTRY_CELL_X * stride + 1 + size / 2;
+        tiles[(width - 1) * width + wayOutX] = WAY_OUT;
+        rows~ Array<string> = [];
+        for z~ i32 = 0; z < width; z++ {
+            row~ string = "";
+            for x~ i32 = 0; x < width; x++ {
+                row = `${row}${tiles[z * width + x]}`;
+            }
+            rows.add(row);
+        }
+        look := LookFor(floorTopic);
+        light := settings.lights.length() > 0 ? settings.lights[random.Below(settings.lights.length())] : VaultLight {};
+        return {
+            rows: rows,
+            legend: Legend(look, light),
+            spawnX: wayOutX,
+            spawnZ: width - 2,
+            characters: characters,
+            pickups: pickups,
+            groundColor: look.floorColor,
+            indoors: true,
+            look: Lit(look.look, light)
+        };
+    }
+
+    OwnSpot :: (kind: string) -> string {
+        return when kind {
+            "entry" -> WELL,
+            "rest" -> WELL,
+            "stairs" -> STAIRS,
+            default -> FLOOR
+        };
+    }
+
+    Chest~: (x: i32, z: i32, random~ RandomNumbers) -> MapPickup {
+        itemId := settings.chestItemIds.length() > 0 ? settings.chestItemIds[random.Below(settings.chestItemIds.length())] : "";
+        return { id: `chest-${floorNumber:d}`, x: x, z: z, itemId: itemId, count: 1 };
+    }
+
+    // The keeper of the vault's shop, who stands in the first room. Talking to them opens the shop (`SHOP_DIALOG_ID`).
+    Shopkeeper :: (x: i32, z: i32) -> MapCharacter {
+        return {
+            id: SHOP_DIALOG_ID,
+            displayName: settings.shopkeeper,
+            x: x,
+            z: z,
+            color: "5A4A6A",
+            accent: "D8C8A8",
+            hair: "C8C0B8",
+            facing: "south",
+            dialogId: SHOP_DIALOG_ID
+        };
+    }
+
+    Memory :: (memory: VaultMemory, library: ContentLibrary, index: i32) -> MapCharacter {
+        facings: Array<string> = ["south", "east", "west", "north"];
+        return {
+            id: memory.challengeId,
+            displayName: `Memory of ${library.NameOf(memory.definitionId)}`,
+            x: memory.x,
+            z: memory.z,
+            facing: facings[index % facings.length()],
+            challengeId: memory.challengeId,
+            definitionId: memory.definitionId,
+            remembered: true
+        };
+    }
+
+    LookFor :: (topic: string) -> VaultLook {
+        for look in settings.looks {
+            if look.topic == topic {
+                return look;
+            }
+        }
+        return settings.defaultLook;
+    }
+
+    static Lit :: (look: AreaLook, light: VaultLight) -> AreaLook {
+        return {
+            ...look,
+            tint: light.tint != "" ? light.tint : look.tint,
+            exposure: light.exposure > 0.0f ? light.exposure : look.exposure
+        };
+    }
+
+    Legend :: (look: VaultLook, light: VaultLight) -> Array<LegendEntry> {
+        return [
+            { symbol: WALL, kind: TileKind:::Wall, piece: "wall", color: look.wallColor },
+            { symbol: FLOOR, kind: TileKind:::Floor },
+            { symbol: DECORATION, kind: TileKind:::Wall, piece: look.decoration, color: look.decorationColor },
+            { symbol: LIGHT, kind: TileKind:::Wall, piece: light.piece, color: light.pieceColor },
+            { symbol: RUG, kind: TileKind:::Floor, piece: "rug", color: look.rugColor },
+            { symbol: WELL, kind: TileKind:::Wall, piece: "well" },
+            { symbol: STAIRS, kind: TileKind:::Exit, toAreaId: settings.areaId, toX: -1, toZ: -1, color: "141010" },
+            { symbol: WAY_OUT, kind: TileKind:::Exit, toAreaId: settings.exitAreaId, toX: settings.exitX, toZ: settings.exitZ, color: "6A4A30" }
+        ];
+    }
+
+    // A short text that tells floors apart: each room's cell, kind, template and turn, then the words.
+    Describe~: () -> void {
+        parts~ Array<string> = [];
+        for room in rooms {
+            parts.add(`${room.cellX:d}${room.cellZ:d}${room.kind.substring(0, 1)}${room.templateId}/${room.turn:d}`);
+        }
+        layout = parts.reduce((all: string, part: string) -> all == "" ? part : `${all} ${part}`, "");
+    }
+
+    static WholeNumber :: (text: string) -> i32 {
+        value~ i32 = 0;
+        for index~ i32 = 0; index < text.length(); index++ {
+            digit := "0123456789".indexOf(text.substring(index, 1), 0);
+            guard digit >= 0 continue;
+            value = value * 10 + digit;
+        }
+        return value;
+    }
+}

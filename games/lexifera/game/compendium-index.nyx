@@ -1,0 +1,175 @@
+ContentLibrary :: import ContentLibrary;
+EncounterKind :: import EncounterKind;
+JsonRead :: import JsonRead;
+Pack :: import Pack;
+PackRegion :: import PackRegion;
+
+// What the compendium (modes/compendium-mode.nyx) looks words and monsters up in, read from the pack once, the first
+// time the compendium opens, and kept for as long as the pack is loaded.
+//
+// A pack can hold more than ten thousand words, so each word's fields sit side by side in plain arrays, by the word's
+// place in the pack's order: `wordIds[n]`, `wordNames[n]` and so on. A filter goes through them by index and keeps the
+// indexes that match, never copying the arrays (a collection is a value in Nyx, so binding one to a local copies it).
+// `wordOrder` holds every index once, sorted by the word's written form, so the dictionary reads from A to Z.
+CompendiumIndex :: class {
+public:
+    built~ bool = false;
+
+    wordIds~ Array<string> = [];
+    wordNames~ Array<string> = [];
+    wordEnglish~ Array<string> = [];
+    wordTypes~ Array<string> = [];
+    wordKinds~ Array<string> = [];
+    wordLevels~ Array<i32> = [];
+    wordSearchKeys~ Array<string> = [];
+    wordOrder~ Array<i32> = [];
+    wordPositions~ Dictionary<string, i32> = {};
+
+    // The values each filter offers, in the order first met: the words' topics, kinds and levels, and the monsters'
+    // types.
+    topics~ Array<string> = [];
+    kinds~ Array<string> = [];
+    levels~ Array<i32> = [];
+    monsterTypes~ Array<string> = [];
+
+    monsterIds~ Array<string> = [];
+    regions~ Array<PackRegion> = [];
+    levelNames~ Array<string> = [];
+    // Where each monster lives in the wild: the areas whose encounter tables list it, in the pack's area order.
+    foundIn~ Dictionary<string, Array<string>> = {};
+    regionByArea~ Dictionary<string, i32> = {};
+    // Which monster becomes each one, for its evolution line.
+    evolvesFrom~ Dictionary<string, string> = {};
+
+    Build~: (library: ContentLibrary, pack: Pack) -> void {
+        guard !built;
+        built = true;
+        regions = pack.regions;
+        levelNames = pack.wordLevelNames;
+        count := library.CountOf("Action");
+        sortKeys~ Array<string> = [];
+        for index~ i32 = 0; index < count; index++ {
+            id := library.IdOfAt("Action", index);
+            guard word := library.Raw("Action", id) continue;
+            displayName := JsonRead:::Text(word, "displayName", id);
+            article := JsonRead:::Text(word, "article", "");
+            kind := JsonRead:::Text(word, "kind", "");
+            name := kind == "noun" && article != "" ? `${article} ${displayName}` : displayName;
+            english := JsonRead:::Text(word, "english", "");
+            type := JsonRead:::Text(word, "type", "");
+            level := JsonRead:::Whole(word, "level", 1);
+            wordPositions[id] = wordIds.length();
+            wordIds.add(id);
+            wordNames.add(name);
+            wordEnglish.add(english);
+            wordTypes.add(type);
+            wordKinds.add(kind);
+            wordLevels.add(level);
+            wordSearchKeys.add(`${SearchFolded(name)} ${SearchFolded(english)}`);
+            sortKeys.add(SearchFolded(displayName));
+            if type != "" && !topics.contains(type) {
+                topics.add(type);
+            }
+            if kind != "" && !kinds.contains(kind) {
+                kinds.add(kind);
+            }
+            if !levels.contains(level) {
+                levels.add(level);
+            }
+        }
+        levels = levels.sort((before: i32, after: i32) -> before < after);
+        unsorted~ Array<i32> = [];
+        for index~ i32 = 0; index < wordIds.length(); index++ {
+            unsorted.add(index);
+        }
+        wordOrder = unsorted.sort((before: i32, after: i32) -> sortKeys[before] < sortKeys[after]);
+        monsterIds = library.IdsOf("Definition");
+        for definitionId in monsterIds {
+            guard definition := library.FindDefinition(definitionId) continue;
+            if definition.type != "" && !monsterTypes.contains(definition.type) {
+                monsterTypes.add(definition.type);
+            }
+            if definition.evolvesTo != "" {
+                evolvesFrom[definition.evolvesTo] = definitionId;
+            }
+        }
+        for areaId in library.IdsOf("Area") {
+            regionByArea[areaId] = FindRegion(areaId);
+            guard area := library.FindArea(areaId) continue;
+            for zone in area.zones {
+                for entry in zone.table {
+                    guard entry.kind == EncounterKind:::Wild && entry.targetId != "" continue;
+                    places~ Array<string> = foundIn.containsKey(entry.targetId) ? foundIn[entry.targetId] : [];
+                    if !places.contains(areaId) {
+                        places.add(areaId);
+                    }
+                    foundIn[entry.targetId] = places;
+                }
+            }
+        }
+    }
+
+    // A word's place in the arrays above, or -1 when the pack has no such word.
+    PositionOf :: (wordId: string) -> i32 {
+        guard wordPositions.containsKey(wordId) return -1;
+        return wordPositions[wordId];
+    }
+
+    // A monster's whole evolution line, first form first.
+    LineOf :: (library: ContentLibrary, definitionId: string) -> Array<string> {
+        first~ string = definitionId;
+        steps~ i32 = 0;
+        while evolvesFrom.containsKey(first) && steps < 8 {
+            first = evolvesFrom[first];
+            steps++;
+        }
+        line~ Array<string> = [first];
+        current~ string = first;
+        while line.length() < 8 {
+            guard definition := library.FindDefinition(current) break;
+            guard definition.evolvesTo != "" && !line.contains(definition.evolvesTo) break;
+            current = definition.evolvesTo;
+            line.add(current);
+        }
+        return line;
+    }
+
+    // The areas a monster is met in the wild.
+    PlacesOf :: (definitionId: string) -> Array<string> {
+        guard foundIn.containsKey(definitionId) return [];
+        return foundIn[definitionId];
+    }
+
+    // The region (from 0) an area belongs to, or -1 when none lists it.
+    RegionOf :: (areaId: string) -> i32 {
+        guard regionByArea.containsKey(areaId) return -1;
+        return regionByArea[areaId];
+    }
+
+    // The region listing the longest area id that is the area's id or starts it ("weisenburg-gym" is in the region
+    // listing "weisenburg"). -1 when none does.
+    FindRegion :: (areaId: string) -> i32 {
+        regionsOnly: Pack = { regions: regions };
+        return regionsOnly.RegionOf(areaId);
+    }
+
+    // "Region 2 (A1.2)", or "" for -1.
+    RegionName :: (regionIndex: i32) -> string {
+        guard regionIndex >= 0 && regionIndex < regions.length() return "";
+        region := regions[regionIndex];
+        return region.label == "" ? region.name : `${region.name} (${region.label})`;
+    }
+
+    // A word level as the pack names it: "A2", or "Level 2" when the pack gives it no name.
+    LevelName :: (level: i32) -> string {
+        guard level >= 1 && level <= levelNames.length() && levelNames[level - 1] != "" return `Level ${level:d}`;
+        return levelNames[level - 1];
+    }
+
+    // Lower case with the accents taken off, so a search for "schon" finds "schön" and "strasse" finds "Straße".
+    static SearchFolded :: (text: string) -> string {
+        return text.toLower()
+            .replace("Ä", "a").replace("Ö", "o").replace("Ü", "u")
+            .replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss");
+    }
+}

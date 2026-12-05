@@ -1,0 +1,196 @@
+ContentLibrary :: import ContentLibrary;
+Figures :: import Figures;
+MapCharacter :: import MapCharacter;
+Math :: import standard:::Math;
+Progress :: import Progress;
+Shapes :: import Shapes;
+TileKind :: import TileKind;
+TileMap :: import TileMap;
+Terrain :: import Terrain;
+
+// One of the people in an area, as the game moves them: where they stand, which way they face, and how far along their
+// route they are. The map's MapCharacter is what content says about them; this is what they are doing now.
+Person :: class {
+public:
+    character~ MapCharacter = {};
+    root~ i64 = -1;
+    tileX~ i32 = 0;
+    tileZ~ i32 = 0;
+    fromX~ i32 = 0;
+    fromZ~ i32 = 0;
+    facingX~ i32 = 0;
+    facingZ~ i32 = 1;
+    stepProgress~ f32 = 1.0f;
+    routeIndex~ i32 = 0;
+    waitSeconds~ f32 = 0.0f;
+
+    IsMoving :: () -> bool {
+        return stepProgress < 1.0f;
+    }
+
+    // A walking person holds both the tile they left and the one they are going to, so nobody walks into them.
+    Occupies :: (x: i32, z: i32) -> bool {
+        guard !(tileX == x && tileZ == z) return true;
+        return IsMoving() && fromX == x && fromZ == z;
+    }
+}
+
+// The people standing and walking in the area on screen. Someone with a `route` walks it one tile at a time, waiting a
+// moment at each point, and simply waits when the player or someone else is in the way: they never walk through anyone.
+// Everyone else stands still, facing the way content says, until the player talks to them.
+People :: class {
+public:
+    people~ Array<Person> = [];
+    terrain~ Terrain = new Terrain();
+
+    static GROUP :: "people";
+    static STEP_SECONDS :: 0.42f;
+    static PAUSE_SECONDS :: 1.1f;
+
+    // Makes everyone the map lists, standing where it puts them, except those whose `hideFlag` the progress has. A
+    // character with a `definitionId` is drawn as that definition.
+    Build~: (map: TileMap, progress: Progress, library: ContentLibrary, shapes~ Shapes) -> void {
+        shapes.Clear(GROUP);
+        people = [];
+        for character in map.characters {
+            if character.hideFlag != "" && progress.HasFlag(character.hideFlag) {
+                continue;
+            }
+            person ~= new Person();
+            person.character = character;
+            person.tileX = character.x;
+            person.tileZ = character.z;
+            person.fromX = character.x;
+            person.fromZ = character.z;
+            person.waitSeconds = PAUSE_SECONDS * f32(people.length() % 3);
+            person.root = Body(character, library, shapes);
+            when character.facing {
+                "north" -> Face(person, 0, -1),
+                "east" -> Face(person, 1, 0),
+                "west" -> Face(person, -1, 0),
+                default -> Face(person, 0, 1)
+            }
+            people.add(person);
+        }
+    }
+
+    // Whether someone shown should now be gone, because their `hideFlag` was just set.
+    HasHiddenSince :: (progress: Progress) -> bool {
+        for person in people {
+            if person.character.hideFlag != "" && progress.HasFlag(person.character.hideFlag) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    Body :: (character: MapCharacter, library: ContentLibrary, shapes~ Shapes) -> i64 {
+        position := terrain.Centre(character.x, character.z);
+        if definition := library.FindDefinition(character.definitionId) {
+            color := character.remembered ? Figures:::Remembered(definition.color) : definition.color;
+            accent := character.remembered ? Figures:::Remembered(definition.accent) : definition.accent;
+            return Figures:::Monster(shapes, GROUP, `monster ${character.id}`, position, definition.look, color, accent, 0.8f);
+        }
+        return Figures:::Person(shapes, GROUP, `person ${character.id}`, position, character.color, character.accent, character.hair);
+    }
+
+    // The index of whoever stands on (or is walking through) tile (x, z), or -1.
+    IndexAt :: (x: i32, z: i32) -> i32 {
+        for index~ i32 = 0; index < people.length(); index++ {
+            if people[index].Occupies(x, z) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    IsOccupied :: (x: i32, z: i32) -> bool {
+        return IndexAt(x, z) >= 0;
+    }
+
+    CharacterAt :: (x: i32, z: i32) -> MapCharacter? {
+        index := IndexAt(x, z);
+        guard index >= 0 return null;
+        return people[index].character;
+    }
+
+    // Turns someone to look at a tile, as when the player talks to them.
+    FaceTile~: (index: i32, x: i32, z: i32) -> void {
+        guard index >= 0 && index < people.length();
+        person ~= people[index];
+        directionX := x - person.tileX;
+        directionZ := z - person.tileZ;
+        Face(person, directionX > 0 ? 1 : (directionX < 0 ? -1 : 0), directionZ > 0 ? 1 : (directionZ < 0 ? -1 : 0));
+    }
+
+    // One fixed step: walkers walk, and wait for the player (on `playerX`, `playerZ`, or stepping from `playerFromX`,
+    // `playerFromZ`) to get out of the way.
+    Advance~: (dt: f32, map: TileMap, playerX: i32, playerZ: i32, playerFromX: i32, playerFromZ: i32) -> void {
+        for walker~ Person in people {
+            if walker.IsMoving() {
+                walker.stepProgress = Math:::min(1.0f, walker.stepProgress + dt / STEP_SECONDS);
+                from := terrain.Centre(walker.fromX, walker.fromZ);
+                lantern:::world:::SetPosition(walker.root, from.Lerp(terrain.Centre(walker.tileX, walker.tileZ), walker.stepProgress));
+                continue;
+            }
+            guard walker.character.route.length() > 0 continue;
+            walker.waitSeconds -= dt;
+            guard walker.waitSeconds <= 0.0f continue;
+            target := walker.character.route[walker.routeIndex];
+            if target.x == walker.tileX && target.z == walker.tileZ {
+                walker.routeIndex = (walker.routeIndex + 1) % walker.character.route.length();
+                walker.waitSeconds = PAUSE_SECONDS;
+                continue;
+            }
+            stepX := target.x > walker.tileX ? 1 : (target.x < walker.tileX ? -1 : 0);
+            stepZ := stepX != 0 ? 0 : (target.z > walker.tileZ ? 1 : -1);
+            nextX := walker.tileX + stepX;
+            nextZ := walker.tileZ + stepZ;
+            Face(walker, stepX, stepZ);
+            blocked := IsBlocked(map, nextX, nextZ) || IsOccupied(nextX, nextZ) || !terrain.CanStep(walker.tileX, walker.tileZ, nextX, nextZ)
+                || (nextX == playerX && nextZ == playerZ) || (nextX == playerFromX && nextZ == playerFromZ);
+            if blocked {
+                walker.waitSeconds = 0.3f;
+                continue;
+            }
+            walker.fromX = walker.tileX;
+            walker.fromZ = walker.tileZ;
+            walker.tileX = nextX;
+            walker.tileZ = nextZ;
+            walker.stepProgress = 0.0f;
+        }
+    }
+
+    // Whether the trainer at `index` can see the player on (playerX, playerZ): straight ahead, within their sight range,
+    // with nothing solid, nobody and no ledge in between (they look along ground they could walk).
+    Sees :: (index: i32, map: TileMap, playerX: i32, playerZ: i32) -> bool {
+        person := people[index];
+        for distance~ i32 = 1; distance <= person.character.sightRange; distance++ {
+            x := person.tileX + person.facingX * distance;
+            z := person.tileZ + person.facingZ * distance;
+            if !terrain.CanStep(x - person.facingX, z - person.facingZ, x, z) {
+                return false;
+            }
+            if x == playerX && z == playerZ {
+                return true;
+            }
+            if IsBlocked(map, x, z) || IsOccupied(x, z) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    static IsBlocked :: (map: TileMap, x: i32, z: i32) -> bool {
+        kind := map.TileAt(x, z).kind;
+        return kind == TileKind:::Wall || kind == TileKind:::Gate || kind == TileKind:::Exit;
+    }
+
+    static Face :: (person~ Person, directionX: i32, directionZ: i32) -> void {
+        guard directionX != 0 || directionZ != 0;
+        person.facingX = directionX;
+        person.facingZ = directionZ;
+        direction: lantern:::math:::Vec3 = { x: f32(directionX), z: f32(directionZ) };
+        lantern:::world:::SetYaw(person.root, direction.Yaw());
+    }
+}

@@ -1,0 +1,202 @@
+TileKind :: import TileKind;
+TileMap :: import TileMap;
+
+// How high the ground is on every tile of the area on screen, read from the map's `heights` rows. A map without them is
+// flat, at level 0.
+//
+// A level is a quarter of a metre. One character per tile says its level: "0" to "9" are levels 0 to 9, "a" to "z" are
+// 10 to 35 and "A" to "Z" are 36 to 61, so the highest ground stands about 15 metres up.
+//
+// Heights are what make hills walkable and cliffs not:
+// - An ordinary step may climb or drop one level, a quarter of a metre. Walking up a hill is a string of such steps.
+// - A stairs tile (a floor tile whose legend piece is "stairs") takes up to four levels, a metre, on either side. A
+//   flight of stairs is a row of them, each a metre above the last, and a stairs tile stands halfway up its own flight.
+// - Anything steeper is a ledge or a mountainside: it can't be climbed or dropped from.
+//
+// Where open ground (floor, grass, an exit or a gate) rises one level to open ground beside it, the lower tile's corners
+// next to it rise to meet it: two corners make a slope, one or three a corner piece at a bend, so a hill reads as a
+// gentle ramp rather than a stair. Someone standing on a slope stands halfway up it.
+//
+// The walker, the people and the scene all ask this one object, so a map's heights are read once per area.
+Terrain :: class {
+public:
+    width~ i32 = 0;
+    depth~ i32 = 0;
+    levels~ Array<i32> = [];
+    stairs~ Array<bool> = [];
+    open~ Array<bool> = [];
+    slopes~ Array<i32> = [];
+    corners~ Array<i32> = [];
+    raised~ Array<i32> = [];
+
+    static LEVEL_HEIGHT :: 0.25f;
+    static WALK_RISE :: 1;
+    static STAIR_RISE :: 4;
+    static OUTER_CORNER :: 10;
+    static INNER_CORNER :: 20;
+
+    // Reads the heights of a map, and which of its tiles are stairs.
+    Load~: (map: TileMap) -> void {
+        width = map.Width();
+        depth = map.Height();
+        levels = [];
+        stairs = [];
+        open = [];
+        slopes = [];
+        corners = [];
+        raised = [];
+        stairSymbols~ Array<string> = [];
+        for entry in map.legend {
+            if entry.piece == "stairs" {
+                stairSymbols.add(entry.symbol);
+            }
+        }
+        for z~ i32 = 0; z < depth; z++ {
+            symbols := map.rows[z];
+            for x~ i32 = 0; x < width; x++ {
+                levels.add(map.LevelAt(x, z));
+                isStairs := x < symbols.length() && stairSymbols.contains(symbols.substring(x, 1));
+                stairs.add(isStairs);
+                tile := map.TileAt(x, z);
+                open.add(!isStairs && tile.piece != "water" && (tile.kind == TileKind:::Floor || tile.kind == TileKind:::Zone || tile.kind == TileKind:::Exit || tile.kind == TileKind:::Gate));
+            }
+        }
+        for z~ i32 = 0; z < depth; z++ {
+            for x~ i32 = 0; x < width; x++ {
+                mask := RaisedCornersOf(x, z);
+                raised.add(mask);
+                slopes.add(UphillFromMask(mask));
+                corners.add(CornerFromMask(mask));
+            }
+        }
+    }
+
+    // Which corners of a tile stand a level up, one bit each: 1 north-east, 2 south-east, 4 south-west, 8 north-west.
+    // A corner of open ground rises when any open tile meeting at it stands one level higher, so every corner where
+    // tiles meet has one height and the pieces drawn on them join without gaps.
+    RaisedCornersOf :: (x: i32, z: i32) -> i32 {
+        guard IsOpen(x, z) return 0;
+        level := LevelAt(x, z);
+        mask~ i32 = 0;
+        for corner~ i32 = 1; corner <= 4; corner++ {
+            stepX := CornerX(corner);
+            stepZ := CornerZ(corner);
+            if IsHigherOpen(x + stepX, z, level) || IsHigherOpen(x, z + stepZ, level) || IsHigherOpen(x + stepX, z + stepZ, level) {
+                mask = mask + CornerBit(corner);
+            }
+        }
+        return mask;
+    }
+
+    IsHigherOpen :: (x: i32, z: i32, level: i32) -> bool {
+        return IsOpen(x, z) && LevelAt(x, z) == level + 1;
+    }
+
+    static CornerBit :: (corner: i32) -> i32 {
+        return corner == 1 ? 1 : (corner == 2 ? 2 : (corner == 3 ? 4 : 8));
+    }
+
+    // Two corners up along one side make a slope climbing that way: 1 north, 2 east, 3 south, 4 west.
+    static UphillFromMask :: (mask: i32) -> i32 {
+        return mask == 9 ? 1 : (mask == 3 ? 2 : (mask == 6 ? 3 : (mask == 12 ? 4 : 0)));
+    }
+
+    // One corner up is the outside of a bend, three the inside: OUTER_CORNER or INNER_CORNER plus the corner it climbs
+    // into (for three, the one opposite the low corner).
+    static CornerFromMask :: (mask: i32) -> i32 {
+        return mask == 1 ? OUTER_CORNER + 1 : (mask == 2 ? OUTER_CORNER + 2 : (mask == 4 ? OUTER_CORNER + 3 : (mask == 8 ? OUTER_CORNER + 4 : (mask == 14 ? INNER_CORNER + 3 : (mask == 13 ? INNER_CORNER + 4 : (mask == 11 ? INNER_CORNER + 1 : (mask == 7 ? INNER_CORNER + 2 : 0)))))));
+    }
+
+    // A tile's raised corners, as RaisedCornersOf counts them.
+    RaisedAt :: (x: i32, z: i32) -> i32 {
+        guard x >= 0 && z >= 0 && x < width && z < depth return 0;
+        return raised[z * width + x];
+    }
+
+    // Corners are numbered 1 north-east, 2 south-east, 3 south-west, 4 north-west.
+    static CornerX :: (corner: i32) -> i32 {
+        return corner == 1 || corner == 2 ? 1 : -1;
+    }
+
+    static CornerZ :: (corner: i32) -> i32 {
+        return corner == 2 || corner == 3 ? 1 : -1;
+    }
+
+    // A tile's corner slope: OUTER_CORNER or INNER_CORNER plus the corner it climbs into, or 0.
+    CornerAt :: (x: i32, z: i32) -> i32 {
+        guard x >= 0 && z >= 0 && x < width && z < depth return 0;
+        return corners[z * width + x];
+    }
+
+    static DirectionX :: (direction: i32) -> i32 {
+        return direction == 2 ? 1 : (direction == 4 ? -1 : 0);
+    }
+
+    static DirectionZ :: (direction: i32) -> i32 {
+        return direction == 3 ? 1 : (direction == 1 ? -1 : 0);
+    }
+
+    // Which way a flight of stairs climbs: 1 north, 2 east, 3 south, 4 west. A flight is a single tile deep, so it
+    // climbs across the side where the ground is lower on one hand and higher on the other; a stairs tile beside it in
+    // the same flight counts as level with it.
+    StairsUphillOf :: (x: i32, z: i32) -> i32 {
+        eastRise := FlightNeighbourLevel(x + 1, z, x, z) - FlightNeighbourLevel(x - 1, z, x, z);
+        southRise := FlightNeighbourLevel(x, z + 1, x, z) - FlightNeighbourLevel(x, z - 1, x, z);
+        eastSize := eastRise < 0 ? -eastRise : eastRise;
+        southSize := southRise < 0 ? -southRise : southRise;
+        if eastSize > southSize {
+            return eastRise > 0 ? 2 : 4;
+        }
+        return southRise >= 0 ? 3 : 1;
+    }
+
+    FlightNeighbourLevel :: (x: i32, z: i32, fromX: i32, fromZ: i32) -> i32 {
+        guard !IsStairs(x, z) return LevelAt(fromX, fromZ);
+        return LevelAt(x, z);
+    }
+
+    IsOpen :: (x: i32, z: i32) -> bool {
+        guard x >= 0 && z >= 0 && x < width && z < depth return false;
+        return open[z * width + x];
+    }
+
+    // The direction a tile's slope climbs (1 north, 2 east, 3 south, 4 west), or 0 for flat ground.
+    SlopeAt :: (x: i32, z: i32) -> i32 {
+        guard x >= 0 && z >= 0 && x < width && z < depth return 0;
+        return slopes[z * width + x];
+    }
+
+    // The level of tile (x, z). Off the map is the nearest edge tile's level, so nothing drops away at the border.
+    LevelAt :: (x: i32, z: i32) -> i32 {
+        guard width > 0 && depth > 0 return 0;
+        clampedX := x < 0 ? 0 : (x >= width ? width - 1 : x);
+        clampedZ := z < 0 ? 0 : (z >= depth ? depth - 1 : z);
+        return levels[clampedZ * width + clampedX];
+    }
+
+    IsStairs :: (x: i32, z: i32) -> bool {
+        guard x >= 0 && z >= 0 && x < width && z < depth return false;
+        return stairs[z * width + x];
+    }
+
+    // How high the ground on tile (x, z) is, in metres.
+    GroundY :: (x: i32, z: i32) -> f32 {
+        return f32(LevelAt(x, z)) * LEVEL_HEIGHT;
+    }
+
+    // The middle of tile (x, z), on its ground: halfway up, on a slope.
+    Centre :: (x: i32, z: i32) -> lantern:::math:::Vec3 {
+        mask := RaisedAt(x, z);
+        rise := SlopeAt(x, z) != 0 ? LEVEL_HEIGHT * 0.5f : (CornerAt(x, z) > INNER_CORNER || mask == 15 ? LEVEL_HEIGHT : 0.0f);
+        return { x: f32(x), y: GroundY(x, z) + rise, z: f32(z) };
+    }
+
+    // Whether someone can step from one tile to its neighbour as far as the ground goes: one level up or down, or up to
+    // four when either tile is stairs.
+    CanStep :: (fromX: i32, fromZ: i32, toX: i32, toZ: i32) -> bool {
+        difference := LevelAt(toX, toZ) - LevelAt(fromX, fromZ);
+        rise := difference < 0 ? -difference : difference;
+        guard rise > WALK_RISE return true;
+        return rise <= STAIR_RISE && (IsStairs(fromX, fromZ) || IsStairs(toX, toZ));
+    }
+}

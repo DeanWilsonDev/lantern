@@ -1,0 +1,213 @@
+LexiferaGame :: import LexiferaGame;
+ExploreMode :: import ExploreMode;
+InputSettings :: import InputSettings;
+KeyHint :: import KeyHint;
+SaveSlots :: import SaveSlots;
+SaveSlotView :: import SaveSlotView;
+Screen :: import Screen;
+TitleOptionView :: import TitleOptionView;
+
+// The title menu, over the area of the newest game: three save slots, so a few games can run side by side.
+//
+// - Picking a slot (arrows or D-pad, then Enter or A; 1 to 3; or the mouse) starts a new game there when it is empty,
+//   and otherwise offers what to do with its game: carry on, start over or delete it.
+// - Starting over and deleting each ask again first, with "Keep it" focused, so a game is only thrown away by choosing
+//   to twice. The replaced save is still kept as "<slot>-replaced" (game/save-slots.nyx).
+// - Esc or B goes back a step. Quit leaves the game.
+//
+// Esc while walking saves and comes back here (modes/explore-mode.nyx asks, and Lexifera puts this mode up).
+TitleMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    slotPrefix~ string = "";
+    stage~ string = STAGE_SLOTS;
+    chosen~ i32 = 0;
+    message~ string = "";
+    // Counts the menu's steps, so each step's buttons are new and focus starts on the first of them.
+    step~ i32 = 0;
+    slots~ Array<SaveSlotView> = [];
+    actionIds~ Array<string> = [];
+    // For screenshots (LEXIFERA_SHOWCASE=title:2:delete): the slot to open at once, and the action to pick in it.
+    openedSlot~ i32 = 0;
+    openedAction~ string = "";
+
+    static STAGE_SLOTS :: "slots";
+    static STAGE_ACTIONS :: "actions";
+    static STAGE_CONFIRM :: "confirm";
+    static QUIT :: "quit";
+    static CONTINUE :: "continue";
+    static START_OVER :: "start-over";
+    static DELETE :: "delete";
+    static CONFIRM_START_OVER :: "confirm-start-over";
+    static CONFIRM_DELETE :: "confirm-delete";
+    static BACK :: "back";
+
+    TitleMode~: (owner~ LexiferaGame, prefix: string) {
+        game = owner;
+        slotPrefix = prefix;
+        message = "Choose a game to play.";
+    }
+
+    OnEnter~: () -> void {
+        ReadSlots();
+        Show();
+        guard openedSlot >= 1 && openedSlot <= SaveSlots:::SLOT_COUNT && !slots[openedSlot - 1].empty;
+        PickSlot(openedSlot - 1);
+        if openedAction != "" {
+            Act(openedAction);
+        }
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            GoBack();
+            return;
+        }
+        picked~ i32 = game.ui.TakePick();
+        if picked < 0 && stage == STAGE_SLOTS {
+            pressed := InputSettings:::PressedChoice();
+            picked = pressed < SaveSlots:::SLOT_COUNT ? pressed : -1;
+        }
+        guard picked >= 0;
+        when stage {
+            "slots" -> PickSlot(picked),
+            default -> Act(picked < actionIds.length() ? actionIds[picked] : "")
+        }
+    }
+
+private:
+    PickSlot~: (choice: i32) -> void {
+        guard choice >= 0;
+        if choice >= SaveSlots:::SLOT_COUNT {
+            lantern:::engine:::Quit();
+            return;
+        }
+        chosen = choice + 1;
+        if slots[choice].empty {
+            Play(true);
+            return;
+        }
+        message = slots[choice].unreadable
+            ? `${slots[choice].title} holds a save this game can't read.`
+            : `${slots[choice].title}: what would you like to do?`;
+        MoveTo(STAGE_ACTIONS, SlotActions());
+    }
+
+    Act~: (actionId: string) -> void {
+        view := slots[chosen - 1];
+        when actionId {
+            "continue" -> Play(false),
+            "start-over" -> {
+                message = `Start over in ${view.title}? This replaces ${SaveSlots:::Summary(view)}.`;
+                MoveTo(STAGE_CONFIRM, [BACK, CONFIRM_START_OVER]);
+            },
+            "delete" -> {
+                message = `Delete ${view.title}? This throws away ${SaveSlots:::Summary(view)}.`;
+                MoveTo(STAGE_CONFIRM, [BACK, CONFIRM_DELETE]);
+            },
+            "confirm-start-over" -> {
+                SaveSlots:::KeepReplaced(SlotName());
+                Play(true);
+            },
+            "confirm-delete" -> {
+                SaveSlots:::Delete(SlotName());
+                message = `${view.title} deleted.`;
+                ReadSlots();
+                MoveTo(STAGE_SLOTS, []);
+            },
+            "back" -> GoBack(),
+            default -> { }
+        }
+    }
+
+    GoBack~: () -> void {
+        when stage {
+            "confirm" -> {
+                message = `${slots[chosen - 1].title}: what would you like to do?`;
+                MoveTo(STAGE_ACTIONS, SlotActions());
+            },
+            "actions" -> {
+                message = "Choose a game to play.";
+                MoveTo(STAGE_SLOTS, []);
+            },
+            default -> { }
+        }
+    }
+
+    MoveTo~: (next: string, nextActionIds: Array<string>) -> void {
+        stage = next;
+        step++;
+        actionIds = nextActionIds;
+        Show();
+    }
+
+    // What can be done with the chosen slot's game. A save that can't be read can't be carried on.
+    SlotActions :: () -> Array<string> {
+        guard !slots[chosen - 1].unreadable return [START_OVER, DELETE, BACK];
+        return [CONTINUE, START_OVER, DELETE, BACK];
+    }
+
+    // Plays the chosen slot's game, or a new one there, and walks off into the world.
+    Play~: (startNew: bool) -> void {
+        game.Play(SlotName(), startNew, true);
+        lantern:::modes:::Pop();
+        lantern:::modes:::Push(new ExploreMode(game));
+        game.ShowArrival(startNew ? `A new game in Game ${chosen:d}: ${game.area.displayName}` : `Game ${chosen:d}: ${game.area.displayName}`);
+    }
+
+    SlotName :: () -> string {
+        return SaveSlots:::SlotName(slotPrefix, game.pack.id, chosen);
+    }
+
+    ReadSlots~: () -> void {
+        slots = [];
+        for number~ i32 = 1; number <= SaveSlots:::SLOT_COUNT; number++ {
+            slots.add(SaveSlots:::View(game, SaveSlots:::SlotName(slotPrefix, game.pack.id, number), number));
+        }
+    }
+
+    Show~: () -> void {
+        shown~ Array<SaveSlotView> = [];
+        for slot in slots {
+            shown.add({
+                ...slot,
+                pickable: stage == STAGE_SLOTS,
+                selected: stage != STAGE_SLOTS && slot.number == chosen,
+                key: `${step:d}-${slot.number:d}`
+            });
+        }
+        options~ Array<TitleOptionView> = [];
+        if stage == STAGE_SLOTS {
+            options.add({ index: SaveSlots:::SLOT_COUNT, label: "Quit", kind: "quiet", key: `${step:d}-quit` });
+        }
+        for index~ i32 = 0; index < actionIds.length(); index++ {
+            options.add({ index: index, label: Label(actionIds[index]), kind: Kind(actionIds[index]), key: `${step:d}-${actionIds[index]}` });
+        }
+        hints: Array<KeyHint> = stage == STAGE_SLOTS
+            ? [{ key: "Arrows", action: "choose" }, { key: "Enter", action: "pick" }, { key: "1-3", action: "pick a game" }]
+            : [{ key: "Arrows", action: "choose" }, { key: "Enter", action: "pick" }, { key: "Esc", action: "back" }];
+        game.ui.Show(Screen:::Title);
+        game.ui.SetControls([]);
+        game.ui.SetTitle(game.pack.displayName, message, shown, options, hints);
+    }
+
+    Label :: (actionId: string) -> string {
+        return when actionId {
+            "continue" -> "Continue",
+            "start-over" -> "Start over",
+            "delete" -> "Delete",
+            "confirm-start-over" -> "Start over",
+            "confirm-delete" -> "Delete",
+            "back" -> stage == STAGE_CONFIRM ? "Keep it" : "Back",
+            default -> actionId
+        };
+    }
+
+    static Kind :: (actionId: string) -> string {
+        return when actionId {
+            ("start-over" || "delete" || "confirm-start-over" || "confirm-delete") -> "danger",
+            "back" -> "quiet",
+            default -> ""
+        };
+    }
+}

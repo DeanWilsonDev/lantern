@@ -34,7 +34,15 @@ typedef enum lantern_chaos_ui_kind {
     LANTERN_CHAOS_UI_TEXT = 1,  /* <text>: one run of text, no children */
     /* Any other Core primitive. Lantern doesn't draw these yet; they lay out as empty frames
      * so the rest of the tree still works. */
-    LANTERN_CHAOS_UI_UNSUPPORTED = 2
+    LANTERN_CHAOS_UI_UNSUPPORTED = 2,
+    /* <icon icon="name">: a picture from the game's baked icon atlas. Its name is in `text`. */
+    LANTERN_CHAOS_UI_ICON = 3,
+    /* <scroll>: a column of children clipped to its box, which the engine scrolls and draws a
+     * scroll bar beside. */
+    LANTERN_CHAOS_UI_SCROLL = 4,
+    /* <inline>: children that flow left to right and wrap onto new lines at the box's width.
+     * An <inline> holding only text comes as LANTERN_CHAOS_UI_TEXT. */
+    LANTERN_CHAOS_UI_INLINE = 5
 } lantern_chaos_ui_kind;
 
 /* Which event props a node has, as bits of lantern_chaos_ui_node.events. */
@@ -100,7 +108,15 @@ typedef enum lantern_chaos_ui_style_bits {
     LANTERN_CHAOS_UI_SET_BOTTOM = 1ull << 23,
     LANTERN_CHAOS_UI_SET_LEFT = 1ull << 24,
     LANTERN_CHAOS_UI_SET_Z_INDEX = 1ull << 25,
-    LANTERN_CHAOS_UI_SET_SHADOW = 1ull << 26 /* shadow_color and shadow_blur (box-shadow) */
+    LANTERN_CHAOS_UI_SET_SHADOW = 1ull << 26, /* shadow_color and shadow_blur (box-shadow) */
+    LANTERN_CHAOS_UI_SET_WHITE_SPACE = 1ull << 27,
+    LANTERN_CHAOS_UI_SET_TEXT_OVERFLOW = 1ull << 28,
+    LANTERN_CHAOS_UI_SET_SCROLLBAR_THUMB = 1ull << 29,
+    LANTERN_CHAOS_UI_SET_SCROLLBAR_TRACK = 1ull << 30,
+    LANTERN_CHAOS_UI_SET_SCROLLBAR_WIDTH = 1ull << 31,
+    LANTERN_CHAOS_UI_SET_OPACITY_TRANSITION = 1ull << 32,
+    LANTERN_CHAOS_UI_SET_OFFSET_TRANSITION = 1ull << 33,
+    LANTERN_CHAOS_UI_SET_COLOR_TRANSITION = 1ull << 34
 } lantern_chaos_ui_style_bits;
 
 /* The values below are Cosmos's own enums, in Cosmos's order. */
@@ -125,6 +141,23 @@ typedef enum lantern_chaos_ui_position {
     LANTERN_CHAOS_UI_FIXED = 3,
     LANTERN_CHAOS_UI_STICKY = 4
 } lantern_chaos_ui_position;
+typedef enum lantern_chaos_ui_white_space { LANTERN_CHAOS_UI_NOWRAP = 0, LANTERN_CHAOS_UI_WRAP = 1 } lantern_chaos_ui_white_space;
+typedef enum lantern_chaos_ui_text_overflow { LANTERN_CHAOS_UI_CLIP = 0, LANTERN_CHAOS_UI_ELLIPSIS = 1 } lantern_chaos_ui_text_overflow;
+
+/* Cosmos's easing curves, as CSS names them. */
+typedef enum lantern_chaos_ui_easing {
+    LANTERN_CHAOS_UI_EASE = 0,
+    LANTERN_CHAOS_UI_LINEAR = 1,
+    LANTERN_CHAOS_UI_EASE_IN = 2,
+    LANTERN_CHAOS_UI_EASE_OUT = 3,
+    LANTERN_CHAOS_UI_EASE_IN_OUT = 4
+} lantern_chaos_ui_easing;
+
+/* How long a change eases over and along which curve. 0 seconds means it doesn't ease. */
+typedef struct lantern_chaos_ui_transition {
+    float seconds;
+    int32_t easing; /* lantern_chaos_ui_easing */
+} lantern_chaos_ui_transition;
 
 /* One element's resolved Cosmos style. Lengths are logical pixels unless a length says
  * otherwise; padding and margin are left, top, right, bottom. */
@@ -159,6 +192,16 @@ typedef struct lantern_chaos_ui_style {
     lantern_chaos_ui_length right;
     lantern_chaos_ui_length bottom;
     lantern_chaos_ui_length left;
+    int32_t white_space;   /* lantern_chaos_ui_white_space */
+    int32_t text_overflow; /* lantern_chaos_ui_text_overflow */
+    lantern_chaos_ui_color scrollbar_thumb;
+    lantern_chaos_ui_color scrollbar_track;
+    float scrollbar_width;
+    /* `transition`: how `opacity`, the offsets (`top`, `right`, `bottom`, `left`) and the colours
+     * (`background-color`, `border-color`, `color`) ease when they change. `all` sets the three. */
+    lantern_chaos_ui_transition opacity_transition;
+    lantern_chaos_ui_transition offset_transition;
+    lantern_chaos_ui_transition color_transition;
 } lantern_chaos_ui_style;
 
 typedef struct lantern_chaos_ui_node {
@@ -167,7 +210,7 @@ typedef struct lantern_chaos_ui_node {
     /* The parent's index in the same snapshot, or -1 for a mount's root. */
     int32_t parent;
     int32_t kind; /* lantern_chaos_ui_kind */
-    /* <text>'s text, UTF-8, not NUL-terminated. Empty for other kinds. */
+    /* <text>'s text, or <icon>'s icon name, UTF-8, not NUL-terminated. Empty for other kinds. */
     const char* text;
     size_t text_length;
     uint32_t events; /* lantern_chaos_ui_event_bits */
@@ -178,6 +221,20 @@ typedef struct lantern_chaos_ui_node {
     lantern_chaos_ui_style style;
     lantern_chaos_ui_style hover;
     lantern_chaos_ui_style active;
+    /* `@starting-style`: the full style a node starts from when it first appears, flagged by
+     * has_starting, so its transitions ease it in. */
+    int32_t has_starting;
+    lantern_chaos_ui_style starting;
+    /* <scroll keepInView={n}>: the index of the element child to keep scrolled into view, or
+     * -1 when it has none. */
+    int32_t keep_in_view;
+    /* A button with `autofocus={1}`: the one that takes focus when nothing has it, in place of
+     * the first. 0 for every other node. */
+    int32_t autofocus;
+    /* A frame's `turn={radians}`: its background is drawn turned about its centre by that much,
+     * clockwise on screen, for a line drawn at an angle. Its border, corners and children are not
+     * turned. 0 for every other node. */
+    float turn;
 } lantern_chaos_ui_node;
 
 /* Starts Chaos on `runtime`: registers the `Component` base class, the `@signal` decorator,

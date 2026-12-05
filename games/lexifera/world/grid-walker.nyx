@@ -1,0 +1,143 @@
+Figures :: import Figures;
+OutfitLook :: import OutfitLook;
+Math :: import standard:::Math;
+Shapes :: import Shapes;
+Terrain :: import Terrain;
+
+// The player on the tile grid: always on a tile, or between two for the length of one step. A step takes `stepSeconds`
+// (STEP_SECONDS on foot; the explore mode shortens it for running and riding) and slides the body from one tile centre to the next, so the grid feels like walking rather than jumping.
+//
+// The body hangs from `root`, an empty entity the walk moves. While riding, a monster figure hangs from the same root
+// and the person sits on its back, so swimming and diving look like being carried rather than walking on water.
+//
+// It only moves; whether a tile can be walked onto, and what happens on arrival, is the explore mode's business
+// (modes/explore-mode.nyx). It runs on the fixed simulation step, and the camera reads the engine's interpolated position
+// between steps, so it looks smooth at any frame rate. It stands on the ground the area's terrain says, so a step up a hill
+// rises as it slides.
+GridWalker :: class {
+public:
+    root~ i64 = 0;
+    body~ i64 = 0;
+    mountDefinitionId~ string = "";
+    terrain~ Terrain = new Terrain();
+    tileX~ i32 = 0;
+    tileZ~ i32 = 0;
+    fromX~ i32 = 0;
+    fromZ~ i32 = 0;
+    facingX~ i32 = 0;
+    facingZ~ i32 = 1;
+    stepProgress~ f32 = 1.0f;
+    carriedProgress~ f32 = 0.0f;
+    stepSeconds~ f32 = STEP_SECONDS;
+
+    static STEP_SECONDS :: 0.2f;
+    // What the player wears (game/wardrobe.nyx), kept so a redress after riding draws the same clothes.
+    look~ OutfitLook = {};
+    static MOUNT_GROUP :: "player mount";
+    static BODY_GROUP :: "player body";
+    static MOUNT_SIZE :: 1.3f;
+    static SEAT_HEIGHT :: 0.75f;
+
+    // Makes the player's body: a person built from shapes (world/figures.nyx), dressed in `look`, hanging from the root
+    // the walk moves.
+    Spawn~: (shapes~ Shapes) -> void {
+        root = shapes.Root("player", "player", lantern:::math:::Vec3:::Zero());
+        BuildBody(shapes);
+    }
+
+    // Dresses the player in `outfit`: the body is built again under the same root, still seated when riding. Nothing
+    // happens when the outfit is the one already worn.
+    Dress~: (shapes~ Shapes, outfit: OutfitLook) -> void {
+        guard Figures:::LookKey(outfit) != Figures:::LookKey(look);
+        look = outfit;
+        guard body != i64(0);
+        shapes.Clear(BODY_GROUP);
+        BuildBody(shapes);
+    }
+
+    BuildBody~: (shapes~ Shapes) -> void {
+        body = Figures:::DressedPerson(shapes, BODY_GROUP, "player body", lantern:::math:::Vec3:::Zero(), look);
+        lantern:::world:::SetParent(body, root);
+        if IsRiding() {
+            lantern:::world:::SetPosition(body, { y: SEAT_HEIGHT });
+        }
+    }
+
+    IsRiding :: () -> bool {
+        return mountDefinitionId != "";
+    }
+
+    // Sits the player on a monster figure with this definition's look and colours, or puts them back on their feet when
+    // `definitionId` is empty. Riding the same monster again changes nothing.
+    Ride~: (shapes~ Shapes, definitionId: string, look: string, color: string, accent: string) -> void {
+        guard definitionId != mountDefinitionId;
+        shapes.Clear(MOUNT_GROUP);
+        mountDefinitionId = definitionId;
+        if definitionId == "" {
+            lantern:::world:::SetPosition(body, lantern:::math:::Vec3:::Zero());
+            return;
+        }
+        mount := Figures:::Monster(shapes, MOUNT_GROUP, "player mount", lantern:::math:::Vec3:::Zero(), look, color, accent, MOUNT_SIZE);
+        lantern:::world:::SetParent(mount, root);
+        lantern:::world:::SetPosition(body, { y: SEAT_HEIGHT });
+    }
+
+    // Puts the player on a tile at once.
+    Place~: (x: i32, z: i32) -> void {
+        tileX = x;
+        tileZ = z;
+        fromX = x;
+        fromZ = z;
+        stepProgress = 1.0f;
+        lantern:::world:::Teleport(root, terrain.Centre(x, z));
+        Face(facingX, facingZ);
+    }
+
+    IsMoving :: () -> bool {
+        return stepProgress < 1.0f;
+    }
+
+    // Turns to face a neighbouring tile without moving.
+    Face~: (directionX: i32, directionZ: i32) -> void {
+        guard directionX != 0 || directionZ != 0;
+        facingX = directionX;
+        facingZ = directionZ;
+        direction: lantern:::math:::Vec3 = { x: f32(directionX), z: f32(directionZ) };
+        lantern:::world:::SetYaw(root, direction.Yaw());
+    }
+
+    // Starts a step onto the neighbouring tile. Time left over from the step that just ended is carried into this one, so
+    // a long walk moves at one even speed.
+    StartStep~: (directionX: i32, directionZ: i32) -> void {
+        Face(directionX, directionZ);
+        fromX = tileX;
+        fromZ = tileZ;
+        tileX += directionX;
+        tileZ += directionZ;
+        stepProgress = carriedProgress;
+        carriedProgress = 0.0f;
+        lantern:::world:::SetPosition(root, terrain.Centre(fromX, fromZ).Lerp(terrain.Centre(tileX, tileZ), stepProgress));
+    }
+
+    // One fixed step of the walk. True on the step that arrives on the new tile.
+    Advance~: (dt: f32) -> bool {
+        if !IsMoving() {
+            carriedProgress = 0.0f;
+            return false;
+        }
+        reached := stepProgress + dt / stepSeconds;
+        carriedProgress = Math:::min(0.5f, Math:::max(0.0f, reached - 1.0f));
+        stepProgress = Math:::min(1.0f, reached);
+        from := terrain.Centre(fromX, fromZ);
+        lantern:::world:::SetPosition(root, from.Lerp(terrain.Centre(tileX, tileZ), stepProgress));
+        return !IsMoving();
+    }
+
+    AheadX :: () -> i32 {
+        return tileX + facingX;
+    }
+
+    AheadZ :: () -> i32 {
+        return tileZ + facingZ;
+    }
+}

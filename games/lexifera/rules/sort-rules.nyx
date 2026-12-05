@@ -1,0 +1,176 @@
+BattleChoice :: import BattleChoice;
+BattleOutcome :: import BattleOutcome;
+BattleSession :: import BattleSession;
+Challenge :: import Challenge;
+Introductions :: import Introductions;
+ContentLibrary :: import ContentLibrary;
+JsonRead :: import JsonRead;
+Progress :: import Progress;
+RandomNumbers :: import RandomNumbers;
+RuleSet :: import RuleSet;
+
+// A sorting minigame: things come along one at a time, and each goes in one of a few bins. The German pack sorts nouns
+// by article, verbs by their Perfekt helper and words by topic; any pack could sort fruit by colour. It names no content.
+//
+// The items come in a random order. Each right pick scores a point and pays `coinsPerItem`; a wrong one costs a miss.
+// An item's `meaning` is shown only after the pick, right or wrong, so it never gives the answer away.
+// The game is won by sorting every item before the misses run out.
+//
+// The challenge's parameters:
+// - `bins`: the names of the bins, at most six. They are the choices, always in this order.
+// - `items`: each has `text` (what is shown), `bin` (where it goes), and optional `meaning`, `why` and `kind` (what sort
+//   of thing the text is, such as a word kind; the rules don't read it, the content check does).
+// - `count`: how many of the items to play, picked at random (all of them when 0).
+// - `misses`, `coinsPerItem`, `rewardCoins` (for winning) and `lessonPages`.
+// - `sortsByMeaning`: the bins are what the items mean (food, animals), not something about how they are written. The
+//   content check then holds every item to the pack's meaning-sort rules (library/content-check.nyx), so each item fits
+//   exactly one bin.
+SortItem :: data {
+    text: string = "";
+    bin: string = "";
+    meaning: string = "";
+    why: string = "";
+    kind: string = "";
+}
+
+SortSession :: class : BattleSession {
+public:
+    bins~ Array<string> = [];
+    items~ Array<SortItem> = [];
+    itemIndex~ i32 = 0;
+    sorted~ i32 = 0;
+    misses~ i32 = 0;
+    missesAllowed~ i32 = 3;
+    coinsPerItem~ i32 = 0;
+    rewardCoins~ i32 = 0;
+}
+
+SortRules :: class {
+implements:
+    RuleSet;
+
+public:
+    static MAXIMUM_BINS :: 6;
+
+    Id :: () -> string {
+        return "sort";
+    }
+
+    Begin :: (challenge: Challenge, progress: Progress, library: ContentLibrary) -> BattleSession {
+        session ~= new SortSession();
+        session.challengeId = challenge.id;
+        session.title = challenge.displayName;
+        session.opponentName = challenge.opponentName;
+        random ~= new RandomNumbers(i64(progress.coins * 53 + progress.nextInstanceId * 89 + challenge.id.length() * 11 + 5));
+        if parameters := challenge.parameters {
+            session.introPages = JsonRead:::TextList(parameters, "lessonPages");
+            session.missesAllowed = JsonRead:::Whole(parameters, "misses", 3);
+            session.coinsPerItem = JsonRead:::Whole(parameters, "coinsPerItem", 0);
+            session.rewardCoins = JsonRead:::Whole(parameters, "rewardCoins", 0);
+            for bin in JsonRead:::TextList(parameters, "bins") {
+                if session.bins.length() < MAXIMUM_BINS {
+                    session.bins.add(bin);
+                }
+            }
+            all~ Array<SortItem> = [];
+            closedShapes := Introductions:::ClosedShapes(progress, library);
+            for item in JsonRead:::Objects(parameters, "items") {
+                guard !closedShapes.contains(JsonRead:::Text(item, "shape", "")) continue;
+                sortItem: SortItem = {
+                    text: JsonRead:::Text(item, "text", ""),
+                    bin: JsonRead:::Text(item, "bin", ""),
+                    meaning: JsonRead:::Text(item, "meaning", ""),
+                    why: JsonRead:::Text(item, "why", ""),
+                    kind: JsonRead:::Text(item, "kind", "")
+                };
+                if sortItem.text != "" && session.bins.contains(sortItem.bin) {
+                    all.add(sortItem);
+                }
+            }
+            count := JsonRead:::Whole(parameters, "count", 0);
+            while all.length() > 0 && (count <= 0 || session.items.length() < count) {
+                picked := random.Below(all.length());
+                session.items.add(all[picked]);
+                all.removeAt(picked);
+            }
+        }
+        if session.items.length() == 0 || session.bins.length() < 2 {
+            session.prompt = "Nothing here uses what you have learned yet. Come back when you know more.";
+            session.finished = true;
+            return session;
+        }
+        Ask(session);
+        return session;
+    }
+
+    AvailableActions :: (session: BattleSession) -> Array<BattleChoice> {
+        choices~ Array<BattleChoice> = [];
+        guard !session.finished return choices;
+        guard sorting := session as SortSession return choices;
+        for index~ i32 = 0; index < sorting.bins.length(); index++ {
+            choices.add({ id: `${index:d}`, label: sorting.bins[index] });
+        }
+        return choices;
+    }
+
+    Apply :: (session~ BattleSession, choice: BattleChoice, library: ContentLibrary) -> BattleOutcome {
+        outcome~ BattleOutcome = {};
+        guard sorting ~= session as SortSession return outcome;
+        guard !sorting.finished return outcome;
+        item := sorting.items[sorting.itemIndex];
+        if choice.label == item.bin {
+            sorting.sorted += 1;
+            outcome.coinsDelta += sorting.coinsPerItem;
+            outcome.messages.add(item.meaning == "" ? `Richtig! ${item.text}: ${item.bin}.` : `Richtig! ${item.text}: ${item.bin}. (${item.meaning})`);
+        } else {
+            sorting.misses += 1;
+            outcome.messages.add(item.meaning == "" ? `Not ${choice.label}: ${item.text} goes in ${item.bin}.` : `Not ${choice.label}: ${item.text} (${item.meaning}) goes in ${item.bin}.`);
+            if item.why != "" {
+                outcome.messages.add(item.why);
+            }
+            if sorting.misses >= sorting.missesAllowed {
+                outcome.messages.add(`You sorted ${sorting.sorted:d}. ${sorting.opponentName} says: Noch einmal! (Once more!)`);
+                return Finish(sorting, outcome, false);
+            }
+        }
+        sorting.itemIndex += 1;
+        if sorting.itemIndex >= sorting.items.length() {
+            outcome.messages.add(`All sorted: ${sorting.sorted:d} of ${sorting.items.length():d} right.`);
+            if sorting.rewardCoins > 0 {
+                outcome.coinsDelta += sorting.rewardCoins;
+                outcome.messages.add(`${sorting.opponentName} gives you ${sorting.rewardCoins:d} coins.`);
+            }
+            return Finish(sorting, outcome, true);
+        }
+        Ask(sorting);
+        return outcome;
+    }
+
+private:
+    static Ask :: (sorting~ SortSession) -> void {
+        item := sorting.items[sorting.itemIndex];
+        sorting.expectedChoice = -1;
+        for index~ i32 = 0; index < sorting.bins.length(); index++ {
+            if sorting.bins[index] == item.bin && sorting.expectedChoice < 0 {
+                sorting.expectedChoice = index;
+            }
+        }
+        sorting.prompt = item.text;
+        sorting.promptDetail = "Which one?";
+        sorting.playerLine = `Sorted ${sorting.sorted:d}  Misses left ${sorting.missesAllowed - sorting.misses:d}`;
+        sorting.opponentLine = `${sorting.opponentName}: ${sorting.items.length() - sorting.itemIndex:d} to go`;
+        sorting.ShowTally(sorting.items.length() - sorting.itemIndex, sorting.items.length(), sorting.missesAllowed - sorting.misses, sorting.missesAllowed, `Sorted ${sorting.sorted:d}`);
+    }
+
+    static Finish :: (sorting~ SortSession, outcome: BattleOutcome, won: bool) -> BattleOutcome {
+        sorting.finished = true;
+        sorting.won = won;
+        sorting.expectedChoice = -1;
+        sorting.prompt = won ? "Fertig!" : "Schade.";
+        sorting.promptDetail = won ? "Finished!" : "Too bad.";
+        sorting.playerLine = `Sorted ${sorting.sorted:d}`;
+        sorting.opponentLine = sorting.opponentName;
+        sorting.ShowTally(won ? 0 : sorting.items.length() - sorting.itemIndex, sorting.items.length(), sorting.missesAllowed - sorting.misses, sorting.missesAllowed, `Sorted ${sorting.sorted:d}`);
+        return { ...outcome, finished: true, won: won };
+    }
+}

@@ -1,0 +1,140 @@
+LexiferaGame :: import LexiferaGame;
+Garment :: import Garment;
+GuideTab :: import GuideTab;
+InputSettings :: import InputSettings;
+KeyHint :: import KeyHint;
+Math :: import standard:::Math;
+Screen :: import Screen;
+UiSound :: import UiSound;
+Wardrobe :: import Wardrobe;
+WardrobeDetailView :: import WardrobeDetailView;
+WardrobeRowView :: import WardrobeRowView;
+
+// The wardrobe: a page of the field guide (modes/guide.nyx) listing the clothes the player owns, slot by slot (hair,
+// hats, scarves, tops, trousers and skirts, shoes), with the piece under the cursor described on the right in German:
+// its name with its article, and its colour as a phrase with the right ending.
+//
+// Up and down move along the pieces. Enter puts the piece on, in place of what was in its slot, or takes it off when it
+// is worn and its slot may be empty (a hat, a scarf, shoes). The player's figure in the world is dressed again when the
+// page closes, so trying things on costs nothing while the page is open. Esc goes back, and Q and E flip to the tab
+// beside it. The page reads only the progress and the library, so it opens at once.
+WardrobeMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    cursor~ i32 = 0;
+    notice~ string = "";
+    tab~ string = "";
+
+    WardrobeMode~: (owner~ LexiferaGame) {
+        game = owner;
+    }
+
+    OnEnter~: () -> void {
+        notice = "";
+        game.SeeWordsIn(Wardrobe:::Owned(game.progress, game.library).map((piece: Garment) -> piece.displayName));
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            UiSound:::Play(UiSound:::BACK);
+            game.DressPlayer();
+            lantern:::modes:::Pop();
+            return;
+        }
+        step := tab == "" ? 0 : GuideTab:::PressedStep();
+        if step != 0 {
+            game.DressPlayer();
+            game.guideRequest = GuideTab:::Beside(tab, step);
+            lantern:::modes:::Pop();
+            return;
+        }
+        pieces := Wardrobe:::Owned(game.progress, game.library);
+        if pieces.length() > 0 {
+            if lantern:::input:::IsPressed(InputSettings:::MENU_PREVIOUS) {
+                UiSound:::Play(UiSound:::MOVE);
+                cursor = (cursor + pieces.length() - 1) % pieces.length();
+                notice = "";
+            }
+            if lantern:::input:::IsPressed(InputSettings:::MENU_NEXT) {
+                UiSound:::Play(UiSound:::MOVE);
+                cursor = (cursor + 1) % pieces.length();
+                notice = "";
+            }
+            if lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
+                UiSound:::Play(UiSound:::SELECT);
+                notice = Wardrobe:::Toggle(game.progress, pieces[Math:::clamp(cursor, 0, pieces.length() - 1)]);
+            }
+        }
+        Show();
+    }
+
+private:
+    // Where a piece came from, in a line for the detail pane.
+    SourceText :: (garmentId: string) -> string {
+        source := game.progress.wardrobeSources.containsKey(garmentId) ? game.progress.wardrobeSources[garmentId] : "";
+        guard source != Wardrobe:::START_SOURCE return "You had it from the start.";
+        guard source != "vault" return "Bought in the memory vault.";
+        if source.startsWith("job:") {
+            jobId := source.substring(4, source.length() - 4);
+            title := game.library.FindJob(jobId)?.title ?? jobId;
+            return `A reward for the job "${title}".`;
+        }
+        guard !source.startsWith("gift:") return "A gift.";
+        return source == "" ? "" : `From ${source}.`;
+    }
+
+    // What Enter does with the piece, for the detail pane.
+    UseText :: (garment: Garment) -> string {
+        guard game.progress.Wearing(garment.slot) == garment.id return "Enter: put it on";
+        guard Wardrobe:::IsAlwaysFilled(garment.slot) return "Enter: take it off";
+        return "Pick another to change it";
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Wardrobe);
+        game.ui.SetControls([]);
+        pieces := Wardrobe:::Owned(game.progress, game.library);
+        cursor = Math:::clamp(cursor, 0, Math:::max(pieces.length() - 1, 0));
+        rows~ Array<WardrobeRowView> = [];
+        slot~ string = "";
+        for index~ i32 = 0; index < pieces.length(); index++ {
+            piece := pieces[index];
+            heading := piece.slot != slot ? Wardrobe:::SlotLabel(piece.slot) : "";
+            slot = piece.slot;
+            rows.add({
+                heading: heading,
+                article: piece.slot == Wardrobe:::HAIR ? "" : piece.article,
+                label: piece.slot == Wardrobe:::HAIR ? Wardrobe:::ColourPhrase(piece) : piece.displayName,
+                icon: piece.icon,
+                swatch: Wardrobe:::SwatchClass(piece),
+                worn: game.progress.Wearing(piece.slot) == piece.id,
+                selected: index == cursor
+            });
+        }
+        detail: WardrobeDetailView = pieces.length() == 0
+            ? { name: "Nothing yet", description: "Clothes you are given or buy go in here." }
+            : {
+                article: pieces[cursor].article,
+                articleTone: pieces[cursor].plural ? "plural" : pieces[cursor].article,
+                name: pieces[cursor].displayName,
+                icon: pieces[cursor].icon,
+                swatch: Wardrobe:::SwatchClass(pieces[cursor]),
+                colourPhrase: Wardrobe:::ColourPhrase(pieces[cursor]),
+                english: pieces[cursor].plural ? `${pieces[cursor].english} (plural)` : pieces[cursor].english,
+                slot: Wardrobe:::SlotLabel(pieces[cursor].slot),
+                source: SourceText(pieces[cursor].id),
+                worn: game.progress.Wearing(pieces[cursor].slot) == pieces[cursor].id ? "You're wearing it." : "",
+                description: pieces[cursor].description,
+                use: UseText(pieces[cursor]),
+                notice: notice
+            };
+        hints: Array<KeyHint> = [{ key: "Enter", action: "wear" }, { key: "Esc", action: "back" }];
+        game.ui.SetGuideTabs(tab == "" ? [] : GuideTab:::Views(tab));
+        game.ui.SetWardrobe(rows, cursor, detail, hints);
+    }
+}

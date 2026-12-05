@@ -81,9 +81,11 @@ for fixed steps: a press is seen by exactly one fixed step even if a frame runs 
 | `lantern:::input:::BindGamepadAxis(action, axis, scale)` | `LeftX`, `LeftY`, `RightX`, `RightY`, `LeftTrigger`, `RightTrigger` |
 | `lantern:::input:::BindKeys(action, up, down, left, right)` | four keys to a vector |
 | `lantern:::input:::BindStick(action, stick, scale)` | `Left` or `Right` stick to a vector |
+| `lantern:::input:::BindGamepadButtons(action, up, down, left, right)` | four gamepad buttons (the D-pad) to a vector |
 | `lantern:::input:::BindMouseMotion(action, scale)` | mouse motion to a vector |
 | `lantern:::input:::IsPressed(action) / IsReleased(action) / IsHeld(action) -> bool` | button state |
 | `lantern:::input:::Axis(action) -> f32`, `lantern:::input:::Vector(action) -> Vec2` | analogue state |
+| `lantern:::input:::UsingGamepad() -> bool` | whether the last button pressed or stick pushed was on a gamepad, for showing gamepad buttons in hints |
 
 Defining an action twice is a script error (`the action 'jump' is defined twice`), and so is a key, button or axis name the engine doesn't know. Keys are `A`..`Z`, `Digit0`..`Digit9`, `Up`, `Down`, `Left`, `Right`, `Space`, `Enter`,
 `Escape`, `Tab`, `Backspace`, `LeftShift`, `LeftControl`, `F1`..`F12` and so on: the names
@@ -121,6 +123,8 @@ Defining an action twice is a script error (`the action 'jump' is defined twice`
 | `lantern:::world:::SetSurface(entity, metallic, roughness, emissive)` | the entity's material: 0 to 1 metallic and roughness, an "RRGGBB" emissive glow; see `lighting-and-shadows.md` |
 | `lantern:::world:::SetWetness(entity, wetness, puddles)` | 0 to 1 each: a wet entity is darker and glossier, and the puddles fraction of its upward-facing surface becomes mirrors; see `wet-surfaces.md` |
 | `lantern:::world:::SetGlow(entity, color, strength)` | the entity's emissive light as `color` times `strength`; a strength above 1 is brighter than white, so it blooms. Keeps metallic and roughness |
+| `lantern:::world:::SetCutaway(entity, cutaway)` | whether the cutaway may take the entity away where it hides the focus (`docs/cutaway.md`); off by default |
+| `lantern:::world:::SetInkWeight(entity, weight)` | how heavy the entity's ink outline is when outlines are on (`docs/ink-outlines.md`): 1 usual, 2 for a figure, 0 none; 0 to 4 |
 | `lantern:::world:::SetCastsShadows(entity, castsShadows)` | whether the entity blocks light |
 | `lantern:::world:::SetParent(child, parent)` | transforms become relative to the parent |
 | `lantern:::world:::Position(entity) -> Vec3` | local position |
@@ -206,6 +210,8 @@ any floor.
 |---|---|
 | `lantern:::camera:::LookAt(eye, target)` | this frame's camera |
 | `lantern:::camera:::SetFieldOfView(degrees)` | the lens, 10 to 120 degrees top to bottom (60 by default); `LookAt` keeps it |
+| `lantern:::camera:::SetCutawayFocus(focus, radius, strength, floorHeight)` | cut a hole with an inked edge through cutaway entities between the camera and `focus` (`docs/cutaway.md`): `radius` metres wide at the focus, `strength` 0 (none) to 1 (open), nothing below `floorHeight` cut. `LookAt` clears it, so set it after `LookAt` each frame |
+| `lantern:::camera:::SetCutawayInk(ink, paper)` | the colours of the cutaway's edge (`docs/cutaway.md`): the `"RRGGBB"` ink of its pen line and hatching, and the paper its wash fades towards, both linear. Brown ink on cream paper by default; it lasts until set again |
 | `lantern:::renderer:::SetClearColor(color)`, `lantern:::renderer:::SetFog(start, end)` | |
 | `lantern:::graphics:::SetQuality(level)` | `"low"`, `"medium"` or `"high"`: how much the renderer spends on looks. Low turns bloom, anti-aliasing, ambient occlusion and light shafts off and uses fewer shadow lookups; see `bloom-and-tone-mapping.md` |
 | `lantern:::graphics:::SetAntiAliasing(enabled)` | smooth jagged edges with FXAA (on by default); see `anti-aliasing.md` |
@@ -214,6 +220,10 @@ any floor.
 | `lantern:::graphics:::AddBlobShadow(center, radius, strength)` | this frame only: a soft dark patch on the surface around `center` (up to eight); see `blob-shadows.md` |
 | `lantern:::graphics:::SetBlobShadows(enabled)` | switch the frame's blob shadows on or off |
 | `lantern:::graphics:::SetColorGrade(saturation, contrast, tint, vignette)` | the look of the finished picture: saturation 0 to 3, contrast 0.2 to 3, an `"RRGGBB"` tint and a vignette 0 to 1; `1, 1, "FFFFFF", 0` is neutral; see `colour-grade.md` |
+| `lantern:::graphics:::SetInkOutlines(enabled, width, ink)` | ink lines round every silhouette and crease, drawn over the finished picture (`ink-outlines.md`): `width` in pixels at 720 pixels high (0.25 to 8), an `"RRGGBB"` ink in linear colour. Off by default |
+| `lantern:::graphics:::SetInkedShading(enabled, bands, softness, shadowTint, shadowWarmth)` | light laid down in flat bands with warm shadows (`inked-shading.md`): 2 to 8 `bands`, `softness` of the step 0 to 0.5, an `"RRGGBB"` shadow hue and how far shadows move to it, 0 to 1. Off by default |
+| `lantern:::graphics:::SetPenHatching(strength, spacing, ink)` | pen lines across shaded sides, crossed in the deepest shade, when inked shading is on (`inked-shading.md`): `strength` 0 to 1 (0 for none), `spacing` in metres, an `"RRGGBB"` ink |
+| `lantern:::graphics:::SetPaperTones(shadows, midtones, highlights, blackPoint, grain)` | the finished picture's split tones, the colour black becomes and the paper's grain 0 to 1 (`paper-tones.md`); `"FFFFFF", "FFFFFF", "FFFFFF", "000000", 0` changes nothing |
 | `lantern:::graphics:::SetWetWorld(wetness, puddles)` | rain on the whole scene: the least wetness every surface has and how much wet ground is puddles, 0 to 1 each; see `wet-surfaces.md` |
 | `lantern:::graphics:::SetBloom(enabled, strength, threshold)` | the glow around bright things: how much is added back and the brightness where it starts (1 is a white wall in full sun) |
 | `lantern:::graphics:::SetExposure(exposure)`, `lantern:::graphics:::SetToneMapper(name)` | a brightness knob applied before the curve, and the curve itself: `"none"`, `"neutral"` or `"aces"` |
@@ -267,6 +277,8 @@ Keep class names unique across the folder.
 | `lantern:::ui:::Mount(file, component) -> i32` | mounts `component` from `file` (relative to the game directory), passing the game's `Application` object as its one argument: `GameScreen :: (game~ Platformer) -> lantern:::ui:::Element`. Call it from `OnStart` or later |
 | `lantern:::ui:::Unmount(mount)` | |
 | `lantern:::ui:::SetNavigation(previous, next, confirm)` | the input actions (by name) that move focus and press the focused button |
+| `lantern:::ui:::SetDirections(up, down, left, right)` | the input actions (by name) that move focus to the nearest button that way, so a grid of buttons moves as it looks; a direction wins over previous and next in the same frame |
+| `lantern:::ui:::FocusedButton() -> i32` | where the focused button comes among the buttons, from 0, or -1 |
 
 - **State**: a field marked `@signal` on a game object re-renders every `<slot>` that read it
   when the game writes it. Write only when the value changes, or the slot re-renders every
@@ -291,6 +303,35 @@ Keep class names unique across the folder.
   `align-items`, `justify-content`, `width`, `height`, `min-width`, `max-width`, `flex-grow`,
   `position: absolute | fixed` with `top`, `right`, `bottom`, `left`, and `z-index`. Lengths are
   px, %, vw or vh. A frame stacks its children in a column unless it says otherwise.
+- **Text that fits**: text stays on one line as written unless its rule says otherwise. `white-space: normal` wraps it at
+  spaces to the width it has, measured in the game's font; `text-overflow: ellipsis` cuts a line that is still too wide
+  and ends it with `…`. A row that is too wide for its frame gives less room to the children that hold such text, in
+  proportion to their widths, so a long name wraps or is cut instead of pushing its neighbours out. A single word wider
+  than its room stays whole unless the rule also cuts it.
+- **Overflow check**: `ChaosUi.TextOverflows` (reached from tests through `ScriptSession.UiTextOverflows`) lists every
+  text and every box with a background or border drawn past the panel around it, so a test can fail on overflow
+  (D-365).
+- **Icons**: `<icon icon="coin" />` draws a picture from the game's icons as a square the size of its `font-size`, so
+  an icon beside text matches it. The pictures are the PNG files under the game's `icons/` folder, named by their path
+  without `.png` (`icons/german/essen.png` is `german/essen`). Running the game bakes them into `assets/icons.png` and
+  `assets/icons.json`, which is all the game reads; the engine packs them, blown up four times with hard edges, into
+  the overlay's font atlas, so icons draw with the text in one draw call and pixel art stays sharp. An unknown name
+  draws nothing. The overflow check covers icons too (D-371).
+- **Pictures**: an `<icon>` whose name the icon atlas doesn't have draws the game's baked picture of that name instead,
+  as large as fits inside its box (less padding) with its shape kept: `<icon class="sketch" icon="monsters/fox" />` with
+  a `width` and `height` in Cosmos. `monsters/fox@ink` draws only its ink lines in grey and `monsters/fox@outline` a
+  dotted outline of its shape. Pictures are for large drawings that don't belong in the atlas; see
+  [ui-pictures.md](ui-pictures.md) (D-389).
+- **Turned frames**: `<frame turn={radians}>` draws its background colour turned about its centre, clockwise on screen.
+  Its border, corners and children aren't turned, so it's for a plain bar: a line drawn at an angle, as Lexifera's
+  map inks its routes (a frame `length` wide and as tall as the line is thick, placed with `left: attr(left)`) (D-396).
+- **Scrolling**: `<scroll keepInView={cursor}>` holds a column taller than itself and shows only the part inside its box,
+  with a scroll bar at its right (`scrollbar-color`, `scrollbar-width`). Give it a height or `flex-grow`. The mouse wheel
+  scrolls it; `keepInView` scrolls a child into view whenever the number changes, and a focused button inside it is
+  brought into view too. Put the scroll inside a `<slot>` so `keepInView` follows a signal (D-372).
+- **Flowing text**: `<inline>` lays its children out like words: left to right, `gap` apart, wrapping onto a new line
+  (also `gap` below) when the next would pass its width. Use it for a sentence whose words are coloured one by one, each
+  its own `<text>`. An `<inline>` holding only text is drawn as a `<text>` (D-374).
 - Errors in a component or a handler are reported as `UI: ...` like a failed hook. Stylesheet
   problems are logged as warnings.
 
@@ -551,6 +592,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `BindKeyAxis` | `(action: string, negative: string, positive: string) -> void` |
 | `BindGamepadAxis` | `(action: string, axis: string, scale: f32) -> void` |
 | `BindKeys` | `(action: string, up: string, down: string, left: string, right: string) -> void` |
+| `BindGamepadButtons` | `(action: string, up: string, down: string, left: string, right: string) -> void` |
 | `BindStick` | `(action: string, stick: string, scale: f32) -> void` |
 | `BindMouseMotion` | `(action: string, scale: f32) -> void` |
 | `IsPressed` | `(action: string) -> bool` |
@@ -558,6 +600,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `IsHeld` | `(action: string) -> bool` |
 | `Axis` | `(action: string) -> f32` |
 | `Vector` | `(action: string) -> lantern:::math:::Vec2` |
+| `UsingGamepad` | `() -> bool` |
 
 ### `lantern:::world`
 
@@ -582,6 +625,8 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `SetSurface` | `(entity: i64, metallic: f32, roughness: f32, emissive: string) -> void` |
 | `SetWetness` | `(entity: i64, wetness: f32, puddles: f32) -> void` |
 | `SetGlow` | `(entity: i64, color: string, strength: f32) -> void` |
+| `SetCutaway` | `(entity: i64, cutaway: bool) -> void` |
+| `SetInkWeight` | `(entity: i64, weight: f32) -> void` |
 | `SetCastsShadows` | `(entity: i64, castsShadows: bool) -> void` |
 | `SetParent` | `(child: i64, parent: i64) -> void` |
 | `Position` | `(entity: i64) -> lantern:::math:::Vec3` |
@@ -644,6 +689,8 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | --- | --- |
 | `LookAt` | `(eye: lantern:::math:::Vec3, target: lantern:::math:::Vec3) -> void` |
 | `SetFieldOfView` | `(degrees: f32) -> void` |
+| `SetCutawayFocus` | `(focus: lantern:::math:::Vec3, radius: f32, strength: f32, floorHeight: f32) -> void` |
+| `SetCutawayInk` | `(ink: string, paper: string) -> void` |
 
 ### `lantern:::renderer`
 
@@ -690,6 +737,10 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `AddBlobShadow` | `(center: lantern:::math:::Vec3, radius: f32, strength: f32) -> void` |
 | `SetBlobShadows` | `(enabled: bool) -> void` |
 | `SetColorGrade` | `(saturation: f32, contrast: f32, tint: string, vignette: f32) -> void` |
+| `SetInkOutlines` | `(enabled: bool, width: f32, ink: string) -> void` |
+| `SetInkedShading` | `(enabled: bool, bands: i32, softness: f32, shadowTint: string, shadowWarmth: f32) -> void` |
+| `SetPenHatching` | `(strength: f32, spacing: f32, ink: string) -> void` |
+| `SetPaperTones` | `(shadows: string, midtones: string, highlights: string, blackPoint: string, grain: f32) -> void` |
 | `SetWetWorld` | `(wetness: f32, puddles: f32) -> void` |
 | `SetExposure` | `(exposure: f32) -> void` |
 | `SetToneMapper` | `(name: string) -> void` |
@@ -759,6 +810,8 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `Mount` | `(file: string, component: string) -> i32` |
 | `Unmount` | `(mount: i32) -> void` |
 | `SetNavigation` | `(previous: string, next: string, confirm: string) -> void` |
+| `SetDirections` | `(up: string, down: string, left: string, right: string) -> void` |
+| `FocusedButton` | `() -> i32` |
 
 ### `lantern:::files`
 

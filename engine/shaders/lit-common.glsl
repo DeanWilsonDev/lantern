@@ -17,7 +17,7 @@ layout(set = 2, binding = 2) uniform sampler2DShadow local_shadow_map;
 // texture stands in when there is none, and material.surface.z (the strength) is 0 so it is never read.
 layout(set = 2, binding = 3) uniform sampler2D normal_texture;
 
-// Slot 0, pushed once per frame: LightUniforms in GpuUniforms.nox (176 bytes).
+// Slot 0, pushed once per frame: LightUniforms in GpuUniforms.nox (288 bytes).
 layout(set = 3, binding = 0) uniform LightUniforms {
     // Unit vector from the surface towards the sun.
     vec4 direction_to_light;
@@ -38,9 +38,24 @@ layout(set = 3, binding = 0) uniform LightUniforms {
     vec4 sky_strength_and_intensity;
     // xyz: the camera's position, w: seconds since the game or editor started, wrapped every hour (a material's mat_time).
     vec4 camera_position;
+    // The cutaway (see CutawayReach below). xyz: the point kept in view, w: the hole's radius there.
+    vec4 cutaway_focus;
+    // x: how open the hole is (0 none, 1 full), y: the floor height nothing below is cut, z: how far before the focus the
+    // cut stops.
+    vec4 cutaway_shape;
+    // The ink colour of the hole's edge and the paper colour it is washed towards, linear RGB.
+    vec4 cutaway_ink;
+    vec4 cutaway_paper;
+    // Inked shading (see BandedLight and PenHatching below). x: 1 when on, y: how many bands, z: how soft the step between
+    // two bands is, as a fraction of a band, w: how far shadows move to the shadow hue.
+    vec4 inked_shading;
+    // rgb: the shadow hue, linear RGB, w: how dark the hatching lines are (0 for none).
+    vec4 shadow_tint_and_hatch;
+    // rgb: the hatching's ink, linear RGB, w: the space between hatching lines, in metres.
+    vec4 hatch_ink_and_spacing;
 } light;
 
-// Slot 1, pushed once per draw: the draw's tint and material (MaterialUniforms in GpuUniforms.nox, 80 bytes).
+// Slot 1, pushed once per draw: the draw's tint and material (MaterialUniforms in GpuUniforms.nox, 96 bytes).
 layout(set = 3, binding = 1) uniform MaterialUniforms {
     vec4 color;
     // x: metallic, y: roughness, z: normal map strength (0 when the draw has no normal map), w: wetness (0 dry, 1 soaked).
@@ -49,6 +64,9 @@ layout(set = 3, binding = 1) uniform MaterialUniforms {
     vec4 emissive;
     // A material graph's parameters (its mat_param nodes), four to a vec4 in slot order; zero for a draw without a graph.
     vec4 parameters[2];
+    // x: 1 when the cutaway may take this draw away (DrawItem.cutaway), else 0. y: the draw's ink outline weight
+    // (DrawItem.inkWeight). z: 1 when a blending pipeline draws it (a translucent material), else 0.
+    vec4 flags;
 } material;
 
 // One local light, four vec4s (GpuUniforms.nox, `LocalLightUniforms`).
@@ -94,7 +112,8 @@ layout(location = 1) in vec3 world_normal;
 layout(location = 2) in vec2 surface_uv;
 layout(location = 3) in vec4 surface_color;
 
-// The colour written to the colour target.
+// The colour written to the colour target. Its alpha is the draw's ink outline weight for an opaque draw, which
+// composite.frag reads to scale the outline (docs/ink-outlines.md), and the opacity for a translucent one, which blends.
 layout(location = 0) out vec4 output_color;
 // The surface buffer's pixel: normal, roughness and reflectance, for the screen-space reflection pass (surface-common.glsl).
 layout(location = 1) out vec4 output_surface;
@@ -315,3 +334,164 @@ float PuddleMask(vec3 position, float up_facing, float coverage) {
 }
 
 #include "material-surface.glsl"
+
+// The cutaway: a hole through the walls, roofs and trees that stand between the camera and the player, so the
+// player is never lost behind them. Only draws the game marks (material.flags.x) are cut, and only where they are in front
+// of the focus point.
+//
+// The hole is a cone with its tip at the camera and its axis through the focus. Its radius grows with distance from the
+// camera, so on screen it is a circle of the same size whether the wall is near the player or near the camera. The cut is
+// measured as a "reach": how far a point is from the cone's axis in units of the cone's radius there, so below 1 is inside
+// the hole, 1 is its edge, and beyond 1 is outside it. Everything else here reads that one number.
+//
+// The edge is drawn to look like an illustrated cutaway rather than a clean digital fade:
+// - the boundary wobbles by a value noise in world space, so it is ragged like a hand-cut edge and stays put on the wall as
+//   the camera moves instead of crawling over it;
+// - just outside it, an ink line whose thickness varies with another noise, so it reads as a pen stroke;
+// - beyond the line, a wash towards the paper colour that fades out, with faint diagonal hatching in it.
+
+// A number from 0 to 1 for each whole-numbered point in space, the same every frame.
+float CutawayHash(vec3 cell) {
+    return fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+}
+
+// Smooth value noise: the hashes of the eight corners of the cell around the point, blended with an eased curve.
+float CutawayNoise(vec3 point) {
+    vec3 cell = floor(point);
+    vec3 within = fract(point);
+    vec3 eased = within * within * (3.0 - 2.0 * within);
+    float bottom_near = mix(CutawayHash(cell), CutawayHash(cell + vec3(1.0, 0.0, 0.0)), eased.x);
+    float bottom_far = mix(CutawayHash(cell + vec3(0.0, 0.0, 1.0)), CutawayHash(cell + vec3(1.0, 0.0, 1.0)), eased.x);
+    float top_near = mix(CutawayHash(cell + vec3(0.0, 1.0, 0.0)), CutawayHash(cell + vec3(1.0, 1.0, 0.0)), eased.x);
+    float top_far = mix(CutawayHash(cell + vec3(0.0, 1.0, 1.0)), CutawayHash(cell + vec3(1.0, 1.0, 1.0)), eased.x);
+    return mix(mix(bottom_near, bottom_far, eased.z), mix(top_near, top_far, eased.z), eased.y);
+}
+
+const float CUTAWAY_OUTSIDE = 1000000.0;
+
+// The point's reach (see above), with the ragged wobble added. CUTAWAY_OUTSIDE for a point the cut can't touch: behind
+// the camera, past the focus, or below the floor.
+float CutawayReach(vec3 position) {
+    float strength = light.cutaway_shape.x;
+    vec3 camera = light.camera_position.xyz;
+    vec3 to_focus = light.cutaway_focus.xyz - camera;
+    float focus_distance = length(to_focus);
+    if (strength <= 0.0 || focus_distance < 0.001) {
+        return CUTAWAY_OUTSIDE;
+    }
+    vec3 axis = to_focus / focus_distance;
+    float along = dot(position - camera, axis);
+    if (along <= 0.0) {
+        return CUTAWAY_OUTSIDE;
+    }
+    // The game eases the strength to open and close the hole like an iris, so it grows from nothing instead of popping.
+    float radius = max(light.cutaway_focus.w * strength * along / focus_distance, 0.0001);
+    float sideways = length(position - camera - axis * along) / radius;
+    // The cut closes over a short distance before the focus, so a wall right beside the player stays whole.
+    float close_length = max(light.cutaway_focus.w * 0.5, 0.05);
+    float closing = 1.0 + (along - (focus_distance - light.cutaway_shape.z)) / close_length;
+    // The same for the floor: the last 15 cm above it close the hole too, so its bottom edge gets an inked line.
+    float flooring = 1.0 + (light.cutaway_shape.y - position.y) / 0.15;
+    float reach = max(sideways, max(closing, flooring));
+    // Two scales of wobble: a slow one that makes the hole's outline uneven, and a fine one that roughens it like a torn edge.
+    float wobble = (CutawayNoise(position * 1.2) - 0.5) * 0.4 + (CutawayNoise(position * 7.0) - 0.5) * 0.12;
+    return reach + wobble;
+}
+
+// The lit colour of a pixel just outside the hole, drawn over with the edge: the ink line, then the paper wash and hatching.
+vec3 CutawayEdge(vec3 lit, float reach, vec3 position) {
+    float beyond = reach - 1.0;
+    // How much the reach changes across one pixel, taken before any branch so neighbouring pixels agree on it.
+    float pixel = clamp(fwidth(reach), 0.0001, 0.5);
+    if (beyond > 0.4) {
+        return lit;
+    }
+    // The paper wash keeps the surface's brightness, with a floor so a rim of paper still shows round a hole in the dark.
+    float brightness = dot(lit, vec3(0.2126, 0.7152, 0.0722));
+    float wash = (1.0 - smoothstep(0.0, 0.4, beyond)) * 0.6;
+    vec3 washed = mix(lit, light.cutaway_paper.rgb * max(brightness * 1.2, 0.05), wash);
+    // Hatching: thin diagonal pen lines on the screen, every five pixels, in the washed band only.
+    float hatch_line = 1.0 - smoothstep(0.3, 1.1, abs(mod(gl_FragCoord.x - gl_FragCoord.y, 5.0) - 2.5));
+    washed = mix(washed, light.cutaway_ink.rgb, 0.35 * hatch_line * wash);
+    // The pen stroke: thinner and thicker along its length, anti-aliased over one pixel.
+    float stroke_width = 0.035 * (0.4 + 1.4 * CutawayNoise(position * 9.0));
+    float stroke = 1.0 - smoothstep(stroke_width - pixel, stroke_width + pixel, beyond);
+    // A second, fainter stroke just outside the first, drifting nearer and further and stopping in places, the way a hand
+    // goes round an outline twice.
+    float second_offset = 0.085 + 0.05 * (CutawayNoise(position * 2.3 + vec3(17.0)) - 0.5);
+    float second_width = 0.012 * (0.5 + CutawayNoise(position * 11.0 + vec3(5.0)));
+    float second = 1.0 - smoothstep(second_width - pixel, second_width + pixel, abs(beyond - second_offset));
+    second *= 0.6 * smoothstep(0.35, 0.5, CutawayNoise(position * 3.1 + vec3(9.0)));
+    return mix(washed, light.cutaway_ink.rgb, max(0.92 * stroke, second));
+}
+
+
+// Inked shading: the light a surface gets from one light, laid down in a few flat bands like paint instead of a smooth
+// ramp. `amount` is the light's share at this point before banding, 0 to 1 (the cosine of its angle times its shadow and
+// falloff); the band it rounds to is returned. The steps between bands are soft over `softness` of a band, so their edges
+// are clean lines rather than stair-steps, and rounding (rather than flooring) keeps the picture's overall brightness.
+float BandedLight(float amount) {
+    float bands = light.inked_shading.y;
+    float softness = max(light.inked_shading.z, 0.001);
+    float scaled = clamp(amount, 0.0, 1.0) * bands;
+    float whole_bands = floor(scaled);
+    float step_up = smoothstep(0.5 - softness, 0.5 + softness, scaled - whole_bands);
+    return min((whole_bands + step_up) / bands, 1.0);
+}
+
+// What to scale a light's radiance by so EvaluateLight, which multiplies by the cosine itself, gives the banded amount:
+// the band over the cosine. `share` is the rest of the light's amount at this point (its shadow and falloff).
+float BandedScale(float normal_dot_light, float share) {
+    if (light.inked_shading.x < 0.5) {
+        return share;
+    }
+    return BandedLight(normal_dot_light * share) / max(normal_dot_light, 0.0001);
+}
+
+// Warm shadows: the light that reaches the unlit side (the ambient and sky light) moved towards the shadow hue by how deep
+// the shade is, keeping its brightness, so shadows read as warm ink wash instead of grey.
+vec3 WarmShadow(vec3 ambient_lit, float shade) {
+    if (light.inked_shading.x < 0.5) {
+        return ambient_lit;
+    }
+    vec3 hue = max(light.shadow_tint_and_hatch.rgb, vec3(0.0001));
+    hue /= max(dot(hue, vec3(0.2126, 0.7152, 0.0722)), 0.0001);
+    float brightness = dot(ambient_lit, vec3(0.2126, 0.7152, 0.0722));
+    vec3 tinted = mix(ambient_lit, brightness * hue, 0.8);
+    return mix(ambient_lit, tinted, light.inked_shading.w * shade);
+}
+
+// One set of pen lines: parallel lines across a surface, on the plane it faces most (so a wall's lines run up it and a
+// floor's lie across it), anchored to the world so they stay put as the camera moves. `angle` turns the lines within that
+// plane. Each line wobbles a little and thins along its length like a pen stroke. Returns how much of this pixel the lines
+// cover, 0 to 1; where they would be closer than about three pixels on screen they fade to their average cover, an even
+// tone, instead of shimmering.
+float PenLines(vec3 position, vec3 normal, float spacing, float angle, float width) {
+    vec3 facing = abs(normal);
+    vec2 plane = facing.y > max(facing.x, facing.z) ? position.xz : (facing.x > facing.z ? position.zy : position.xy);
+    vec2 across = vec2(cos(angle), sin(angle));
+    float wobble = (CutawayNoise(position * (0.5 / spacing)) - 0.5) * 0.3;
+    float coordinate = dot(plane, across) / spacing + wobble;
+    float pixel = max(fwidth(coordinate), 0.0001);
+    float thickness = width * (0.6 + 0.8 * CutawayNoise(position * (1.5 / spacing) + vec3(3.0)));
+    float distance_to_line = abs(fract(coordinate) - 0.5);
+    float line = 1.0 - smoothstep(thickness - pixel, thickness + pixel, distance_to_line);
+    float even_tone = thickness * 2.0;
+    return mix(line, even_tone, smoothstep(0.2, 0.35, pixel));
+}
+
+// Pen hatching over the shaded side: one set of lines once a point gets less than half the light, a second set crossing
+// it in the deepest shade. `shade` is how far from full light this point is, 0 to 1. The lines are drawn in the hatching ink, but never
+// lighter than the surface under them, so they still darken a scene lit only by night.
+vec3 PenHatching(vec3 lit, vec3 position, vec3 normal, float shade) {
+    float strength = light.shadow_tint_and_hatch.w;
+    if (light.inked_shading.x < 0.5 || strength <= 0.0 || shade <= 0.45) {
+        return lit;
+    }
+    float spacing = light.hatch_ink_and_spacing.w;
+    float first = PenLines(position, normal, spacing, 0.785, 0.09) * smoothstep(0.45, 0.6, shade);
+    float second = PenLines(position, normal, spacing * 1.1, -0.785, 0.06) * smoothstep(0.85, 0.95, shade) * 0.7;
+    float cover = max(first, second) * strength;
+    vec3 ink = min(light.hatch_ink_and_spacing.rgb, lit * 0.45);
+    return mix(lit, ink, cover);
+}

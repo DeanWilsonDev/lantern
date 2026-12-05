@@ -1,0 +1,138 @@
+ContentLibrary :: import ContentLibrary;
+Definition :: import Definition;
+Growth :: import Growth;
+Math :: import standard:::Math;
+OwnedInstance :: import OwnedInstance;
+Progress :: import Progress;
+
+// One word on a monster's learn plan: the level it comes at, whether the monster has it yet, and where it comes from.
+// `afterEvolving` marks a word a later form teaches (its level is when the monster gets it, never before it evolves),
+// and `fromPool` a lexicon word the player collected that it can use, which has no level of its own.
+LearnStep :: data {
+    level: i32 = 1;
+    actionId: string = "";
+    learned: bool = false;
+    afterEvolving: bool = false;
+    fromPool: bool = false;
+}
+
+// Everything a monster will learn, for the team screen.
+//
+// - `steps` is its learnset as a timeline, words it has and words to come in level order, then the lexicon words it
+//   can use.
+// - `nextLevel` is the level of the next learnset word, 0 when no more are coming.
+// - `poolType` is its topic. `poolLearned` counts the collected words of it the monster can use, `poolWaiting` the
+//   collected ones of a harder band than it has yet, and `poolSize` every word of the topic in the pack.
+// - `topicRank` is the player's rank in the topic (Progress.TopicRank).
+LearnPlan :: data {
+    steps: Array<LearnStep> = [];
+    nextLevel: i32 = 0;
+    poolType: string = "";
+    poolLearned: i32 = 0;
+    poolWaiting: i32 = 0;
+    poolSize: i32 = 0;
+    topicRank: i32 = 0;
+
+    LockedCount :: () -> i32 {
+        return steps.reduce((count: i32, step: LearnStep) -> step.learned ? count : count + 1, 0);
+    }
+
+    LearnedCount :: () -> i32 {
+        return steps.reduce((count: i32, step: LearnStep) -> step.learned ? count + 1 : count, 0);
+    }
+
+    // Where the first word still to come sits in `steps`, or just past them when none is.
+    FirstLockedIndex :: () -> i32 {
+        for index~ i32 = 0; index < steps.length(); index++ {
+            if !steps[index].learned {
+                return index;
+            }
+        }
+        return steps.length();
+    }
+
+    // Whether the monster has any word left to learn: from its learnset, or lexicon words the player can still collect
+    // or it can't use yet.
+    LearnsMore :: () -> bool {
+        return nextLevel > 0 || poolLearned < poolSize;
+    }
+}
+
+// Works out a monster's learn plan from the same rules Growth and the battle use, so the plan never promises a word the
+// monster won't get:
+//
+// - A learnset word comes at its level, and an evolution at its level, only if the monster can reach that level
+//   (Growth:::MAXIMUM_LEVEL). When the monster evolves first, the new form's learnset takes over: words the
+//   old form would teach later are dropped unless the new form teaches them too, and the new form's words up to the
+//   evolve level all come when it evolves.
+// - A lexicon word is one the player has collected, of the monster's topic and at most its band (Growth:::PoolLevel),
+//   which rises every ten levels and with each evolution. Progress.ShareLexicon has already given it those.
+LearnPlans :: namespace {
+    Of :: (instance: OwnedInstance, definition: Definition, library: ContentLibrary, progress: Progress) -> LearnPlan {
+        steps~ Array<LearnStep> = [];
+        seen~ Array<string> = [];
+        form~ Definition = definition;
+        formIndex~ i32 = 0;
+        startLevel~ i32 = instance.level;
+        while formIndex < 8 {
+            evolveLevel := EvolveLevelOf(form, startLevel);
+            for entry in form.learnset.sort((before, after) -> before.level < after.level) {
+                guard !seen.contains(entry.actionId) continue;
+                learned := formIndex == 0 && entry.level <= instance.level;
+                guard learned || evolveLevel == 0 || entry.level <= evolveLevel continue;
+                guard learned || entry.level <= Growth:::MAXIMUM_LEVEL continue;
+                seen.add(entry.actionId);
+                steps.add({
+                    level: formIndex == 0 ? entry.level : Math:::max(entry.level, startLevel),
+                    actionId: entry.actionId,
+                    learned: learned,
+                    afterEvolving: formIndex > 0
+                });
+            }
+            guard evolveLevel > 0 break;
+            guard next := library.FindDefinition(form.evolvesTo) break;
+            form = next;
+            startLevel = evolveLevel;
+            formIndex++;
+        }
+        ordered~ Array<LearnStep> = steps.sort((before, after) -> before.level < after.level);
+        for actionId in instance.poolActionIds {
+            if !seen.contains(actionId) {
+                ordered.add({ level: 0, actionId: actionId, learned: true, fromPool: true });
+            }
+        }
+        nextLevel~ i32 = 0;
+        for step in ordered {
+            if !step.learned && nextLevel == 0 {
+                nextLevel = step.level;
+            }
+        }
+        return {
+            steps: ordered,
+            nextLevel: nextLevel,
+            poolType: definition.type,
+            poolLearned: instance.poolActionIds.length(),
+            poolWaiting: Math:::max(0, CollectedOf(definition.type, library, progress) - instance.poolActionIds.length()),
+            poolSize: library.PoolSize(definition.type),
+            topicRank: progress.TopicRank(library, definition.type)
+        };
+    }
+
+    // When the monster leaves `form`: its evolve level, or the level it is at when it is already due to evolve after its
+    // next win. 0 when the form doesn't evolve.
+    EvolveLevelOf :: (form: Definition, level: i32) -> i32 {
+        guard form.evolvesTo != "" && form.evolveLevel > 0 && form.evolveLevel <= Growth:::MAXIMUM_LEVEL return 0;
+        return Math:::max(form.evolveLevel, level);
+    }
+
+    // How many words of a topic the player has collected.
+    CollectedOf :: (actionType: string, library: ContentLibrary, progress: Progress) -> i32 {
+        collected~ i32 = 0;
+        for wordId in progress.collectedWords {
+            if library.PoolWordType(wordId) == actionType {
+                collected++;
+            }
+        }
+        return collected;
+    }
+}

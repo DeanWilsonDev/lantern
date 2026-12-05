@@ -1,0 +1,711 @@
+Calendar :: import Calendar;
+ContentLibrary :: import ContentLibrary;
+Definition :: import Definition;
+Growth :: import Growth;
+ItemStack :: import ItemStack;
+Math :: import standard:::Math;
+OwnedInstance :: import OwnedInstance;
+
+// Everything about one playthrough that a save keeps: what the player owns, the flags content has set, where they are,
+// which areas are open, coins and items, and their settings. The engine knows none of this; progress/save-file.nyx
+// turns it into the JSON the engine's `lantern:::save` writes.
+//
+// - `instances` is everything caught. `party` holds the ids of the up to six that travel with the player, in order:
+//   the first healthy one fights first. The rest wait at the inn.
+// - `seen` lists every definition met, caught or not, and `caught` every definition ever owned (an evolved monster keeps
+//   its earlier form caught), for the compendium.
+// - `seenWords` holds every word move the player has met, with the area it was first met in ("" when that isn't known),
+//   so a word is "unknown" only the first time.
+// - `collectedWords` is every lexicon word the player has collected, in the order they came, and `wordSources` says
+//   where each came from ("trainer:<challengeId>", "scroll", "monster" for one a monster had before words were
+//   collected). A monster uses the collected words of its own type up to its band (ShareLexicon).
+// - `wordLandings` is how many times the player has landed each lexicon word, whichever monster used it: a lexicon word
+//   is mastered once, for every monster.
+// - `wordReviewDue` is the day (Calendar) a mastered lexicon word comes back for review, and `wordReviewStep` how many
+//   reviews it has passed. A word due for review doesn't count as mastered until it is landed again, which sends it
+//   further out (Growth:::ReviewGapDays). A due word missed in the memory vault drops one step and stays due
+//   (`wordReviewLapsed`), and landing it then sends it out by its dropped step's gap.
+// - `memoryStamps` counts the days every due word was passed in the vault (`lastStampDay` the last one), `vaultVisits`
+//   how often the vault was entered, and `practiceFloorsPaid` how many practice floors paid on `practiceDay`.
+//   `keepsakes` is the vault's own currency, earned from its memories and spent at its shop.
+//   `vaultFokus` is the Fokus the player has left in the vault this visit, -1 outside it. It isn't saved: a save made in
+//   the vault starts again on a fresh first floor.
+// - `wardrobe` is every piece of clothing the player owns (game/wardrobe.nyx), in the order they came, and
+//   `wardrobeSources` says where each came from ("start", "job:<id>", "vault", "gift"). `outfit` is what is worn: a
+//   slot ("head", "top") to the piece in it. A slot that isn't there is empty.
+// - `healAreaId`, `healX`, `healZ` is where the player wakes after their whole party faints: the last place they healed.
+//
+// Flags are plain strings. Content sets its own ("met-rowan"), and the game sets two kinds itself: "won:<challengeId>"
+// when a challenge is won and "opened:<gateId>" when a gate opens.
+Progress :: class {
+public:
+    static MASTERY_SETTING :: "masteryLandings";
+    packId~ string = "";
+    instances~ Array<OwnedInstance> = [];
+    party~ Array<i32> = [];
+    nextInstanceId~ i32 = 1;
+    seen~ Array<string> = [];
+    caught~ Array<string> = [];
+    seenWords~ Dictionary<string, string> = {};
+    collectedWords~ Array<string> = [];
+    wordSources~ Dictionary<string, string> = {};
+    wordLandings~ Dictionary<string, f32> = {};
+    wordReviewDue~ Dictionary<string, f32> = {};
+    wordReviewStep~ Dictionary<string, f32> = {};
+    wordReviewLapsed~ Array<string> = [];
+    memoryStamps~ i32 = 0;
+    lastStampDay~ i32 = -1;
+    vaultVisits~ i32 = 0;
+    practiceDay~ i32 = -1;
+    practiceFloorsPaid~ i32 = 0;
+    vaultFokus~ i32 = -1;
+    today~ i32 = 0;
+    lexiconSerial~ i32 = 0;
+    flags~ Array<string> = [];
+    currentAreaId~ string = "";
+    tileX~ i32 = 0;
+    tileZ~ i32 = 0;
+    unlockedAreaIds~ Array<string> = [];
+    coins~ i32 = 0;
+    keepsakes~ i32 = 0;
+    wardrobe~ Array<string> = [];
+    wardrobeSources~ Dictionary<string, string> = {};
+    outfit~ Dictionary<string, string> = {};
+    items~ Dictionary<string, i32> = {};
+    healAreaId~ string = "";
+    healX~ i32 = -1;
+    healZ~ i32 = -1;
+    settings~ Dictionary<string, string> = {};
+    // How long this game has been played, in seconds, and when it was last saved (local time, YYYY-MM-DDTHH:MM:SS),
+    // for the save slots on the title menu.
+    playSeconds~ f32 = 0.0f;
+    savedAt~ string = "";
+
+    Owns :: (definitionId: string) -> bool {
+        for instance in instances {
+            if instance.definitionId == definitionId {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Adds an instance of `definition` at `level`, knowing what its learnset teaches by then, at full health. It joins
+    // the party when there is room. Returns its id, or 0 when duplicates aren't allowed and one is already owned.
+    Add~: (definition: Definition, level: i32, acquiredBy: string, duplicatesAllowed: bool) -> i32 {
+        guard duplicatesAllowed || !Owns(definition.id) return 0;
+        instance: OwnedInstance = {
+            id: nextInstanceId,
+            definitionId: definition.id,
+            level: level,
+            experience: Growth:::ExperienceForLevel(level),
+            health: Growth:::MaximumHealth(definition, level),
+            knownActionIds: definition.ActionsAt(level),
+            acquiredBy: acquiredBy
+        };
+        nextInstanceId++;
+        instances.add(instance);
+        if party.length() < Growth:::PARTY_SIZE {
+            party.add(instance.id);
+        }
+        Catch(definition.id);
+        return instance.id;
+    }
+
+    OwnsGarment :: (garmentId: string) -> bool {
+        return wardrobe.contains(garmentId);
+    }
+
+    // Adds a piece of clothing to the wardrobe. Returns false when it was already there.
+    AddGarment~: (garmentId: string, source: string) -> bool {
+        guard garmentId != "" && !OwnsGarment(garmentId) return false;
+        wardrobe.add(garmentId);
+        wardrobeSources[garmentId] = source;
+        return true;
+    }
+
+    // The piece worn in `slot`, or "" when it is empty.
+    Wearing :: (slot: string) -> string {
+        guard outfit.containsKey(slot) return "";
+        return outfit[slot];
+    }
+
+    // Wears an owned piece in `slot`, in place of whatever was there.
+    Wear~: (slot: string, garmentId: string) -> void {
+        guard OwnsGarment(garmentId);
+        outfit[slot] = garmentId;
+    }
+
+    TakeOff~: (slot: string) -> void {
+        guard outfit.containsKey(slot);
+        outfit.remove(slot);
+    }
+
+    See~: (definitionId: string) -> void {
+        if !seen.contains(definitionId) {
+            seen.add(definitionId);
+        }
+    }
+
+    Catch~: (definitionId: string) -> void {
+        See(definitionId);
+        if !caught.contains(definitionId) {
+            caught.add(definitionId);
+        }
+    }
+
+    HasCaught :: (definitionId: string) -> bool {
+        return caught.contains(definitionId);
+    }
+
+    // Marks a word as met, in the area the player is in, the first time only.
+    SeeWord~: (wordId: string) -> void {
+        guard wordId != "" && !seenWords.containsKey(wordId);
+        seenWords[wordId] = currentAreaId;
+    }
+
+    // Marks a word as met in a known area (or "" when that isn't known), as a save remembers it.
+    SeeWordIn~: (wordId: string, areaId: string) -> void {
+        guard wordId != "" && !seenWords.containsKey(wordId);
+        seenWords[wordId] = areaId;
+    }
+
+    // Where a word was first met, "" when it hasn't been or that isn't known.
+    WhereWordWasSeen :: (wordId: string) -> string {
+        guard seenWords.containsKey(wordId) return "";
+        return seenWords[wordId];
+    }
+
+    // Whatever the player owns has been seen and caught, every word an owned monster has learned has been seen, and every
+    // monster's lexicon words are in step with the collection (ShareLexicon). Run after loading (so a save from before
+    // the compendium starts with what the player clearly knows) and after every battle outcome (a monster that evolved,
+    // levelled or landed a word).
+    RecordWhatIsOwned~: (library: ContentLibrary) -> void {
+        ShareLexicon(library);
+        for instance in instances {
+            Catch(instance.definitionId);
+            guard definition := library.FindDefinition(instance.definitionId) continue;
+            for wordId in Growth:::Learned(instance, definition) {
+                SeeWordIn(wordId, "");
+            }
+        }
+    }
+
+    HasSeenWord :: (wordId: string) -> bool {
+        return seenWords.containsKey(wordId);
+    }
+
+    HasCollected :: (wordId: string) -> bool {
+        return wordSources.containsKey(wordId);
+    }
+
+    // Adds a lexicon word to the collection. True when it is new.
+    Collect~: (wordId: string, source: string) -> bool {
+        guard wordId != "" && !wordSources.containsKey(wordId) return false;
+        collectedWords.add(wordId);
+        wordSources[wordId] = source;
+        SeeWord(wordId);
+        return true;
+    }
+
+    // Collects up to `count` words of `actionType`'s pool, at most band `maximumLevel`, that the player doesn't have yet,
+    // in the pool's order (easiest first as the pack writes it). Returns the words collected, maybe none.
+    CollectNext~: (library: ContentLibrary, actionType: string, maximumLevel: i32, count: i32, source: string) -> Array<string> {
+        collected~ Array<string> = [];
+        for step~ i32 = 0; step < count; step++ {
+            next := library.NextPoolWord(actionType, maximumLevel, collectedWords);
+            guard next != "" break;
+            Collect(next, source);
+            collected.add(next);
+        }
+        return collected;
+    }
+
+    // How many times the player has landed a lexicon word.
+    WordLandings :: (wordId: string) -> f32 {
+        guard wordLandings.containsKey(wordId) return 0.0f;
+        return wordLandings[wordId];
+    }
+
+    // The player used a collected lexicon word right outside a battle: it counts `landings` more toward mastering it,
+    // and a mastered word's review moves on as a landed one's does. A word not collected doesn't count.
+    LandWord~: (wordId: string, landings: f32) -> void {
+        guard HasCollected(wordId) && landings > 0.0f;
+        total := WordLandings(wordId) + landings;
+        wordLandings[wordId] = total;
+        ReviewLanded(wordId, total);
+    }
+
+    // How many of `wordIds` the player has mastered, not counting those due for review.
+    MasteredAmong :: (wordIds: Array<string>) -> i32 {
+        mastered~ i32 = 0;
+        for wordId in wordIds {
+            if IsMasteredWord(wordId) {
+                mastered++;
+            }
+        }
+        return mastered;
+    }
+
+    // Shares the lexicon again when the day has changed since the last time, so reviews come due while the game runs.
+    RefreshDay~: (library: ContentLibrary) -> void {
+        guard Calendar:::Today() != today;
+        ShareLexicon(library);
+    }
+
+    // Whether the player has mastered a lexicon word and it isn't due for review.
+    IsMasteredWord :: (wordId: string) -> bool {
+        return WordLandings(wordId) >= MasteryLandings() && !IsDueForReview(wordId);
+    }
+
+    // Whether a mastered lexicon word has come back for review.
+    IsDueForReview :: (wordId: string) -> bool {
+        guard wordReviewDue.containsKey(wordId) return false;
+        return f32(today) >= wordReviewDue[wordId];
+    }
+
+    // The mastered lexicon words due for review today, in the order they were collected.
+    DueReviews :: () -> Array<string> {
+        due~ Array<string> = [];
+        for wordId in collectedWords {
+            if IsDueForReview(wordId) {
+                due.add(wordId);
+            }
+        }
+        return due;
+    }
+
+    // Days until a mastered word's next review, 0 when it is due, -1 when it has none.
+    DaysToReview :: (wordId: string) -> i32 {
+        guard wordReviewDue.containsKey(wordId) return -1;
+        return Math:::max(0, i32(wordReviewDue[wordId]) - today);
+    }
+
+    // A lexicon word was landed: once it is mastered, its first review is set; when it was due, it is reviewed and
+    // comes back after a longer gap.
+    ReviewLanded~: (wordId: string, landed: f32) -> void {
+        guard landed >= MasteryLandings();
+        if !wordReviewDue.containsKey(wordId) {
+            wordReviewStep[wordId] = 0.0f;
+            wordReviewDue[wordId] = f32(today + Growth:::ReviewGapDays(0));
+            return;
+        }
+        guard IsDueForReview(wordId);
+        if wordReviewLapsed.contains(wordId) {
+            wordReviewLapsed.remove(wordId);
+            wordReviewDue[wordId] = f32(today + Growth:::ReviewGapDays(i32(wordReviewStep[wordId])));
+            return;
+        }
+        step := Math:::min(i32(wordReviewStep[wordId]) + 1, Growth:::LAST_REVIEW_STEP);
+        wordReviewStep[wordId] = f32(step);
+        wordReviewDue[wordId] = f32(today + Growth:::ReviewGapDays(step));
+    }
+
+    // A due word was missed: it drops one review step and stays due, to be relearned. A word missed again before it is
+    // relearned drops no further.
+    ReviewMissed~: (wordId: string) -> void {
+        guard IsDueForReview(wordId) && !wordReviewLapsed.contains(wordId);
+        wordReviewStep[wordId] = f32(Math:::max(0, i32(wordReviewStep[wordId]) - 1));
+        wordReviewLapsed.add(wordId);
+    }
+
+    // A word lent in battle was landed: it counts as a landing of the word, and passes its review when it is due.
+    LandLentWord~: (wordId: string) -> void {
+        total := WordLandings(wordId) + 1.0f;
+        wordLandings[wordId] = total;
+        ReviewLanded(wordId, total);
+    }
+
+    // Adds a stamp for today, once a day. Returns the new count, or 0 when today already has one.
+    StampToday~: () -> i32 {
+        guard lastStampDay != today return 0;
+        lastStampDay = today;
+        memoryStamps++;
+        return memoryStamps;
+    }
+
+    // Counts a practice floor towards today's paid ones. True while it is still one of the first `paidPerDay`.
+    PayPracticeFloor~: (paidPerDay: i32) -> bool {
+        if practiceDay != today {
+            practiceDay = today;
+            practiceFloorsPaid = 0;
+        }
+        guard practiceFloorsPaid < paidPerDay return false;
+        practiceFloorsPaid++;
+        return true;
+    }
+
+    // Collected words not mastered yet, in the order they were collected.
+    UnmasteredWords :: () -> Array<string> {
+        unmastered~ Array<string> = [];
+        for wordId in collectedWords {
+            if WordLandings(wordId) < MasteryLandings() {
+                unmastered.add(wordId);
+            }
+        }
+        return unmastered;
+    }
+
+    // How many words will be due tomorrow, those due today and not yet passed included.
+    DueTomorrowCount :: () -> i32 {
+        count~ i32 = 0;
+        for wordId in collectedWords {
+            if wordReviewDue.containsKey(wordId) && i32(wordReviewDue[wordId]) <= today + 1 {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // Takes away every flag that starts with `prefix`.
+    ClearFlagsStartingWith~: (prefix: string) -> void {
+        kept~ Array<string> = [];
+        for flag in flags {
+            if !flag.startsWith(prefix) {
+                kept.add(flag);
+            }
+        }
+        flags = kept;
+    }
+
+    // How many collected words of `actionType` the player has mastered, not counting those due for review.
+    MasteredWordsOf :: (library: ContentLibrary, actionType: string) -> i32 {
+        mastered~ i32 = 0;
+        for wordId in collectedWords {
+            if library.PoolWordType(wordId) == actionType && IsMasteredWord(wordId) {
+                mastered++;
+            }
+        }
+        return mastered;
+    }
+
+    // The player's rank in a topic: one per Growth:::TOPIC_RANK_WORDS mastered words of it, up to Growth:::MAXIMUM_TOPIC_RANK.
+    TopicRank :: (library: ContentLibrary, actionType: string) -> i32 {
+        return Math:::min(Growth:::MAXIMUM_TOPIC_RANK, MasteredWordsOf(library, actionType) / Growth:::TOPIC_RANK_WORDS);
+    }
+
+    // Keeps every monster's lexicon words in step with the player's collection. First each monster's landings of its
+    // lexicon words since the last sync are added to the player's, so a word landed in a battle counts for everyone (a
+    // word that wasn't collected yet, from an older save, takes the most any monster has); then
+    // each monster gets the collected words of its own type up to its band (Growth:::PoolLevel), in the order they were
+    // collected, each with the player's landings, and its topic rank. A word it didn't have before takes a free move
+    // slot.
+    ShareLexicon~: (library: ContentLibrary) -> void {
+        today = Calendar:::Today();
+        lexiconSerial++;
+        sharedBefore := wordLandings;
+        collectedBefore := wordSources;
+        for instance in instances {
+            for wordId in instance.poolActionIds {
+                alreadyCollected := collectedBefore.containsKey(wordId);
+                Collect(wordId, "monster");
+                landed := instance.Number(`${Growth:::MASTERY}:${wordId}`);
+                before := sharedBefore.containsKey(wordId) ? sharedBefore[wordId] : 0.0f;
+                guard landed > before continue;
+                total := alreadyCollected ? WordLandings(wordId) + landed - before : Math:::max(WordLandings(wordId), landed);
+                wordLandings[wordId] = total;
+                ReviewLanded(wordId, total);
+            }
+        }
+        usableByBand~ Dictionary<string, Array<string>> = {};
+        ranks~ Dictionary<string, i32> = {};
+        for index~ i32 = 0; index < instances.length(); index++ {
+            instance~ OwnedInstance = instances[index];
+            guard definition := library.FindDefinition(instance.definitionId) continue;
+            band := Growth:::PoolLevel(instance, definition);
+            key := `${definition.type}:${band:d}`;
+            if !usableByBand.containsKey(key) {
+                usableByBand[key] = UsableWords(library, definition.type, band);
+            }
+            usable := usableByBand[key];
+            fresh~ Array<string> = [];
+            for wordId in usable {
+                if !instance.poolActionIds.contains(wordId) {
+                    fresh.add(wordId);
+                }
+                landed := WordLandings(wordId);
+                if landed > 0.0f {
+                    instance.numbers[`${Growth:::MASTERY}:${wordId}`] = landed;
+                }
+            }
+            instance.poolActionIds = ReviewOrder(usable);
+            instance.knownActionIds = Growth:::WithLearned(instance.knownActionIds, fresh);
+            if !ranks.containsKey(definition.type) {
+                ranks[definition.type] = TopicRank(library, definition.type);
+            }
+            instance.numbers[Growth:::TOPIC_RANK] = f32(ranks[definition.type]);
+            instance.numbers[Growth:::LEXICON_MASTERY_NUMBER] = MasteryLandings();
+            instances[index] = instance;
+        }
+    }
+
+    // Words due for review first, then words not yet mastered, then mastered ones, each in the order they were collected.
+    ReviewOrder :: (wordIds: Array<string>) -> Array<string> {
+        due~ Array<string> = [];
+        learning~ Array<string> = [];
+        mastered~ Array<string> = [];
+        for wordId in wordIds {
+            if IsDueForReview(wordId) {
+                due.add(wordId);
+            } else if WordLandings(wordId) >= MasteryLandings() {
+                mastered.add(wordId);
+            } else {
+                learning.add(wordId);
+            }
+        }
+        ordered~ Array<string> = due;
+        for wordId in learning {
+            ordered.add(wordId);
+        }
+        for wordId in mastered {
+            ordered.add(wordId);
+        }
+        return ordered;
+    }
+
+    // The collected words of `actionType` at most band `maximumLevel`, in the order they were collected.
+    UsableWords :: (library: ContentLibrary, actionType: string, maximumLevel: i32) -> Array<string> {
+        usable~ Array<string> = [];
+        for wordId in collectedWords {
+            if library.PoolWordType(wordId) == actionType && library.PoolWordLevel(wordId) <= maximumLevel {
+                usable.add(wordId);
+            }
+        }
+        return usable;
+    }
+
+    IndexOfInstance :: (instanceId: i32) -> i32 {
+        for index~ i32 = 0; index < instances.length(); index++ {
+            if instances[index].id == instanceId {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    Instance :: (instanceId: i32) -> OwnedInstance? {
+        index := IndexOfInstance(instanceId);
+        guard index >= 0 return null;
+        return instances[index];
+    }
+
+    // Replaces the instance with the same id.
+    Store~: (instance: OwnedInstance) -> void {
+        index := IndexOfInstance(instance.id);
+        guard index >= 0;
+        instances[index] = instance;
+    }
+
+    // The party's instances, in order.
+    PartyInstances :: () -> Array<OwnedInstance> {
+        members~ Array<OwnedInstance> = [];
+        for instanceId in party {
+            if member := Instance(instanceId) {
+                members.add(member);
+            }
+        }
+        return members;
+    }
+
+    HasHealthyMember :: () -> bool {
+        for member in PartyInstances() {
+            if !member.IsFainted() {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Fills every owned instance's health.
+    HealAll~: (library: ContentLibrary) -> void {
+        for index~ i32 = 0; index < instances.length(); index++ {
+            instance~ OwnedInstance = instances[index];
+            guard definition := library.FindDefinition(instance.definitionId) continue;
+            instance.health = Growth:::MaximumHealthOf(definition, instance);
+            instances[index] = instance;
+        }
+    }
+
+    // Swaps a party member with one waiting at the inn, or moves one in when the party has room.
+    SwapIntoParty~: (partyIndex: i32, instanceId: i32) -> void {
+        guard !party.contains(instanceId);
+        if partyIndex >= 0 && partyIndex < party.length() {
+            party[partyIndex] = instanceId;
+        } else if party.length() < Growth:::PARTY_SIZE {
+            party.add(instanceId);
+        }
+    }
+
+    // Moves a party member to the front, so it fights first.
+    Lead~: (instanceId: i32) -> void {
+        guard party.contains(instanceId);
+        reordered~ Array<i32> = [instanceId];
+        for member in party {
+            if member != instanceId {
+                reordered.add(member);
+            }
+        }
+        party = reordered;
+    }
+
+    // A per-instance number of the first instance of a definition, 0 when none is owned.
+    InstanceNumber :: (definitionId: string, name: string) -> f32 {
+        for instance in instances {
+            if instance.definitionId == definitionId {
+                return instance.Number(name);
+            }
+        }
+        return 0.0f;
+    }
+
+    // Sets which words an instance uses in battle.
+    SetMoves~: (instanceId: i32, moves: Array<string>) -> void {
+        index := IndexOfInstance(instanceId);
+        guard index >= 0;
+        instance~ OwnedInstance = instances[index];
+        instance.knownActionIds = moves;
+        instances[index] = instance;
+    }
+
+    // Has an instance use lexicon words, first in its move slots, as an older save would (for tests and showcases): the
+    // next ShareLexicon collects them.
+    SetPoolWords~: (instanceId: i32, words: Array<string>) -> void {
+        index := IndexOfInstance(instanceId);
+        guard index >= 0;
+        instance~ OwnedInstance = instances[index];
+        instance.poolActionIds = words;
+        equipped: Array<string> = [];
+        instance.knownActionIds = Growth:::WithLearned(Growth:::WithLearned(equipped, words), instance.knownActionIds);
+        instances[index] = instance;
+    }
+
+    // Adds `delta` to one instance's named number, never below 0.
+    ChangeInstanceNumber~: (instanceId: i32, name: string, delta: f32) -> void {
+        index := IndexOfInstance(instanceId);
+        guard index >= 0;
+        instance~ OwnedInstance = instances[index];
+        changed := instance.Number(name) + delta;
+        instance.numbers[name] = changed < 0.0f ? 0.0f : changed;
+        instances[index] = instance;
+    }
+
+    ItemCount :: (itemId: string) -> i32 {
+        guard items.containsKey(itemId) return 0;
+        return items[itemId];
+    }
+
+    ChangeItem~: (itemId: string, delta: i32) -> void {
+        count := ItemCount(itemId) + delta;
+        items[itemId] = count < 0 ? 0 : count;
+    }
+
+    // How many flags record what the player did, leaving out the onboarding schedule's ("introduced:...",
+    // "introductions:scheduled"), so the random numbers a battle or a table is seeded with don't move with it.
+    PlayedFlagCount :: () -> i32 {
+        count~ i32 = 0;
+        for flag in flags {
+            if !flag.startsWith("introduc") {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // How many landings master a lexicon word: the player's setting "masteryLandings", else Growth:::LEXICON_MASTERY.
+    MasteryLandings :: () -> f32 {
+        guard settings.containsKey(MASTERY_SETTING) return Growth:::LEXICON_MASTERY;
+        landings := Calendar:::WholeNumber(settings[MASTERY_SETTING]);
+        return landings > 0 ? f32(landings) : Growth:::LEXICON_MASTERY;
+    }
+
+    SetMasteryLandings~: (landings: i32) -> void {
+        settings[MASTERY_SETTING] = `${landings:d}`;
+    }
+
+    HasFlag :: (flag: string) -> bool {
+        return flags.contains(flag);
+    }
+
+    SetFlag~: (flag: string) -> void {
+        if !flags.contains(flag) {
+            flags.add(flag);
+        }
+    }
+
+    IsUnlocked :: (areaId: string) -> bool {
+        return unlockedAreaIds.contains(areaId);
+    }
+
+    Unlock~: (areaId: string) -> void {
+        if !unlockedAreaIds.contains(areaId) {
+            unlockedAreaIds.add(areaId);
+        }
+    }
+
+    // How many distinct definitions the player owns that match: a definition id, or a tag, and optionally a minimum for
+    // one of the instance's numbers.
+    CountOwned :: (library: ContentLibrary, definitionId: string, tag: string, whereNumber: string, whereAtLeast: f32) -> i32 {
+        counted~ Array<string> = [];
+        for instance in instances {
+            if counted.contains(instance.definitionId) {
+                continue;
+            }
+            if definitionId != "" && instance.definitionId != definitionId {
+                continue;
+            }
+            if tag != "" {
+                guard definition := library.FindDefinition(instance.definitionId) continue;
+                if !definition.HasTag(tag) {
+                    continue;
+                }
+            }
+            if whereNumber != "" && instance.Number(whereNumber) < whereAtLeast {
+                continue;
+            }
+            counted.add(instance.definitionId);
+        }
+        return counted.length();
+    }
+
+    // How many distinct actions everything caught has learned (ready or not), counting only actions of `actionType`
+    // when it isn't "", and only those whose number `whereNumber` (with the action's id after a colon, "mastery:essen")
+    // is at least `whereAtLeast` on an instance that learned it.
+    CountKnown :: (library: ContentLibrary, actionType: string, whereNumber: string, whereAtLeast: f32) -> i32 {
+        counted~ Array<string> = [];
+        for instance in instances {
+            guard definition := library.FindDefinition(instance.definitionId) continue;
+            for actionId in Growth:::Learned(instance, definition) {
+                if counted.contains(actionId) {
+                    continue;
+                }
+                if actionType != "" {
+                    guard action := library.FindAction(actionId) continue;
+                    if action.type != actionType {
+                        continue;
+                    }
+                }
+                if whereNumber != "" && instance.Number(`${whereNumber}:${actionId}`) < whereAtLeast {
+                    continue;
+                }
+                counted.add(actionId);
+            }
+        }
+        return counted.length();
+    }
+
+    DistinctOwned :: () -> Array<string> {
+        distinct~ Array<string> = [];
+        for instance in instances {
+            if !distinct.contains(instance.definitionId) {
+                distinct.add(instance.definitionId);
+            }
+        }
+        return distinct;
+    }
+
+    AddStartingItems~: (stacks: Array<ItemStack>) -> void {
+        for stack in stacks {
+            ChangeItem(stack.itemId, stack.count);
+        }
+    }
+}

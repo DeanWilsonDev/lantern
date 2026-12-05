@@ -50,12 +50,52 @@ lantern:::chaosui :: namespace {
     }
 
     /**
-     * The size to draw text at, as a whole-number multiple of the font's 8 pixel glyphs: the style's font size times the UI
-     * scale, divided by 8 and rounded, and at least 1. So 16 px text is drawn at 2 times the glyph size.
+     * The size to draw text at, in multiples of the font's 8 pixel glyphs: the style's font size times the UI scale,
+     * divided by 8 and rounded to the font's scale step, and at least one step. So 16 px text is drawn at 2 times the
+     * glyph size, and 20 px at 2.5 in a TrueType font but 3 in the 8x8 one.
      */
-    TextScale :: (style: Style, scale: f32) -> f32 {
+    TextScale :: (font: lantern:::renderer:::Font*, style: Style, scale: f32) -> f32 {
         pixels: f32 = (style.fontSize ?? DEFAULT_FONT_SIZE) * scale;
-        return Math:::max(Math:::round(pixels / f32(lantern:::renderer:::GLYPH_SIZE)), 1.0f);
+        step: f32 = font->scaleStep;
+        return Math:::max(Math:::round(pixels / f32(lantern:::renderer:::GLYPH_SIZE) / step) * step, step);
+    }
+
+    /**
+     * How big an icon is drawn, in pixels: its `font-size`, so an icon beside text matches it, times the UI scale.
+     */
+    IconSide :: (style: Style, scale: f32) -> f32 {
+        return (style.fontSize ?? DEFAULT_FONT_SIZE) * scale;
+    }
+
+    /** The square an icon node draws in: `IconSide` across, from the top left corner inside its border and padding. */
+    DrawnIconRect :: (style: Style, rect: Rect, scale: f32) -> Rect {
+        border: f32 = style.borderWidth * scale;
+        padding: Insets = style.padding.Scaled(scale);
+        origin: Vec2 = rect.min + Vec2 { x: padding.left + border, y: padding.top + border };
+        side: f32 = IconSide(style, scale);
+        return Rect:::FromSize(origin, Vec2 { x: side, y: side });
+    }
+
+    /** A scroll bar's width, in logical pixels, when the style doesn't set `scrollbar-width`. */
+    DEFAULT_SCROLL_BAR_WIDTH: f32 : 6.0f;
+
+    /** The space between a scroll's children and its bar, in logical pixels. */
+    SCROLL_BAR_GAP: f32 : 6.0f;
+
+    /** The width a scroll keeps at its right for its bar and the gap before it, in screen pixels. */
+    ScrollBarRoom :: (style: Style, scale: f32) -> f32 {
+        return ((style.scrollbarWidth ?? DEFAULT_SCROLL_BAR_WIDTH) + SCROLL_BAR_GAP) * scale;
+    }
+
+    /**
+     * Where a box's children go: its rectangle less its padding and border, and for a scroll less the room for its bar
+     * too. A scroll shows its children only inside this rectangle.
+     */
+    ContentRect :: (isScroll: bool, style: Style, rect: Rect, scale: f32) -> Rect {
+        padding: Insets = style.padding.Scaled(scale);
+        border: f32 = style.borderWidth * scale;
+        barRoom: f32 = isScroll ? ScrollBarRoom(style, scale) : 0.0f;
+        return rect.Inset(padding.left + border, padding.top + border, padding.right + border + barRoom, padding.bottom + border);
     }
 
     /**
@@ -159,6 +199,113 @@ lantern:::chaosui :: namespace {
     }
 
     /**
+     * The narrowest a child may be shrunk to: its `min-width`, or nothing, and never more than it already is.
+     */
+    ShrinkFloor :: (pass: LayoutPass, style: Style, width: f32, container: Vec2) -> f32 {
+        if minimum := pass.Resolve(style.minWidth, container.x) {
+            return Math:::min(minimum, width);
+        }
+        return 0.0f;
+    }
+
+    /**
+     * Gives a row's children less room when together they are wider than the row. The children whose text can wrap or be
+     * cut (CanShrink) give up the overflow in proportion to their widths, as CSS's flex-shrink does, and are measured
+     * again with what is left them; any overflow still left is then taken from each in turn. None is shrunk below its
+     * `min-width`, so a short label such as "Pow 22" can keep whole while a long one beside it is cut. Children that
+     * can't shrink keep their size, so a row of fixed parts still overflows and the overflow check reports it.
+     */
+    ShrinkToFit :: (pass: LayoutPass, nodes: Array<UiNode>, styles: Array<Style>, flow: Array<usize>, sizes: Array<Vec2~>, margins: Array<Insets>, container: Vec2, room: f32) -> void {
+        used~ f32 = 0.0f;
+        shrinkable~ f32 = 0.0f;
+        for position~ usize = 0; position < flow.length(); position++ {
+            used += sizes[position].x + margins[position].Horizontal();
+            if CanShrink(nodes, styles, flow[position]) {
+                shrinkable += sizes[position].x - ShrinkFloor(pass, styles[flow[position]], sizes[position].x, container);
+            }
+        }
+        if used <= room + FIT_TOLERANCE || shrinkable <= 0.0f {
+            return;
+        }
+        overflow: f32 = used - room;
+        for position~ usize = 0; position < flow.length(); position++ {
+            child: usize = flow[position];
+            if !CanShrink(nodes, styles, child) {
+                continue;
+            }
+            floor: f32 = ShrinkFloor(pass, styles[child], sizes[position].x, container);
+            target: f32 = Math:::max(sizes[position].x - overflow * (sizes[position].x - floor) / shrinkable, floor);
+            shrunk: Vec2 = Measure(pass, nodes, styles, child, Vec2 { x: target, y: container.y });
+            if shrunk.x < sizes[position].x {
+                used -= sizes[position].x - shrunk.x;
+                sizes[position] = shrunk;
+            }
+        }
+        for position~ usize = 0; position < flow.length(); position++ {
+            if used <= room + FIT_TOLERANCE {
+                return;
+            }
+            child: usize = flow[position];
+            if !CanShrink(nodes, styles, child) {
+                continue;
+            }
+            others: f32 = used - sizes[position].x;
+            allowed: f32 = Math:::max(room - others, ShrinkFloor(pass, styles[child], sizes[position].x, container));
+            shrunk: Vec2 = Measure(pass, nodes, styles, child, Vec2 { x: allowed, y: container.y });
+            if shrunk.x < sizes[position].x {
+                used -= sizes[position].x - shrunk.x;
+                sizes[position] = shrunk;
+            }
+        }
+    }
+
+    /**
+     * Where an inline's children go: left to right, `gap` apart, starting a new line, `gap` below the last, when the next
+     * child would pass `room`. A child wider than `room` gets a line to itself. Each child is centred in its line's
+     * height. `corners` gets each child's top left corner inside the content box, margins included; the result is the
+     * size the lines take.
+     */
+    FlowInline :: (sizes: Array<Vec2>, margins: Array<Insets>, room: f32, gap: f32, corners: Array<Vec2>!~*) -> Vec2 {
+        lineOf~ Array<usize>! = [];
+        defer delete lineOf;
+        lineHeights~ Array<f32>! = [];
+        defer delete lineHeights;
+        lineTops~ Array<f32>! = [];
+        defer delete lineTops;
+        x~ f32 = 0.0f;
+        y~ f32 = 0.0f;
+        widest~ f32 = 0.0f;
+        lineHeight~ f32 = 0.0f;
+        for position~ usize = 0; position < sizes.length(); position++ {
+            width: f32 = sizes[position].x + margins[position].Horizontal();
+            height: f32 = sizes[position].y + margins[position].Vertical();
+            if x > 0.0f && x + width > room + FIT_TOLERANCE {
+                lineTops.push(y);
+                lineHeights.push(lineHeight);
+                y += lineHeight + gap;
+                x = 0.0f;
+                lineHeight = 0.0f;
+            }
+            corners->push(Vec2 { x: x + margins[position].left, y: margins[position].top });
+            lineOf.push(lineTops.length());
+            widest = Math:::max(widest, x + width);
+            x += width + gap;
+            lineHeight = Math:::max(lineHeight, height);
+        }
+        lineTops.push(y);
+        lineHeights.push(lineHeight);
+        for position~ usize = 0; position < sizes.length(); position++ {
+            line: usize = lineOf[position];
+            height: f32 = sizes[position].y + margins[position].Vertical();
+            corners[position].y += lineTops[line] + (lineHeights[line] - height) / 2.0f;
+        }
+        if sizes.length() == 0 {
+            return Vec2 { x: 0.0f, y: 0.0f };
+        }
+        return Vec2 { x: widest, y: y + lineHeight };
+    }
+
+    /**
      * The size a box wants, given the room its parent offers. A text box is as big as its text. Any other box is as big
      * as its in-flow children along the main direction (plus gaps and margins), and as the biggest of them across it.
      * A fixed width or height overrides. It recurses into the children, so the cost is the size of the tree.
@@ -166,32 +313,77 @@ lantern:::chaosui :: namespace {
     Measure :: (pass: LayoutPass, nodes: Array<UiNode>, styles: Array<Style>, index: usize, container: Vec2) -> Vec2 {
         style: Style = styles[index];
         edges: Edges = pass.EdgesOf(style);
-        edge: Vec2 = Vec2 { x: edges.left + edges.right, y: edges.top + edges.bottom };
+        edge~ Vec2 = Vec2 { x: edges.left + edges.right, y: edges.top + edges.bottom };
         fixedWidth: f32? = pass.Resolve(style.width, container.x);
         fixedHeight: f32? = pass.Resolve(style.height, container.y);
         content~ Vec2 = Vec2 { x: 0.0f, y: 0.0f };
+        isScroll: bool = nodes[index].kind == NodeKind:::Scroll;
+        if isScroll {
+            edge.x += ScrollBarRoom(style, pass.scale);
+        }
         if nodes[index].kind == NodeKind:::Text {
-            content = lantern:::renderer:::MeasureText(pass.font, nodes[index].text, TextScale(style, pass.scale));
+            room~ f32 = fixedWidth ?? container.x;
+            if maximum := pass.Resolve(style.maxWidth, container.x) {
+                room = Math:::min(room, maximum);
+            }
+            textScale: f32 = TextScale(pass.font, style, pass.scale);
+            fitted: string! = FittedText(pass.font, nodes[index].text, style, textScale, Math:::max(room - edge.x, 0.0f));
+            content = lantern:::renderer:::MeasureText(pass.font, fitted, textScale);
+            delete fitted;
+        } else if nodes[index].kind == NodeKind:::Icon {
+            side: f32 = IconSide(style, pass.scale);
+            content = Vec2 { x: side, y: side };
+        } else if nodes[index].kind == NodeKind:::Inline {
+            inner: Vec2 = Vec2 { x: Math:::max(pass.ClampWidth(style, fixedWidth ?? container.x, container) - edge.x, 0.0f), y: Math:::max((fixedHeight ?? container.y) - edge.y, 0.0f) };
+            flow: Array<usize>! = FlowChildren(nodes, styles, index);
+            sizes~ Array<Vec2>! = [];
+            margins~ Array<Insets>! = [];
+            for child in flow {
+                sizes.push(Measure(pass, nodes, styles, child, inner));
+                margins.push(styles[child].margin.Scaled(pass.scale));
+            }
+            corners~ Array<Vec2>! = [];
+            content = FlowInline(sizes, margins, inner.x, style.gap * pass.scale, corners);
+            delete corners;
+            delete sizes;
+            delete margins;
+            delete flow;
         } else {
-            inner: Vec2 = Vec2 { x: Math:::max((fixedWidth ?? container.x) - edge.x, 0.0f), y: Math:::max((fixedHeight ?? container.y) - edge.y, 0.0f) };
+            inner: Vec2 = Vec2 { x: Math:::max(pass.ClampWidth(style, fixedWidth ?? container.x, container) - edge.x, 0.0f), y: Math:::max((fixedHeight ?? container.y) - edge.y, 0.0f) };
             direction: Direction = style.StackDirection();
             main~ f32 = 0.0f;
             cross~ f32 = 0.0f;
             flow: Array<usize>! = FlowChildren(nodes, styles, index);
+            gaps~ f32 = 0.0f;
+            if flow.length() > 1 {
+                gaps = style.gap * pass.scale * f32(flow.length() - 1);
+            }
+            sizes~ Array<Vec2>! = [];
+            margins~ Array<Insets>! = [];
             for child in flow {
-                margin: Insets = styles[child].margin.Scaled(pass.scale);
-                size: Vec2 = Measure(pass, nodes, styles, child, inner) + Vec2 { x: margin.Horizontal(), y: margin.Vertical() };
+                sizes.push(Measure(pass, nodes, styles, child, inner));
+                margins.push(styles[child].margin.Scaled(pass.scale));
+            }
+            if direction == Direction:::Row {
+                ShrinkToFit(pass, nodes, styles, flow, sizes, margins, inner, inner.x - gaps);
+            }
+            for position~ usize = 0; position < flow.length(); position++ {
+                size: Vec2 = sizes[position] + Vec2 { x: margins[position].Horizontal(), y: margins[position].Vertical() };
                 main += MainOf(size, direction);
                 cross = Math:::max(cross, CrossOf(size, direction));
             }
-            if flow.length() > 1 {
-                main += style.gap * pass.scale * f32(flow.length() - 1);
-            }
+            main += gaps;
+            delete sizes;
+            delete margins;
             delete flow;
             content = FromMainCross(main, cross, direction);
         }
         width: f32 = pass.ClampWidth(style, fixedWidth ?? (content.x + edge.x), container);
-        height: f32 = Math:::max(fixedHeight ?? (content.y + edge.y), 0.0f);
+        natural~ f32 = content.y + edge.y;
+        if isScroll {
+            natural = Math:::min(natural, container.y);
+        }
+        height: f32 = Math:::max(fixedHeight ?? natural, 0.0f);
         return Vec2 { x: width, y: height };
     }
 
@@ -225,11 +417,15 @@ lantern:::chaosui :: namespace {
         rects[index] = rect;
         style: Style = styles[index];
         border: f32 = style.borderWidth * pass.scale;
-        edges: Edges = pass.EdgesOf(style);
-        content: Rect = rect.Inset(edges.left, edges.top, edges.right, edges.bottom);
+        isScroll: bool = nodes[index].kind == NodeKind:::Scroll;
+        content: Rect = ContentRect(nodes[index].kind == NodeKind:::Scroll, style, rect, pass.scale);
         childContaining~ Rect = containing;
         if style.position != Position:::Static {
             childContaining = rect.Inset(border, border, border, border);
+        }
+        if nodes[index].kind == NodeKind:::Inline {
+            ArrangeInline(pass, nodes, styles, rects, index, content, childContaining);
+            return;
         }
         direction: Direction = style.StackDirection();
         flow: Array<usize>! = FlowChildren(nodes, styles, index);
@@ -252,8 +448,11 @@ lantern:::chaosui :: namespace {
             margins.push(styles[child].margin.Scaled(pass.scale));
             totalGrow += styles[child].flexGrow;
         }
+        if direction == Direction:::Row {
+            ShrinkToFit(pass, nodes, styles, flow, sizes, margins, contentSize, contentMain - gaps);
+        }
         free~ f32 = 0.0f;
-        if totalGrow > 0.0f {
+        if !isScroll && totalGrow > 0.0f {
             fixed~ f32 = 0.0f;
             for position~ usize = 0; position < flow.length(); position++ {
                 if styles[flow[position]].flexGrow <= 0.0f {
@@ -268,26 +467,28 @@ lantern:::chaosui :: namespace {
                     sizes[position] = FromMainCross(main, CrossOf(sizes[position], direction), direction);
                 }
             }
-        } else {
+        } else if !isScroll {
             used~ f32 = 0.0f;
             for position~ usize = 0; position < flow.length(); position++ {
                 used += MainOf(sizes[position], direction) + MarginMain(margins[position], direction);
             }
             free = Math:::max(contentMain - used - gaps, 0.0f);
         }
-        cursor~ f32 = 0.0f;
+        cursor~ f32 = isScroll ? -nodes[index].scrollOffset : 0.0f;
         between~ f32 = 0.0f;
-        when style.justifyContent {
-            Justify:::Start -> { },
-            Justify:::Center -> {
-                cursor = free / 2.0f;
-            },
-            Justify:::End -> {
-                cursor = free;
-            },
-            Justify:::SpaceBetween -> {
-                if flow.length() > 1 {
-                    between = free / f32(flow.length() - 1);
+        if !isScroll {
+            when style.justifyContent {
+                Justify:::Start -> { },
+                Justify:::Center -> {
+                    cursor = free / 2.0f;
+                },
+                Justify:::End -> {
+                    cursor = free;
+                },
+                Justify:::SpaceBetween -> {
+                    if flow.length() > 1 {
+                        between = free / f32(flow.length() - 1);
+                    }
                 }
             }
         }
@@ -334,6 +535,40 @@ lantern:::chaosui :: namespace {
             }
             Arrange(pass, nodes, styles, rects, child, childRect, childContaining);
             cursor += marginMainStart + main + marginMainEnd + gap + between;
+        }
+        positioned: Array<usize>! = PositionedChildren(nodes, styles, index);
+        for child in positioned {
+            PlacePositioned(pass, nodes, styles, rects, child, childContaining, content.min);
+        }
+        delete positioned;
+    }
+
+    /**
+     * Places an inline's children where `FlowInline` puts them, each at its own measured size, then its out-of-flow
+     * children.
+     */
+    ArrangeInline :: (pass: LayoutPass, nodes: Array<UiNode>, styles: Array<Style>, rects: Array<Rect~>, index: usize, content: Rect, childContaining: Rect) -> void {
+        contentSize: Vec2 = content.Size();
+        flow: Array<usize>! = FlowChildren(nodes, styles, index);
+        defer delete flow;
+        sizes~ Array<Vec2>! = [];
+        defer delete sizes;
+        margins~ Array<Insets>! = [];
+        defer delete margins;
+        for child in flow {
+            sizes.push(Measure(pass, nodes, styles, child, contentSize));
+            margins.push(styles[child].margin.Scaled(pass.scale));
+        }
+        corners~ Array<Vec2>! = [];
+        defer delete corners;
+        FlowInline(sizes, margins, contentSize.x, styles[index].gap * pass.scale, corners);
+        for position~ usize = 0; position < flow.length(); position++ {
+            child: usize = flow[position];
+            childRect~ Rect = Rect:::FromSize(content.min + corners[position], sizes[position]);
+            if styles[child].position == Position:::Relative || styles[child].position == Position:::Sticky {
+                childRect = Nudged(pass, styles[child], childRect, contentSize);
+            }
+            Arrange(pass, nodes, styles, rects, child, childRect, childContaining);
         }
         positioned: Array<usize>! = PositionedChildren(nodes, styles, index);
         for child in positioned {

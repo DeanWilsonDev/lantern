@@ -1,0 +1,120 @@
+// Lexifera's assets/icons.png and icons.json are what the engine bakes from its icons/ folder right now: every
+// PNG side by side, named by its path without `.png`. The game reads only the bake, so a stale one would show old or
+// missing icons. LANTERN_UPDATE_BAKED_CONTENT=1 rewrites the committed files. An index written by another bake than the
+// picture beside it is refused.
+lantern :: import lantern;
+
+LEXIFERA_GAME: string : "../games/lexifera";
+LEXIFERA_ASSETS: string : "../games/lexifera/assets";
+COMMITTED_INDEX: string : "../games/lexifera/assets/icons.json";
+
+main :: () -> i32 {
+    updateRequested: string!? = environmentVariable("LANTERN_UPDATE_BAKED_CONTENT");
+    defer delete updateRequested;
+    if request := updateRequested {
+        if request == "1" {
+            when lantern:::icons:::BakeGameIcons(LEXIFERA_GAME, LEXIFERA_ASSETS) {
+                Result:::Ok(changed) -> { },
+                Result:::Err(message) -> {
+                    print(`could not rebake the icons: ${message}`);
+                    delete message;
+                    return 1;
+                }
+            }
+        }
+    }
+    when lantern:::icons:::GameIconSheet(LEXIFERA_GAME) {
+        Result:::Err(message) -> {
+            print(`Lexifera's icons don't bake: ${message}`);
+            delete message;
+            return 1;
+        },
+        Result:::Ok(sheet) -> {
+            defer delete sheet;
+            pictureBytes: Array<u8>! = sheet->pixels->ToPngBytes();
+            defer delete pictureBytes;
+            index: string! = lantern:::icons:::IconIndexText(sheet, lantern:::icons:::PictureHash(pictureBytes));
+            defer delete index;
+            assert(index.contains("\"name\": \"coin\""), "a game icon is named by its file");
+            assert(index.contains("\"name\": \"german/essen\""), "an icon in a folder is named by its path");
+            committedIndex: string!? = tryReadTextFile(COMMITTED_INDEX);
+            defer delete committedIndex;
+            assert(committedIndex != null, "the committed index is readable");
+            guard committedText := committedIndex return 1;
+            if index != committedText {
+                print("games/lexifera/assets/icons.json is stale: run this test with LANTERN_UPDATE_BAKED_CONTENT=1");
+            }
+            assert(index == committedText, "the committed index matches the icon files");
+            when lantern:::icons:::LoadBakedIcons(LEXIFERA_ASSETS) {
+                Result:::Err(message) -> {
+                    print(`the committed icons don't load: ${message}`);
+                    delete message;
+                    return 1;
+                },
+                Result:::Ok(loaded) -> {
+                    assert(loaded->names.length() == sheet->names.length(), "every icon loads back from the bake");
+                    samePixels~ bool = loaded->pixels->rgba8.length() == sheet->pixels->rgba8.length();
+                    for byteIndex~ usize = 0; samePixels && byteIndex < sheet->pixels->rgba8.length(); byteIndex += 1 {
+                        samePixels = loaded->pixels->rgba8[byteIndex] == sheet->pixels->rgba8[byteIndex];
+                    }
+                    if !samePixels {
+                        print("games/lexifera/assets/icons.png is stale: run this test with LANTERN_UPDATE_BAKED_CONTENT=1");
+                    }
+                    assert(samePixels, "the committed picture matches the icon files");
+                    delete loaded;
+                }
+            }
+        }
+    }
+    otherPixels := new lantern:::renderer:::TextureData(256, 64, lantern:::renderer:::TextureFilter:::Nearest, lantern:::renderer:::TextureWrap:::Clamp);
+    for byteIndex~ u32 = 0; byteIndex < 256 * 64 * 4; byteIndex += 1 {
+        otherPixels->rgba8.push(255);
+    }
+    stalePicture: Array<u8>! = otherPixels->ToPngBytes();
+    delete otherPixels;
+    when createDirectories("build") {
+        Result:::Ok(created) -> { },
+        Result:::Err(error) -> {
+            print(`can't make build/: ${error.message()}`);
+            delete error;
+            delete stalePicture;
+            return 1;
+        }
+    }
+    pictureWritten: bool = lantern:::core:::WriteBytes("build/icons.png", stalePicture);
+    delete stalePicture;
+    if !pictureWritten {
+        print("can't write build/icons.png");
+        return 1;
+    }
+    committedForMismatch: string!? = tryReadTextFile(COMMITTED_INDEX);
+    indexWritten~ bool = false;
+    if text := committedForMismatch {
+        when writeTextFile("build/icons.json", text) {
+            Result:::Ok(written) -> {
+                indexWritten = true;
+            },
+            Result:::Err(error) -> {
+                print(`can't write build/icons.json: ${error.message()}`);
+                delete error;
+            }
+        }
+    }
+    delete committedForMismatch;
+    if !indexWritten {
+        print("can't copy the committed icon index into build/");
+        return 1;
+    }
+    when lantern:::icons:::LoadBakedIcons("build") {
+        Result:::Err(message) -> {
+            assert(message.contains("was not written with"), "an index from another bake than the picture is refused");
+            delete message;
+        },
+        Result:::Ok(loaded) -> {
+            assert(false, "an index from another bake than the picture is refused");
+            delete loaded;
+        }
+    }
+    print("the committed baked icons match the icon files");
+    return 0;
+}

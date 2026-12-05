@@ -10,7 +10,8 @@
 //   scene pass     lit meshes -> `hdrTexture`, and each pixel's normal and roughness -> `surfaceTexture`   (GpuRenderer.RecordFrame)
 //   reflections    `hdrTexture` + depth + `surfaceTexture` -> `reflectedTexture`, the scene with reflections   (GpuReflections.nox)
 //   bloom passes   the scene (`reflectedTexture` when reflections are on, else `hdrTexture`) -> level 0 -> ... -> level 4, then back up   (RecordBloom)
-//   composite      the scene + level 0 -> the screen: exposure, tone mapping, sRGB            (RecordComposite)
+//   composite      the scene + level 0 -> the screen: exposure, tone mapping, sRGB, and ink outlines from depth,
+//                  `surfaceTexture` and `hdrTexture`'s alpha when a game turns them on      (RecordComposite)
 //   ambient occ.   the scene's depth -> `occlusionRaw` -> `occlusionBlurred`, read by the composite            (RecordAmbientOcclusion)
 //   anti-alias     with anti-aliasing on, the composite writes `ldrTexture` and FXAA smooths it onto the screen  (RecordAntiAlias)
 //   overlay pass   debug lines, HUD and menus on top of the screen image, untouched by any of it  (GpuRenderer)
@@ -270,16 +271,21 @@ lantern:::gpu :: namespace {
             }
             occlusionTexture: raw Sdl:::SDL_GPUTexture~* = occlusionDrawn ? targets->occlusionBlurred : sceneTexture;
             occlusionFlag: f32 = occlusionDrawn ? 1.0f : 0.0f;
-            settings := PackCompositeUniforms(renderWorld, aspect, [post.exposure, glowStrength, toneMappingFlag, encodeFlag], occlusionFlag);
-            PushFragmentUniforms(commandBuffer, 0, reinterpret<u8>(settings), 464);
-            bindings: Sdl:::SDL_GPUTextureSamplerBinding[4] = [
+            settings := PackCompositeUniforms(renderWorld, aspect, [post.exposure, glowStrength, toneMappingFlag, encodeFlag], occlusionFlag, targets->height);
+            PushFragmentUniforms(commandBuffer, 0, reinterpret<u8>(settings), 576);
+            inkDrawn: bool = InkOutlinesDrawn(renderWorld);
+            surfaceTexture: raw Sdl:::SDL_GPUTexture~* = inkDrawn ? targets->surfaceTexture : sceneTexture;
+            inkWeightTexture: raw Sdl:::SDL_GPUTexture~* = inkDrawn ? targets->hdrTexture : sceneTexture;
+            bindings: Sdl:::SDL_GPUTextureSamplerBinding[6] = [
                 Sdl:::SDL_GPUTextureSamplerBinding { texture: sceneTexture, sampler: samplers->linearClamp },
                 Sdl:::SDL_GPUTextureSamplerBinding { texture: glowTexture, sampler: samplers->linearClamp },
                 Sdl:::SDL_GPUTextureSamplerBinding { texture: occlusionTexture, sampler: samplers->linearClamp },
-                Sdl:::SDL_GPUTextureSamplerBinding { texture: depthTexture, sampler: samplers->nearestClamp }
+                Sdl:::SDL_GPUTextureSamplerBinding { texture: depthTexture, sampler: samplers->nearestClamp },
+                Sdl:::SDL_GPUTextureSamplerBinding { texture: surfaceTexture, sampler: samplers->nearestClamp },
+                Sdl:::SDL_GPUTextureSamplerBinding { texture: inkWeightTexture, sampler: samplers->nearestClamp }
             ];
             firstBinding: Sdl:::SDL_GPUTextureSamplerBinding* = reinterpret<Sdl:::SDL_GPUTextureSamplerBinding>(bindings);
-            Sdl:::SDL_BindGPUFragmentSamplers(pass, 0, firstBinding, 4);
+            Sdl:::SDL_BindGPUFragmentSamplers(pass, 0, firstBinding, 6);
             Sdl:::SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
             Sdl:::SDL_EndGPURenderPass(pass);
         }

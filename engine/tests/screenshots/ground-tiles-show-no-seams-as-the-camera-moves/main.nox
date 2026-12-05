@@ -1,0 +1,115 @@
+// Rows of ground drawn the way Lexifera draws them, a flat tile top with a box under it that stops short of the top,
+// show no dark line along the edges between tiles wherever the camera stands. A box's side meeting the next tile's top
+// on the same edge shows through as a one-pixel line whenever that edge falls on a row of pixels. Skips off the software
+// renderer.
+lantern :: import lantern;
+
+TILE_TOP_PATH: string : "../games/lexifera/assets/models/tile-top.glb";
+BODY_GAP: f32 : 0.02f;
+CAMERA_STEPS: i32 : 48;
+CAMERA_STEP_METRES: f32 : 0.0123f;
+SHORTEST_LINE_PIXELS: u32 : 40;
+LINE_CONTRAST: i32 : 15;
+
+Brightness :: (image: lantern:::renderer:::TextureData*, x: u32, y: u32) -> i32 {
+    start: u32 = (y * image->width + x) * u32(4);
+    return i32(image->rgba8[start]) + i32(image->rgba8[start + u32(1)]) + i32(image->rgba8[start + u32(2)]);
+}
+
+LongestDarkLine :: (image: lantern:::renderer:::TextureData*) -> u32 {
+    longest~ u32 = 0;
+    for y~ u32 = u32(1); y < image->height - u32(1); y++ {
+        run~ u32 = 0;
+        for x~ u32 = u32(0); x < image->width; x++ {
+            here := Brightness(image, x, y);
+            above := Brightness(image, x, y - u32(1));
+            below := Brightness(image, x, y + u32(1));
+            sameAboveAndBelow := above - below < LINE_CONTRAST && below - above < LINE_CONTRAST;
+            darkerThanBoth := here < above - LINE_CONTRAST && here < below - LINE_CONTRAST;
+            run = sameAboveAndBelow && darkerThanBoth ? run + u32(1) : u32(0);
+            if run > longest {
+                longest = run;
+            }
+        }
+    }
+    return longest;
+}
+
+DrawGroundRun :: (world: lantern:::renderer:::RenderWorld~*, tileTop: lantern:::core:::Handle<lantern:::renderer:::MeshTag>, cube: lantern:::core:::Handle<lantern:::renderer:::MeshTag>, row: f32, fromX: f32, toX: f32, top: f32) -> void {
+    grass := lantern:::core:::Color:::Rgb(0.45f, 0.7f, 0.3f);
+    earth := lantern:::core:::Color:::Rgb(0.42f, 0.38f, 0.3f);
+    length: f32 = toX - fromX + 1.0f;
+    centreX: f32 = (fromX + toX) * 0.5f;
+    world->Draw(tileTop, null, lantern:::core:::MatrixFromScaleRotationTranslation(Vec3 { x: length, y: 1.0f, z: 1.0f }, Quaternion { }, Vec3 { x: centreX, y: top, z: row }), grass);
+    bodyTop: f32 = top - BODY_GAP;
+    bottom: f32 = -0.12f;
+    world->Draw(cube, null, lantern:::core:::MatrixFromScaleRotationTranslation(Vec3 { x: length, y: bodyTop - bottom, z: 1.0f }, Quaternion { }, Vec3 { x: centreX, y: (bodyTop + bottom) * 0.5f, z: row }), earth);
+}
+
+DrawGround :: (world: lantern:::renderer:::RenderWorld~*, tileTop: lantern:::core:::Handle<lantern:::renderer:::MeshTag>, cube: lantern:::core:::Handle<lantern:::renderer:::MeshTag>) -> void {
+    for row~ i32 = 8; row < 34; row++ {
+        DrawGroundRun(world, tileTop, cube, f32(row), -12.0f, 3.0f, row % 3 == 0 ? 0.25f : 0.0f);
+        DrawGroundRun(world, tileTop, cube, f32(row), 4.0f, 9.0f, row % 4 == 1 ? 0.25f : 0.0f);
+        DrawGroundRun(world, tileTop, cube, f32(row), 10.0f, 34.0f, 0.0f);
+    }
+}
+
+main :: () -> i32 {
+    if lantern:::screenshots:::ReadyToCompare("ground seams") {
+        created := lantern:::gpu:::GpuRenderer:::CreateOffscreen(lantern:::gpu:::GpuOptions { debugEnabled: false, vsync: false });
+        when created! {
+            Result:::Ok(renderer) -> {
+                defer delete renderer;
+                cubeData := lantern:::renderer:::Cube(1.0f);
+                defer delete cubeData;
+                cube := lantern:::screenshots:::UploadMesh(renderer, cubeData);
+                when lantern:::renderer:::LoadGltfMesh(TILE_TOP_PATH) {
+                    Result:::Ok(tileTopData) -> {
+                        tileTop := lantern:::screenshots:::UploadMesh(renderer, tileTopData);
+                        delete tileTopData;
+                        for step~ i32 = 0; step < CAMERA_STEPS; step++ {
+                            world := new lantern:::renderer:::RenderWorld();
+                            defer delete world;
+                            lantern:::screenshots:::PlainFrame(world);
+                            world->light.direction = lantern:::core:::Normalize3(Vec3 { x: -0.4f, y: -1.0f, z: -0.55f });
+                            world->light.color = lantern:::core:::Color:::Rgb(1.0f, 0.95f, 0.9f);
+                            world->light.ambient = lantern:::core:::Color:::Rgb(0.3f, 0.3f, 0.32f);
+                            world->light.castsShadows = false;
+                            world->clearColor = lantern:::core:::Color:::Rgb(1.0f, 1.0f, 1.0f);
+                            focus := Vec3 { x: 10.89f + f32(step) * CAMERA_STEP_METRES * 0.7f, y: 0.0f, z: 20.27f + f32(step) * CAMERA_STEP_METRES };
+                            world->camera = lantern:::renderer:::Camera:::LookAt(focus + Vec3 { x: 0.0f, y: 11.0f, z: 8.0f }, focus);
+                            world->camera.verticalFieldOfViewRadians = 50.0f * (3.14159265f / 180.0f);
+                            DrawGround(world, tileTop, cube);
+                            when renderer->Capture(world, u32(1280), u32(720)) {
+                                Result:::Ok(image) -> {
+                                    longest := LongestDarkLine(image);
+                                    if longest >= SHORTEST_LINE_PIXELS {
+                                        print(`camera step ${step}: a dark line ${longest} pixels long`);
+                                    }
+                                    assert(longest < SHORTEST_LINE_PIXELS, "no dark line runs along a ground edge");
+                                    delete image;
+                                },
+                                Result:::Err(message) -> {
+                                    print(message);
+                                    delete message;
+                                    assert(false, "the ground renders");
+                                }
+                            }
+                        }
+                    },
+                    Result:::Err(message) -> {
+                        print(message);
+                        delete message;
+                        assert(false, "the tile top model loads");
+                    }
+                }
+            },
+            Result:::Err(message) -> {
+                lantern:::gputest:::Skip(message);
+                delete message;
+            }
+        }
+    }
+    print("ground tiles show no seams as the camera moves");
+    return 0;
+}
