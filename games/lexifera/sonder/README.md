@@ -39,16 +39,17 @@ game so it can later move out and be rewritten in Nox as an engine system.
 4. `AdvanceDayPart`, `AdvanceDayParts` or `AdvanceTo` (sleep until morning) when the game's clock moves on, and
    `EnterArea` when the player changes area. People follow their schedules: `AreaNow`, `TaskNow` and `PeopleIn` say
    who is where, and `WillStopFor` whether someone would stop what they're doing to talk. After changing someone's
-   schedule, call `ScheduleChanged` with their id.
-5. Read how someone feels with `EdgeBetween` (its `kind`, `familiarity` and `affinity` say how close two people are),
+   schedule, call `ScheduleChanged` with their id. A task that `teaches` a language counts as a class: a person with
+   `languageGrowth` gets better at it session by session (`LanguagesNow` reads where they are today).
+5. Read how someone feels with `EdgeBetween` (its `kind`, `familiarity` and `affinity` say how close two people are, and
+   `firstRealConversationDayPart` when they first talked properly),
    and what their relationship could become with `EligibleKinds`. `ChangeKind` is the moment it does.
 
 ## What isn't here yet
 
-The game using any of it (the clock in the save, activities that move it, people standing where their task says),
-people learning languages on their own (P4), allies (P5), attraction and
-preferences (P6), the background and warming-up tiers, propagation between towns, and saving. The plan is
-`games/lexifera/docs/technical-plan-schatten-and-sonder.md`.
+The game using any of it (the clock in the save, activities that move it, people standing where their task says, the
+classmates and their classes), allies (P5), attraction and preferences (P6), the background and warming-up tiers,
+propagation between towns, and saving. The plan is `games/lexifera/docs/technical-plan-schatten-and-sonder.md`.
 
 ## Tests
 

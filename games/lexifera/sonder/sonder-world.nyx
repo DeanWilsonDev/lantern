@@ -1,6 +1,7 @@
 ConversationTier :: import ConversationTier;
 InteractionEvent :: import InteractionEvent;
 InteractionKind :: import InteractionKind;
+LanguageGrowth :: import LanguageGrowth;
 LanguageLevel :: import LanguageLevel;
 Math :: import standard:::Math;
 PersonalityProfile :: import PersonalityProfile;
@@ -36,6 +37,8 @@ SonderTime :: import SonderTime;
 // - `conversationTiers`: what the shared language opens (see ConversationTier). `familiarityCeilingWithoutTier` is how
 //   well two people can know each other when they share too little language for even the first tier.
 // - `relaxRatePerDayPart`: how fast feelings fade without contact, for a person in the middle of the routine scale.
+// - `realConversationTier`: which of the conversation tiers counts as talking properly, beyond small talk, for marking
+//   the first real conversation between two people. 1 is the second tier.
 // - `playerId` and `playerLanguages`: who the player is and what they speak. The game updates the languages as the
 //   player learns.
 SonderWorld :: class {
@@ -45,11 +48,13 @@ public:
     conversationTiers~ Array<ConversationTier> = [];
     familiarityCeilingWithoutTier~ f32 = 0.1f;
     relaxRatePerDayPart~ f32 = 0.01f;
+    realConversationTier~ i32 = 1;
     playerId~ string = "player";
     playerLanguages~ Array<LanguageLevel> = [];
     people~ Dictionary<string, SonderPerson> = {};
     whereabouts~ Dictionary<string, Array<string>> = {};
     placedAreas~ Dictionary<string, Array<string>> = {};
+    placedTeaching~ Dictionary<string, Array<string>> = {};
     whereaboutsSlots~ i32 = 0;
     activeIds~ Array<string> = [];
     playerAreaId~ string = "";
@@ -171,13 +176,20 @@ public:
         return pull >= resistance;
     }
 
-    // Brings one person up to the clock: every part of the day they missed, in one step.
+    // Brings one person up to the clock: every part of the day they missed, in one step. Their feelings fade, and their
+    // languages grow by the classes they went to in the meantime.
     CatchUp~: (person~ SonderPerson) -> void {
         missed := dayPart - person.lastSimulatedDayPart;
         guard missed > 0 return;
         rate := SonderEdges:::RelaxRate(relaxRatePerDayPart, ProfileOf(person));
         for fading~ RelationshipEdge in person.outgoing.values() {
             SonderEdges:::Relax(fading, missed, rate);
+        }
+        if person.languageGrowth.length() > 0 {
+            WorkOutWhereabouts();
+            for growth in person.languageGrowth {
+                Grow(person, growth, SessionsBetween(person.id, growth.language, person.lastSimulatedDayPart, dayPart));
+            }
         }
         person.lastSimulatedDayPart = dayPart;
     }
@@ -193,6 +205,8 @@ public:
         if stamped.dayPart < 0 {
             stamped.dayPart = dayPart;
         }
+        CatchUpId(stamped.target);
+        CatchUpId(stamped.instigator);
         moved~ bool = false;
         if people.containsKey(stamped.target) {
             Feel(stamped.target, stamped.instigator, stamped);
@@ -212,6 +226,13 @@ public:
         CatchUp(person);
         guard person.outgoing.containsKey(toId) return null;
         return person.outgoing[toId];
+    }
+
+    // Someone's languages as they are today, caught up first.
+    LanguagesNow~: (id: string) -> Array<LanguageLevel> {
+        guard people.containsKey(id) return [];
+        CatchUpId(id);
+        return people[id].languages;
     }
 
     // How well two people (either may be the player) can talk to each other: see SonderLanguages:::SharedLevel.
@@ -257,6 +278,7 @@ public:
     // falling out, the language they share opens it. Being eligible changes nothing; the game picks the moment.
     EligibleKinds~: (fromId: string, toId: string) -> Array<RelationshipKind> {
         eligible~ Array<RelationshipKind> = [];
+        CatchUpId(toId);
         found := EdgeBetween(fromId, toId);
         guard edge := found return eligible;
         shared := SharedLevelBetween(fromId, toId);
@@ -288,8 +310,11 @@ public:
             receiver.outgoing[otherId] = created;
         }
         edge ~= receiver.outgoing[otherId];
-        ceiling := FamiliarityCeiling(SharedLevelBetween(receiverId, otherId));
-        SonderEdges:::Mutate(edge, event, ProfileOf(receiver), ceiling);
+        shared := SharedLevelBetween(receiverId, otherId);
+        SonderEdges:::Mutate(edge, event, ProfileOf(receiver), FamiliarityCeiling(shared));
+        if edge.firstRealConversationDayPart < 0 && IsRealConversation(event, shared) {
+            edge.firstRealConversationDayPart = event.dayPart;
+        }
     }
 
     // The personality Sonder weighs a person's reactions by: their own, or the neutral one for everybody when the game
@@ -319,9 +344,14 @@ public:
         }
     }
 
+    // The index of the task someone is doing at this part of the week, or -1 when they're at home.
+    TaskIndexAt :: (person: SonderPerson, weekday: i32, partOfDay: i32) -> i32 {
+        guard flags.enableSchedulerSystem return -1;
+        return SonderSchedules:::TaskIndexAt(person.schedule, weekday, partOfDay);
+    }
+
     AreaAt :: (person: SonderPerson, weekday: i32, partOfDay: i32) -> string {
-        guard flags.enableSchedulerSystem return person.homeAreaId;
-        index := SonderSchedules:::TaskIndexAt(person.schedule, weekday, partOfDay);
+        index := TaskIndexAt(person, weekday, partOfDay);
         guard index >= 0 return person.homeAreaId;
         return person.schedule[index].areaId;
     }
@@ -336,6 +366,7 @@ public:
         guard whereaboutsSlots != SonderTime:::SlotsPerWeek(calendar) return;
         whereabouts = {};
         placedAreas = {};
+        placedTeaching = {};
         whereaboutsSlots = SonderTime:::SlotsPerWeek(calendar);
         for person in people.values() {
             Place(person);
@@ -346,9 +377,17 @@ public:
     Place~: (person: SonderPerson) -> void {
         parts := SonderTime:::PartsPerDay(calendar);
         areas~ Array<string> = [];
+        teaching~ Array<string> = [];
         for slot~ i32 = 0; slot < whereaboutsSlots; slot++ {
-            areaId := AreaAt(person, slot / parts, slot % parts);
+            index := TaskIndexAt(person, slot / parts, slot % parts);
+            areaId~ string = person.homeAreaId;
+            taught~ string = "";
+            if index >= 0 {
+                areaId = person.schedule[index].areaId;
+                taught = person.schedule[index].teaches;
+            }
             areas.add(areaId);
+            teaching.add(taught);
             key := WhereaboutsKey(slot, areaId);
             present~ Array<string> = [];
             if whereabouts.containsKey(key) {
@@ -358,6 +397,7 @@ public:
             whereabouts[key] = present;
         }
         placedAreas[person.id] = areas;
+        placedTeaching[person.id] = teaching;
     }
 
     Unplace~: (id: string) -> void {
@@ -372,5 +412,59 @@ public:
             }
         }
         placedAreas.remove(id);
+        placedTeaching.remove(id);
+    }
+
+    CatchUpId~: (id: string) -> void {
+        guard people.containsKey(id) return;
+        person ~= people[id];
+        CatchUp(person);
+    }
+
+    // How many sessions of `language` someone's schedule held in the parts of the day from `from` up to (not
+    // including) `to`: whole weeks at once, then the parts left over one by one, so even a long absence is a few steps.
+    SessionsBetween :: (id: string, language: string, from: i64, to: i64) -> i32 {
+        guard to > from && placedTeaching.containsKey(id) return 0;
+        teaching := placedTeaching[id];
+        week := i64(teaching.length());
+        guard week > 0 return 0;
+        perWeek~ i32 = 0;
+        for taught in teaching {
+            if taught == language {
+                perWeek += 1;
+            }
+        }
+        weeks := (to - from) / week;
+        sessions~ i32 = i32(weeks) * perWeek;
+        for part~ i64 = from + weeks * week; part < to; part++ {
+            if teaching[SonderTime:::SlotOfWeek(part, calendar)] == language {
+                sessions += 1;
+            }
+        }
+        return sessions;
+    }
+
+    // Adds sessions towards a language, raising its level a step for every `sessionsPerStep`, up to the cap.
+    Grow~: (person~ SonderPerson, growth: LanguageGrowth, sessions: i32) -> void {
+        guard sessions > 0 && growth.sessionsPerStep > 0 return;
+        carried~ i32 = 0;
+        if person.sessionsTowardNextStep.containsKey(growth.language) {
+            carried = person.sessionsTowardNextStep[growth.language];
+        }
+        total := carried + sessions;
+        level := SonderLanguages:::LevelIn(person.languages, growth.language);
+        raised := Math:::min(level + total / growth.sessionsPerStep, Math:::max(growth.cap, level));
+        person.sessionsTowardNextStep[growth.language] = total % growth.sessionsPerStep;
+        if raised != level {
+            person.languages = SonderLanguages:::WithLevel(person.languages, growth.language, raised);
+        }
+    }
+
+    // A conversation counts as real when it went well enough (intensity at least a half) at a shared level that opens
+    // the real-conversation tier.
+    IsRealConversation :: (event: InteractionEvent, sharedLevel: i32) -> bool {
+        guard event.kind == InteractionKind:::Conversation && event.intensity >= 0.5f return false;
+        guard realConversationTier >= 0 && realConversationTier < conversationTiers.length() return false;
+        return sharedLevel >= conversationTiers[realConversationTier].minimumSharedLevel;
     }
 }

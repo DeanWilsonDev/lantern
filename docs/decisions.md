@@ -5049,9 +5049,30 @@ with weekdays; real days keep driving reviews.
   importance), the task's weighed by `0.5 + stabilityNeed`; a social interruption is weighed by
   `0.5 + relationshipPriority` and by `1 + affinity` towards the one asking. Someone at home always stops, and nothing
   holds against priority 1.
-- **Timing.** The budget test gives all 300 people a week. On the four-core cloud machine: a part of the day 1.6 ms
-  (budget 4), one schedule changing 0.7 ms (budget 2), everyone's week worked out from nothing 93 ms (budget 200; once,
-  as a game starts, and Lexifera's cast is tens of people, not hundreds).
+- **Timing.** The budget test gives all 300 people a week (a third of them in classes, see D-449). On the four-core
+  cloud machine: a part of the day 1.9 ms (budget 4), arriving after a week 3.0 ms (6), 100 events 9.0 ms (16), one
+  schedule changing 0.7 ms (budget 2), everyone's week worked out from nothing 99 ms (budget 200; once, as a game
+  starts, and Lexifera's cast is tens of people, not hundreds).
 
 **Why:** schedules are what make people feel like they have lives, and reading them from a table keeps a part of the
 day as cheap as before. Not reviewed by Dean: the interruption weights and the default calendar names.
+
+## D-449: People learn languages on their own, and the first real conversation is marked
+
+Slice P4's core, with no game changes (the classmates and the classes the player attends come with the schools feature
+and P2). Story `p4-classmates-who-learn-alongside-you`. From Dean's Tokyo example: classmates who share only the
+language being learned can only get as close as the weaker speaker allows, and you may have to wait for them.
+
+- **Growth from classes.** A `ScheduledTask` can `teach` a language; each part of the week it covers is a session.
+  A person's `LanguageGrowth` raises that language one step every `sessionsPerStep` sessions, up to `cap`, keeping the
+  sessions left over. It happens whatever the player does.
+- **Caught up like everything else.** Sessions are counted when a person is caught up: whole weeks at once from where
+  their week was placed, then the leftover parts one by one, so a classmate followed every part of the day and one
+  caught up after weeks away end at the same level. `LanguagesNow` reads someone's languages caught up; `Fire` and
+  `EligibleKinds` catch both people up before comparing their languages.
+- **The first real conversation.** An edge records `firstRealConversationDayPart`, once: the first conversation at
+  intensity 0.5 or more when the shared level opens the world's `realConversationTier` (the second tier by default,
+  past small talk).
+
+**Why:** everyone having their own progress is what makes waiting for a classmate, and the first proper talk with
+them, a moment. Not reviewed by Dean: sessions per step, the intensity for a real conversation, and which tier counts.
