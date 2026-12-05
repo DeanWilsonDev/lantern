@@ -5137,8 +5137,9 @@ is still open.
   order. A sign's new `dialogId` makes a tile usable (its `text` is then the hint), and the shelf's dialog runs the new
   `keepsakes` effect, which tells each keepsake owned on a page of its own.
 - **Resting restores Fassung.** The bed's dialog runs the new `rest` effect: `LexiferaGame.RestoreFassung`, then home
-  is where the player wakes after a lost fight. Fassung is the Schatten's health and doesn't exist yet, so today
-  `RestoreFassung` heals the team; it is the one seam the Schatten work changes.
+  is where the player wakes after a lost fight. Fassung is the Schatten's health (the pack's `healthName`, D-445), so
+  `RestoreFassung` heals the party, which in the German pack is the self alone; it is the one seam a later Fassung of
+  its own changes.
 - `LEXIFERA_COINS` gives coins for tests and screenshots.
 
 **Why:** the home makes the move real, and keepsakes from the whole journey give it a reason to come back to. Not
