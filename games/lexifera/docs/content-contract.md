@@ -300,11 +300,11 @@ every scene before it as seen (flags `rival:<id>`). The content check lists a sc
 placeholder text.
 
 Someone with `teaches` offers a lesson at the end of a conversation with them (a dialog with their `talkWith`), at most
-once a visit to an area, once the German the two share reaches the field's tier and they know (familiarity 20%) and like
+once a visit to an area (taken or not), once the German the two share reaches the field's tier and they know (familiarity 20%) and like
 (affinity 15%) the player (game/field-lessons.nyx). A lesson shows the next `wordsPerLesson` words of the field the
 player doesn't have, one a page, and collects them with the source `person:<id>`. The content check reports a person
 who teaches a field that doesn't exist or isn't a person's, a tier outside 1 to 4, someone no dialog talks with, and a
-person's field nobody teaches.
+person's field nobody teaches, and a word of a field an archetype or a person teaches that is a lexicon word too.
 
 ### TypeChart
 
