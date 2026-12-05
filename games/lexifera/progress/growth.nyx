@@ -44,7 +44,11 @@ Growth :: namespace {
     TOPIC_RANK_BONUS :: 0.02f;
     LAST_REVIEW_STEP :: 4;
     TENTH_LEVEL_GATE :: 10;
-    SELF_BAND_LEVELS :: 7;
+    SELF_BAND_STEPS :: [20, 60, 140, 260];
+    WORD_SLOTS :: "wordSlots";
+    MAXIMUM_WORD_SLOTS :: 16;
+    TOPIC_RANK_PREFIX :: "topicRank:";
+    TOPIC_BAND_PREFIX :: "topicBand:";
 
     MaximumHealth :: (definition: Definition, level: i32) -> f32 {
         base := definition.Attribute("health", 10.0f);
@@ -143,10 +147,46 @@ Growth :: namespace {
         return Math:::min(MAXIMUM_POOL_LEVEL, 1 + instance.level / 10 + (definition.stage - 1));
     }
 
-    // The hardest lexicon word a self may use at `level`: a self never evolves, so its band grows a step every
-    // SELF_BAND_LEVELS levels, about as fast as a monster's band grew with its level and its evolutions together.
-    SelfPoolLevel :: (level: i32) -> i32 {
-        return Math:::min(MAXIMUM_POOL_LEVEL, 1 + level / SELF_BAND_LEVELS);
+    // The hardest word of a topic a self may use, from the words of that topic it has mastered: band 2 at 20, 3 at
+    // 60, 4 at 140 and 5 at 260 (SELF_BAND_STEPS). The steps are low at first because some topics have few easy words
+    // (Gesellschaft has 22 at band 1).
+    SelfTopicBand :: (masteredInTopic: i32) -> i32 {
+        band~ i32 = 1;
+        for step in SELF_BAND_STEPS {
+            if masteredInTopic >= step {
+                band++;
+            }
+        }
+        return Math:::min(MAXIMUM_POOL_LEVEL, band);
+    }
+
+    // How many words an instance can fight with: a self's wordSlots (four, and one more a milestone, up to
+    // MAXIMUM_WORD_SLOTS), a monster's MOVE_SLOTS.
+    SlotsOf :: (instance: OwnedInstance) -> i32 {
+        slots := i32(instance.Number(WORD_SLOTS));
+        return slots > 0 ? Math:::min(MAXIMUM_WORD_SLOTS, slots) : MOVE_SLOTS;
+    }
+
+    // A self's slots after `milestones` milestones.
+    SelfSlots :: (milestones: i32) -> i32 {
+        return Math:::min(MAXIMUM_WORD_SLOTS, MOVE_SLOTS + milestones);
+    }
+
+    // What a word of `actionType` gains from the instance's rank in that topic: TOPIC_RANK_BONUS a rank. Only a self
+    // keeps a rank per topic; a monster's rank raises its attack instead (AttackOf).
+    WordTopicBonus :: (instance: OwnedInstance, actionType: string) -> f32 {
+        return TOPIC_RANK_BONUS * Math:::min(f32(MAXIMUM_TOPIC_RANK), instance.Number(`${TOPIC_RANK_PREFIX}${actionType}`));
+    }
+
+    // A self's understanding (Verständnis) at `level`: how much of an opponent's word it takes in its stride. A
+    // definition without an "understanding" attribute has none.
+    Understanding :: (definition: Definition, level: i32) -> f32 {
+        return definition.Attribute("understanding", 0.0f) * (1.0f + 0.125f * f32(level - 1));
+    }
+
+    // What understanding leaves of a word's damage: 100 / (100 + understanding).
+    UnderstandingShare :: (definition: Definition, level: i32) -> f32 {
+        return 100.0f / (100.0f + Understanding(definition, level));
     }
 
     // How many of the words the instance has learned it has mastered.
@@ -203,9 +243,14 @@ Growth :: namespace {
 
     // `moves` with each of `learned` it doesn't have added while a slot is free.
     WithLearned :: (moves: Array<string>, learned: Array<string>) -> Array<string> {
+        return WithLearnedIn(moves, learned, MOVE_SLOTS);
+    }
+
+    // `moves` with each of `learned` it doesn't have added while one of `slots` is free.
+    WithLearnedIn :: (moves: Array<string>, learned: Array<string>, slots: i32) -> Array<string> {
         equipped~ Array<string> = moves;
         for actionId in learned {
-            if equipped.length() < MOVE_SLOTS && !equipped.contains(actionId) {
+            if equipped.length() < slots && !equipped.contains(actionId) {
                 equipped.add(actionId);
             }
         }
@@ -262,7 +307,7 @@ Growth :: namespace {
         if held {
             grown.experience = Math:::max(instance.experience, ExperienceForLevel(grown.level + 1));
         }
-        grown.knownActionIds = WithLearned(grown.knownActionIds, learned);
+        grown.knownActionIds = WithLearnedIn(grown.knownActionIds, learned, SlotsOf(grown));
         return { instance: grown, levelsReached: levels, learnedActionIds: learned, held: held };
     }
 }
