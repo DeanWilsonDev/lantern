@@ -73,5 +73,6 @@ guide rustle, turn and flick like paper. Every sound is a placeholder the engine
 | [endgame-design.md](endgame-design.md) | The endgame design, for approval: legendary and mythic monsters that teach specialist fields, and the memory vault, a generated dungeon for due reviews. |
 | [ui-audit.md](ui-audit.md) | Which screens let text leave its box, how the overflow check works, and what changed. |
 | [onboarding-design.md](onboarding-design.md) | How the German pack teaches from zero German: introductions, fading hints, minigame shapes and what each region opens. |
+| [quests-design.md](quests-design.md) | The plan for quests that teach vocabulary: word-stack jobs, kinds of quest from errands to mysteries, less hand-holding region by region, unique rewards and the word budget. |
 
 The engine pieces it added are recorded in `docs/decisions.md` as D-297 to D-300, and D-301 to D-305 for monsters, words as moves and the larger world.
