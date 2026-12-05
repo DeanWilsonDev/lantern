@@ -5544,7 +5544,7 @@ sleep move time, and the busy line. All the writing is placeholder.
 **Why:** the plan's S6: the code paths a self pack no longer reaches are fenced off and its German-only content is
 removed, while the example pack keeps its monster party. Not reviewed by Dean: keeping the example pack a collector.
 
-## D-477: One ally who helps in fights, by the kind of the relationship
+## D-478: One ally who helps in fights, by the kind of the relationship
 
 Slice P5 of the Schatten and Sonder plan, on P2 (D-472) and the schools (D-448..D-451). Story
 `p5-one-ally-slot-in-battle`. Two questions answered provisionally with the recommendation: help is offered after a talk
