@@ -29,6 +29,9 @@ WordQuestions :: namespace {
         if meaning := Meaning(word, german, library, random) {
             questions.add(meaning);
         }
+        if inSentence := InSentence(word, library, random) {
+            questions.add(inSentence);
+        }
         if opened >= 2 {
             second := when kind {
                 "noun" -> Plural(word),
@@ -79,6 +82,28 @@ WordQuestions :: namespace {
             why: `${Shown(word)} means "${english}".`,
             tier: 1,
             kind: "meaning"
+        }, random);
+    }
+
+    // The word in its example sentence, blanked out ("Ich ___ die Antwort nicht.") under the sentence's English: which
+    // word fits? The example's `gap` is the word's form in the sentence and `blanked` the sentence without it; the wrong
+    // choices are other words' gaps of the same kind. A word with no example, or an example with no gap, isn't asked.
+    InSentence :: (word: Json:::Value, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
+        guard example := Json:::get(word, "example") return null;
+        gap := JsonRead:::Text(example, "gap", "");
+        blanked := JsonRead:::Text(example, "blanked", "");
+        german := JsonRead:::Text(example, "de", "");
+        english := JsonRead:::Text(example, "en", "");
+        guard gap != "" && blanked != "" && english != "" return null;
+        options := OtherGaps(JsonRead:::Text(word, "kind", ""), gap, JsonRead:::Text(word, "english", ""), library, random);
+        guard options.length() > 1 return null;
+        return Mixed({
+            prompt: blanked,
+            detail: english,
+            choices: options,
+            why: `${german} (${english})`,
+            tier: 1,
+            kind: "example"
         }, random);
     }
 
@@ -273,6 +298,39 @@ WordQuestions :: namespace {
         return options;
     }
 
+    // `gap` and up to three other words' example gaps of the same kind, `gap` first, skipping words that mean `english`
+    // too. Only some words have an example, so the search goes on through every word until it finds enough.
+    OtherGaps :: (kind: string, gap: string, english: string, library: ContentLibrary, random~ RandomNumbers) -> Array<string> {
+        options~ Array<string> = [gap];
+        count := library.CountOf("Action");
+        guard count > 0 return options;
+        for attempt~ i32 = 0; attempt < TRIES && options.length() < CHOICES; attempt++ {
+            options = WithOtherGap(options, library.IdOfAt("Action", random.Below(count)), kind, gap, english, library);
+        }
+        start := random.Below(count);
+        for step~ i32 = 0; step < count && options.length() < CHOICES; step++ {
+            options = WithOtherGap(options, library.IdOfAt("Action", (start + step) % count), kind, gap, english, library);
+        }
+        return options;
+    }
+
+    // Another word's gap as a wrong choice, starting with a capital letter when `gap` does and the words aren't nouns, and
+    // without the capital its own sentence gave it otherwise, so a gap at the start of a sentence isn't given away.
+    WithOtherGap :: (options: Array<string>, id: string, kind: string, gap: string, english: string, library: ContentLibrary) -> Array<string> {
+        guard other := library.Raw("Action", id) return options;
+        guard JsonRead:::Text(other, "kind", "") == kind return options;
+        guard JsonRead:::Text(other, "english", "") != english return options;
+        guard example := Json:::get(other, "example") return options;
+        own := JsonRead:::Text(example, "gap", "");
+        guard own != "" return options;
+        startsSentence := JsonRead:::Text(example, "blanked", "").indexOf(GAP, 0) == 0;
+        candidate := kind == "noun" ? own : (StartsCapital(gap) ? Capitalised(own) : (startsSentence ? Uncapitalised(own) : own));
+        guard !options.contains(candidate) return options;
+        grown~ Array<string> = options;
+        grown.add(candidate);
+        return grown;
+    }
+
     WithOther :: (options: Array<string>, id: string, kind: string, field: string, english: string, library: ContentLibrary) -> Array<string> {
         guard other := library.Raw("Action", id) return options;
         guard JsonRead:::Text(other, "kind", "") == kind return options;
@@ -292,6 +350,40 @@ WordQuestions :: namespace {
         grown~ Array<string> = options;
         grown.add(candidate);
         return grown;
+    }
+
+    LOWER_UMLAUTS :: ["ä", "ö", "ü"];
+    UPPER_UMLAUTS :: ["Ä", "Ö", "Ü"];
+
+    StartsCapital :: (text: string) -> bool {
+        for upper in UPPER_UMLAUTS {
+            if text.indexOf(upper, 0) == 0 {
+                return true;
+            }
+        }
+        guard text.length() > 0 return false;
+        first := text.substring(0, 1);
+        return first.toUpper() == first && first.toLower() != first;
+    }
+
+    Capitalised :: (text: string) -> string {
+        for index~ i32 = 0; index < LOWER_UMLAUTS.length(); index++ {
+            if text.indexOf(LOWER_UMLAUTS[index], 0) == 0 {
+                return `${UPPER_UMLAUTS[index]}${text.substring(LOWER_UMLAUTS[index].length(), text.length() - LOWER_UMLAUTS[index].length())}`;
+            }
+        }
+        guard text.length() > 0 return text;
+        return `${text.substring(0, 1).toUpper()}${text.substring(1, text.length() - 1)}`;
+    }
+
+    Uncapitalised :: (text: string) -> string {
+        for index~ i32 = 0; index < UPPER_UMLAUTS.length(); index++ {
+            if text.indexOf(UPPER_UMLAUTS[index], 0) == 0 {
+                return `${LOWER_UMLAUTS[index]}${text.substring(UPPER_UMLAUTS[index].length(), text.length() - UPPER_UMLAUTS[index].length())}`;
+            }
+        }
+        guard text.length() > 0 return text;
+        return `${text.substring(0, 1).toLower()}${text.substring(1, text.length() - 1)}`;
     }
 
     // The question with its choices in a random order. The answer is the choice at `answerIndex` before mixing.
