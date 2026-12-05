@@ -5573,3 +5573,32 @@ removed, while the example pack keeps its monster party. Not reviewed by Dean: k
 actually does in German, and the easy way out of English is there to be chosen or resisted. Not reviewed by Dean: the
 dimensions picked and how they are read, the daily fade, the B1.1 bar for offering English, the English reply's weight,
 and the temperament words. All the writing is placeholder.
+## D-478: One ally who helps in fights, by the kind of the relationship
+
+Slice P5 of the Schatten and Sonder plan, on P2 (D-472) and the schools (D-448..D-451). Story
+`p5-one-ally-slot-in-battle`. Two questions answered provisionally with the recommendation: help is offered after a talk
+and the ally comes to every fight but a milestone (q1); a teacher who is a friend is a mentor, and a friend still
+learning German takes a quarter off instead of half (q2).
+
+- **Relationships change kind.** An acquaintance whose relationship Sonder says could be a friendship now becomes a
+  friend ("You and Ida are friends now."), or a real rival when they are the player's rival at their school ("Victoria
+  sees you as a real rival now."). Sonder's own Rival kind needs low affinity, so the game sets these two itself.
+- **The offer.** After a conversation, someone who is a friend, rival or partner, likes the player at least 0.4, puts
+  people first at least 0.3, isn't the ally already and hasn't offered on this visit asks "Soll ich dir bei deinen
+  Kämpfen helfen?". Yes makes them the ally, replacing any other. There is one ally, saved as `sonder.ally` without a
+  new save format, since an older save simply has none.
+- **What an ally gives,** scaled by the school's `allyBonusPercent` (150 at the Volkshochschule):
+  - a rival pushes: 25% more experience from a win;
+  - a friend helps the player understand: the opponent's words do half their damage when the friend speaks German
+    natively, three quarters when they are learning it too;
+  - a teacher who is a friend hints: a word's tip stays a level longer;
+  - a partner takes the first hit.
+  Help follows the relationship as it is at the fight, so an ally who has drifted back to an acquaintance gives none,
+  and the People page says so.
+- **Never at a milestone.** The gyms (the challenges with a badge) are the player's own: the ally stays away.
+- **Everyone at the schools talks.** Every school person's dialog is now a conversation (`talkWith`), so small talk with
+  a classmate or teacher counts and any of them can become a friend and offer to help.
+
+**Why:** the plan's P5: a Persona-like reward for closeness that shows in the battles. Not reviewed by Dean: the
+numbers (0.4, 0.3, 25%, a half and a quarter, one tip level), which kinds give what, that the ally is offered rather
+than chosen from the People page, and the lines. All the writing is placeholder.
