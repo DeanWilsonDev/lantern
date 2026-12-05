@@ -179,8 +179,8 @@ rewarding and easy enough. He is the first test: if he learns a lot from the gam
 
 ## Built so far: notice-board jobs
 
-The first kind is in the game: word-stack jobs on the notice boards of Lindenstadt, Nadelstadt, Mühlental and
-Möwenhafen, 16 jobs and 237 words.
+The first kind is in the game: word-stack jobs on the notice boards of Lindenstadt, Steinburg, Quellbad, Nadelstadt,
+Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tutorial village, has no board.
 
 - **Contract.** `contract/job.nyx` holds `Job` and `JobReward`. A job has a board, an order, a giver, its note
   (`pages`), its words, `payShare` (0.66), a pay and a mastered reward, `opensWhen`, and its practice (a rule set, a
@@ -206,7 +206,8 @@ Jobs are not written by hand one by one. `collector/tools/german_jobs.py` in pro
 - `KINDS` maps each quest kind to a template that fills in everything a kind shares: the note's shape, the pay share,
   the practice, the rewards from the board's rates and the order each job opens in. Only `word-stack` exists so far;
   each later kind (errand, reading-to-navigate, naming the world) adds a template there.
-- `BOARDS` holds each town's keeper, band, pay and reward items.
+- `BOARDS` holds each town's keeper, band, pay and reward items. Later boards live in `german_job_boards_more.py`
+  beside it, and the script writes every board in region order.
 - Each quest is a short entry: its kind, title, giver, words and its three story beats. Anything else a quest sets
   overrides the template (`apply_overrides`), which is where hand tweaks go to make a quest unique.
 - Run it from the lantern checkout's root, as `python3 /mnt/project-files/collector/tools/german_jobs.py games/lexifera/content/packs/german`
