@@ -30,16 +30,16 @@ long session or two; **L** is three or more pull requests.
 ## Principles for every slice
 
 - **The game stays playable after every merge.** Each slice ends with `mist run test` passing and the German pack
-  playable from a new game and from an old save.
-- **Old saves keep loading.** Each slice that changes the save's shape bumps `SAVE_FORMAT_VERSION` and reads the
-  version before it, the way versions 2 to 8 already do (`progress/save-file.nyx`). Nothing a player owns is deleted on
-  load: what no longer has a use is kept in the save, unread, so a later slice (or a rollback) can still use it. A test
-  per bump loads a recorded save from the version before.
+  playable from a new game.
+- **Old saves are not migrated** (Dean, 2026-12-05: there are no saves that matter yet). S1 raises
+  `SAVE_FORMAT_VERSION` to 9 and `OLDEST_LOADABLE_VERSION` with it, so an older save starts a new game, as a version 1
+  save already does. Later slices bump the version when the shape changes, and the tests that load older saves for
+  migrations (wardrobe, lexicon, word gates) are retired with the code they test.
 - **The code stays content-neutral.** The contract (`contract/`) and the game code name no content. The Schatten is a
   pack setting, not a German special case, so the example pack can stay a monster collector on the same code until Dean
   decides otherwise (question 1).
-- **Reserve save versions and decision ids up front.** Two threads bumping the save format at once is the one merge
-  clash this plan can't avoid by splitting files. The slices below take versions in order: S1 is 9, P2 is 10, S4 is 11,
+- **Reserve save versions and decision ids up front.** Two threads bumping the save format at once is still a merge
+  clash, even with no migrations. The slices below take versions in order: S1 is 9, P2 is 10, S4 is 11,
   S5 is 12, P3 is 13. A slice that turns out not to need its bump leaves the number unused. Decision ids are taken from
   `docs/decisions.md` when a pull request opens, as now.
 - **Tickets first.** Each slice is a story on the story epic's board before its thread starts (Dean's standing rule).
@@ -70,10 +70,23 @@ the monster's. The Schatten is, in code terms, the one instance that every colle
   an instance means battle, growth, saves, the team screen and the health card keep working while their monster-only
   parts are taken out one slice at a time. A pack with no `selfDefinitionId` is a collector, as today.
 - The party is **one**: `party` holds the Schatten's id. The pack's `partySize` (new, default 6) is 1 for German.
-- The Schatten **has every topic**. It can use any collected word, up to the band its level allows, in any of its word
-  slots. Its own defence type is question 3.
-- Its **stage** is the number of Shadow milestones passed (0 to 12), not a level threshold. Its **look** comes from its
-  stage and its topic ranks.
+- **Two kinds of growth run side by side** (Dean, 2026-12-05):
+  - **Levels**, from experience as now, drive its **stats**. Health becomes **Fassung** (composure): the same number,
+    renamed everywhere the player sees it. The other stats' names are still being settled with Dean (proposed:
+    Ausdruck, Verständnis, Tempo).
+  - **Topic ranks**, from words mastered in each topic, drive its **look** and its **capacity**: a topic's rank decides
+    how hard the words and concepts of that topic it can take on (its band in that topic), replacing today's band from
+    level and evolution stage.
+  - The player wants to level up and to rank up; neither replaces the other.
+- The Schatten **has every topic**. It can use any collected word whose topic rank allows it. Its own defence type is
+  question 3.
+- **Its form depends on how the player played.** There is no evolution line: the form is built from the player's topic
+  ranks and the personality from play (S7). The proposal being confirmed with Dean: three layers, a core from the
+  strongest of the 13 topics, accents from the second and third, and a temperament from the personality, recomputed at
+  each Shadow milestone. The final form is whatever those layers are at the last milestone.
+- **Word slots grow with it**, past four, shown in an ability list (one row per word, scrolling, grouped by topic)
+  instead of the two-by-two grid. The proposal being confirmed: four, plus one a milestone, up to sixteen.
+- **No catching.**
 - **Leerstellen** are the existing definitions with new names and descriptions: a wild encounter is a Leerstelle, beaten
   rather than caught. Beating one counts it as overcome.
 - **Other learners and natives** fight with a Schatten of their own: a trainer's `opponents` become one self-definition
@@ -92,45 +105,46 @@ nothing else.
 - Gates: 29 German gates ask that the team `Knows` enough mastered words and one asks that the player `Owns` a
   monster (the village gate, "take a partner from Frau Linde"). `Knows` and `Owns` count the Schatten only; the village
   gate asks for the flag the starter dialog sets.
-- Old saves: on loading version 8 or older into a pack with a self, the game makes the Schatten from the save. Its
-  level and experience are the highest party member's, its word slots are that member's words, and it learns every
-  word any old monster had learned, with the best mastery any of them had (as `Progress.ShareLexicon` already does for
-  lexicon words), so no gate the player could open before stays shut. The old monsters stay in `instances` with a
-  mark, `retired`, so they are kept but never shown, fought with or counted.
-- Tests: new game starts with the Schatten; a version 8 save with a six-monster party loads as the Schatten at the
-  highest level and still opens every `Knows` gate it could open before; the example pack still starts with its
-  starter creatures.
+- Saves: version 9; an older save starts a new game.
+- Fassung: the health card, battle text and team screen say Fassung; the code keeps `health` underneath.
+- Tests: a new game starts with the Schatten; a version 8 save starts a new game; every `Knows` gate opens for a
+  Schatten that has the words; the example pack still starts with its starter creatures.
 
-**S2. The Schatten carries every word (M).** Words stop belonging to topics of monsters.
-- `Growth:::PoolLevel` and the word chooser read the Schatten's band without a type filter, so any collected word of
-  any topic can go in a slot. The number of slots is question 4.
+**S2. The Schatten carries every word; ranks gate words (M).** Words stop belonging to topics of monsters.
+- The band a word must be within comes from the Schatten's rank in that word's topic, not its level and stage
+  (`Growth:::PoolLevel` becomes a per-topic band); any collected word of any topic within its band can go in a slot.
+- Slots past four and the ability list that shows them: a new Chaos list screen replacing the four-word chooser, with
+  the battle's Fight menu scrolling the same list.
 - The learnset list on the team screen (D-350) becomes the Schatten's word list by topic; learnsets stay in the
   contract for the example pack.
 - The +2% per topic rank applies to a word of that topic, not to the monster's own type.
-- Old saves need nothing: lexicon words are already shared.
 - Tests: a word of each topic can be equipped; the bonus follows the word's topic.
 
-**S3. Growth by milestone, look by topic (M, art-dependent).** Evolution is replaced by stages.
-- `Growth` reads the stage from the milestone count; `evolvesTo`, `evolveLevel` and the D-361 hold do nothing for a
-  self. Mastery still gates progress, but at the milestone, not at a level: a milestone needs enough of the region's
-  words mastered, as the region gates' `Knows` requirements already ask.
-- Look: until Dean's art exists, `world/figures.nyx` builds the Schatten from its shapes with one added part per topic
-  rank band (a placeholder that shows growth, not a design). The look rules live in pack data (topic, rank band, part),
-  so the art can replace the parts without code. How the look works is the story doc's open question 2.
-- Tests: passing a milestone raises the stage; a topic rank adds its part.
+**S3. A form built from how you played (M, art-dependent).** Evolution is replaced by a form recomputed from play.
+- Levels keep driving stats with no evolution: `evolvesTo`, `evolveLevel` and the D-361 hold do nothing for a self.
+  Mastery still gates progress at the milestone: a milestone needs enough of the region's words mastered, as the region
+  gates' `Knows` requirements already ask.
+- Form: at each Shadow milestone the game recomputes the form's layers (core, accents, temperament, once Dean confirms
+  them) from topic ranks and the personality from play, and keeps them in the save; between milestones the look only
+  adds the parts new ranks earn.
+- Look: until Dean's art exists, `world/figures.nyx` builds the Schatten from its shapes, one part per layer and rank
+  band (a placeholder that shows growth, not a design). The rules live in pack data (topic, rank band, part), so the art
+  replaces the parts without code.
+- Tests: a milestone recomputes the form from ranks; two players with different strongest topics get different cores;
+  a topic rank adds its part.
 
-**S4. Catching becomes collecting words; the compendium's Leerstellen (M, save version 11).**
+**S4. Catching becomes collecting words; the compendium's Leerstellen (M, save version 11).** What Leerstellen are is
+still being settled with Dean (his item 5), so this slice waits for that.
 - Wild encounters stop offering catch: beating a Leerstelle records it as overcome (the existing `caught` list, read as
   "overcome" for a self pack) and the words the player landed in the fight count as seen, as now.
-- Catch items: no new ones are sold or found in the German pack. Ones a save already holds are refunded (question 12)
-  when the save loads; the item stays in the contract for the example pack.
+- Catch items: none are sold, found or given in the German pack; the item kind stays in the contract for the example
+  pack.
 - Compendium: the monsters half becomes Leerstellen (met, overcome) for a self pack, with the same filters.
 - Content: every German definition gets a Leerstelle name and description, the blank in someone's German it stands for
   (the counter at the Bürgeramt, the fast talker, the phone call). This is a writing pass over 177 files; a generator
   script, as the quest boards had, keeps it reviewable. It can run as its own thread once S1 merges (it touches content
   only).
-- Tests: a wild Leerstelle can't be caught and counts as overcome; a version 10 save holding nets loads with them
-  refunded; the compendium lists Leerstellen met.
+- Tests: a wild Leerstelle can't be caught and counts as overcome; the compendium lists Leerstellen met.
 
 **S5. Other learners fight with their own Schatten (L, save version 12 only if trainer state changes).**
 - Contract: a challenge opponent may be a self (`definitionId` of a self definition, a `level`, and `words`, the words
@@ -230,7 +244,7 @@ German) and the rival (a classmate learning at the player's pace; met early on t
   where it stands and what holds it back ("You can only talk about simple things together yet").
 - Paulina's letters stay as they are; her edge exists and her letters raise familiarity when read (letters as the
   journal, the design's own example).
-- Saved as `sonder` in the save; an older save starts everyone at default edges.
+- Saved as `sonder` in the save.
 - Tests: talking and answering right raises the edge more than answering wrong; the rival can't become a friend past
   the shared level; a save round-trips the edges.
 
@@ -281,8 +295,9 @@ clashing. S5 and P5 both change `rules/monster-battle.nyx`, so they shouldn't ru
   S3's look should land early, even as placeholder parts.
 - **A big content migration.** 177 definitions and ~740 challenges move by script. Mitigation: scripts in the
   repository, region by region pull requests, and a check that no word taught by any trainer disappears.
-- **Old saves.** Seven earlier format versions already load; adding three more keeps the chain long. Mitigation: one
-  recorded save per version in the tests, and the old party kept in the save rather than converted away.
+- **Two growth systems confusing players.** Levels and ranks both go up from the same play. Mitigation: the ability
+  list and the Schatten's page show each plainly (level for stats, rank for which words it can take on), and a
+  rank-up gets its own moment, separate from a level-up.
 - **Sonder scope creep.** The full design (tiers, propagation, towns, relocation) is far more than Lexifera needs.
   Mitigation: feature flags off for everything outside the slice in hand; each slice is judged by whether it makes a
   person feel more real in play.
@@ -297,13 +312,12 @@ Each has a recommendation; threads will take the recommendation provisionally wh
 
 1. **The example pack: stay a monster collector, or move to a self too?** Recommended: keep it a collector for now, so
    the code stays content-neutral with two shapes, and decide at S6.
-2. **Old saves: how is the Schatten made from an old party?** Recommended: at the highest party member's level, with
-   that member's words, the old monsters kept in the save but unseen.
+2. ~~Old saves~~ Answered (Dean, 2026-12-05): no migration; older saves start a new game.
 3. **The Schatten's defence type.** Recommended: neutral, so every word hits it normally; type advantage comes from
    the player choosing words against the opponent's type. Alternatives: its strongest topic, or a topic the player
    picks.
-4. **How many word slots the Schatten has.** Recommended: six, from any topic, up to its band. Today's four were per
-   monster with six monsters.
+4. **How many word slots the Schatten has.** Answered in part (Dean, 2026-12-05): more than four, in a Persona-like
+   ability list. Being confirmed: four plus one a milestone, up to sixteen.
 5. **Losing a fight.** Recommended: the existing wake-up at the last heal point, reworded as falling silent, with no
    coins lost.
 6. **The clock for schedules.** Recommended: day parts advanced by activities, with weekdays. Alternatives: a real-time
@@ -318,7 +332,12 @@ Each has a recommendation; threads will take the recommendation provisionally wh
     for unnamed townsfolk later.
 11. **Trainers: one self each, or a self with Leerstellen?** Recommended: one Schatten each, natives included, so every
     fight is two selves talking.
-12. **Nets a save already holds.** Recommended: refunded at their shop price when the save loads.
+12. ~~Nets a save already holds~~ Answered: no migration, so no refund is needed.
+
+Settled by Dean on 2026-12-05 (the story thread's item 4): levels drive stats, topic ranks drive the look and which
+words each topic can take on, the final form depends on how the player played, health is Fassung, more than four word
+slots in an ability list, no catching, no save migration. Still being settled there: the stat names, the form's layers,
+the slot count, what Leerstellen are (item 5) and where Sonder lives (item 6, question 7 here).
 
 The story doc's own open questions (the twelve milestones, the look, the personality dimensions, the pen pals, the
 schools, the English land, the house, the title) stay open; slices S3, S7, P4 and P6 need their answers before they
