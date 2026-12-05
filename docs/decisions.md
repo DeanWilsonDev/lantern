@@ -5603,7 +5603,34 @@ learning German takes a quarter off instead of half (q2).
 numbers (0.4, 0.3, 25%, a half and a quarter, one tip level), which kinds give what, that the ally is offered rather
 than chosen from the People page, and the lines. All the writing is placeholder.
 
-## D-479: Attraction decides who meets and who could fall for whom; dates make a couple
+## D-479: People teach their specialist fields once the two are close enough
+
+2026-12-05, slice E2 of the endgame (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`, Track C). D-478 is
+held by the allies slice (P5).
+
+- **`Person.teaches`** (`contract/field-teaching.nyx`) names a field lexicon whose `teacher` is `person`, the
+  conversation tier it opens at, how many words a lesson gives (4) and the line the lesson is offered with. Those
+  fields' words are loaded as Actions in no pool, as the archetypes' phrases are (D-473).
+- **Seven teachers, all existing map characters made Sonder people** (placeholder lines): Ida, Erste Hilfe; Frau Siegel
+  at the Bürgeramt, Behörden und Amt; Steigerin Barbara at the Silberstollen, Erdgeschichte; Pjotr at Sternheim station,
+  Musiklehre; Professorin Ufer at the Seenplatte station, Umwelt und Klima; Ines at Leuchtenburg, Licht und Farbe;
+  Melisse, after her badge in Heilbrunn, Chemie und Periodensystem. Their dialogs gained `talkWith`; Pjotr's, Ines's and
+  Melisse's also a reply question. The ones that open a board or a challenge stay small talk, so their flow is unchanged.
+  They speak only German with the player.
+- **When a lesson is offered:** at the end of a conversation that counted (one a visit to an area), once the shared
+  German reaches the field's tier ("everyday life", five badges, for six fields; "anything", eight, for Chemie),
+  familiarity is at least 20% and affinity at least 15%. The player can say Not now and get the offer again next visit.
+- **A lesson** shows one page a new word (the word with its article, its English, its example sentence and what that
+  means), in the field's order, and collects them with the source `person:<id>`. No quiz in the lesson: the words are
+  practised and reviewed in the memory vault like every collected word, and the Schatten doesn't fight with them.
+- **The People page** says what each person teaches, how many of its words the player has, and what a lesson still
+  waits for. The content check reports a bad field, tier or lesson size, a teacher no dialog talks with, and a person's
+  field nobody teaches.
+
+**Why:** the plan's E2, with its recommended answers taken provisionally (the card's questions q1 to q5) so the work
+could go on overnight. Not reviewed by Dean: who teaches what, the tiers and thresholds, four words a lesson, one lesson
+a visit, no quiz, and that teachers share no English. All the people's lines are placeholder.
+## D-480: Attraction decides who meets and who could fall for whom; dates make a couple
 
 Slice P6 of the Schatten and Sonder plan, after S7 (D-477) and P5 (D-478). Story `p6-attraction-and-preferences`. Its
 three questions are answered provisionally with the recommendations.

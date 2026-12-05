@@ -307,7 +307,8 @@ pass against a Schatten.
 Behörden with a Bürgeramt clerk, Musiklehre, Erdgeschichte, Umwelt und Klima, Licht und Farbe, Chemie). Once their
 edge and the shared language tier allow, they offer to teach it, a few words at a time, the way trainers teach words
 today; the words join the player's lexicon and its reviews. Needs the field lexicons written (content, can be written
-in parallel) and P2's people model. Contract: `Person.teaches` (a lexicon id and the tier it opens at).
+in parallel) and P2's people model. Contract: `Person.teaches` (a lexicon id and the tier it opens at). Built: D-479
+(`game/field-lessons.nyx`, `contract/field-teaching.nyx`), with seven teachers and four words a lesson.
 
 **E3. Words that come from closeness (S, after E2 and P6).** The same mechanism keyed on the relationship's kind:
 slang and swearing from close friends, relationship and sex words from a romantic partner. A person teaches them only
