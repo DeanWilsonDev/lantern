@@ -1,3 +1,4 @@
+AttractionTags :: import AttractionTags;
 BattleBackdrops :: import BattleBackdrops;
 ContentLibrary :: import ContentLibrary;
 EncounterKind :: import EncounterKind;
@@ -8,8 +9,11 @@ Jobs :: import Jobs;
 Math :: import standard:::Math;
 MoveChecks :: import MoveChecks;
 Pack :: import Pack;
+PersonWeek :: import PersonWeek;
 RoutePoint :: import RoutePoint;
 RuleSets :: import RuleSets;
+SchoolPerson :: import SchoolPerson;
+SonderAttraction :: import SonderAttraction;
 TileKind :: import TileKind;
 TileMap :: import TileMap;
 Wardrobe :: import Wardrobe;
@@ -301,8 +305,21 @@ ContentCheck :: namespace {
                 problems.add(`gate ${gateId}: unlocks '${gate.unlocksAreaId}', which doesn't exist`);
             }
         }
+        travelsAlone := library.ReadPackAsWritten().selfDefinitionId != "";
         for dialogId in library.IdsOf("Dialog") {
             guard dialog := library.FindDialog(dialogId) continue;
+            if dialog.talkWith != "" && library.FindSchoolPerson(dialog.talkWith) == null {
+                problems.add(`dialog ${dialogId}: talks with '${dialog.talkWith}', who isn't in the people files`);
+            }
+            if dialog.reply.choices.length() > 0 && (dialog.reply.answer < 0 || dialog.reply.answer >= dialog.reply.choices.length()) {
+                problems.add(`dialog ${dialogId}: its reply's answer ${dialog.reply.answer:d} isn't one of its ${dialog.reply.choices.length():d} choices`);
+            }
+            if dialog.reply.choices.length() > 0 && (dialog.talkWith == "" || dialog.reply.prompt == "") {
+                problems.add(`dialog ${dialogId}: a reply needs a prompt and someone to talk with`);
+            }
+            if dialog.gift != "" && (dialog.talkWith == "" || !library.Has("Item", dialog.gift)) {
+                problems.add(`dialog ${dialogId}: gift '${dialog.gift}' needs an item that exists and someone to talk with`);
+            }
             buyCount~ i32 = 0;
             askingCount~ i32 = 0;
             for effect in dialog.effects {
@@ -333,6 +350,9 @@ ContentCheck :: namespace {
                 }
                 if effect.kind == "buy" && (effect.label == "" || effect.flag == "" || effect.count <= 0) {
                     problems.add(`dialog ${dialogId}: a buy needs a label, a flag and a price above 0`);
+                }
+                if effect.kind == "team" && travelsAlone {
+                    problems.add(`dialog ${dialogId}: opens the team storage, and a pack with a self has a party of one`);
                 }
                 if effect.kind == "introduce" && !library.Has("Introduction", effect.introductionId) {
                     problems.add(`dialog ${dialogId}: introduction '${effect.introductionId}' doesn't exist`);
@@ -440,6 +460,19 @@ ContentCheck :: namespace {
             }
             if offer.price <= 0 {
                 problems.add(`vault: shop offer '${offer.id}' has no price`);
+            }
+        }
+        for archetype in vault.archetypes {
+            if !library.Has("FieldLexicon", archetype.fieldId) {
+                problems.add(`vault: archetype '${archetype.id}' teaches field '${archetype.fieldId}', which doesn't exist`);
+            }
+            if field := library.Raw("FieldLexicon", archetype.fieldId) {
+                if JsonRead:::Text(field, "teacher", "") != "archetype" {
+                    problems.add(`vault: archetype '${archetype.id}' teaches field '${archetype.fieldId}', whose teacher isn't an archetype`);
+                }
+            }
+            if archetype.firstFloor < 1 || archetype.every < 1 || archetype.teaches < 1 {
+                problems.add(`vault: archetype '${archetype.id}' needs a first floor, an every and a teaches of 1 or more`);
             }
         }
         if vault.ruleSetId == "" {
@@ -752,17 +785,30 @@ ContentCheck :: namespace {
         }
         for person in library.ReadSchoolPeople() {
             owner := `person ${person.id}`;
-            if library.FindSchool(person.school) == null {
+            if person.role == "local" {
+                if person.school != "" {
+                    problems.add(`${owner}: someone local belongs to no school`);
+                }
+            } else if library.FindSchool(person.school) == null {
                 problems.add(`${owner}: school '${person.school}' doesn't exist`);
             }
-            if !["teacher", "rival", "classmate"].contains(person.role) {
-                problems.add(`${owner}: role must be "teacher", "rival" or "classmate"`);
+            if !["teacher", "rival", "classmate", "local"].contains(person.role) {
+                problems.add(`${owner}: role must be "teacher", "rival", "classmate" or "local"`);
             }
             if person.sex != "woman" && person.sex != "man" {
                 problems.add(`${owner}: sex must be "woman" or "man"`);
             }
             if library.FindArea(person.homeAreaId) == null {
                 problems.add(`${owner}: home area '${person.homeAreaId}' doesn't exist`);
+            }
+            for problem in ScheduleProblems(library, person) {
+                problems.add(problem);
+            }
+            for problem in AttractionProblems(person) {
+                problems.add(problem);
+            }
+            for problem in TeachingProblems(library, person) {
+                problems.add(problem);
             }
             badges~ i32 = -1;
             for scene in person.scenes {
@@ -776,6 +822,174 @@ ContentCheck :: namespace {
                 if scene.lines.length() == 0 {
                     problems.add(`${owner}: scene ${scene.id} has no lines`);
                 }
+            }
+        }
+        for problem in UntaughtFieldProblems(library) {
+            problems.add(problem);
+        }
+        for problem in ClosenessLessonProblems(library) {
+            problems.add(problem);
+        }
+        return problems;
+    }
+
+    // A close friend's or a partner's field says how its lessons open (`lessons`, contract/field-teaching.nyx): a tier
+    // that exists, a few words at a time, and closeness numbers in range.
+    ClosenessLessonProblems :: (library: ContentLibrary) -> Array<string> {
+        problems~ Array<string> = [];
+        for teaching in library.ClosenessTeachings() {
+            owner := `field ${teaching.field}`;
+            guard field := library.Raw(ContentLibrary:::FIELD_LEXICON_TYPE, teaching.field) continue;
+            if !Json:::contains(field, "lessons") {
+                problems.add(`${owner}: a close friend's or a partner's field has no lessons`);
+                continue;
+            }
+            if teaching.tier < 1 || teaching.tier > 4 {
+                problems.add(`${owner}: lessons open at tier ${teaching.tier:d}, which isn't 1 to 4`);
+            }
+            if teaching.wordsPerLesson < 1 {
+                problems.add(`${owner}: lessons give ${teaching.wordsPerLesson:d} words`);
+            }
+            if teaching.minimumFamiliarity < 0.0f || teaching.minimumFamiliarity > 1.0f || teaching.minimumAffinity < -1.0f || teaching.minimumAffinity > 1.0f {
+                problems.add(`${owner}: lessons need closeness out of range`);
+            }
+        }
+        return problems;
+    }
+
+    // What a person teaches (contract/field-teaching.nyx) is a field lexicon meant for a person, at a tier that exists,
+    // a few words at a time, and some conversation is with them, since a lesson follows one.
+    TeachingProblems :: (library: ContentLibrary, person: SchoolPerson) -> Array<string> {
+        problems~ Array<string> = [];
+        guard person.teaches.field != "" return problems;
+        owner := `person ${person.id}`;
+        if !library.Has(ContentLibrary:::FIELD_LEXICON_TYPE, person.teaches.field) {
+            problems.add(`${owner}: teaches field '${person.teaches.field}', which doesn't exist`);
+            return problems;
+        }
+        guard field := library.Raw(ContentLibrary:::FIELD_LEXICON_TYPE, person.teaches.field) return problems;
+        if JsonRead:::Text(field, "teacher", "") != ContentLibrary:::PERSON_TEACHER {
+            problems.add(`${owner}: teaches field '${person.teaches.field}', whose teacher isn't a person`);
+        }
+        if person.teaches.tier < 1 || person.teaches.tier > 4 {
+            problems.add(`${owner}: teaches at tier ${person.teaches.tier:d}, which isn't 1 to 4`);
+        }
+        if person.teaches.wordsPerLesson < 1 {
+            problems.add(`${owner}: teaches ${person.teaches.wordsPerLesson:d} words a lesson`);
+        }
+        talkedTo~ bool = false;
+        for dialogId in library.IdsOf("Dialog") {
+            if library.FindDialog(dialogId)?.talkWith == person.id {
+                talkedTo = true;
+                break;
+            }
+        }
+        if !talkedTo {
+            problems.add(`${owner}: teaches a field, but no dialog talks with them`);
+        }
+        return problems;
+    }
+
+    // Every field lexicon meant for a person is taught by someone, and no word of a field a person or an archetype
+    // teaches is also a lexicon word: both would be kept as the same Action, and one would hide the other.
+    UntaughtFieldProblems :: (library: ContentLibrary) -> Array<string> {
+        problems~ Array<string> = [];
+        taught~ Array<string> = [];
+        for person in library.ReadSchoolPeople() {
+            taught.add(person.teaches.field);
+        }
+        for fieldId in library.IdsOf(ContentLibrary:::FIELD_LEXICON_TYPE) {
+            guard field := library.Raw(ContentLibrary:::FIELD_LEXICON_TYPE, fieldId) continue;
+            if JsonRead:::Text(field, "teacher", "") == ContentLibrary:::PERSON_TEACHER && !taught.contains(fieldId) {
+                problems.add(`field ${fieldId}: nobody teaches it`);
+            }
+            guard ContentLibrary:::TAUGHT_WORD_BY_WORD.contains(JsonRead:::Text(field, "teacher", "")) continue;
+            for wordId in library.FieldWordIds(fieldId) {
+                if library.IsPoolWord(wordId) {
+                    problems.add(`field ${fieldId}: '${wordId}' is a lexicon word too`);
+                }
+            }
+        }
+        return problems;
+    }
+
+    // A person's week names real weekdays, parts of the day and activities, and each task stands them at a map character
+    // in an area that exists; what they learn from classes needs a language and a pace.
+    ScheduleProblems :: (library: ContentLibrary, person: SchoolPerson) -> Array<string> {
+        problems~ Array<string> = [];
+        owner := `person ${person.id}`;
+        for task in person.schedule {
+            for weekday in task.weekdays {
+                if PersonWeek:::IndexOf(PersonWeek:::WEEKDAYS, weekday) < 0 {
+                    problems.add(`${owner}: '${weekday}' isn't a weekday`);
+                }
+            }
+            for dayPart in task.dayParts {
+                if PersonWeek:::IndexOf(PersonWeek:::DAY_PARTS, dayPart) < 0 {
+                    problems.add(`${owner}: '${dayPart}' isn't a part of the day`);
+                }
+            }
+            if PersonWeek:::IndexOf(PersonWeek:::ACTIVITIES, task.activity) < 0 {
+                problems.add(`${owner}: activity '${task.activity}' must be "class", "work", "out" or "home"`);
+            }
+            found := library.FindArea(task.areaId);
+            if found == null {
+                problems.add(`${owner}: a task is in area '${task.areaId}', which doesn't exist`);
+            }
+            guard area := found continue;
+            guard map := library.FindTileMap(area.mapPath) continue;
+            standing~ bool = task.spot == "";
+            for character in map.characters {
+                if character.id == task.spot {
+                    standing = true;
+                }
+            }
+            if !standing {
+                problems.add(`${owner}: spot '${task.spot}' isn't a character in ${task.areaId}`);
+            }
+        }
+        for growth in person.languageGrowth {
+            if growth.language == "" || growth.classesPerStep <= 0 {
+                problems.add(`${owner}: language growth needs a language and classesPerStep above 0`);
+            }
+        }
+        return problems;
+    }
+
+    // Whom someone is drawn to names real trait tags and personality dimensions, with numbers in range, and only the
+    // sexes a person file can have.
+    AttractionProblems :: (person: SchoolPerson) -> Array<string> {
+        problems~ Array<string> = [];
+        owner := `person ${person.id}`;
+        for tag in person.attraction.traits {
+            if !AttractionTags:::TRAITS.contains(tag) {
+                problems.add(`${owner}: '${tag}' isn't a trait tag`);
+            }
+        }
+        for tag in person.attraction.likes.keys() {
+            if !AttractionTags:::TRAITS.contains(tag) {
+                problems.add(`${owner}: likes '${tag}', which isn't a trait tag`);
+            }
+            weight := person.attraction.likes[tag];
+            if weight < -1.0f || weight > 1.0f {
+                problems.add(`${owner}: how much they like '${tag}' must be from -1 to 1`);
+            }
+        }
+        for dimension in person.attraction.likesPersonality.keys() {
+            if !SonderAttraction:::IsDimension(dimension) {
+                problems.add(`${owner}: likes a personality by '${dimension}', which isn't a personality dimension`);
+            }
+            value := person.attraction.likesPersonality[dimension];
+            if value < 0.0f || value > 1.0f {
+                problems.add(`${owner}: the ${dimension} they like must be from 0 to 1`);
+            }
+        }
+        if person.attraction.receptivity < 0.0f || person.attraction.receptivity > 1.0f {
+            problems.add(`${owner}: receptivity must be from 0 to 1`);
+        }
+        for sex in person.attraction.romanticInterest {
+            if sex != "woman" && sex != "man" {
+                problems.add(`${owner}: romantic interest must be "woman" or "man"`);
             }
         }
         return problems;

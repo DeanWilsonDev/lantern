@@ -1,0 +1,126 @@
+FieldLessons :: import FieldLessons;
+LexiferaGame :: import LexiferaGame;
+GuideTab :: import GuideTab;
+InputSettings :: import InputSettings;
+KeyHint :: import KeyHint;
+Math :: import standard:::Math;
+NoteDetailView :: import NoteDetailView;
+NoteRowView :: import NoteRowView;
+RelationshipStanding :: import RelationshipStanding;
+Screen :: import Screen;
+UiSound :: import UiSound;
+
+// The people: a page of the field guide (modes/guide.nyx) listing everyone the player has got to know, by name, with
+// what kind of relationship it is. The person under the cursor is shown on the right in plain words: who they are, how
+// well the two know each other, how they feel about the player, what holds the relationship back ("You can only talk
+// about simple things together yet"), what it could become now, how far a classmate's German has come, when the two
+// first really talked (game/relationships.nyx), the field they teach, with how much of it the player has and what
+// a lesson still waits for, and, for a friend or a partner, the words they teach from closeness (game/field-lessons.nyx).
+//
+// It draws on the notes' screen, which has the same shape: a list on the left and a card on the right. Up and down move
+// along the people, Esc goes back, and Q and E flip to the tab beside it.
+PeopleMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    cursor~ i32 = 0;
+    tab~ string = "";
+
+    PeopleMode~: (owner~ LexiferaGame) {
+        game = owner;
+    }
+
+    OnEnter~: () -> void {
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            UiSound:::Play(UiSound:::BACK);
+            lantern:::modes:::Pop();
+            return;
+        }
+        step := tab == "" ? 0 : GuideTab:::PressedStep();
+        if step != 0 {
+            game.guideRequest = GuideTab:::Beside(tab, step);
+            lantern:::modes:::Pop();
+            return;
+        }
+        count := game.relationships.Known(game.progress, game.library).length();
+        if count > 0 {
+            if lantern:::input:::IsPressed(InputSettings:::MENU_PREVIOUS) {
+                UiSound:::Play(UiSound:::MOVE);
+                cursor = (cursor + count - 1) % count;
+                Show();
+            }
+            if lantern:::input:::IsPressed(InputSettings:::MENU_NEXT) {
+                UiSound:::Play(UiSound:::MOVE);
+                cursor = (cursor + 1) % count;
+                Show();
+            }
+        }
+    }
+
+    // The card for someone, a line a page: who they are, how close they are, how they feel, and what holds it back.
+    static Pages :: (standing: RelationshipStanding) -> Array<string> {
+        pages~ Array<string> = [standing.closeness, standing.feeling];
+        if standing.romance != "" {
+            pages.add(standing.romance);
+        }
+        if standing.ally != "" {
+            pages.add(standing.ally);
+        }
+        if standing.holdsBack != "" {
+            pages.add(standing.holdsBack);
+        }
+        if standing.couldBecome.length() > 0 {
+            kinds := standing.couldBecome.map((kind: string) -> kind.toLower()).reduce((all: string, kind: string) -> all == "" ? kind : all + ", " + kind, "");
+            pages.add(`You could become: ${kinds}.`);
+        }
+        if standing.theirGerman != "" {
+            pages.add(`Their German: ${standing.theirGerman}. It grows with every class they go to.`);
+        }
+        if standing.firstRealTalk != "" {
+            pages.add(`You first really talked on ${standing.firstRealTalk}.`);
+        }
+        return pages;
+    }
+
+private:
+    // Someone's card: the relationship's pages, then the field they teach, then what they teach from closeness.
+    CardPages~: (standing: RelationshipStanding) -> Array<string> {
+        pages~ Array<string> = Pages(standing);
+        found := FieldLessons:::Standing(standing.personId, game.relationships, game.progress, game.library);
+        if teaching := found {
+            pages.add(`They teach ${teaching.fieldName}: you have ${teaching.taught:d} of its ${teaching.total:d} words.`);
+            if teaching.holdsBack != "" {
+                pages.add(teaching.holdsBack);
+            }
+        }
+        for line in FieldLessons:::ClosenessLines(standing.personId, game.relationships, game.progress, game.library) {
+            pages.add(line);
+        }
+        return pages;
+    }
+
+    Show~: () -> void {
+        game.relationships.SetBadges(game.BadgesWon().length());
+        game.ui.Show(Screen:::Notes);
+        game.ui.SetControls([]);
+        known := game.relationships.Known(game.progress, game.library);
+        cursor = Math:::clamp(cursor, 0, Math:::max(known.length() - 1, 0));
+        rows~ Array<NoteRowView> = [];
+        for index~ i32 = 0; index < known.length(); index++ {
+            rows.add({ label: `${known[index].displayName}: ${known[index].kind}`, selected: index == cursor });
+        }
+        detail: NoteDetailView = known.length() == 0
+            ? { title: "Nobody yet", pages: ["The people you get to know are kept here: how close you are, and what holds you back."] }
+            : { title: known[cursor].displayName, from: known[cursor].headline, pages: CardPages(known[cursor]) };
+        hints: Array<KeyHint> = [{ key: "Esc", action: "back" }];
+        game.ui.SetGuideTabs(tab == "" ? [] : GuideTab:::Views(tab));
+        game.ui.SetNotes(rows, cursor, detail, hints);
+    }
+}

@@ -5354,3 +5354,342 @@ language being learned can only get as close as the weaker speaker allows, and y
 
 **Why:** everyone having their own progress is what makes waiting for a classmate, and the first proper talk with
 them, a moment. Not reviewed by Dean: sessions per step, the intensity for a real conversation, and which tier counts.
+## D-468: A self's form comes from how the player played
+
+A self has no evolution line. Its form (`game/self-form.nyx`) is worked out from play whenever the collection or the
+milestones change:
+
+- **Stage:** 1, and one more for each milestone passed (a badge, until the Shadow milestones exist), up to 12.
+- **Core and accents:** the topic with the most words mastered is the core; the second and third are the accents.
+  Temperament, the third layer, waits for the personality from play (S7).
+- **Look:** each topic has a part on the self definition (`formParts`: a figure feature and a colour). The core's
+  feature always shows and its colour tints the body; the first accent shows from stage 3 and tints the accent colour;
+  the second shows from stage 6. How far the colours move is the stage's weight, a twelfth at stage 1 and all of it at
+  stage 12, so a change of core shifts the look a little early on and drastically at the end. The self also stands 3%
+  taller a stage. Battle draws it this way; its summary says "Form 4 of 12, shaped by Essen, with Tiere, Natur".
+- **Ultimate form:** once every lexicon word is mastered, the self takes the form its definition names
+  (`ultimateName`, `ultimateLook`, `ultimateColor`, `ultimateAccent`): das Selbst for the Schatten. It replaces the
+  endgame's word-building mythic.
+- The form isn't saved: it follows from what is (the mastered words and the milestone flags), so a loaded game shows
+  the same form.
+- A self's learnset words never hold its level and it is never a word master (`Growth:::SELF_TAG`): the region gates'
+  word counts gate progress instead.
+
+**Why:** Dean (2026-12-05): the final form depends on how you played, a stage per milestone, live shifts within a stage
+(subtle early, drastic late), and das Selbst for every lexicon word mastered. Provisional, not reviewed by Dean: the
+parts each topic adds (a placeholder until his art), the accent stages and the tint. `LEXIFERA_SELF_FORM_PROBE` lets a
+test compare forms without playing that far.
+## D-473: Archetypes in the memory vault's depths teach idioms and proverbs
+
+Slice E4 of `games/lexifera/docs/technical-plan-schatten-and-sonder.md` (Track C). Dean (2026-12-05): idioms and proverbs
+come from archetypes in the vault's depths, fought as a self, which teach them on their defeat. Story
+`e4-archetypes-in-the-vault-s-depths`.
+
+- **The phrases are words.** A field lexicon whose `teacher` is "archetype" (Redewendungen, Sprichwörter; D-454) has its
+  words loaded as Actions too (`ContentLibrary.AddFieldPhrases`), in no topic's pool, so only their archetype hands
+  them out. Once taught they are collected (source `archetype:<id>`), practised on practice floors and reviewed in the
+  vault like any lexicon word.
+- **Archetypes are vault content** (`MemoryVaultSettings.archetypes`, `VaultArchetype`): a field, the floors of a
+  visit it stands on (`firstFloor`, then every `every`th), how many phrases one defeat teaches (`teaches`), its
+  keepsakes and greeting. On its floor, while its field has phrases the player hasn't collected, it stands in the stairs
+  room with the next `teaches` of them, in the field's order; the first matching archetype wins. It doesn't bar the
+  stairs. German: der Schelm (Redewendungen) on floors 3, 6, 9 and on, der alte Weise (Sprichwörter) on 5, 10, 15,
+  six phrases and 40 keepsakes a defeat, so 9 and 7 defeats teach the two fields.
+- **Its battle is `memory-recall` with `teaching` set**, drawn as the pack's self at the Schatten's level: its greeting,
+  a lesson page per phrase (the phrase, its English, what it says word for word and its plain-German meaning), then a
+  recall of each, the phrase shown with its `phrase.gap` left out and that word typed, with parries asking what a phrase
+  means between them. Wrong costs Fokus as in any memory; nothing it asks passes or fails a review. Beaten, it pays its
+  keepsakes, the player keeps its phrases (`BattleOutcome.collectWordIds`), and it leaves the floor.
+- **A taught phrase in an ordinary memory** is asked the same way: the gap word typed, under the phrase's English.
+- The content check refuses an archetype whose field doesn't exist or isn't an archetype's, or whose floors or count
+  are below 1. Debug `Vault/Archetype` and `Vault/WordSources`; showcase `vault:3:archetype`.
+- Content from `collector/tools/german_vault_archetypes.py` in the project files, run last by `generate_german_pack.py`.
+- Tests: `the-schelm-teaches-idioms-in-the-vaults-depths`,
+  `a-taught-idiom-comes-back-in-the-vault-asked-by-its-missing-word`.
+
+**Why:** an archetype is a lesson the vault gives as a reward for going deep, and keeping its phrases as ordinary words
+means the existing reviews keep them alive. Provisional, not reviewed by Dean (card questions q1 to q3): the floors, six
+phrases a defeat, the gap-word recall, the names and greetings, and archetypes drawn with the Schatten's figure until
+they have their own.
+
+## D-472: Ida and the rivals are the first people the player gets close to, and closeness costs German
+
+Slice P2, the first time the game uses Sonder (D-462 to D-464, D-470 and D-471). Story `p2-first-vertical-slice-ida-and-the-rival`.
+Its question (which two people) is answered provisionally with the recommendation: Ida and the player's school rival.
+
+- **One place talks to Sonder.** `game/relationships.nyx` builds Sonder's world from every file in the pack's
+  `people/` folder (the schools' people as they are, through `SchoolPerson`, plus people of the world with the new role
+  `local` and no school) and the pen pals, who have no personality in their files and get the neutral one. Ida is a
+  `local`: a trainee nurse standing in the Heilbrunn bath house (a MapExtras file), German only.
+- **The player's German follows the badges** (the plan's question 8): one half-CEFR step per badge, beside native
+  English. Lexifera's conversation tiers by shared level: a few words from 1 (familiarity up to 0.25), small talk from 3
+  (0.45), everyday life from 5 (0.7, opens friendship), anything from 8 (1.0, opens romance, which stays switched off).
+  Sharing nothing caps familiarity at 0.1. A rival from the immersion school can't get close to a player who has no
+  German yet; one who shares English can, which is the temptation the story doc names.
+- **Conversations are dialogs.** A dialog gains `talkWith` (who), `reply` (a German question with choices and the right
+  one) and `gift` (an item the person would like). After the last page the reply is asked: right is a conversation at
+  intensity 1, wrong at 0.35 (with a toast naming the right answer), no reply at 0.5. A talk counts once a visit to an
+  area. With the gift in the bag, the dialog offers it by its German name ("Kakao verschenken?"), and giving it is a
+  gift event. The three rivals' school dialogs ask a question; Ida asks one and would like a Kakao.
+- **Letters are conversations on paper.** The first reading of each of the pen pal's letters is a conversation at 0.5.
+- **The People page.** A new field guide tab after Notes, drawn on the notes' screen: everyone with an opinion of the
+  player, the kind of relationship, how well they know each other, how they feel, what holds it back in plain words
+  ("You can only talk about simple things together yet") and what it could become. Its tab has no drawing yet.
+- **Saved as `sonder`.** Save format 10 adds `sonder.relationships`: each changed edge, copied into the progress as it
+  changes (`RelationshipRecord`), so saving needs nothing else. A version 9 save still loads, with nobody known yet.
+  Sonder gains `AllEdges` and `RestoreEdge` for this.
+
+**Why:** the design's "closeness costs German": understanding someone is what brings them closer, and the language you
+share is what limits it. Not reviewed by Dean: the tiers' levels and ceilings, the intensities, once a visit, Ida's
+personality and place, the questions, the cocoa, and that the People page sits after Notes without its own drawing. No
+clock moves in the game yet (P3's integration), so feelings don't fade between visits. All the writing is placeholder.
+
+## D-469: Wild opponents of a self are Leerstellen, overcome by beating them, and the German pack has no nets
+
+2026-12-05, slice S4 of the Schatten (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`).
+
+- **No catching:** a self can't catch. A catch item used in a self battle is refused ("A Leerstelle can't be caught.
+  Beat it and it is overcome.") and isn't spent. A wild battle a self wins hands back each opponent as overcome
+  (`BattleOutcome.overcomeDefinitionIds`), which the game records in the existing `caught` list. A collector pack keeps
+  catching as before.
+- **Leerstellen in the compendium:** in a self pack the first book is called Leerstellen. Its entries use the
+  definition's `leerstelleName` and `leerstelleDescription` where it has them, else its own name and description; they
+  are met, then overcome, never caught, and the filters say Met, Overcome, Not overcome and Not met. A page shows what
+  the Leerstelle stands for and where it waits, and once it is overcome the words it carries; the evolution line and
+  base numbers are left out. The player card, save slots and HUD count Leerstellen overcome.
+- **No nets in the German pack:** the content pass `german_no_nets.py` turns every net a dialog, shop, extra, milestone,
+  job, challenge, map or the vault hands out into the heal item nearest its price (netz to Brezel, stadtnetz to Kakao,
+  gutes-netz to Currywurst, seidennetz to Eintopf, meisternetz to Käsespätzle, sternennetz to Sauerbraten), keeping
+  each shop item once. Frau Linde gives five Brezeln. The net items stay in `items/`, and the catch kind stays in the
+  contract for the example pack.
+- **No new save format:** the `caught` list already holds what is overcome, so the save's shape doesn't change and save
+  format 11 stays unused.
+
+**Why:** Dean (2026-12-05): no catching, monsters become Leerstellen as placeholders, none deleted. Provisional, not
+reviewed by Dean: the heal item for each net, and that lines which still talk about nets ("Nimm diese Netze") wait for
+his writing pass, since all writing is placeholder. Battles still name an opponent by its monster name; the Leerstelle
+names show in the compendium first.
+
+## D-474: Every trainer of the German pack fights as one Schatten
+
+2026-12-05, slice S5 of the Schatten (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`).
+
+- **Contract:** a challenge opponent may be a self definition with `words`, the actions it speaks in place of its
+  learnset. It fights under the trainer's name ("Lisa's Schatten"), the player's self picks up a word from those
+  words when it wins, and the words a trainer teaches when first beaten come from their topics. A self definition is
+  never listed in the compendium. Collector packs keep teams of monsters.
+- **Speakers:** four self definitions, one per kind of speaker: `schatten-muttersprachler` (a native speaker, the
+  default), `schatten-lernende` (another learner: students), `schatten-kind` (a child: Schüler, Schülerin) and
+  `schatten-amt` (an official: judges, foresters). Each has its own placeholder look and colour.
+- **Content:** `german_schatten_speakers.py` moves all 428 trainer challenges to one speaker self each, at the old
+  team's highest level, speaking every word the old team had ready (each monster's last four learnset words up to its
+  level). A check over every challenge found no trainer lost a word it used. Gym leaders keep their challenges; only
+  how they fight changes. Wild encounters stay Leerstellen (D-469).
+- **No new save format:** nothing a save holds changes.
+
+**Why:** Dean's design (story-and-world-design.md, Fighting): every speaker has a Schatten, natives with grown ones, so
+each fight is two selves talking. Provisional, not reviewed by Dean: the four kinds and how a trainer's name picks
+one, a speaker self's numbers (health 50 to 70 and 120 experience, so one self is worth about a team of two), and
+that a trainer with a bigger old team now fights a shorter battle.
+## D-475: The week comes into the game: a saved clock, people where their task says, classes the player can join
+
+Slices P3 and P4 in the game, on the cores of D-470 and D-471, after P2 (D-472). Stories `p3-day-parts-and-schedules`
+and `p4-classmates-who-learn-alongside-you`. P4's question (shared English as a temptation the Schatten notices) is
+answered provisionally with the recommendation: it waits for S7, which can read the shared levels off the edges itself.
+
+- **The clock is saved.** The progress keeps Sonder's day part (`sonder.dayPart`) and the classes the player joined
+  (`sonder.classesAttended`), and each kept relationship the day part it was kept at (`kept`). Save format 13, the
+  number the plan reserved for P3; 11 and 12 stay with the Schatten's slices. A new game starts on Monday morning.
+- **Time moves with what the player does,** never with the frame clock: joining a class takes one part of the day,
+  sleeping at home (the `rest` effect) lasts until the next morning. A toast says the time after each. Travelling and
+  healing at an inn don't move it yet.
+- **People have weeks.** A person's file gains `schedule` (contract/person-task.nyx: weekdays and parts of the day by
+  name, an area, a `spot`, an activity, what a class teaches, urgency and importance) and `languageGrowth`. A spot is the
+  id of a map character in that area: it stands there only while that task is the person's task now. With no task
+  covering now they are at home and can't be met. Characters no schedule names behave as before.
+- **The German pack's weeks.** `tools/schools.py` writes them: class at their school on weekdays at its class time, a
+  rival's outing (Noa painting at the harbour at weekends, Tomasz at work at the station on weekday days, Victoria on
+  the market square on weekend afternoons and evenings), and otherwise around their school until night. Ida works at
+  the Bäderhaus Monday to Saturday in the mornings and afternoons and is in the Kurpark every evening.
+- **Classes.** Talking to someone in class at the player's own school asks the player in ("Join the class?"). Joining is
+  a shared experience with everyone in the class and counts a class. Someone whose task won't let them stop for the
+  player (Sonder's `WillStopFor`, with a pull of 0.6) says they are busy instead of their dialog: anyone in class at
+  another school, and Noa while she paints.
+- **Classmates learn on their own.** Each student learns German from the classes in their week: four classes a step at
+  the Sprachhaus, five at the Akademie, six at the Volkshochschule, up to C2.2. A loaded game starts the clock at the
+  beginning, catches everyone up to the saved part of the day, and only then puts the feelings back, letting each fade
+  for the time since it was kept; so what classmates learned needs no save data.
+- **The first real conversation is shown:** once, as a toast ("You and Noa really talked for the first time."), and
+  on the People page with the day ("You first really talked on Monday morning."), which also says how far a learner's
+  German has come ("Their German: A1.1.").
+
+**Why:** the plan's Persona-style day parts: a coarse clock the player moves by what they choose to do, people who are
+somewhere because their week says so, and classmates who get better whatever the player does. Not reviewed by Dean:
+the weeks, the class times' effect on who is where, the pace of learning, the busy rule's numbers, that only classes and
+sleep move time, and the busy line. All the writing is placeholder.
+
+## D-476: A self pack's party is the Schatten alone: no inn storage, no lead, no swapping
+
+2026-12-05, slice S6 of the Schatten (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`).
+
+- **The party paths stay, guarded by the pack's `partySize`.** The team screen opened as an inn's storage lists only the
+  party when `partySize` is 1, and its action menu has no Make lead or Bring along. A battle already offers no switch
+  to a party of one, and the self's form replaces the evolution line (D-468), so neither changes.
+- **The German pack has no team storage.** The keeper of each inn's team cupboard (Herr Kasten and his colleagues, 15
+  inns) and their dialogs are gone; the landlords, guests and practice fights stay. Nets went in S4 (D-469). The
+  content check now reports a dialog that opens the team storage in a pack with a self.
+- **The example pack keeps collecting** (the plan's question 1, its recommendation taken provisionally), so the party
+  code is guarded rather than deleted.
+
+**Why:** the plan's S6: the code paths a self pack no longer reaches are fenced off and its German-only content is
+removed, while the example pack keeps its monster party. Not reviewed by Dean: keeping the example pack a collector.
+
+## D-477: The Schatten's personality grows from play, and shared English is a temptation it notices
+
+2026-12-05, slice S7 of the Schatten (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`).
+
+- **A digest of play.** The progress keeps a digest (`game/self-personality.nyx`), saved with Sonder (`sonder.digest`,
+  `sonder.digestDay`) without a new save version, since a save without it reads an empty one. It counts finished
+  battles, the topic of every word the Schatten lands in battle, conversations, who they were with, and whether the
+  player answered in German or in shared English. Every count fades by a tenth for each real day since it was last touched.
+- **Four dimensions move.** These are Sonder's own dimensions, each starting at 0.5 and moving at most 0.4 either way:
+  - socialDrive: talking against fighting.
+  - riskTolerance: answering in German against falling back on English.
+  - stabilityNeed: one topic against many.
+  - relationshipPriority: how much of the talking goes to one person.
+
+  The other five stay neutral. The profile is the player's in Sonder (`SonderWorld.playerProfile`), ready for
+  attraction (P6); nothing reads it yet.
+- **Temperament.** The form's third layer is the strongest one or two leanings in words ("cautious and devoted"), or
+  "still finding itself". The team screen's summary adds it to the form line. It doesn't change the look yet.
+- **Shared English as a temptation.** After a person's question, the Schatten may answer "(Just say it in English)"
+  when that person speaks English at B1.1 or better and isn't held to German (the immersion school's students are). It
+  always lands, but only as small talk, it says so, and it counts as English in the digest. Packs without a self are
+  unchanged.
+- **The dialog box shows a second row of answers.** It drew only the first two, so a question with three answers (Ida's)
+  hid its third, and the English answer would have been hidden too.
+
+**Why:** the plan's S7. Sonder's player has no profile, so the Schatten's stands in for it, built from what the player
+actually does in German, and the easy way out of English is there to be chosen or resisted. Not reviewed by Dean: the
+dimensions picked and how they are read, the daily fade, the B1.1 bar for offering English, the English reply's weight,
+and the temperament words. All the writing is placeholder.
+## D-478: One ally who helps in fights, by the kind of the relationship
+
+Slice P5 of the Schatten and Sonder plan, on P2 (D-472) and the schools (D-448..D-451). Story
+`p5-one-ally-slot-in-battle`. Two questions answered provisionally with the recommendation: help is offered after a talk
+and the ally comes to every fight but a milestone (q1); a teacher who is a friend is a mentor, and a friend still
+learning German takes a quarter off instead of half (q2).
+
+- **Relationships change kind.** An acquaintance whose relationship Sonder says could be a friendship now becomes a
+  friend ("You and Ida are friends now."), or a real rival when they are the player's rival at their school ("Victoria
+  sees you as a real rival now."). Sonder's own Rival kind needs low affinity, so the game sets these two itself.
+- **The offer.** After a conversation, someone who is a friend, rival or partner, likes the player at least 0.4, puts
+  people first at least 0.3, isn't the ally already and hasn't offered on this visit asks "Soll ich dir bei deinen
+  Kämpfen helfen?". Yes makes them the ally, replacing any other. There is one ally, saved as `sonder.ally` without a
+  new save format, since an older save simply has none.
+- **What an ally gives,** scaled by the school's `allyBonusPercent` (150 at the Volkshochschule):
+  - a rival pushes: 25% more experience from a win;
+  - a friend helps the player understand: the opponent's words do half their damage when the friend speaks German
+    natively, three quarters when they are learning it too;
+  - a teacher who is a friend hints: a word's tip stays a level longer;
+  - a partner takes the first hit.
+  Help follows the relationship as it is at the fight, so an ally who has drifted back to an acquaintance gives none,
+  and the People page says so.
+- **Never at a milestone.** The gyms (the challenges with a badge) are the player's own: the ally stays away.
+- **Everyone at the schools talks.** Every school person's dialog is now a conversation (`talkWith`), so small talk with
+  a classmate or teacher counts and any of them can become a friend and offer to help.
+
+**Why:** the plan's P5: a Persona-like reward for closeness that shows in the battles. Not reviewed by Dean: the
+numbers (0.4, 0.3, 25%, a half and a quarter, one tip level), which kinds give what, that the ally is offered rather
+than chosen from the People page, and the lines. All the writing is placeholder.
+
+## D-479: People teach their specialist fields once the two are close enough
+
+2026-12-05, slice E2 of the endgame (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`, Track C). D-478 is
+held by the allies slice (P5).
+
+- **`Person.teaches`** (`contract/field-teaching.nyx`) names a field lexicon whose `teacher` is `person`, the
+  conversation tier it opens at, how many words a lesson gives (4) and the line the lesson is offered with. Those
+  fields' words are loaded as Actions in no pool, as the archetypes' phrases are (D-473).
+- **Seven teachers, all existing map characters made Sonder people** (placeholder lines): Ida, Erste Hilfe; Frau Siegel
+  at the Bürgeramt, Behörden und Amt; Steigerin Barbara at the Silberstollen, Erdgeschichte; Pjotr at Sternheim station,
+  Musiklehre; Professorin Ufer at the Seenplatte station, Umwelt und Klima; Ines at Leuchtenburg, Licht und Farbe;
+  Melisse, after her badge in Heilbrunn, Chemie und Periodensystem. Their dialogs gained `talkWith`; Pjotr's, Ines's and
+  Melisse's also a reply question. The ones that open a board or a challenge stay small talk, so their flow is unchanged.
+  They speak only German with the player.
+- **When a lesson is offered:** at the end of a conversation that counted (one a visit to an area), once the shared
+  German reaches the field's tier ("everyday life", five badges, for six fields; "anything", eight, for Chemie),
+  familiarity is at least 20% and affinity at least 15%. The offer comes once a visit, taken or not; Not now leaves it
+  for the next visit.
+- **A lesson** shows one page a new word (the word with its article, its English, its example sentence and what that
+  means), in the field's order, and collects them with the source `person:<id>`. No quiz in the lesson: the words are
+  practised and reviewed in the memory vault like every collected word, and the Schatten doesn't fight with them.
+- **The People page** says what each person teaches, how many of its words the player has, and what a lesson still
+  waits for. The content check reports a bad field, tier or lesson size, a teacher no dialog talks with, and a person's
+  field nobody teaches, and a taught field's word that is also a lexicon word: Behörden und Amt lost ten such words
+  (Bürgeramt, Bescheid and others), which the residence permit's jobs already teach from the lexicon.
+
+**Why:** the plan's E2, with its recommended answers taken provisionally (the card's questions q1 to q5) so the work
+could go on overnight. Not reviewed by Dean: who teaches what, the tiers and thresholds, four words a lesson, one lesson
+a visit, no quiz, and that teachers share no English. All the people's lines are placeholder.
+## D-480: Attraction decides who meets and who could fall for whom; dates make a couple
+
+Slice P6 of the Schatten and Sonder plan, after S7 (D-477) and P5 (D-478). Story `p6-attraction-and-preferences`. Its
+three questions are answered provisionally with the recommendations.
+
+- **Sonder's attraction is built** (`sonder/attraction-profile.nyx`), from the attraction design: each person has trait
+  tags, likes and dislikes of tags, a liked personality, a receptivity and the sexes they could fall for. Physical traits
+  are hand-written for named people; nothing is generated. `enableSocialAttractionSystem` can now be turned on.
+- **First meetings** (q3). When the clock moves, strangers in the player's area may start talking (one quiet conversation),
+  more likely the more one is drawn to the other, when both are there for the same thing, and the lonelier and more
+  outgoing they are. The roll is fixed by the pair and the clock. Areas away from the player meet nobody new yet, and
+  who met whom among the people of the world isn't saved.
+- **Romance is each person's own decision.** Sonder allows a romance only with someone a person could fall for: looking
+  for romance with the other's sex, and drawn to them at least 0.2. With attraction off, anyone could, as before.
+- **The player is read by the Schatten alone** (q1). The player has no traits and no sex in the game, so people's liked
+  personality meets the Schatten's (S7); a Schatten still finding itself draws nobody, since every liked personality
+  in the German pack sits at least 0.2 from the middle. Teachers and Rosa aren't looking for romance.
+- **Dates** (q2). A close friend who could fall for the player, while the player is with nobody, asks after a talk to
+  go out. Each yes is a date: a promise (Sonder's Commitment) that takes a part of the day. Once Sonder allows it (three
+  dates with Ida) they are together, and the People page says so; a friend who couldn't fall for the player is shown as
+  close but not seeing the player that way. One partner at a time.
+- **Taste shifts.** A partner's liked personality moves 2% toward the player's Schatten with every good moment, saved
+  as `sonder.tastes` without a new save format.
+
+**Why:** the plan's P6 and the story doc: romance is optional and everyone has their own preferences, so not everyone
+is into the player, and who the player is in German is what people react to. Not reviewed by Dean: every number, the
+trait tags each person has, who is looking for romance, that people ask the player out rather than the other way round,
+and the lines. All the writing is placeholder.
+
+## D-481: Close friends and partners teach the words that come from closeness
+
+2026-12-05, slice E3 of the endgame (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`, Track C), after E2
+(D-479) and P6 (D-480). Story `e3-words-that-come-from-closeness`; its questions q1 to q6 are answered provisionally with
+the recommendations.
+
+- **Nobody's people file says who teaches these.** The three closeness fields (Umgangssprache and Schimpfwörter, whose
+  `teacher` is `close-friend`; Liebe und Sexualität, `romantic-partner`) are taught by whoever's relationship with the
+  player is of that kind, as Sonder keeps it: a friend or a partner for the first two, a partner only for the third. An
+  acquaintance or a rival teaches none of them, and a person stops as soon as the relationship stops being of the kind.
+  Words already taught stay collected.
+- **Each closeness field carries a `lessons` block** (`contract/field-teaching.nyx`, the same shape as a person's
+  `teaches` plus `minimumFamiliarity` and `minimumAffinity`), written by the field lexicon tool from a `# lessons:` line:
+  Umgangssprache at tier 3, familiarity 50%, affinity 40%, four words; Schimpfwörter at tier 3, familiarity 65% (just
+  under the tier's 70% ceiling), affinity 50%, three words; Liebe und Sexualität at tier 4, familiarity 60%, affinity 50%,
+  four words. Offer lines are placeholder. Their words load as Actions in no pool, like E2's.
+- **One lesson a visit with each person, from the open field the player has the smallest share of.** On a tie the
+  partner's field comes first, then a close friend's (the one needing less closeness first), then the person's own
+  specialist field. So a close friend who is also a teacher alternates between slang and their field.
+- **Mildest first.** A closeness field's words are taught plain, clinical and neutral first, then casual, rude and
+  offensive, in the field's order within each. A page names the register after the word when it is casual, rude or
+  offensive: "die Knete (casual): the dough, the cash".
+- **Sources:** `friend:<personId>` and `partner:<personId>`, beside E2's `person:<personId>`.
+- **The People page** adds a line for each closeness field a friend or partner teaches ("Umgangssprache, from
+  closeness: you have 4 of its 59 words."), followed by what it still waits for. The content check reports a closeness
+  field without lessons or with a tier, lesson size or closeness out of range.
+- **No setting to keep rude and offensive words out** for now: they only come when a friend or partner offers, and the
+  player can say Not now.
+
+**Why:** the plan's E3 says the same mechanism as E2, keyed on the relationship's kind, so the words can't be farmed.
+Not reviewed by Dean: the thresholds, that a partner also teaches the close-friend fields, the smallest-share rule and
+its tie order, mildest-first order, and no content setting.

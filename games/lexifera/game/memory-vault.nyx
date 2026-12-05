@@ -18,6 +18,7 @@ RoomTemplate :: import RoomTemplate;
 SaveFile :: import SaveFile;
 TileKind :: import TileKind;
 TileMap :: import TileMap;
+VaultArchetype :: import VaultArchetype;
 VaultLight :: import VaultLight;
 VaultLook :: import VaultLook;
 
@@ -63,6 +64,9 @@ VaultLink :: data {
 //    a rest room on every `restEvery`th floor and the stairs room. They are laid on a 5 by 5 grid by a random walk from
 //    the entry, which makes a tree with no room out of reach, with one more door for a loop on bigger floors. The stairs
 //    go in the room furthest from the entry.
+// 3b. Its archetype: on a floor an archetype's `firstFloor` and `every` pick, while its field has phrases the player
+//    hasn't collected, the archetype stands in the stairs room with the next `teaches` of them (game/memory-vault.nyx's
+//    BuildArchetype). Its battle is the vault's rule set with `teaching` set: it shows each phrase, then asks it back.
 // 4. Its tiles: each room is a room template, perhaps mirrored or turned, with a door in the middle of each wall it shares
 //    with a linked room. The look comes from the topic most of its words belong to, and the light is one of the pack's.
 //
@@ -90,6 +94,10 @@ public:
     entryWellUsed~ bool = false;
     reviewsPassedThisVisit~ i32 = 0;
     memoryLevel~ i32 = 0;
+    archetypeId~ string = "";
+    archetypeName~ string = "";
+    archetypeChallengeId~ string = "";
+    archetypeWords~ Array<string> = [];
     layout~ string = "";
 
     static GRID_SIZE :: 5;
@@ -152,7 +160,23 @@ public:
     }
 
     RemainingMemories :: () -> i32 {
-        return memories.length() - beatenChallengeIds.length();
+        remaining~ i32 = 0;
+        for memory in memories {
+            if !beatenChallengeIds.contains(memory.challengeId) {
+                remaining++;
+            }
+        }
+        return remaining;
+    }
+
+    // Whether a challenge is this floor's archetype.
+    IsArchetype :: (challengeId: string) -> bool {
+        return archetypeChallengeId != "" && challengeId == archetypeChallengeId;
+    }
+
+    // Whether this floor's archetype still stands by the stairs.
+    ArchetypeStanding :: () -> bool {
+        return archetypeChallengeId != "" && !beatenChallengeIds.contains(archetypeChallengeId);
     }
 
     // The way in: the first floor of a new visit.
@@ -174,7 +198,10 @@ public:
         PickWords(progress, library, random);
         groups := Groups(library, random);
         memoryLevel = PlayerLevel(progress);
-        challenges := BuildMemories(groups, library, random, memoryLevel);
+        challenges~ Array<Challenge> = BuildMemories(groups, library, random, memoryLevel);
+        if archetypeChallenge := BuildArchetype(progress, library) {
+            challenges.add(archetypeChallenge);
+        }
         LayRooms(random);
         map := BuildMap(library, random);
         library.ClearGeneratedChallenges();
@@ -384,6 +411,68 @@ private:
             memories.add({ challengeId: challengeId, definitionId: definition.id, words: group });
         }
         return challenges;
+    }
+
+    // The archetype of this floor, if any: the first whose floors include this one and whose field still has phrases the
+    // player hasn't collected, with the next `teaches` of them, as a challenge for the vault's rule set with `teaching`
+    // set. Null when no archetype stands here.
+    BuildArchetype~: (progress: Progress, library: ContentLibrary) -> Challenge? {
+        archetypeId = "";
+        archetypeName = "";
+        archetypeChallengeId = "";
+        archetypeWords = [];
+        for archetype in settings.archetypes {
+            guard OnFloor(archetype, floorNumber) continue;
+            words := NextPhrases(archetype, progress, library);
+            guard words.length() > 0 continue;
+            archetypeId = archetype.id;
+            archetypeName = archetype.displayName;
+            archetypeChallengeId = `${settings.areaId}:${floorNumber:d}:archetype`;
+            archetypeWords = words;
+            quoted~ Array<string> = [];
+            for wordId in words {
+                quoted.add(SaveFile:::Quoted(wordId));
+            }
+            wordList := quoted.reduce((all: string, word: string) -> all == "" ? word : `${all}, ${word}`, "");
+            parameters := Json:::parseString(`{"memory": true, "teaching": true, "greeting": ${SaveFile:::Quoted(archetype.greeting)}, "keepsakes": ${archetype.keepsakes:d}, "currencyName": ${SaveFile:::Quoted(settings.currencyName)}, "fokusMaximum": ${settings.fokus:d}, "opponents": [{"definitionId": ${SaveFile:::Quoted(ArchetypeDefinitionId())}, "level": ${memoryLevel:d}, "words": [${wordList}]}]}`);
+            return Challenge {
+                id: archetypeChallengeId,
+                displayName: archetype.displayName,
+                opponentName: archetype.displayName,
+                ruleSetId: settings.ruleSetId,
+                parameters: parameters
+            };
+        }
+        return null;
+    }
+
+    static OnFloor :: (archetype: VaultArchetype, floor: i32) -> bool {
+        guard floor >= archetype.firstFloor return false;
+        return (floor - archetype.firstFloor) % Math:::max(1, archetype.every) == 0;
+    }
+
+    // The next `teaches` phrases of the archetype's field the player hasn't collected, in the field's order.
+    static NextPhrases :: (archetype: VaultArchetype, progress: Progress, library: ContentLibrary) -> Array<string> {
+        words~ Array<string> = [];
+        for wordId in library.FieldWordIds(archetype.fieldId) {
+            guard words.length() < archetype.teaches break;
+            if !progress.HasCollected(wordId) && library.FindAction(wordId) != null {
+                words.add(wordId);
+            }
+        }
+        return words;
+    }
+
+    // An archetype is fought as a self, so it is drawn as the pack's self; in a pack without one, as any definition.
+    ArchetypeDefinitionId :: () -> string {
+        guard selfDefinitionId == "" return selfDefinitionId;
+        for type in definitionIdsByType.keys() {
+            ids := definitionIdsByType[type];
+            if ids.length() > 0 {
+                return ids[0];
+            }
+        }
+        return "";
     }
 
     // A definition of the topic for a memory to be drawn as; any definition when the topic has none. Never the self.
@@ -609,6 +698,10 @@ private:
                 }
             }
             spots = random.Shuffled(spots);
+            if room.kind == "stairs" && archetypeChallengeId != "" && spots.length() > 0 {
+                parts := spots[0].split(",");
+                characters.add(Archetype(WholeNumber(parts[0]), WholeNumber(parts[1])));
+            }
             for index~ i32 = 0; index < room.memories && index < spots.length() && memoryIndex < memories.length(); index++ {
                 parts := spots[index].split(",");
                 memory~ VaultMemory = memories[memoryIndex];
@@ -683,6 +776,19 @@ private:
             hair: "C8C0B8",
             facing: "south",
             dialogId: SHOP_DIALOG_ID
+        };
+    }
+
+    // The floor's archetype, by the stairs, facing the way in.
+    Archetype :: (x: i32, z: i32) -> MapCharacter {
+        return {
+            id: archetypeChallengeId,
+            displayName: archetypeName,
+            x: x,
+            z: z,
+            facing: "south",
+            challengeId: archetypeChallengeId,
+            definitionId: ArchetypeDefinitionId()
         };
     }
 

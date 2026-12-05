@@ -14,9 +14,14 @@ FieldDestination :: import FieldDestination;
 FieldSkill :: import FieldSkill;
 Garment :: import Garment;
 PenPal :: import PenPal;
+PersonAttraction :: import PersonAttraction;
+FieldTeaching :: import FieldTeaching;
+PersonLanguageGrowth :: import PersonLanguageGrowth;
+PersonTask :: import PersonTask;
 RivalScene :: import RivalScene;
 School :: import School;
 SchoolPerson :: import SchoolPerson;
+DialogReply :: import DialogReply;
 Gate :: import Gate;
 Introduction :: import Introduction;
 Item :: import Item;
@@ -38,6 +43,7 @@ MemoryVaultSettings :: import MemoryVaultSettings;
 Milestone :: import Milestone;
 RoomTemplate :: import RoomTemplate;
 StampReward :: import StampReward;
+VaultArchetype :: import VaultArchetype;
 VaultLight :: import VaultLight;
 VaultLook :: import VaultLook;
 VaultOffer :: import VaultOffer;
@@ -100,6 +106,15 @@ public:
 
     static BAKED_CONTENT_FILE :: "content.json";
     static LEXICON_TYPE :: "Lexicon";
+    static FIELD_LEXICON_TYPE :: "FieldLexicon";
+    static ARCHETYPE_TEACHER :: "archetype";
+    static PERSON_TEACHER :: "person";
+    static CLOSE_FRIEND_TEACHER :: "close-friend";
+    static ROMANTIC_PARTNER_TEACHER :: "romantic-partner";
+    // The field lexicons whose words are kept as Actions, each handed out only by its teacher: an archetype's phrases
+    // (game/memory-vault.nyx), a person's specialist words, and a close friend's or a partner's words
+    // (game/field-lessons.nyx).
+    static TAUGHT_WORD_BY_WORD :: [ARCHETYPE_TEACHER, PERSON_TEACHER, CLOSE_FRIEND_TEACHER, ROMANTIC_PARTNER_TEACHER];
     static BIKE_NEED :: "bike";
     static RAMP_GROUND :: "9A7A55";
 
@@ -129,6 +144,9 @@ public:
                 continue;
             }
             AddEntry({ path: path, typeName: typeName, id: parts[parts.length() - 1], value: value });
+            if typeName == FIELD_LEXICON_TYPE && TAUGHT_WORD_BY_WORD.contains(JsonRead:::Text(value, "teacher", "")) {
+                AddFieldPhrases(path, value);
+            }
         }
         guard Has("Pack", "pack") throw Error:::NotFound(`content/packs/${pack}/pack.calamus is missing`);
         IndexExtras();
@@ -304,6 +322,55 @@ public:
             poolWordLevels[id] = JsonRead:::Whole(word, "level", 1);
             poolWordTypes[id] = actionType;
         }
+    }
+
+    // The words of a field lexicon an archetype teaches (idioms, proverbs) or a person teaches (Erste Hilfe, Chemie) are
+    // kept as Actions too, so once taught they are collected, reviewed and asked like any word. They join no topic's
+    // pool, so nothing hands them out but their teacher.
+    AddFieldPhrases~: (path: string, value: Json:::Value) -> void {
+        for word in JsonRead:::Objects(value, "words") {
+            id := JsonRead:::Text(word, "id", "");
+            guard id != "" continue;
+            AddEntry({ path: `${path}#${id}`, typeName: "Action", id: id, value: word });
+        }
+    }
+
+    // The ids of a field lexicon's words, in the order it lists them; none when there is no such field.
+    // Who teaches the field lexicon `fieldId` ("person", "close-friend", "romantic-partner" or "archetype"), or "" when
+    // there is no such field.
+    FieldTeacher :: (fieldId: string) -> string {
+        guard value := Raw(FIELD_LEXICON_TYPE, fieldId) return "";
+        return JsonRead:::Text(value, "teacher", "");
+    }
+
+    // The fields a close friend or a partner teaches, each as its `lessons` block says (contract/field-teaching.nyx):
+    // the partner's first, and among each teacher's the one that needs the least closeness first.
+    ClosenessTeachings :: () -> Array<FieldTeaching> {
+        teachings~ Array<FieldTeaching> = [];
+        for teacher in [ROMANTIC_PARTNER_TEACHER, CLOSE_FRIEND_TEACHER] {
+            ofTeacher~ Array<FieldTeaching> = [];
+            for fieldId in IdsOf(FIELD_LEXICON_TYPE) {
+                guard value := Raw(FIELD_LEXICON_TYPE, fieldId) continue;
+                guard JsonRead:::Text(value, "teacher", "") == teacher continue;
+                ofTeacher.add({ ...ReadTeaching(value, "lessons"), field: fieldId });
+            }
+            for teaching in ofTeacher.sort((first: FieldTeaching, second: FieldTeaching) -> first.minimumFamiliarity < second.minimumFamiliarity) {
+                teachings.add(teaching);
+            }
+        }
+        return teachings;
+    }
+
+    FieldWordIds :: (fieldId: string) -> Array<string> {
+        ids~ Array<string> = [];
+        guard value := Raw(FIELD_LEXICON_TYPE, fieldId) return ids;
+        for word in JsonRead:::Objects(value, "words") {
+            id := JsonRead:::Text(word, "id", "");
+            if id != "" {
+                ids.add(id);
+            }
+        }
+        return ids;
     }
 
     AddEntry~: (entry: ContentEntry) -> void {
@@ -821,6 +888,20 @@ public:
                 exposure: JsonRead:::Number(lightValue, "exposure", 0.0f)
             });
         }
+        archetypes~ Array<VaultArchetype> = [];
+        for archetypeValue in JsonRead:::Objects(value, "archetypes") {
+            fallbackArchetype: VaultArchetype = {};
+            archetypes.add({
+                id: JsonRead:::Text(archetypeValue, "id", ""),
+                displayName: JsonRead:::Text(archetypeValue, "displayName", ""),
+                fieldId: JsonRead:::Text(archetypeValue, "fieldId", ""),
+                firstFloor: JsonRead:::Whole(archetypeValue, "firstFloor", fallbackArchetype.firstFloor),
+                every: JsonRead:::Whole(archetypeValue, "every", fallbackArchetype.every),
+                teaches: JsonRead:::Whole(archetypeValue, "teaches", fallbackArchetype.teaches),
+                keepsakes: JsonRead:::Whole(archetypeValue, "keepsakes", fallbackArchetype.keepsakes),
+                greeting: JsonRead:::Text(archetypeValue, "greeting", "")
+            });
+        }
         offers~ Array<VaultOffer> = [];
         for offerValue in JsonRead:::Objects(value, "offers") {
             offers.add({
@@ -857,6 +938,7 @@ public:
             wokeLine: JsonRead:::Text(value, "wokeLine", ""),
             chestItemIds: JsonRead:::TextList(value, "chestItemIds"),
             stampRewards: stampRewards,
+            archetypes: archetypes,
             looks: looks,
             defaultLook: defaultLook,
             lights: lights,
@@ -1007,6 +1089,38 @@ public:
                 lines: JsonRead:::TextList(scene, "lines")
             });
         }
+        schedule~ Array<PersonTask> = [];
+        for task in JsonRead:::Objects(value, "schedule") {
+            schedule.add({
+                weekdays: JsonRead:::TextList(task, "weekdays"),
+                dayParts: JsonRead:::TextList(task, "dayParts"),
+                areaId: JsonRead:::Text(task, "areaId", ""),
+                spot: JsonRead:::Text(task, "spot", ""),
+                activity: JsonRead:::Text(task, "activity", ""),
+                doing: JsonRead:::Text(task, "doing", ""),
+                teaches: JsonRead:::Text(task, "teaches", ""),
+                urgency: JsonRead:::Number(task, "urgency", 0.5f),
+                importance: JsonRead:::Number(task, "importance", 0.5f)
+            });
+        }
+        growth~ Array<PersonLanguageGrowth> = [];
+        for entry in JsonRead:::Objects(value, "languageGrowth") {
+            growth.add({
+                language: JsonRead:::Text(entry, "language", ""),
+                classesPerStep: JsonRead:::Whole(entry, "classesPerStep", 8),
+                cap: JsonRead:::Whole(entry, "cap", 12)
+            });
+        }
+        attraction~ PersonAttraction = {};
+        if attractionValue := Json:::get(value, "attraction") {
+            attraction = {
+                traits: JsonRead:::TextList(attractionValue, "traits"),
+                likes: JsonRead:::Numbers(attractionValue, "likes"),
+                likesPersonality: JsonRead:::Numbers(attractionValue, "likesPersonality"),
+                receptivity: JsonRead:::Number(attractionValue, "receptivity", 0.5f),
+                romanticInterest: JsonRead:::TextList(attractionValue, "romanticInterest")
+            };
+        }
         return SchoolPerson {
             id: id,
             displayName: JsonRead:::Text(value, "displayName", id),
@@ -1018,8 +1132,12 @@ public:
             languages: levels,
             germanOnly: JsonRead:::Flag(value, "germanOnly", false),
             personality: JsonRead:::Numbers(value, "personality"),
+            attraction: attraction,
             homeAreaId: JsonRead:::Text(value, "homeAreaId", ""),
-            scenes: scenes
+            scenes: scenes,
+            schedule: schedule,
+            languageGrowth: growth,
+            teaches: ReadTeaching(value, "teaches")
         };
     }
 
@@ -1165,13 +1283,42 @@ public:
             lines: JsonRead:::TextList(value, "lines"),
             effects: effects,
             onceFlag: JsonRead:::Text(value, "onceFlag", ""),
-            repeatLines: JsonRead:::TextList(value, "repeatLines")
+            repeatLines: JsonRead:::TextList(value, "repeatLines"),
+            talkWith: JsonRead:::Text(value, "talkWith", ""),
+            reply: ReadReply(value),
+            gift: JsonRead:::Text(value, "gift", "")
         };
     }
 
 private:
     static Key :: (typeName: string, id: string) -> string {
         return `${typeName}:${id}`;
+    }
+
+    // A person's `teaches`, or a close friend's or partner's field's `lessons` (contract/field-teaching.nyx): the
+    // defaults when it is missing.
+    static ReadTeaching :: (value: Json:::Value, key: string) -> FieldTeaching {
+        guard teaching := Json:::get(value, key) return {};
+        guard Json:::isObject(teaching) return {};
+        defaults: FieldTeaching = {};
+        return {
+            field: JsonRead:::Text(teaching, "field", ""),
+            tier: JsonRead:::Whole(teaching, "tier", defaults.tier),
+            wordsPerLesson: JsonRead:::Whole(teaching, "wordsPerLesson", defaults.wordsPerLesson),
+            minimumFamiliarity: JsonRead:::Number(teaching, "minimumFamiliarity", defaults.minimumFamiliarity),
+            minimumAffinity: JsonRead:::Number(teaching, "minimumAffinity", defaults.minimumAffinity),
+            offer: JsonRead:::Text(teaching, "offer", "")
+        };
+    }
+
+    static ReadReply :: (dialogValue: Json:::Value) -> DialogReply {
+        guard reply := Json:::get(dialogValue, "reply") return {};
+        guard Json:::isObject(reply) return {};
+        return {
+            prompt: JsonRead:::Text(reply, "prompt", ""),
+            choices: JsonRead:::TextList(reply, "choices"),
+            answer: JsonRead:::Whole(reply, "answer", 0)
+        };
     }
 
     static ReadRoute :: (characterValue: Json:::Value) -> Array<RoutePoint> {

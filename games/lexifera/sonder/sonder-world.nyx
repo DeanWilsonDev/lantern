@@ -1,3 +1,4 @@
+AttractionProfile :: import AttractionProfile;
 ConversationTier :: import ConversationTier;
 InteractionEvent :: import InteractionEvent;
 InteractionKind :: import InteractionKind;
@@ -9,6 +10,7 @@ RelationshipEdge :: import RelationshipEdge;
 RelationshipKind :: import RelationshipKind;
 ScheduledTask :: import ScheduledTask;
 SimulationTier :: import SimulationTier;
+SonderAttraction :: import SonderAttraction;
 SonderCalendar :: import SonderCalendar;
 SonderEdges :: import SonderEdges;
 SonderFlagRules :: import SonderFlagRules;
@@ -40,7 +42,12 @@ SonderTime :: import SonderTime;
 // - `realConversationTier`: which of the conversation tiers counts as talking properly, beyond small talk, for marking
 //   the first real conversation between two people. 1 is the second tier.
 // - `playerId` and `playerLanguages`: who the player is and what they speak. The game updates the languages as the
-//   player learns.
+//   player learns. `playerProfile`, `playerTraits` and `playerSex` are what others' attraction reads of the player;
+//   left alone, the player is a neutral presence whose sex is open.
+// - With social attraction on (`flags.enableSocialAttractionSystem`): `romanceAttraction`, how drawn someone must be to
+//   a person to fall for them; `firstContactIntensity`, how much a first meeting between strangers counts; and
+//   `preferenceShiftRate`, how far a person's taste moves toward their partner with each good moment together.
+//   `firstContacts` lists the strangers who started talking at the last move of the clock ("ana>ben": Ana spoke first).
 SonderWorld :: class {
 public:
     flags~ SonderFlags = {};
@@ -51,6 +58,13 @@ public:
     realConversationTier~ i32 = 1;
     playerId~ string = "player";
     playerLanguages~ Array<LanguageLevel> = [];
+    playerProfile~ PersonalityProfile = {};
+    playerTraits~ Array<string> = [];
+    playerSex~ string = "";
+    romanceAttraction~ f32 = 0.2f;
+    firstContactIntensity~ f32 = 0.1f;
+    preferenceShiftRate~ f32 = 0.02f;
+    firstContacts~ Array<string> = [];
     people~ Dictionary<string, SonderPerson> = {};
     whereabouts~ Dictionary<string, Array<string>> = {};
     placedAreas~ Dictionary<string, Array<string>> = {};
@@ -105,6 +119,7 @@ public:
         guard count > 0 return;
         dayPart += i64(count);
         RefreshActive();
+        MeetStrangers();
     }
 
     // Moves the clock on to the next time it is `partOfDay` (sleeping until morning). Always at least one part.
@@ -228,6 +243,30 @@ public:
         return person.outgoing[toId];
     }
 
+    // Every relationship in the world, person by person in the order of their ids, for a game to save. The edges are
+    // the world's own, so a game should copy what it keeps rather than hold on to them.
+    AllEdges~: () -> Array<RelationshipEdge> {
+        edges~ Array<RelationshipEdge> = [];
+        ids := people.keys().sort((first: string, second: string) -> first < second);
+        for id in ids {
+            person ~= people[id];
+            targets := person.outgoing.keys().sort((first: string, second: string) -> first < second);
+            for target in targets {
+                edges.add(person.outgoing[target]);
+            }
+        }
+        return edges;
+    }
+
+    // Puts back a relationship a game saved: `edge.fromId`'s feelings about `edge.toId`, replacing whatever was there.
+    // False when the world has nobody called `edge.fromId`, which happens when a person was taken out of the game's data.
+    RestoreEdge~: (edge~ RelationshipEdge) -> bool {
+        guard people.containsKey(edge.fromId) return false;
+        person ~= people[edge.fromId];
+        person.outgoing[edge.toId] = edge;
+        return true;
+    }
+
     // Someone's languages as they are today, caught up first.
     LanguagesNow~: (id: string) -> Array<LanguageLevel> {
         guard people.containsKey(id) return [];
@@ -283,11 +322,89 @@ public:
         guard edge := found return eligible;
         shared := SharedLevelBetween(fromId, toId);
         for kind in SonderEdges:::KindsTheNumbersAllow(edge, flags.enableRomanticRelationships) {
+            if kind == RelationshipKind:::Romantic && !CouldFallFor(fromId, toId) {
+                continue;
+            }
             if kind == RelationshipKind:::Rival || LanguageOpens(shared, kind) {
                 eligible.add(kind);
             }
         }
         return eligible;
+    }
+
+    // How drawn `fromId` is to `toId` (who may be the player), from -1 (put off) to 1: their preferences against the
+    // other's traits and personality (see SonderAttraction). 0 while social attraction is off.
+    AttractionTo :: (fromId: string, toId: string) -> f32 {
+        guard flags.enableSocialAttractionSystem && people.containsKey(fromId) return 0.0f;
+        observer := people[fromId].attraction;
+        guard toId != playerId return SonderAttraction:::Attraction(observer, playerTraits, playerProfile);
+        guard people.containsKey(toId) return 0.0f;
+        other := people[toId];
+        return SonderAttraction:::Attraction(observer, other.attraction.traits, ProfileOf(other));
+    }
+
+    // Whether `fromId` could fall for `toId`: they are looking for romance with someone of the other's sex, and drawn to
+    // them at least `romanceAttraction`. With social attraction off, anyone could, as before it was built.
+    CouldFallFor :: (fromId: string, toId: string) -> bool {
+        guard flags.enableSocialAttractionSystem return true;
+        guard people.containsKey(fromId) return false;
+        sex := toId == playerId ? playerSex : (people.containsKey(toId) ? people[toId].sex : "");
+        guard SonderAttraction:::InterestedIn(people[fromId].attraction, sex) return false;
+        return AttractionTo(fromId, toId) >= romanceAttraction;
+    }
+
+    // How likely `fromId` is to start talking to `toId` when the two are in the same place and don't know each other
+    // (the attraction design's contact likelihood), from 0 to 1.
+    ContactLikelihood :: (fromId: string, toId: string) -> f32 {
+        guard flags.enableSocialAttractionSystem && people.containsKey(fromId) && people.containsKey(toId) return 0.0f;
+        initiator := people[fromId];
+        subject := people[toId];
+        physical := SonderAttraction:::Attraction(initiator.attraction, subject.attraction.traits, ProfileOf(subject));
+        context := SonderAttraction:::SharedContext(SameTask(fromId, toId));
+        need := SonderAttraction:::NeedState(initiator.outgoing.length(), ProfileOf(initiator));
+        compatibility := SonderAttraction:::Compatibility(ProfileOf(initiator), ProfileOf(subject));
+        return SonderAttraction:::ContactLikelihood(physical, context, need, compatibility, ProfileOf(initiator));
+    }
+
+    // Whether two people are in the same place for the same thing now (the same class or the same work).
+    SameTask :: (firstId: string, secondId: string) -> bool {
+        first := TaskNow(firstId);
+        second := TaskNow(secondId);
+        guard firstTask := first return false;
+        guard secondTask := second return false;
+        return firstTask.areaId == secondTask.areaId && firstTask.activityTag == secondTask.activityTag;
+    }
+
+    // Strangers in the player's area may start talking: each pair who don't know each other at all is weighed once a
+    // part of the day, in both directions, and the more likely side speaks first when a roll fixed by the two and the
+    // clock comes in under its likelihood. That is one quiet conversation, and the rest is up to the relationship.
+    // Areas away from the player meet nobody new yet.
+    MeetStrangers~: () -> void {
+        firstContacts = [];
+        guard flags.enableSocialAttractionSystem && Problems().length() == 0 return;
+        here := activeIds.sort((first: string, second: string) -> first < second);
+        for firstIndex~ i32 = 0; firstIndex < here.length(); firstIndex++ {
+            for secondIndex~ i32 = firstIndex + 1; secondIndex < here.length(); secondIndex++ {
+                first := here[firstIndex];
+                second := here[secondIndex];
+                if people[first].outgoing.containsKey(second) || people[second].outgoing.containsKey(first) {
+                    continue;
+                }
+                forward := ContactLikelihood(first, second);
+                backward := ContactLikelihood(second, first);
+                roll := SonderAttraction:::Roll(i64(firstIndex), i64(secondIndex), dayPart);
+                if forward >= backward && roll < forward {
+                    Meet(first, second);
+                } else if backward > forward && roll < backward {
+                    Meet(second, first);
+                }
+            }
+        }
+    }
+
+    Meet~: (initiatorId: string, targetId: string) -> void {
+        Fire({ instigator: initiatorId, target: targetId, kind: InteractionKind:::Conversation, intensity: firstContactIntensity });
+        firstContacts.add(`${initiatorId}>${targetId}`);
     }
 
     // The moment a relationship changes kind (a confession, a falling-out). It only happens when the kind is eligible;
@@ -312,6 +429,13 @@ public:
         edge ~= receiver.outgoing[otherId];
         shared := SharedLevelBetween(receiverId, otherId);
         SonderEdges:::Mutate(edge, event, ProfileOf(receiver), FamiliarityCeiling(shared));
+        if flags.enableSocialAttractionSystem && edge.kind == RelationshipKind:::Romantic && IsWarm(event.kind) {
+            partner~ PersonalityProfile = playerProfile;
+            if otherId != playerId && people.containsKey(otherId) {
+                partner = ProfileOf(people[otherId]);
+            }
+            receiver.attraction = SonderAttraction:::Shift(receiver.attraction, partner, preferenceShiftRate);
+        }
         if edge.firstRealConversationDayPart < 0 && IsRealConversation(event, shared) {
             edge.firstRealConversationDayPart = event.dayPart;
         }
@@ -322,6 +446,11 @@ public:
     ProfileOf :: (person: SonderPerson) -> PersonalityProfile {
         guard flags.enablePersonalitySystem return {};
         return person.personality;
+    }
+
+    // The good moments between partners, which move each one's taste toward the other.
+    IsWarm :: (kind: InteractionKind) -> bool {
+        return kind == InteractionKind:::Conversation || kind == InteractionKind:::Gift || kind == InteractionKind:::SharedExperience || kind == InteractionKind:::Rescue || kind == InteractionKind:::Commitment;
     }
 
     TakesBothSides :: (kind: InteractionKind) -> bool {

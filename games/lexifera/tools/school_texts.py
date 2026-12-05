@@ -66,6 +66,7 @@ PEOPLE = [
     {"id": "tomasz", "name": "Tomasz", "sex": "man", "age": 34, "role": "rival", "school": "abendschule",
      "headline": "warehouse worker from Gdańsk", "languages": {"pl": 12, "en": 5, "de": 1},
      "personality": (0.6, 0.5, 0.4, 0.4, 0.6, 0.6, 0.6, 0.6, 0.4),
+     "reply": ('Arbeitest du auch?', ['Ja, ich arbeite.', 'Ich heiße Abend.', 'Am Bahnhof, bitte.'], 0),
      "lines": ["Ich arbeite am Tag und lerne am Abend. Und du? (I work in the day and study in the evening. And you?)",
                "Nächste Prüfung: Ich bin schneller! (Next exam: I'll be faster!)"]},
     {"id": "rosa", "name": "Rosa", "sex": "woman", "age": 58, "role": "classmate", "school": "abendschule",
@@ -92,6 +93,7 @@ PEOPLE = [
     {"id": "victoria", "name": "Victoria", "sex": "woman", "age": 22, "role": "rival", "school": "akademie",
      "headline": "law student from Edinburgh", "languages": {"en": 12, "fr": 6, "de": 1},
      "personality": (0.6, 0.4, 0.5, 0.3, 0.5, 0.7, 0.5, 0.4, 0.6),
+     "reply": ('Welcher Artikel passt? ___ Buch', ['das Buch', 'der Buch', 'die Buch'], 0),
      "lines": ["Ich habe alle Regeln gelernt. Alle. (I've learned all the rules. All of them.)",
                "Du auch? Wir werden sehen. (You too? We'll see.)"]},
     {"id": "hiroshi", "name": "Hiroshi", "sex": "man", "age": 25, "role": "classmate", "school": "akademie",
@@ -120,6 +122,7 @@ PEOPLE = [
      "headline": "travelling painter from Haifa", "languages": {"he": 12, "en": 9, "de": 1},
      "germanOnly": True,
      "personality": (0.8, 0.5, 0.5, 0.7, 0.3, 0.8, 0.5, 0.5, 0.4),
+     "reply": ('Malst du auch?', ['Nein, ich male nicht.', 'Ich bin zwölf Uhr.', 'Danke, gut.'], 0),
      "lines": ["Ich male die Stadt. Und ich lerne schneller als du! (I'm painting the city. And I learn faster than you!)",
                "Kein Englisch! Nur Deutsch! (No English! Only German!)"]},
     {"id": "sven", "name": "Sven", "sex": "man", "age": 31, "role": "classmate", "school": "sprachhaus",
@@ -191,4 +194,42 @@ RIVAL_LOOKS = {
     "tomasz": ("4A6A8A", "2E2E36", "C9A060"),
     "victoria": ("8A2A3A", "F0E6D2", "B05A2A"),
     "noa": ("D8A030", "3A3A4A", "1E1A18"),
+}
+
+# How many classes a student needs for each half-CEFR step of German, by school: the immersion school is quickest.
+# A person may set their own "classesPerStep".
+CLASSES_PER_STEP = {
+    "abendschule": 6,
+    "akademie": 5,
+    "sprachhaus": 4,
+}
+
+# Where each rival is when they aren't at their school: (areaId, (x, z), weekdays, dayParts, activity, urgency,
+# importance, what they're doing, facing). A high importance means they're hard to pull away.
+RIVAL_OUTINGS = {
+    "noa": ("sternheim-hafen", (5, 5), ["saturday", "sunday"], ["morning", "afternoon"], "out", 0.3, 0.8, "painting the harbour", "east"),
+    "tomasz": ("sternheim-bahnhof", (20, 17), ["monday", "tuesday", "wednesday", "thursday", "friday"], ["morning", "afternoon"], "work", 0.6, 0.7, "loading parcels", "south"),
+    "victoria": ("sternheim-markt", (42, 12), ["saturday", "sunday"], ["afternoon", "evening"], "out", 0.2, 0.4, "reading on the market square", "west"),
+}
+
+# Who each person is drawn to (contract/person-attraction.nyx): their own trait tags, the tags they like (or dislike,
+# below 0), the personality they like in someone (the player's is their Schatten's), how easily they find anyone
+# attractive, and the sexes they could fall for (empty: not looking). Teachers don't date their students. Each liked
+# personality sits at least 0.2 from the middle, so a Schatten that is still finding itself draws nobody. Placeholder.
+ATTRACTION = {
+    "herr-brandt": (["ageFaced", "memorableVoice"], {"stillPresence": 0.4}, {"stabilityNeed": 0.7}, 0.2, []),
+    "tomasz": (["imposing", "unremarkablyDressed"], {"highEnergy": 0.6, "unkempt": -0.4}, {"riskTolerance": 0.7, "socialDrive": 0.75}, 0.5, ["woman"]),
+    "rosa": (["soft", "memorableVoice"], {"wellGroomed": 0.3}, {"relationshipPriority": 0.7}, 0.3, []),
+    "kwame": (["imposing", "stillPresence"], {"memorableVoice": 0.5, "restlessPresence": -0.3}, {"relationshipPriority": 0.7, "stabilityNeed": 0.7}, 0.5, ["woman"]),
+    "linh": (["slight", "lowEnergy"], {"stillPresence": 0.6, "highEnergy": -0.3}, {"socialDrive": 0.3, "stabilityNeed": 0.7}, 0.4, ["man", "woman"]),
+    "frau-doktor-kessler": (["wellGroomed", "ageFaced"], {"wellGroomed": 0.5}, {"stabilityNeed": 0.8}, 0.2, []),
+    "victoria": (["strikinglyDressed", "highEnergy"], {"strikingFeature": 0.5, "nondescriptVoice": -0.4}, {"riskTolerance": 0.75, "socialDrive": 0.7}, 0.6, ["man", "woman"]),
+    "hiroshi": (["slight", "nondescriptVoice"], {"stillPresence": 0.5}, {"stabilityNeed": 0.7, "relationshipPriority": 0.7}, 0.4, ["woman"]),
+    "amara": (["strikingFeature", "highEnergy"], {"memorableVoice": 0.6}, {"socialDrive": 0.7, "relationshipPriority": 0.7}, 0.6, ["man"]),
+    "mateo": (["wiry", "restlessPresence"], {"strikinglyDressed": 0.5, "lowEnergy": -0.3}, {"riskTolerance": 0.7, "stabilityNeed": 0.3}, 0.6, ["woman", "man"]),
+    "jonas": (["memorableVoice", "highEnergy"], {"strikinglyDressed": 0.4}, {"socialDrive": 0.8}, 0.4, []),
+    "noa": (["strikingFeature", "unkempt"], {"restlessPresence": 0.5, "wellGroomed": -0.3}, {"riskTolerance": 0.8, "stabilityNeed": 0.3}, 0.6, ["woman", "man"]),
+    "sven": (["memorableVoice", "timeless"], {"strikingFeature": 0.5}, {"socialDrive": 0.75, "stabilityNeed": 0.25}, 0.5, ["woman"]),
+    "yasmin": (["strikinglyDressed", "restlessPresence"], {"highEnergy": 0.6}, {"socialDrive": 0.75, "riskTolerance": 0.7}, 0.6, ["man"]),
+    "pablo": (["youngFaced", "unremarkablyDressed"], {"strikingFeature": 0.6}, {"riskTolerance": 0.75, "relationshipPriority": 0.7}, 0.5, ["man", "woman"]),
 }

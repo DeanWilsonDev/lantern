@@ -2,6 +2,7 @@ Json :: import standard:::Json;
 JsonRead :: import JsonRead;
 OwnedInstance :: import OwnedInstance;
 Progress :: import Progress;
+RelationshipRecord :: import RelationshipRecord;
 
 // Saving and loading the progress. The engine (lantern:::save) writes one JSON file per slot, with a type name and a
 // format version beside the value, and hands back the value as JSON. What goes into that JSON is decided here.
@@ -22,9 +23,17 @@ Progress :: import Progress;
 // then gives it the pack's starter clothes and dresses it as a new game is (LexiferaGame.DressNewcomer), so the player
 // looks as they did. Version 9 added each instance's `learnedActionIds`, the words a self picked up from opponents, for
 // the German pack's move from a team of monsters to one self, der Schatten; nothing older is loaded any more (Dean,
-// 2026-12-05: no saves that matter yet), so an older save starts a new game.
+// 2026-12-05: no saves that matter yet), so an older save starts a new game. Version 10 added `sonder`, how the people
+// the player has met feel (`relationships`, game/relationships.nyx); a version 9 save reads none, which is a player who
+// hasn't talked to anyone yet, so it still loads. Version 13 (11 and 12 are kept for the Schatten's slices) added Sonder's
+// clock to `sonder`: `dayPart`, `classesAttended`, and the part of the day each relationship was kept at (`kept`); an
+// older save reads 0, Monday morning of a new week. Two things came later in `sonder` without a new version: the
+// Schatten's `digest` and `digestDay` (game/self-personality.nyx), where a save without them reads an empty digest, a
+// Schatten that hasn't done anything yet; and `ally` (the player's ally, game/relationships.nyx), where a save without
+// it has no ally; and `tastes` (the personality partners have come to like), where a save without it has every taste as
+// the people files give it.
 SaveFile :: namespace {
-    SAVE_FORMAT_VERSION :: 9;
+    SAVE_FORMAT_VERSION :: 13;
     OLDEST_LOADABLE_VERSION :: 9;
     SAVE_TYPE_NAME :: "LexiferaProgress";
 
@@ -117,7 +126,50 @@ SaveFile :: namespace {
             Json:::insert(settings, name, Text(progress.settings[name]));
         }
         Json:::insert(document, "settings", settings);
+        Json:::insert(document, "sonder", SonderJson(progress));
         return Json:::toString(document);
+    }
+
+    // How the people the player has met feel, one relationship each, in the order of their keys, and Sonder's clock.
+    SonderJson :: (progress: Progress) -> Json:::Value {
+        relationships~ Json:::Value = Json:::parseString("[]");
+        keys := progress.relationships.keys().sort((first: string, second: string) -> first < second);
+        for key in keys {
+            record := progress.relationships[key];
+            entry~ Json:::Value = Json:::parseString("{}");
+            Json:::insert(entry, "from", Text(record.fromId));
+            Json:::insert(entry, "to", Text(record.toId));
+            Json:::insert(entry, "affinity", Json:::parseString(`${record.affinity}`));
+            Json:::insert(entry, "trust", Json:::parseString(`${record.trust}`));
+            Json:::insert(entry, "familiarity", Json:::parseString(`${record.familiarity}`));
+            Json:::insert(entry, "exclusivity", Json:::parseString(`${record.exclusivity}`));
+            Json:::insert(entry, "kind", Text(record.kind));
+            Json:::insert(entry, "firstRealConversation", Whole(record.firstRealConversationDayPart));
+            Json:::insert(entry, "kept", Whole(record.keptDayPart));
+            Json:::pushBack(relationships, entry);
+        }
+        sonder~ Json:::Value = Json:::parseString("{}");
+        Json:::insert(sonder, "relationships", relationships);
+        Json:::insert(sonder, "dayPart", Whole(progress.dayPart));
+        Json:::insert(sonder, "classesAttended", Whole(progress.classesAttended));
+        Json:::insert(sonder, "ally", Text(progress.allyId));
+        digest~ Json:::Value = Json:::parseString("{}");
+        for key in progress.digest.keys().sort((first: string, second: string) -> first < second) {
+            Json:::insert(digest, key, Json:::parseString(`${progress.digest[key]}`));
+        }
+        Json:::insert(sonder, "digest", digest);
+        tastes~ Json:::Value = Json:::parseString("{}");
+        for personId in progress.tastes.keys().sort((first: string, second: string) -> first < second) {
+            taste~ Json:::Value = Json:::parseString("{}");
+            liked := progress.tastes[personId];
+            for dimension in liked.keys().sort((first: string, second: string) -> first < second) {
+                Json:::insert(taste, dimension, Json:::parseString(`${liked[dimension]}`));
+            }
+            Json:::insert(tastes, personId, taste);
+        }
+        Json:::insert(sonder, "tastes", tastes);
+        Json:::insert(sonder, "digestDay", Whole(progress.digestDay));
+        return sonder;
     }
 
     FromJson :: (text: string) -> Progress {
@@ -198,6 +250,36 @@ SaveFile :: namespace {
         if settings := Json:::get(document, "settings") {
             for name in Json:::keys(settings) {
                 progress.settings[name] = JsonRead:::Text(settings, name, "");
+            }
+        }
+        if sonder := Json:::get(document, "sonder") {
+            progress.dayPart = JsonRead:::Whole(sonder, "dayPart", 0);
+            progress.classesAttended = JsonRead:::Whole(sonder, "classesAttended", 0);
+            progress.allyId = JsonRead:::Text(sonder, "ally", "");
+            progress.digestDay = JsonRead:::Whole(sonder, "digestDay", -1);
+            if digest := Json:::get(sonder, "digest") {
+                for key in Json:::keys(digest) {
+                    progress.digest[key] = JsonRead:::Number(digest, key, 0.0f);
+                }
+            }
+            if tastes := Json:::get(sonder, "tastes") {
+                for personId in Json:::keys(tastes) {
+                    progress.tastes[personId] = JsonRead:::Numbers(tastes, personId);
+                }
+            }
+            for entry in JsonRead:::Objects(sonder, "relationships") {
+                record: RelationshipRecord = {
+                    fromId: JsonRead:::Text(entry, "from", ""),
+                    toId: JsonRead:::Text(entry, "to", ""),
+                    affinity: JsonRead:::Number(entry, "affinity", 0.0f),
+                    trust: JsonRead:::Number(entry, "trust", 0.3f),
+                    familiarity: JsonRead:::Number(entry, "familiarity", 0.0f),
+                    exclusivity: JsonRead:::Number(entry, "exclusivity", 0.0f),
+                    kind: JsonRead:::Text(entry, "kind", "acquaintance"),
+                    firstRealConversationDayPart: JsonRead:::Whole(entry, "firstRealConversation", -1),
+                    keptDayPart: JsonRead:::Whole(entry, "kept", 0)
+                };
+                progress.relationships[`${record.fromId}>${record.toId}`] = record;
             }
         }
         return progress;

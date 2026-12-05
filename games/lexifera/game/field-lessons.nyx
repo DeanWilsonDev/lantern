@@ -1,0 +1,256 @@
+ContentLibrary :: import ContentLibrary;
+FieldTeaching :: import FieldTeaching;
+JsonRead :: import JsonRead;
+Json :: import standard:::Json;
+Progress :: import Progress;
+RelationshipKind :: import RelationshipKind;
+Relationships :: import Relationships;
+
+// What one person says about the field they teach, for the field guide's People page and the tests.
+//
+// - `fieldName` is the field's name ("Erste Hilfe"), `taught` how many of its words the player has from anyone, and
+//   `total` how many it has.
+// - `holdsBack` says in plain words why they don't offer a lesson yet, or "" when they would.
+FieldTeachingStanding :: data {
+    fieldName: string = "";
+    taught: i32 = 0;
+    total: i32 = 0;
+    holdsBack: string = "";
+}
+
+// Fields taught by people (the plan's E2 and E3). Two kinds of lesson, one mechanism:
+//
+// - A specialist field (E2): someone with `teaches` (contract/field-teaching.nyx) teaches their own field, Ida her
+//   Erste Hilfe.
+// - Words that come from closeness (E3): any friend who has become close teaches how people really talk (Umgangssprache)
+//   and, closer still, how they swear (Schimpfwörter); a partner, and only a partner, teaches the words of love and sex
+//   (Liebe und Sexualität). Who teaches these isn't written on the person: it is the relationship's kind, as Sonder
+//   keeps it (game/relationships.nyx), so the words can't be farmed from a stranger and stop when the friendship or the
+//   couple ends. Each such field says in its `lessons` block how close the two have to be.
+//
+// A person offers a lesson at the end of a conversation once three things hold:
+//
+// 1. The German the two share has reached the field's conversation tier (game/relationships.nyx's Tiers): a field
+//    taught in "everyday life" German needs the player's German at B1, five badges.
+// 2. They know each other well enough (familiarity) and like the player (affinity), as Sonder keeps them, and for a
+//    closeness field the relationship is of its kind.
+// 3. The conversation counted: one a visit to an area, so a lesson follows a real talk and can't be farmed by talking
+//    over and over in one place. A lesson is offered once a visit, taken or not.
+//
+// When more than one field is open with someone, the lesson comes from the one the player has the smallest share of, so
+// a close friend who is also a nurse teaches slang one visit and first aid the next. On a tie the partner's words come
+// first, then a close friend's, then the person's own field.
+//
+// A lesson shows each new word on a page of its own (the word, how it sounds when it isn't plain, its English, and its
+// example sentence). A closeness field's words come mildest first: casual before rude, rude before offensive. The words
+// are collected with the source "person:<personId>", "friend:<personId>" or "partner:<personId>". They join no topic's
+// pool, so the Schatten doesn't fight with them; they are practised and reviewed in the memory vault like every other
+// collected word.
+FieldLessons :: class {
+public:
+    static MINIMUM_FAMILIARITY :: 0.2f;
+    static MINIMUM_AFFINITY :: 0.15f;
+    static SOURCE_PREFIX :: "person:";
+    static FRIEND_SOURCE_PREFIX :: "friend:";
+    static PARTNER_SOURCE_PREFIX :: "partner:";
+    // How strong a register is, mildest first; a word without one counts as plain.
+    static REGISTER_ORDER :: ["", "clinical", "neutral", "casual", "rude", "offensive"];
+    static PLAIN_REGISTERS :: ["", "clinical", "neutral"];
+    static DEFAULT_OFFER :: "Soll ich dir ein paar Wörter aus meinem Fach zeigen?";
+
+    // What `personId` teaches, or null when they teach nothing.
+    static TeachingOf :: (personId: string, library: ContentLibrary) -> FieldTeaching? {
+        found := library.FindSchoolPerson(personId);
+        guard person := found return null;
+        guard person.teaches.field != "" return null;
+        return person.teaches;
+    }
+
+    // The field's name, as the field lexicon calls it.
+    static FieldName :: (teaching: FieldTeaching, library: ContentLibrary) -> string {
+        guard value := library.Raw(ContentLibrary:::FIELD_LEXICON_TYPE, teaching.field) return teaching.field;
+        return JsonRead:::Text(value, "displayName", teaching.field);
+    }
+
+    // The next words of the field the player doesn't have yet, as many as a lesson gives, in the field's order.
+    // The field's words are taken mildest register first, and in the field's order within a register.
+    static NextWords :: (teaching: FieldTeaching, progress: Progress, library: ContentLibrary) -> Array<string> {
+        next~ Array<string> = [];
+        wordIds := library.FieldWordIds(teaching.field);
+        for register in REGISTER_ORDER {
+            for wordId in wordIds {
+                guard next.length() < teaching.wordsPerLesson break;
+                if !progress.HasCollected(wordId) && RegisterOf(wordId, library) == register {
+                    next.add(wordId);
+                }
+            }
+        }
+        return next;
+    }
+
+    // How a word sounds ("casual", "rude"), or "" for a word without a register.
+    static RegisterOf :: (wordId: string, library: ContentLibrary) -> string {
+        guard word := library.Raw("Action", wordId) return "";
+        register := JsonRead:::Text(word, "register", "");
+        guard REGISTER_ORDER.contains(register) return "";
+        return register;
+    }
+
+    // Whether a relationship of kind `kind` is close in the way the field's teacher needs: a partner's field wants a
+    // partner, and a close friend's field a friend or a partner.
+    static KindTeaches :: (teacher: string, kind: RelationshipKind) -> bool {
+        guard teacher != ContentLibrary:::ROMANTIC_PARTNER_TEACHER return kind == RelationshipKind:::Romantic;
+        guard teacher != ContentLibrary:::CLOSE_FRIEND_TEACHER return kind == RelationshipKind:::Friend || kind == RelationshipKind:::Romantic;
+        return true;
+    }
+
+    // The lesson `personId` would give now, or null when nothing is open: of the fields open with them, the one the
+    // player has the smallest share of.
+    static LessonFor :: (personId: string, relationships~ Relationships, progress: Progress, library: ContentLibrary) -> FieldTeaching? {
+        candidates~ Array<FieldTeaching> = library.ClosenessTeachings();
+        if own := TeachingOf(personId, library) {
+            candidates.add(own);
+        }
+        best~ FieldTeaching? = null;
+        bestShare~ f32 = 2.0f;
+        for teaching in candidates {
+            guard HoldsBack(personId, teaching, relationships, progress, library) == "" continue;
+            share := ShareTaught(teaching, progress, library);
+            if share < bestShare {
+                best = teaching;
+                bestShare = share;
+            }
+        }
+        return best;
+    }
+
+    // How much of a field the player has, from 0 to 1.
+    static ShareTaught :: (teaching: FieldTeaching, progress: Progress, library: ContentLibrary) -> f32 {
+        wordIds := library.FieldWordIds(teaching.field);
+        guard wordIds.length() > 0 return 1.0f;
+        taught~ i32 = 0;
+        for wordId in wordIds {
+            if progress.HasCollected(wordId) {
+                taught++;
+            }
+        }
+        return f32(taught) / f32(wordIds.length());
+    }
+
+    // The source a word taught by `personId` from `teaching` is collected with.
+    static SourceOf :: (personId: string, teaching: FieldTeaching, library: ContentLibrary) -> string {
+        teacher := library.FieldTeacher(teaching.field);
+        guard teacher != ContentLibrary:::ROMANTIC_PARTNER_TEACHER return `${PARTNER_SOURCE_PREFIX}${personId}`;
+        guard teacher != ContentLibrary:::CLOSE_FRIEND_TEACHER return `${FRIEND_SOURCE_PREFIX}${personId}`;
+        return `${SOURCE_PREFIX}${personId}`;
+    }
+
+    // Why `personId` doesn't offer a lesson now, in plain words, or "" when they would.
+    static HoldsBack :: (personId: string, teaching: FieldTeaching, relationships~ Relationships, progress: Progress, library: ContentLibrary) -> string {
+        guard NextWords(teaching, progress, library).length() > 0 return "They have taught you everything they know of it.";
+        teacher := library.FieldTeacher(teaching.field);
+        if teacher == ContentLibrary:::CLOSE_FRIEND_TEACHER || teacher == ContentLibrary:::ROMANTIC_PARTNER_TEACHER {
+            found := relationships.world.EdgeBetween(personId, Relationships:::PLAYER);
+            guard edge := found return "They would teach it once you are close.";
+            guard KindTeaches(teacher, edge.kind) return teacher == ContentLibrary:::ROMANTIC_PARTNER_TEACHER ? "Only a partner teaches it." : "They would teach it once you are friends.";
+        }
+        tiers := Relationships:::Tiers();
+        tierIndex := teaching.tier - 1;
+        guard tierIndex >= 0 && tierIndex < tiers.length() return "";
+        tier := tiers[tierIndex];
+        guard relationships.world.SharedLevelWithPlayer(personId) >= tier.minimumSharedLevel return `They would teach it once you can talk about ${tier.name} together.`;
+        found := relationships.world.EdgeBetween(personId, Relationships:::PLAYER);
+        guard edge := found return "They would teach it once you know each other a little.";
+        guard edge.familiarity >= teaching.minimumFamiliarity return teaching.minimumFamiliarity > MINIMUM_FAMILIARITY ? "They would teach it once you know each other better." : "They would teach it once you know each other a little.";
+        guard edge.affinity >= teaching.minimumAffinity return teaching.minimumAffinity > MINIMUM_AFFINITY ? "They would teach it once they like you more." : "They would teach it once they like you.";
+        return "";
+    }
+
+    // How `personId`'s teaching stands, or null when they teach nothing.
+    static Standing :: (personId: string, relationships~ Relationships, progress: Progress, library: ContentLibrary) -> FieldTeachingStanding? {
+        found := TeachingOf(personId, library);
+        guard teaching := found return null;
+        wordIds := library.FieldWordIds(teaching.field);
+        taught~ i32 = 0;
+        for wordId in wordIds {
+            if progress.HasCollected(wordId) {
+                taught++;
+            }
+        }
+        holdsBack~ string = HoldsBack(personId, teaching, relationships, progress, library);
+        if holdsBack == "" && relationships.taughtHere.contains(personId) {
+            holdsBack = "They have offered you a lesson on this visit; come back another time.";
+        }
+        return FieldTeachingStanding {
+            fieldName: FieldName(teaching, library),
+            taught: taught,
+            total: wordIds.length(),
+            holdsBack: holdsBack
+        };
+    }
+
+    // What a close friend or a partner teaches from closeness, for the People page: a line for each field their kind of
+    // relationship opens ("Umgangssprache, from closeness: you have 4 of its 59 words."), followed by what it still waits
+    // for. Nothing for an acquaintance or a rival.
+    static ClosenessLines :: (personId: string, relationships~ Relationships, progress: Progress, library: ContentLibrary) -> Array<string> {
+        lines~ Array<string> = [];
+        found := relationships.world.EdgeBetween(personId, Relationships:::PLAYER);
+        guard edge := found return lines;
+        for teaching in library.ClosenessTeachings() {
+            guard KindTeaches(library.FieldTeacher(teaching.field), edge.kind) continue;
+            wordIds := library.FieldWordIds(teaching.field);
+            taught~ i32 = 0;
+            for wordId in wordIds {
+                if progress.HasCollected(wordId) {
+                    taught++;
+                }
+            }
+            lines.add(`${FieldName(teaching, library)}, from closeness: you have ${taught:d} of its ${wordIds.length():d} words.`);
+            holdsBack := HoldsBack(personId, teaching, relationships, progress, library);
+            if holdsBack != "" {
+                lines.add(holdsBack);
+            }
+        }
+        return lines;
+    }
+
+    // The line a lesson is offered with.
+    static Offer :: (teaching: FieldTeaching, library: ContentLibrary) -> string {
+        guard teaching.offer == "" return teaching.offer;
+        return `${DEFAULT_OFFER} (${FieldName(teaching, library)})`;
+    }
+
+    // One page a word: "der Rettungsdienst: the ambulance service", then its example sentence and what it means.
+    static Pages :: (wordIds: Array<string>, library: ContentLibrary) -> Array<string> {
+        pages~ Array<string> = [];
+        for wordId in wordIds {
+            guard word := library.Raw("Action", wordId) continue;
+            displayName := JsonRead:::Text(word, "displayName", wordId);
+            article := JsonRead:::Text(word, "article", "");
+            written := JsonRead:::Text(word, "kind", "") == "noun" && article != "" ? `${article} ${displayName}` : displayName;
+            register := RegisterOf(wordId, library);
+            sounds := PLAIN_REGISTERS.contains(register) ? "" : ` (${register})`;
+            page~ string = `${written}${sounds}: ${JsonRead:::Text(word, "english", "")}`;
+            if example := Json:::get(word, "example") {
+                sentence := JsonRead:::Text(example, "de", "");
+                meaning := JsonRead:::Text(example, "en", "");
+                if sentence != "" {
+                    page = meaning != "" ? `${page}. ${sentence} (${meaning})` : `${page}. ${sentence}`;
+                }
+            }
+            pages.add(page);
+        }
+        return pages;
+    }
+
+    // Collects `wordIds` with `source` (SourceOf). Returns how many were new.
+    static Collect :: (source: string, wordIds: Array<string>, progress~ Progress) -> i32 {
+        collected~ i32 = 0;
+        for wordId in wordIds {
+            if progress.Collect(wordId, source) {
+                collected++;
+            }
+        }
+        return collected;
+    }
+}

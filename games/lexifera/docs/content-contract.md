@@ -44,7 +44,7 @@ content/
     definitions/<id>.calamus  @type Definition
     actions/<id>.calamus      @type Action
     lexicon/<name>.calamus    @type Lexicon: many actions in one file
-    fields/<id>.calamus       @type FieldLexicon: a field's words, taught later by a person or an archetype (read by nothing yet)
+    fields/<id>.calamus       @type FieldLexicon: a field's words, taught by a vault archetype or a person
     items/<id>.calamus        @type Item
     areas/<id>.calamus        @type Area
     maps/<id>.calamus         @type TileMap
@@ -88,8 +88,8 @@ Defaults are in brackets. A field left out takes its default.
 | `description` | text | One sentence about it. |
 | `startAreaId` | Area id | Where a new game starts. |
 | `startingCollection` | list of Definition ids | What a new game owns. |
-| `selfDefinitionId` | Definition id [""] | The player's self: a pack with one plays it alone instead of a team of caught monsters. It fights with words of every topic (its band in each from the words of it mastered), has four word slots and one more per badge won (up to 16), picks up a word from each opponent it beats, and can't catch. Empty for a collector pack. |
-| `partySize` | whole number [6] | How many travel with the player; 1 for a self pack. |
+| `selfDefinitionId` | Definition id [""] | The player's self: a pack with one plays it alone instead of a team of caught monsters. It fights with words of every topic (its band in each from the words of it mastered), has four word slots and one more per badge won (up to 16), picks up a word from each opponent it beats, and can't catch: a wild opponent it beats counts as overcome, and the compendium lists them as Leerstellen (by `leerstelleName` and `leerstelleDescription` where a definition has them). Empty for a collector pack. |
+| `partySize` | whole number [6] | How many travel with the player; 1 for a self pack, whose team screen then has no inn storage, lead or swap. |
 | `healthName` | text ["HP"] | What health is called on cards, in battle and on the team page ("Fassung"). |
 | `loseLine` | text [""] | What losing a battle says; a standard line when empty. |
 | `startingLevel` | whole number [5] | The level of a definition collected without one. |
@@ -118,6 +118,8 @@ Defaults are in brackets. A field left out takes its default.
 | `meshPath` | asset path [""] | A model to draw it with instead of shapes. |
 | `tags` | list of text | Words a requirement or a rule set can select it by. The game gives no tag a meaning. |
 | `attributes` | map of text to number | `health`, `attack` and `speed` at level 1, which grow with the level; a self may add `understanding` (Verständnis), which takes a share of the damage of words aimed at it. |
+| `formParts` | list of `topic`, `feature`, `color` [none] | A self only: what each topic adds to its form, a figure feature ("horns", "leaves") and a colour. Its strongest topics shape it (game/self-form.nyx). |
+| `ultimateName`, `ultimateLook`, `ultimateColor`, `ultimateAccent` | text [the definition's own] | A self only: its form once every lexicon word is mastered. |
 | `learnset` | list of `level`, `actionId` | The actions it learns as it levels up, at levels from 1 to 100 (the level cap). An instance fights with up to four of everything it has learned: a new one takes a free slot, and the player chooses the four on the team screen. An instance can't reach the level of its next learnset action until it has mastered every learnset action it has; its experience waits there. |
 | `catchRate` | number [0.5] | How easily a weakened one is caught. |
 | `experience` | whole number [40] | Experience it gives when beaten at level 5; more at higher levels and from a trainer. |
@@ -156,8 +158,11 @@ what its learnset teaches.
 
 A field lexicon holds the words of one field that the ordinary lexicon leaves out: a specialist field a person teaches
 through Sonder, a close friend's or a partner's words, or the idioms and proverbs an archetype teaches in the vault's
-depths. Nothing reads it yet; the endgame's people and archetypes will. Its words are not actions or pool words, so
-they are never collected or asked until something teaches them.
+depths. A field whose `teacher` is `archetype` or `person` has its words loaded as Actions too (in no pool): its
+archetype teaches them (MemoryVault `archetypes`), or the person whose `teaches` names it (Person). So does a
+`close-friend` or `romantic-partner` field: nobody's people file names it, and anyone whose relationship with the player
+is of that kind teaches it, as its `lessons` say (`game/field-lessons.nyx`). A field's words are never pool words, so they are never collected or
+asked until something teaches them, and the Schatten never fights with them: they are practised in the memory vault.
 
 | Field | Kind | Meaning |
 | --- | --- | --- |
@@ -165,6 +170,7 @@ they are never collected or asked until something teaches them.
 | `teacher` | text | Who teaches it: `person` (a specialist field), `close-friend`, `romantic-partner` or `archetype`. |
 | `teachers` | text | Who could teach it, a suggestion until the people are settled. |
 | `about` | text | One line on what the field covers. |
+| `lessons` | object | For a `close-friend` or `romantic-partner` field: `tier` (1 to 4), `wordsPerLesson`, `minimumFamiliarity` (0 to 1), `minimumAffinity` (-1 to 1) and `offer`, as `contract/field-teaching.nyx` says. |
 | `words` | list | Words written like a lexicon's, each with an `example`. |
 
 On top of a lexicon word's fields, a field word can carry:
@@ -256,30 +262,51 @@ applies to one, for good (the flag `school:<id>`). A game without a school, new 
 | `experiencePercent` | whole number [100] | Experience from battles, in percent of the usual. |
 | `tipWordLevel` | whole number [2] | A word's question shows its tip until the word reaches this level; above 2, a question without a tip shows the rule its kind tests. |
 | `glossesUntilBadges` | whole number [-1] | Dialogs drop a line's last bracketed English gloss once this many badges are won; -1 never. |
-| `allyBonusPercent` | whole number [100] | How strongly allies assist, once there are allies. |
+| `allyBonusPercent` | whole number [100] | How strongly the player's ally helps in fights, in percent of the usual: it scales a rival's push and how much a friend takes off the opponent's words. |
 | `classTime` | text | When its classes are held, once there are day parts. |
 | `areaId` | Area id | Its building. |
 | `order` | whole number | Its place in the list. |
 
 ### Person
 
-Someone from a school, in the shape Sonder reads its people in. Everyone stands in their school's building (a MapExtras
-file), so the player can meet the other schools' people too.
+Someone the player can get to know, in the shape Sonder reads its people in (game/relationships.nyx): someone from a
+school, or someone `local` to the world, such as Ida. Everyone from a school stands in their school's building (a
+MapExtras file), so the player can meet the other schools' people too.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `displayName`, `sex`, `age`, `headline` | text, `woman` or `man`, whole number, text | Who they are. |
-| `role` | `teacher`, `rival` or `classmate` | What they are at their school. |
-| `school` | School id | Their school. |
+| `role` | `teacher`, `rival`, `classmate` or `local` | What they are at their school, or `local` for someone of the world. |
+| `school` | School id | Their school; "" for someone local. |
 | `languages` | object of whole numbers | Each language they know ("de", "en" …) at a half-CEFR level, 0 to 12; natives 12. |
 | `germanOnly` | true or false [false] | Speaks only German with everyone (the immersion school). |
 | `personality` | object of numbers | Sonder's nine personality values by name, 0 to 1 [0.5]. |
+| `attraction` | object [none] | Whom they are drawn to: `traits` (their own trait tags, from `AttractionTags:::TRAITS` in contract/person-attraction.nyx), `likes` (tag to -1..1), `likesPersonality` (personality dimension to the value they like, 0 to 1; this is what they read of the player's Schatten), `receptivity` [0.5] and `romanticInterest` ("woman", "man"; empty when not looking for romance). |
 | `homeAreaId` | Area id | Where they are found. |
 | `scenes` | list | A rival's turns on the journey, in order: `id`, `areaId` ("" anywhere), `afterBadges`, `lines`. |
+| `schedule` | list of tasks [none] | Their week; the first task that covers now is what they are doing (below). |
+| `languageGrowth` | list | How they learn from classes: `language`, `classesPerStep` [8] (classes for each half-CEFR step), `cap` [12]. |
+| `teaches` | object [none] | The specialist field they teach: `field` (a FieldLexicon whose `teacher` is `person`), `tier` [3] (the conversation tier it opens at, 1 "a few words" to 4 "anything"), `wordsPerLesson` [4] and `offer` (the German line they offer a lesson with; "" for the game's own). |
+
+A task has `weekdays` (`monday` … `sunday`; none for every day), `dayParts` (`morning`, `afternoon`, `evening`,
+`night`; none for all), `areaId`, `spot` (the id of a map character in that area's map), `activity` (`class`, `work`,
+`out` or `home`), `doing` (what they're busy with in a few words, for when they're too busy to talk), `teaches` (the language a class teaches, ""), and `urgency` and `importance` (0 to 1 [0.5]: the higher
+is how hard it is to pull them away to talk). A map character named as a spot stands there only while that task is the
+person's task now; with no task covering now, they are at home and can't be met. Characters no schedule names are always
+there. Talking to someone in class at the player's own school asks the player in; someone whose task won't let them
+stop says they are busy. Time passes in parts of the day: a class takes one, and sleeping at home lasts until morning.
 
 The latest scene not yet seen whose badges are won plays the next time the player arrives where it happens, and counts
 every scene before it as seen (flags `rival:<id>`). The content check lists a school or person that breaks these rules.
-`tools/schools.py` writes the German pack's schools, people, their dialogs and where they stand from placeholder text.
+`tools/schools.py` writes the German pack's schools, people (with their weeks), their dialogs and where they stand from
+placeholder text.
+
+Someone with `teaches` offers a lesson at the end of a conversation with them (a dialog with their `talkWith`), at most
+once a visit to an area (taken or not), once the German the two share reaches the field's tier and they know (familiarity 20%) and like
+(affinity 15%) the player (game/field-lessons.nyx). A lesson shows the next `wordsPerLesson` words of the field the
+player doesn't have, one a page, and collects them with the source `person:<id>`. The content check reports a person
+who teaches a field that doesn't exist or isn't a person's, a tier outside 1 to 4, someone no dialog talks with, and a
+person's field nobody teaches, and a word of a field an archetype or a person teaches that is a lexicon word too.
 
 ### TypeChart
 
@@ -419,7 +446,11 @@ pack's first region has been moved by hand.
 | `badge` | text | Optional. The badge a win awards, such as a gym's. The game counts and lists the badges won. |
 
 `monster-battle` reads `opponents` (a list of `definitionId`, `level`), `reward` (coins for a win), `wild` and
-`lessonPages` (shown before the first turn).
+`lessonPages` (shown before the first turn). An opponent may be another speaker's self (a definition tagged `self`):
+it also takes `words`, the actions it speaks in place of its learnset, and fights under the trainer's name ("Lisa's
+Schatten"). The words it teaches when first beaten come from those words' topics. The German pack's trainers are all
+selves (`schatten-muttersprachler`, `schatten-lernende`, `schatten-kind`, `schatten-amt`); a self definition is never
+listed in the compendium.
 
 `memory-recall` is the memory vault's battle (below): the player alone against one memory, typing its words (in a pack
 with a self, the self stands on the player's side, and its health is never touched). It reads
@@ -488,12 +519,17 @@ A tree. Every node has a `kind` and an optional `description`, the line the gate
 | `effects` | list | Run in order once the last page closes. |
 | `onceFlag` | text [""] | Set after the effects run; once set, the dialog shows `repeatLines` and runs no effects. |
 | `repeatLines` | list of text | What it says after `onceFlag` is set. |
+| `talkWith` | Person id [""] | Makes the dialog a conversation with that person: how it goes changes how they feel, and once they are close enough they offer to help in fights. |
+| `reply` | object | A question they ask in German after the last page: `prompt`, `choices` and `answer` (the right choice, from 0). Right brings them closer; wrong only a little. |
+| `gift` | Item id [""] | Something they would like: when the player carries one, the dialog offers it by its name after the talk. |
 
 Effects: `setFlag` (`flag`), `collect` (`definitionId`, `level`), `startChallenge` (`challengeId`), `heal` (the whole
 team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveGarment` (`itemId`: a Garment, added to the wardrobe once), `giveCoins` (`count`),
 `shop` (`itemIds` for sale), `team` (swap who travels with the player), `buy` (`count` coins for `label`, setting
 `flag`; asked first, nothing runs when the player can't pay, and a dialog has at most one, with no `collect` or `startChallenge` beside it), `rest` (at home: the pack's health, Fassung for der Schatten,
-comes back and this spot becomes where the player wakes), `keepsakes` (a page for each keepsake the player owns) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
+comes back, the player sleeps until the next morning, and this spot becomes where the player wakes), `attendClass` (the
+player joins the class going on here at their school, after a question, and a part of the day goes by; the game adds it
+when the player talks to someone in class at their school), `keepsakes` (a page for each keepsake the player owns) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
 
 ### Introduction
 
@@ -536,6 +572,7 @@ anywhere may lead to it (`toX` and `toZ` are ignored: the player always starts i
 | `wokeLine` | text | Shown on waking at the exit with no Fokus left. |
 | `chestItemIds` | list of Item ids | One is picked for each floor's chest. No catch item in a pack with a self. |
 | `stampRewards` | list of `stamps`, `itemId`, `count` | What reaching a stamp count gives. A stamp is given once a day, when no due word is left. No catch item in a pack with a self. |
+| `archetypes` | list of `id`, `displayName`, `fieldId`, `firstFloor` [3], `every` [3], `teaches` [6], `keepsakes` [40], `greeting` | Archetypes of the deeper floors. On floor `firstFloor` of a visit and every `every`th after it, while the FieldLexicon `fieldId` (its `teacher` "archetype") has phrases the player hasn't collected, the archetype stands by the stairs with the next `teaches`; its battle (`memory-recall` with `teaching`) shows them and asks them back, and beaten it pays `keepsakes` and the player keeps them. |
 | `looks` | list | A floor's look by the topic most of its words belong to: `topic`, `wallColor`, `floorColor`, `decoration` (a piece), `decorationColor`, `rugColor` and `look` (an AreaLook). |
 | `defaultLook` | as one of `looks` | The look for a topic `looks` doesn't name. |
 | `lights` | list of `piece`, `pieceColor`, `tint`, `exposure` | One is picked for each floor: the light piece and how it changes the look. |

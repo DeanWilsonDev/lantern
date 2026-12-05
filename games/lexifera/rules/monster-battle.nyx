@@ -1,4 +1,5 @@
 Action :: import Action;
+AllyAssist :: import AllyAssist;
 BattleChoice :: import BattleChoice;
 BattleOutcome :: import BattleOutcome;
 BattleSession :: import BattleSession;
@@ -43,7 +44,8 @@ WordEffects :: import WordEffects;
 //    teach it the moves its learnset lists. Reaching its definition's evolve level turns it into the next definition
 //    in its line.
 //
-// The challenge's parameters: `opponents` (each a `definitionId` and a `level`), `wild` (it can be caught and run from),
+// The challenge's parameters: `opponents` (each a `definitionId`, a `level` and, for another speaker's self, the
+// `words` it speaks instead of its learnset), `wild` (it can be caught and run from),
 // `reward` (coins for winning), `lessonPages` (shown before the first turn) and `practice` (the player's monsters never
 // fall below 1 health, so a first battle can't be lost).
 //
@@ -51,8 +53,13 @@ WordEffects :: import WordEffects;
 // whether there is a bonus word ("feature:bonus-word"). A word is hinted while it is new to the monster using it.
 //
 // A self pack (`selfDefinitionId` in the pack) fights with one self. With nobody to switch to, its menu has no Team. A
-// self that beats an opponent picks up the first word of the opponent's learnset (up to its level) that it doesn't
-// know yet. The pack names health (`healthName`) and says what losing means (`loseLine`).
+// self that beats an opponent picks up the first word of the opponent's learnset (up to its level), or of another
+// self's words, that it doesn't know yet. The pack names health (`healthName`) and says what losing means (`loseLine`). A self can't catch: a wild
+// opponent it beats is a Leerstelle overcome (`overcomeDefinitionIds`), which the game records in the `caught` list.
+//
+// The player's ally (progress/ally-assist.nyx, worked out by the game before the battle) comes along to every battle but
+// a milestone, which the player faces alone. An ally never uses words of their own: a friend makes the opponent's moves
+// do less damage, a rival adds experience, a mentor keeps word tips longer, and a partner takes the first hit.
 //
 // A catch item works more often the weaker the opponent is, and every failed throw makes the next one likelier.
 // Where the player is in a turn.
@@ -97,6 +104,8 @@ public:
     selfDefinitionId~ string = "";
     healthName~ string = "HP";
     loseLine~ string = "";
+    ally~ AllyAssist = {};
+    allyTookHit~ bool = false;
 }
 
 MonsterBattle :: class {
@@ -132,6 +141,11 @@ public:
         battle.collectedWordIds = progress.collectedWords;
         battle.experiencePercent = Schools:::ExperiencePercent(progress, library);
         battle.tipWordLevel = Schools:::TipWordLevel(progress, library);
+        if !progress.milestoneChallengeIds.contains(challenge.id) {
+            battle.ally = progress.allyAssist;
+        }
+        battle.experiencePercent = battle.experiencePercent * battle.ally.experiencePercent / 100;
+        battle.tipWordLevel += battle.ally.extraTipLevels;
         schedule := library.ReadIntroductions();
         battle.closedKinds = Introductions:::Closed(Introductions:::QUESTION_PREFIX, schedule, progress);
         battle.bonusWords = Introductions:::IsOpen(BONUS_WORD_FEATURE, schedule, progress);
@@ -143,17 +157,22 @@ public:
             for opponent in JsonRead:::Objects(parameters, "opponents") {
                 guard definition := library.FindDefinition(JsonRead:::Text(opponent, "definitionId", "")) continue;
                 level := JsonRead:::Whole(opponent, "level", 1);
+                words := JsonRead:::TextList(opponent, "words");
                 instance~ OwnedInstance = {
                     definitionId: definition.id,
                     level: level,
                     experience: Growth:::ExperienceForLevel(level),
                     health: Growth:::MaximumHealth(definition, level),
-                    knownActionIds: definition.ActionsAt(level)
+                    knownActionIds: words.length() > 0 ? words : definition.ActionsAt(level)
                 };
                 if battle.bonusWords && battle.moveCheck != null {
                     instance.knownActionIds = WithPlayersWords(instance, definition, progress, library);
                 }
-                battle.opponents.add(MakeFighter(definition, instance, battle.healthName));
+                fighter ~= MakeFighter(definition, instance, battle.healthName);
+                if definition.HasTag(Growth:::SELF_TAG) && challenge.opponentName != "" {
+                    fighter.displayName = `${challenge.opponentName}'s ${definition.displayName}`;
+                }
+                battle.opponents.add(fighter);
             }
         }
         guard battle.opponents.length() > 0 return Unplayable(battle, "There is nobody to battle.");
@@ -164,7 +183,11 @@ public:
         battle.active = FirstStanding(battle);
         guard battle.active >= 0 return Unplayable(battle, "Your team needs a rest first.");
         opener := battle.wild ? `A wild ${battle.opponents[battle.opponentIndex].Name()} appears!` : `${battle.opponentName} wants to battle!`;
-        battle.introPages.add(opener);
+        if battle.ally.name != "" {
+            battle.introPages.add(`${opener} ${battle.ally.name} is with you: ${battle.ally.what}.`);
+        } else {
+            battle.introPages.add(opener);
+        }
         battle.introPages.add(`Go, ${battle.team[battle.active].Name()}!`);
         Describe(battle, library);
         return battle;
@@ -417,6 +440,7 @@ private:
             result.messages.add(`${player.Name()} used ${action.displayName}, but it missed.`);
             return result;
         }
+        result.usedWordIds.add(action.id);
         if battle.moveCheck != null {
             name := `${Growth:::MASTERY}:${action.id}`;
             before := Growth:::WordLevel(player.instance, action.id);
@@ -503,7 +527,8 @@ private:
     static PickUpWord :: (battle~ MonsterBattleSession, player~ Fighter, opponent: Fighter, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
         guard battle.selfDefinitionId != "" && player.definition.id == battle.selfDefinitionId return outcome;
         known := Growth:::Learned(player.instance, player.definition);
-        for actionId in opponent.definition.LearnedUpTo(opponent.instance.level) {
+        taught := opponent.definition.HasTag(Growth:::SELF_TAG) ? opponent.instance.knownActionIds : opponent.definition.LearnedUpTo(opponent.instance.level);
+        for actionId in taught {
             guard !known.contains(actionId) continue;
             player.instance.learnedActionIds.add(actionId);
             player.instance.knownActionIds = Growth:::WithLearnedIn(player.instance.knownActionIds, [actionId], Growth:::SlotsOf(player.instance));
@@ -655,6 +680,13 @@ private:
         if understood {
             damage = Math:::max(1.0f, Math:::round(damage * 0.5f));
         }
+        if battle.ally.damageFactor < 1.0f {
+            damage = Math:::max(1.0f, Math:::round(damage * battle.ally.damageFactor));
+        }
+        if battle.ally.takesHit && !battle.allyTookHit {
+            battle.allyTookHit = true;
+            return WithLine(result, `${battle.ally.name} takes the hit for you.`);
+        }
         player.instance.health = Math:::max(battle.practice ? 1.0f : 0.0f, player.instance.health - damage);
         heading := understood ? "You understood it, so it hurts less: " : `${opponent.Name()} used ${action.displayName}: `;
         result.messages.add(`${heading}${i32(damage):d} damage.${Effectiveness(multiplier)}`);
@@ -674,6 +706,7 @@ private:
         guard item := library.FindItem(itemId) return result;
         battle.stage = BattleStage:::Menu;
         if item.kind == "catch" {
+            guard battle.selfDefinitionId == "" return { ...result, messages: ["A Leerstelle can't be caught. Beat it and it is overcome."] };
             guard battle.wild return { ...result, messages: [`You can't catch ${battle.opponentName}'s monster!`] };
             Spend(battle, itemId);
             result.itemChanges.add({ itemId: itemId, delta: -1 });
@@ -744,7 +777,15 @@ private:
     static Finish :: (battle~ MonsterBattleSession, outcome: BattleOutcome, won: bool) -> BattleOutcome {
         battle.finished = true;
         battle.won = won;
-        return { ...outcome, finished: true, won: won };
+        overcome~ Array<string> = [];
+        if won && battle.wild && battle.selfDefinitionId != "" {
+            for opponent in battle.opponents {
+                if !overcome.contains(opponent.definition.id) {
+                    overcome.add(opponent.definition.id);
+                }
+            }
+        }
+        return { ...outcome, finished: true, won: won, overcomeDefinitionIds: overcome };
     }
 
     // Every Apply hands back the team as it now stands, and fills the screen's lines for the next turn.
