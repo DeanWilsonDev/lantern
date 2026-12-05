@@ -70,7 +70,7 @@ public:
             for index~ i32 = 0; index < count * 2 && session.questions.length() < count && words.length() > 0; index++ {
                 wordId := words[index % words.length()];
                 guard word := library.Raw("Action", wordId) continue;
-                if question := Ask(word, index % 3, articlesOpen, library, random) {
+                if question := Ask(word, index % 3, articlesOpen, words, library, random) {
                     session.questions.add({ wordId: wordId, question: question });
                 }
             }
@@ -126,8 +126,9 @@ public:
 
 private:
     // One question about a word: 0 asks what it means, 1 which German word an English one is, 2 a noun's article (when
-    // articles are open; else what it means). Null when the word can't make that question.
-    static Ask :: (word: Json:::Value, shape: i32, articlesOpen: bool, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
+    // articles are open; else what it means). Its wrong choices come from the other words being practised first, then
+    // from the lexicon. Null when the word can't make that question.
+    static Ask :: (word: Json:::Value, shape: i32, articlesOpen: bool, peers: Array<string>, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion? {
         german := WordQuestions:::Shown(word);
         english := JsonRead:::Text(word, "english", "");
         guard german != "" && english != "" return null;
@@ -137,11 +138,48 @@ private:
             }
         }
         if shape == 1 {
-            if translate := WordQuestions:::Translate(word, german, english, library, random) {
-                return translate;
+            answer := JsonRead:::Text(word, "displayName", german);
+            options := PeerOptions(word, "displayName", answer, english, peers, library, random);
+            if options.length() > 1 {
+                return WordQuestions:::Mixed({
+                    prompt: `${english} = ${WordQuestions:::GAP}`,
+                    detail: "Which German word is it?",
+                    choices: options,
+                    why: `"${english}" is ${german}.`,
+                    tier: 1,
+                    kind: "translate"
+                }, random);
             }
         }
-        return WordQuestions:::Meaning(word, german, library, random);
+        options := PeerOptions(word, "english", english, english, peers, library, random);
+        guard options.length() > 1 return null;
+        return WordQuestions:::Mixed({
+            prompt: german,
+            detail: "What does it mean?",
+            choices: options,
+            why: `${german} means "${english}".`,
+            tier: 1,
+            kind: "meaning"
+        }, random);
+    }
+
+    // `answer` and up to three wrong choices of the word's kind: the other practised words' `field` first, then the
+    // lexicon's, so a practice about the kitchen offers kitchen words.
+    static PeerOptions :: (word: Json:::Value, field: string, answer: string, english: string, peers: Array<string>, library: ContentLibrary, random~ RandomNumbers) -> Array<string> {
+        kind := JsonRead:::Text(word, "kind", "");
+        options~ Array<string> = [answer];
+        for peerId in random.Shuffled(peers) {
+            if options.length() < WordQuestions:::CHOICES {
+                options = WordQuestions:::WithOther(options, peerId, kind, field, english, library);
+            }
+        }
+        guard options.length() < WordQuestions:::CHOICES return options;
+        for other in WordQuestions:::Others(kind, field, answer, english, library, random) {
+            if options.length() < WordQuestions:::CHOICES && !options.contains(other) {
+                options.add(other);
+            }
+        }
+        return options;
     }
 
     static Article :: (word: Json:::Value, english: string, random~ RandomNumbers) -> MoveQuestion? {
