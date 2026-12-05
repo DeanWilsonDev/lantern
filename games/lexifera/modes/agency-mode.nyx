@@ -1,0 +1,165 @@
+ChoiceView :: import ChoiceView;
+InputSettings :: import InputSettings;
+KeyHint :: import KeyHint;
+LexiferaGame :: import LexiferaGame;
+PenPal :: import PenPal;
+PenPals :: import PenPals;
+Screen :: import Screen;
+
+// The pen-pal agency's letter, at the start of a new game (game/pen-pals.nyx). It is in English, because the player
+// hasn't learned any German yet. Three steps, on the notice board's screen:
+// 1. Who are you? A woman or a man; the letters greet the player by it.
+// 2. The agency's profiles of people in Sternheim who want a pen pal, one button each with their age and work.
+// 3. One profile in full, with "Write to <name>" and Back.
+//
+// Writing to someone answers the agency for good: from then on the letter after each badge comes from them. Esc goes
+// back a step, but never past the first, so a new game can't walk off without a pen pal.
+AgencyMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    stage~ string = STAGE_WHO;
+    sex~ string = "";
+    penPals~ Array<PenPal> = [];
+    // The profile shown in full (step 3), from 0.
+    opened~ i32 = -1;
+    actions~ Array<string> = [];
+
+    static STAGE_WHO :: "who";
+    static STAGE_PROFILES :: "profiles";
+    static STAGE_PROFILE :: "profile";
+    static WRITE :: "write";
+    static BACK :: "back";
+    static AGENCY_NAME :: "Sternheim Pen-Pal Agency";
+
+    AgencyMode~: (owner~ LexiferaGame) {
+        game = owner;
+    }
+
+    OnEnter~: () -> void {
+        penPals = game.library.ReadPenPals();
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            Back();
+            return;
+        }
+        tapped := game.ui.TakePick();
+        index := tapped >= 0 ? tapped : InputSettings:::PressedChoice();
+        guard index >= 0 && index < actions.length();
+        Act(index);
+    }
+
+    // For screenshots: the player has said who they are (`chosenSex`), and `profile` (from 0) is open, or the list
+    // when it is below 0.
+    Open~: (chosenSex: string, profile: i32) -> void {
+        penPals = game.library.ReadPenPals();
+        guard chosenSex != "";
+        sex = chosenSex;
+        stage = STAGE_PROFILES;
+        if profile >= 0 && profile < penPals.length() {
+            opened = profile;
+            stage = STAGE_PROFILE;
+        }
+    }
+
+private:
+    Act~: (index: i32) -> void {
+        action := actions[index];
+        if action == BACK {
+            Back();
+            return;
+        }
+        if action == WRITE {
+            Write();
+            return;
+        }
+        when stage {
+            "who" -> {
+                sex = action;
+                stage = STAGE_PROFILES;
+            },
+            default -> {
+                opened = index;
+                stage = STAGE_PROFILE;
+            }
+        }
+        Show();
+    }
+
+    Back~: () -> void {
+        when stage {
+            "profile" -> {
+                stage = STAGE_PROFILES;
+            },
+            "profiles" -> {
+                stage = STAGE_WHO;
+            },
+            default -> { }
+        }
+        Show();
+    }
+
+    Write~: () -> void {
+        penPal := penPals[opened];
+        PenPals:::Choose(game.progress, sex, penPal.id);
+        game.Save();
+        lantern:::modes:::Pop();
+        game.ShowToast(`You wrote to ${penPal.displayName}. ${Pronoun(penPal)} will write back after your first badge.`);
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Board);
+        game.ui.SetControls([]);
+        game.ui.SetBattleSides(AGENCY_NAME, {}, {});
+        options~ Array<ChoiceView> = [];
+        actions = [];
+        prompt~ string = "";
+        detail~ string = "";
+        when stage {
+            "who" -> {
+                prompt = "Who are you?";
+                detail = "A letter from the Sternheim Pen-Pal Agency: \"Thank you for signing up! Before we send you our profiles, please tell us a little about yourself.\"";
+                options.add({ index: 0, label: "A woman" });
+                actions.add(PenPals:::WOMAN);
+                options.add({ index: 1, label: "A man" });
+                actions.add(PenPals:::MAN);
+            },
+            "profiles" -> {
+                prompt = "Who would you like to write to?";
+                detail = "\"These people in Sternheim would like someone to write to. Read their profiles, choose one, and we'll pass your first letter on.\"";
+                for index~ i32 = 0; index < penPals.length(); index++ {
+                    penPal := penPals[index];
+                    options.add({ index: index, label: penPal.displayName, note: `${penPal.age:d}, ${penPal.headline}` });
+                    actions.add(penPal.id);
+                }
+                options.add({ index: options.length(), label: "Back", kind: "back" });
+                actions.add(BACK);
+            },
+            default -> {
+                penPal := penPals[opened];
+                prompt = `${penPal.displayName}, ${penPal.age:d}: ${penPal.headline}`;
+                detail = penPal.profile.reduce((all: string, line: string) -> all == "" ? line : `${all} ${line}`, "");
+                options.add({ index: 0, label: `Write to ${penPal.displayName}` });
+                actions.add(WRITE);
+                options.add({ index: 1, label: "Back", kind: "back" });
+                actions.add(BACK);
+            }
+        }
+        picks := stage == STAGE_WHO ? options.length() : options.length() - 1;
+        keys := picks == 1 ? "1" : `1-${picks:d}`;
+        hints: Array<KeyHint> = stage == STAGE_WHO
+            ? [{ key: keys, action: "choose" }]
+            : [{ key: keys, action: "choose" }, { key: "Esc", action: "back" }];
+        game.ui.SetBattleBody(prompt, detail, "", options, "", hints);
+    }
+
+    static Pronoun :: (penPal: PenPal) -> string {
+        return penPal.sex == PenPals:::WOMAN ? "She" : "He";
+    }
+}

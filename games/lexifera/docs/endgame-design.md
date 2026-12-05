@@ -1,5 +1,8 @@
 # Endgame: legendary and mythic monsters, and the memory dungeon
 
+> Superseded in part (2026-12-05): the story direction drops monster pets, so the legendaries and mythics below are
+> replaced. The memory vault stays. See `story-and-world-design.md`, "The endgame".
+
 Dean (2026-12-04): legendary and mythic monsters to catch that teach very specific fields, like music and space, as long
 as the game doesn't cover them already; and a procedurally generated dungeon in the main city that helps with spaced
 repetition reviews, by spawning only monsters that make you practise the words due for review, with an environment that
