@@ -50,6 +50,12 @@ WordEffects :: import WordEffects;
 // whether there is a bonus word ("feature:bonus-word"). A word is hinted while it is new to the monster using it.
 //
 // A catch item works more often the weaker the opponent is, and every failed throw makes the next one likelier.
+//
+// A memory battle (`memory` in the parameters) is the memory vault's: each opponent lists its `words`, attacks with them,
+// and lends them to the player's active monster, whatever its topic, listed first under Fight. A memory takes damage only
+// from its own lent words and fades once each has been landed. Every lent word landed or missed goes back to the game in
+// the outcome (`lentWordsLanded`, `lentWordsMissed`), which passes or fails its review. The player can run from a memory,
+// but not catch it.
 // Where the player is in a turn.
 BattleStage :: enum {
     Menu,
@@ -86,6 +92,10 @@ public:
     closedKinds~ Array<string> = [];
     bonusWords~ bool = true;
     practice~ bool = false;
+    memory~ bool = false;
+    pendingLent~ bool = false;
+    missedLentWordIds~ Array<string> = [];
+    lentWordLevels~ Dictionary<string, i32> = {};
 }
 
 MonsterBattle :: class {
@@ -98,6 +108,7 @@ public:
     static FEATURED_BONUS :: 1.5f;
     static REPEAT_PENALTY :: 0.6f;
     static BONUS_WORD_FEATURE :: "feature:bonus-word";
+    static LENT_PREFIX :: "lent:";
 
     Id :: () -> string {
         return "monster-battle";
@@ -118,6 +129,7 @@ public:
         if parameters := challenge.parameters {
             battle.wild = JsonRead:::Flag(parameters, "wild", false);
             battle.practice = JsonRead:::Flag(parameters, "practice", false);
+            battle.memory = JsonRead:::Flag(parameters, "memory", false);
             battle.reward = JsonRead:::Whole(parameters, "reward", 0);
             battle.introPages = JsonRead:::TextList(parameters, "lessonPages");
             for opponent in JsonRead:::Objects(parameters, "opponents") {
@@ -130,7 +142,15 @@ public:
                     health: Growth:::MaximumHealth(definition, level),
                     knownActionIds: definition.ActionsAt(level)
                 };
-                battle.opponents.add(MakeFighter(definition, instance));
+                fighter ~= MakeFighter(definition, instance);
+                if battle.memory {
+                    fighter.memoryWords = KnownWords(JsonRead:::TextList(opponent, "words"), library);
+                    fighter.instance.knownActionIds = fighter.memoryWords;
+                    for wordId in fighter.memoryWords {
+                        battle.lentWordLevels[wordId] = Growth:::LevelForLandings(progress.WordLandings(wordId));
+                    }
+                }
+                battle.opponents.add(fighter);
             }
         }
         guard battle.opponents.length() > 0 return Unplayable(battle, "There is nobody to battle.");
@@ -140,7 +160,9 @@ public:
         }
         battle.active = FirstStanding(battle);
         guard battle.active >= 0 return Unplayable(battle, "Your team needs a rest first.");
-        opener := battle.wild ? `A wild ${battle.opponents[battle.opponentIndex].Name()} appears!` : `${battle.opponentName} wants to battle!`;
+        opener := battle.memory
+            ? `A memory of ${battle.opponents[battle.opponentIndex].Name()} stirs. Land its words to clear it!`
+            : (battle.wild ? `A wild ${battle.opponents[battle.opponentIndex].Name()} appears!` : `${battle.opponentName} wants to battle!`);
         battle.introPages.add(opener);
         battle.introPages.add(`Go, ${battle.team[battle.active].Name()}!`);
         Describe(battle, library);
@@ -159,6 +181,9 @@ public:
                 choices.add({ id: "menu:run", label: "Run", kind: "run" });
             },
             Fight -> {
+                for wordId in battle.opponents[battle.opponentIndex].memoryWords {
+                    choices.add(battle.moveChoices.containsKey(`${LENT_PREFIX}${wordId}`) ? battle.moveChoices[`${LENT_PREFIX}${wordId}`] : { id: `${LENT_PREFIX}${wordId}`, label: wordId, kind: "bonus" });
+                }
                 for actionId in battle.team[battle.active].instance.knownActionIds {
                     choices.add(battle.moveChoices.containsKey(actionId) ? battle.moveChoices[actionId] : { id: `move:${actionId}`, label: actionId });
                 }
@@ -208,6 +233,8 @@ public:
             battle.stage = BattleStage:::Team;
         } else if choice.id == "menu:run" {
             outcome = Run(battle, outcome);
+        } else if choice.id.startsWith(LENT_PREFIX) {
+            outcome = ChooseLent(battle, choice.id.substring(LENT_PREFIX.length(), choice.id.length() - LENT_PREFIX.length()), library, outcome);
         } else if choice.id.startsWith("move:") {
             outcome = ChooseMove(battle, choice.id.substring(5, choice.id.length() - 5), library, outcome);
         } else if choice.id.startsWith("answer:") {
@@ -238,6 +265,17 @@ private:
         return seed;
     }
 
+    // The words of a memory that the content has, in order.
+    static KnownWords :: (wordIds: Array<string>, library: ContentLibrary) -> Array<string> {
+        known~ Array<string> = [];
+        for wordId in wordIds {
+            if library.FindAction(wordId) != null && !known.contains(wordId) {
+                known.add(wordId);
+            }
+        }
+        return known;
+    }
+
     static FirstStanding :: (battle: MonsterBattleSession) -> i32 {
         for index~ i32 = 0; index < battle.team.length(); index++ {
             if !battle.team[index].IsOut() {
@@ -261,6 +299,10 @@ private:
 
     static Run :: (battle~ MonsterBattleSession, outcome: BattleOutcome) -> BattleOutcome {
         result~ BattleOutcome = outcome;
+        if battle.memory {
+            result.messages.add("You step back, and the memory sinks into the dark again.");
+            return Finish(battle, result, false);
+        }
         if !battle.wild {
             result.messages.add(`You can't run from ${battle.opponentName}'s battle!`);
             battle.stage = BattleStage:::Menu;
@@ -293,6 +335,59 @@ private:
         }
         battle.question = {};
         return ThenOpponent(battle, library, PlayerStrikes(battle, action, true, library, outcome));
+    }
+
+    // The player picked a word the memory lends: its question is as hard as the player knows the word.
+    static ChooseLent :: (battle~ MonsterBattleSession, wordId: string, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        action := FindAction(wordId, library);
+        if check := battle.moveCheck {
+            opened := battle.lentWordLevels.containsKey(wordId) ? battle.lentWordLevels[wordId] : 1;
+            ask: AttackAsk = { opened: opened, closedKinds: battle.closedKinds };
+            if question := check.Attack(action, ask, library, battle.random) {
+                battle.question = question;
+                battle.pendingActionId = wordId;
+                battle.pendingLent = true;
+                battle.stage = BattleStage:::AttackQuestion;
+                return outcome;
+            }
+        }
+        battle.question = {};
+        return ThenOpponent(battle, library, LentStrikes(battle, action, true, library, outcome));
+    }
+
+    // A lent word landed or missed. Landed, the memory loses its share of what health it has left, and fades with the
+    // last; the word's review passes unless it was missed earlier in this battle. Missed, the word's review fails once.
+    static LentStrikes :: (battle~ MonsterBattleSession, action: Action, landed: bool, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        player ~= battle.team[battle.active];
+        opponent ~= battle.opponents[battle.opponentIndex];
+        battle.stage = BattleStage:::Menu;
+        battle.question = {};
+        battle.pendingLent = false;
+        if !landed {
+            if !battle.missedLentWordIds.contains(action.id) {
+                battle.missedLentWordIds.add(action.id);
+                result.lentWordsMissed.add(action.id);
+            }
+            result.messages.add(`${player.Name()} used ${action.displayName}, but it missed. It will come back to be learned again.`);
+            return result;
+        }
+        if !battle.missedLentWordIds.contains(action.id) {
+            result.lentWordsLanded.add(action.id);
+        }
+        remainingBefore := opponent.memoryWords.length();
+        opponent.memoryWords.remove(action.id);
+        opponent.instance.knownActionIds = opponent.memoryWords.length() > 0 ? opponent.memoryWords : opponent.instance.knownActionIds;
+        share := remainingBefore > 0 ? opponent.instance.health / f32(remainingBefore) : opponent.instance.health;
+        opponent.instance.health = opponent.memoryWords.length() == 0 ? 0.0f : Math:::max(1.0f, opponent.instance.health - share);
+        result.messages.add(`${player.Name()} used ${action.displayName}: the memory of it is clear again.`);
+        if battle.moveCheck != null && !IsFull(player) {
+            practice := Growth:::WordExperience(player.instance.level);
+            result.messages.add(`Practising ${action.displayName}: +${practice:d} experience.`);
+            result = GainExperience(battle, player, practice, library, result, false);
+        }
+        guard opponent.IsOut() return result;
+        return KnockedOut(battle, player, opponent, library, result);
     }
 
     // How much the question for a word shows: its answer the first time the monster lands it, its tip until the word
@@ -332,6 +427,9 @@ private:
         why := right ? "" : battle.question.why;
         if battle.stage == BattleStage:::DefenceQuestion {
             return WithLine(OpponentStrikes(battle, action, right, outcome), why);
+        }
+        if battle.pendingLent {
+            return ThenOpponent(battle, library, WithLine(LentStrikes(battle, action, right, library, outcome), why));
         }
         return ThenOpponent(battle, library, WithLine(PlayerStrikes(battle, action, right, library, outcome), why));
     }
@@ -385,6 +483,10 @@ private:
                 result = GainExperience(battle, player, practice, library, result, false);
             }
         }
+        if opponent.IsMemory() {
+            result.messages.add(`${player.Name()} used ${action.displayName}, but a memory only fades for its own words. Use the words it lends you!`);
+            return result;
+        }
         multiplier := battle.typeChart.Multiplier(action.type, opponent.definition.type);
         bonus~ f32 = 1.0f + TIER_BONUS * f32(tier - 1);
         if featured {
@@ -414,7 +516,13 @@ private:
             result.messages.add(`${action.displayName} again? The same word twice hits softer. Try another one!`);
         }
         guard opponent.IsOut() return result;
-        result.messages.add(`${opponent.Name()} is out of the fight!`);
+        return KnockedOut(battle, player, opponent, library, result);
+    }
+
+    // The opponent is out: experience, then the next opponent, or the win and its reward.
+    static KnockedOut :: (battle~ MonsterBattleSession, player~ Fighter, opponent: Fighter, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        result~ BattleOutcome = outcome;
+        result.messages.add(battle.memory ? `The memory of ${opponent.Name()} fades away.` : `${opponent.Name()} is out of the fight!`);
         result = Grow(battle, player, opponent, library, result);
         if battle.opponentIndex + 1 < battle.opponents.length() {
             battle.opponentIndex++;
@@ -538,7 +646,7 @@ private:
             opponent.dazed = false;
             return WithLine(outcome, `${opponent.Name()} is dazed and loses its turn.`);
         }
-        known := opponent.instance.knownActionIds;
+        known := opponent.memoryWords.length() > 0 ? opponent.memoryWords : opponent.instance.knownActionIds;
         guard known.length() > 0 return outcome;
         actionId := known[battle.opponentTurns % known.length()];
         battle.opponentTurns++;
@@ -592,6 +700,7 @@ private:
         guard item := library.FindItem(itemId) return result;
         battle.stage = BattleStage:::Menu;
         if item.kind == "catch" {
+            guard !battle.memory return { ...result, messages: ["A memory can't be caught: land its words to clear it."] };
             guard battle.wild return { ...result, messages: [`You can't catch ${battle.opponentName}'s monster!`] };
             Spend(battle, itemId);
             result.itemChanges.add({ itemId: itemId, delta: -1 });
@@ -690,6 +799,7 @@ private:
         battle.opponentHealth = opponent.HealthFraction();
         battle.playerDefinitionId = player.definition.id;
         battle.opponentDefinitionId = opponent.definition.id;
+        battle.opponentRemembered = battle.memory;
         battle.promptDetail = "";
         battle.expectedChoice = -1;
         if battle.finished {
@@ -703,7 +813,9 @@ private:
             },
             Fight -> {
                 battle.prompt = "Which move?";
-                if battle.featuredActionId != "" {
+                if opponent.IsMemory() {
+                    battle.promptDetail = "The memory lends you its words: land each one to clear it.";
+                } else if battle.featuredActionId != "" {
                     battle.promptDetail = `Bonus word: ${FindAction(battle.featuredActionId, library).displayName}. Its hardest sentence, for half as much damage again.`;
                 }
                 battle.expectedChoice = StrongestMove(battle, library);
@@ -730,6 +842,10 @@ private:
     }
 
     static LabelMoves :: (battle~ MonsterBattleSession, library: ContentLibrary) -> void {
+        for wordId in battle.opponents[battle.opponentIndex].memoryWords {
+            action := FindAction(wordId, library);
+            battle.moveChoices[`${LENT_PREFIX}${wordId}`] = { id: `${LENT_PREFIX}${wordId}`, label: action.displayName, tag: action.type, note: battle.missedLentWordIds.contains(wordId) ? "Again" : "Review", kind: "bonus" };
+        }
         instance := battle.team[battle.active].instance;
         for actionId in instance.knownActionIds {
             action := FindAction(actionId, library);
@@ -754,6 +870,7 @@ private:
 
     // The index of the move that does the most damage to the opponent: power times the type chart's multiplier.
     static StrongestMove :: (battle: MonsterBattleSession, library: ContentLibrary) -> i32 {
+        guard !battle.opponents[battle.opponentIndex].IsMemory() return 0;
         strongest~ i32 = 0;
         strongestScore~ f32 = -1.0f;
         known := battle.team[battle.active].instance.knownActionIds;

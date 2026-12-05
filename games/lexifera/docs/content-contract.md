@@ -238,6 +238,8 @@ A character is `id`, `displayName`, `x`, `z`, `color`, `accent`, `hair`, `facing
 - `route`: a loop of tiles they walk, waiting when someone is in the way.
 - `definitionId`: drawn as that definition instead of a person.
 - `hideFlag`: gone once the progress has this flag.
+- `remembered` [false]: drawn pale, most of the way to the paper's white, as the memory vault's monsters are. Walking
+  into one starts its challenge.
 
 A tile map may also have `pickups`: bags lying on the ground, each `id` (unique in the map), `x`, `z`, `itemId` and
 `count` [1]. Stepping onto one puts the items in the bag once and sets the flag `picked:<map>:<id>`.
@@ -270,7 +272,10 @@ pack's first region has been moved by hand.
 | `badge` | text | Optional. The badge a win awards, such as a gym's. The game counts and lists the badges won. |
 
 `monster-battle` reads `opponents` (a list of `definitionId`, `level`), `reward` (coins for a win), `wild` and
-`lessonPages` (shown before the first turn).
+`lessonPages` (shown before the first turn). With `memory` [false] the battle is a memory's from the memory vault (below):
+each opponent's `words` (action ids) are lent to the player's monster for the battle, listed first under Fight as
+review words; a lent word landed takes the memory's share of its health and passes the word's review, a lent word
+missed fails it, and the player's own moves do no damage. A memory can't be caught, and winning sets no flag.
 
 `sequence` builds an ordered answer piece by piece. It reads `rounds` (each `pieces`, in order, plus `meaning` and
 `why`), `joiner` [" "], `misses` [3], `rewardCoins` and `lessonPages`. Each turn shows the pieces still to place, at most
@@ -357,6 +362,37 @@ One idea the game teaches once, and what it opens. A pack with none plays with e
 A key is closed while some introduction lists it and none listing it is open; a key nothing lists is open. Opening sets
 the flag `introduced:<id>`.
 
+### MemoryVault
+
+The settings of a pack's memory vault, a dungeon the game builds itself, floor by floor, from the player's due review
+words. One file, `vault/vault`. The game makes an area with the id `areaId` that no content file defines; an exit tile
+anywhere may lead to it (`toX` and `toZ` are ignored: the player always starts in the floor's first room).
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `areaId`, `displayName` | text | The vault's area id (no Area may have it) and the name the HUD shows. |
+| `exitAreaId`, `exitX`, `exitZ` | Area id, tiles | Where the way out of the first room leads. |
+| `wordsPerFloor` | number [24] | How many due words one floor takes. |
+| `wordsPerMemory`, `memoriesPerRoom` | number [3], [3] | The most words one memory holds, and the most memories in one room. |
+| `restEvery` | number [3] | Every this many floors, one room is a rest room with a spring that heals the team. |
+| `paidPracticeFloors` | number [3] | Practice floors (no word due) a real day pays coins for, at half. Later ones pay none. |
+| `coinsPerMemory`, `coinsPerBand` | number | A memory's coins: the first, plus the second for each band of its words. |
+| `chestItemIds` | list of Item ids | One is picked for each floor's chest. |
+| `stampRewards` | list of `stamps`, `itemId`, `count` | What reaching a stamp count gives. A stamp is given once a day, when no due word is left. |
+| `looks` | list | A floor's look by the topic most of its words belong to: `topic`, `wallColor`, `floorColor`, `decoration` (a piece), `decorationColor`, `rugColor` and `look` (an AreaLook). |
+| `defaultLook` | as one of `looks` | The look for a topic `looks` doesn't name. |
+| `lights` | list of `piece`, `pieceColor`, `tint`, `exposure` | One is picked for each floor: the light piece and how it changes the look. |
+| `entryLine`, `practiceLine`, `tomorrowLine` | text | Shown on arriving on a floor (`{floor}`, `{words}`), on a practice floor, and how many words are due tomorrow (`{count}`). |
+| `wellLine`, `wellUsedLine`, `restLine`, `stampLine` | text | The first room's well (once a visit), once used, the rest room's spring, and a new stamp (`{stamps}`). |
+
+### RoomTemplate
+
+A room of the memory vault, in `vault/rooms/`: `rows`, a square of an odd size of at least 5 with one symbol per tile,
+inside the room's walls. `.` is floor, `o` the floor look's decoration, `l` the floor's light, `r` rug, `m` a spot for
+a memory, `c` the chest's spot and `s` the room's own (the well, the spring or the stairs down). The middle row and
+column hold only `.` and `r`, because the doors open there. Each template needs a `c`, an `s` and at least
+`memoriesPerRoom` `m`s. The game turns and mirrors a template at random.
+
 ## The rules contract
 
 A rule set is Nyx code that implements `RuleSet` (`rules/rule-set.nyx`) and is listed in `rules/rule-sets.nyx` under the
@@ -399,7 +435,7 @@ as much again when it was featured, and ×0.6 when it is the same action as the 
 
 ## Progress and saves
 
-The game saves one JSON file per slot (`lexifera-<pack>.json`) holding a type name, a save format version (4) and the
+The game saves one JSON file per slot (`lexifera-<pack>.json`) holding a type name, a save format version (6) and the
 value. A save from a newer game, or from before version 2, starts a new game; versions 2 and 3 load, and after any
 load every owned monster counts as seen and caught and every word it has learned as met. The value is:
 
@@ -418,6 +454,12 @@ load every owned monster counts as seen and caught and every word it has learned
 | `healAreaId`, `healX`, `healZ` | Where the player wakes after losing. |
 | `unlockedAreaIds` | Areas opened by gates. |
 | `settings` | Text settings the player chose. |
+| `collectedWords`, `wordLandings` | The lexicon words collected, in order, and how often each was landed (version 5). |
+| `wordReviewDue`, `wordReviewStep` | When each mastered word comes back for review, and its step in the gaps of 1, 3, 7, 14 and 30 days (version 5). |
+| `wordReviewLapsed` | Due words missed in the memory vault: each dropped a step and stays due until it is landed again (version 6). |
+| `memoryStamps`, `lastStampDay` | The memory calendar's stamps and the day the last one was given (version 6). |
+| `vaultVisits` | How often the player has gone down into the memory vault (version 6). |
+| `practiceDay`, `practiceFloorsPaid` | The day of the last paid practice floor and how many that day has paid (version 6). |
 
 Content never writes a save. A save whose `packId` isn't the pack being played is ignored.
 

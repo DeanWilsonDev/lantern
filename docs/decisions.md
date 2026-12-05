@@ -4228,3 +4228,34 @@ layout sends A as Enter and B as Escape, so there A still confirms and B opens t
 
 **Why:** Dean (2026-12-05), playing on the Deck: "b - opens start menu, should act as the E; a - works in menus as enter
 would, this should be cancel in menus and run in the world".
+## D-412: The memory vault builds each floor from the due words
+
+Dean (2026-12-04): a dungeon in the hub city that only spawns monsters for the words due for review, different every
+time, 24 due words a floor with stairs down to fresh floors ("this place is intentionally a grind"), a missed word
+drops a step, open from reaching Sternheim. Design in `games/lexifera/docs/endgame-design.md`, Part 2; cards under
+`collector-endgame`.
+
+- **Generated content.** `game/memory-vault.nyx` builds each floor's area, tile map and challenges at run time and puts
+  them in `ContentLibrary` (`PutGeneratedArea`, `PutGeneratedChallenge`), which looks there before the baked content.
+  The vault's settings (`MemoryVault`) and its eight hand-drawn rooms (`RoomTemplate`) are baked content, written by
+  the German pack's generator (`german_vault.py`); the game never reads Calamus.
+- **Words.** A floor takes the lapsed due words first, then due words no floor of this visit offered, oldest due
+  first, up to 24. With none left it is a practice floor from unmastered words. Words are grouped by topic, one to
+  three per memory, three memories a room.
+- **Layout.** A random walk on a 5 by 5 grid of rooms from the entry at the bottom, plus a loop on floors of seven rooms
+  or more; the stairs go in the room furthest from the entry, then a chest room, a rest room every third floor, and
+  battle rooms. Each room is a template turned or mirrored one of eight ways. The look follows the topic most of the
+  floor's words belong to, and one of four lights (torches, crystals, lamps, glowing mushrooms) is picked per floor.
+- **Memories** stand pale in the rooms and fight with lent words (`monster-battle`'s `memory`): a landed word passes its
+  review (`Progress.LandLentWord`), a missed one drops a step and stays due as lapsed (`Progress.ReviewMissed`), and
+  comes first on the next floor. The player's own moves do no damage and a memory can't be caught.
+- **Rewards.** Coins per memory (10 plus 4 per band), halved on a day's first three practice floors and none after; a
+  chest a floor; a stamp once a day when nothing is due any more (7, 30 and 100 stamps give a Goldbrezel, a Meisternetz
+  and a Sternennetz); a well in the first room that heals once a visit.
+- **Saves.** Format 6 adds the lapsed words, the stamps, the visit count and the day's paid practice floors. A save made
+  in the vault loads on a fresh first floor, since floors aren't saved.
+
+**Why:** building from the progress keeps the vault content-neutral and always about the words due now. Not reviewed
+by Dean: the eight room templates, the 15 topic looks and four lights, a lapsed word's next gap being its new step's
+(not one day), the stamp needing a day with no due word left, the battle arena staying the usual meadow, and the void
+past the vault's edge being black.
