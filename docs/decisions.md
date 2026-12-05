@@ -5544,6 +5544,35 @@ sleep move time, and the busy line. All the writing is placeholder.
 **Why:** the plan's S6: the code paths a self pack no longer reaches are fenced off and its German-only content is
 removed, while the example pack keeps its monster party. Not reviewed by Dean: keeping the example pack a collector.
 
+## D-477: The Schatten's personality grows from play, and shared English is a temptation it notices
+
+2026-12-05, slice S7 of the Schatten (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`).
+
+- **A digest of play.** The progress keeps a digest (`game/self-personality.nyx`), saved with Sonder (`sonder.digest`,
+  `sonder.digestDay`) without a new save version, since a save without it reads an empty one. It counts finished
+  battles, the topic of every word the Schatten lands in battle, conversations, who they were with, and whether the
+  player answered in German or in shared English. Every count fades by a tenth for each real day since it was last touched.
+- **Four dimensions move.** These are Sonder's own dimensions, each starting at 0.5 and moving at most 0.4 either way:
+  - socialDrive: talking against fighting.
+  - riskTolerance: answering in German against falling back on English.
+  - stabilityNeed: one topic against many.
+  - relationshipPriority: how much of the talking goes to one person.
+
+  The other five stay neutral. The profile is the player's in Sonder (`SonderWorld.playerProfile`), ready for
+  attraction (P6); nothing reads it yet.
+- **Temperament.** The form's third layer is the strongest one or two leanings in words ("cautious and devoted"), or
+  "still finding itself". The team screen's summary adds it to the form line. It doesn't change the look yet.
+- **Shared English as a temptation.** After a person's question, the Schatten may answer "(Just say it in English)"
+  when that person speaks English at B1.1 or better and isn't held to German (the immersion school's students are). It
+  always lands, but only as small talk, it says so, and it counts as English in the digest. Packs without a self are
+  unchanged.
+- **The dialog box shows a second row of answers.** It drew only the first two, so a question with three answers (Ida's)
+  hid its third, and the English answer would have been hidden too.
+
+**Why:** the plan's S7. Sonder's player has no profile, so the Schatten's stands in for it, built from what the player
+actually does in German, and the easy way out of English is there to be chosen or resisted. Not reviewed by Dean: the
+dimensions picked and how they are read, the daily fade, the B1.1 bar for offering English, the English reply's weight,
+and the temperament words. All the writing is placeholder.
 ## D-478: One ally who helps in fights, by the kind of the relationship
 
 Slice P5 of the Schatten and Sonder plan, on P2 (D-472) and the schools (D-448..D-451). Story
