@@ -1,0 +1,147 @@
+ContentLibrary :: import ContentLibrary;
+Progress :: import Progress;
+RivalScene :: import RivalScene;
+School :: import School;
+SchoolPerson :: import SchoolPerson;
+
+// Which language school in Sternheim the player applied to, and what that changes. A new game asks after the pen-pal
+// agency (modes/school-mode.nyx): the schools' letters, one school each, and the player applies to one. The school
+// sets the player's rival, their classmates and teacher, and how they learn (contract/school.nyx): more experience,
+// tips for longer, or dialogs without their English glosses.
+//
+// Like the pen pal, the choice is kept in progress flags, so a save holds nothing new:
+// - `school:<id>` is the school they applied to. A game without one, new or saved before the schools, asks.
+// - `rival:<scene id>` is set once the rival's scene with that id has been seen (contract/rival-scene.nyx).
+Schools :: namespace {
+    CHOSEN_PREFIX :: "school:";
+    SCENE_PREFIX :: "rival:";
+    TEACHER :: "teacher";
+    RIVAL :: "rival";
+    CLASSMATE :: "classmate";
+    USUAL_TIP_WORD_LEVEL :: 2;
+
+    // The id of the player's school, or "" when they haven't applied to one.
+    Chosen :: (progress: Progress) -> string {
+        for flag in progress.flags {
+            if flag.startsWith(CHOSEN_PREFIX) {
+                return flag.substring(CHOSEN_PREFIX.length(), flag.length() - CHOSEN_PREFIX.length());
+            }
+        }
+        return "";
+    }
+
+    // Whether the player still has to choose a school.
+    IsWaiting :: (progress: Progress) -> bool {
+        return Chosen(progress) == "";
+    }
+
+    // The player applies to `schoolId`, for good.
+    Choose :: (progress~ Progress, schoolId: string) -> void {
+        progress.ClearFlagsStartingWith(CHOSEN_PREFIX);
+        progress.SetFlag(`${CHOSEN_PREFIX}${schoolId}`);
+    }
+
+    // The player's school, or null before they choose.
+    Find :: (progress: Progress, library: ContentLibrary) -> School? {
+        chosen := Chosen(progress);
+        guard chosen != "" return null;
+        return library.FindSchool(chosen);
+    }
+
+    // The flag that says someone is at the player's school: `school:<id>`, a map character's `showFlag`.
+    Flag :: (schoolId: string) -> string {
+        return `${CHOSEN_PREFIX}${schoolId}`;
+    }
+
+    // A school's people in one role ("teacher", "rival" or "classmate"), by id.
+    PeopleOf :: (schoolId: string, role: string, library: ContentLibrary) -> Array<SchoolPerson> {
+        found~ Array<SchoolPerson> = [];
+        for person in library.ReadSchoolPeople() {
+            if person.school == schoolId && person.role == role {
+                found.add(person);
+            }
+        }
+        return found;
+    }
+
+    // The player's rival, or null before they choose a school.
+    Rival :: (progress: Progress, library: ContentLibrary) -> SchoolPerson? {
+        guard school := Find(progress, library) return null;
+        return library.FindSchoolPerson(school.rivalId);
+    }
+
+    // The player's classmates: their school's students other than the rival.
+    Classmates :: (progress: Progress, library: ContentLibrary) -> Array<SchoolPerson> {
+        chosen := Chosen(progress);
+        guard chosen != "" return [];
+        return PeopleOf(chosen, CLASSMATE, library);
+    }
+
+    // Experience from battles, in percent of the usual, after the school's share: the immersion school pays more.
+    ExperiencePercent :: (progress: Progress, library: ContentLibrary) -> i32 {
+        guard school := Find(progress, library) return 100;
+        return school.experiencePercent;
+    }
+
+    // The word level a word's question shows its tip until: the grammar academy keeps the rules in view for longer.
+    TipWordLevel :: (progress: Progress, library: ContentLibrary) -> i32 {
+        guard school := Find(progress, library) return USUAL_TIP_WORD_LEVEL;
+        return school.tipWordLevel;
+    }
+
+    // A dialog's page as the player's school shows it. The immersion school drops the English gloss in brackets at the
+    // end of a German line ("Kämpfen wir! (Let's battle!)") once the player has won its number of badges.
+    Glossed :: (text: string, badgesWon: i32, progress: Progress, library: ContentLibrary) -> string {
+        guard school := Find(progress, library) return text;
+        guard school.glossesUntilBadges >= 0 && badgesWon >= school.glossesUntilBadges return text;
+        return WithoutGloss(text);
+    }
+
+    // The line without its last bracketed part, when the line ends with one and has text before it.
+    WithoutGloss :: (text: string) -> string {
+        trimmed := text.trim();
+        guard trimmed.endsWith(")") return text;
+        opening~ i32 = -1;
+        from~ i32 = trimmed.indexOf(" (", 0);
+        while from >= 0 {
+            opening = from;
+            from = trimmed.indexOf(" (", from + 1);
+        }
+        guard opening > 0 return text;
+        return trimmed.substring(0, opening);
+    }
+
+    // The flag set once the rival's scene `sceneId` has been seen.
+    SceneFlag :: (sceneId: string) -> string {
+        return `${SCENE_PREFIX}${sceneId}`;
+    }
+
+    // The rival's scene due here: the latest one not yet seen whose badges are won, when the player is where it happens.
+    // A scene the player went past (a save from before the schools, already three badges in) is never shown. Null
+    // otherwise, and before the player has a school.
+    DueScene :: (areaId: string, badgesWon: i32, progress: Progress, library: ContentLibrary) -> RivalScene? {
+        guard rival := Rival(progress, library) return null;
+        due~ RivalScene? = null;
+        for scene in rival.scenes {
+            if scene.afterBadges <= badgesWon && !progress.HasFlag(SceneFlag(scene.id)) {
+                due = scene;
+            }
+        }
+        guard scene := due return null;
+        guard scene.areaId == "" || scene.areaId == areaId return null;
+        return scene;
+    }
+
+    // The flags that showing `shown` sets: its own, and those of every scene before it, which it leaves behind.
+    SeenFlags :: (shown: RivalScene, progress: Progress, library: ContentLibrary) -> Array<string> {
+        flags~ Array<string> = [];
+        guard rival := Rival(progress, library) return flags;
+        for scene in rival.scenes {
+            flags.add(SceneFlag(scene.id));
+            if scene.id == shown.id {
+                break;
+            }
+        }
+        return flags;
+    }
+}
