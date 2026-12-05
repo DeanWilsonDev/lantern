@@ -29,6 +29,7 @@ game so it can later move out and be rewritten in Nox as an engine system.
 | `sonder-calendar.nyx` | `SonderCalendar` and `SonderTime`: parts of the day and weekdays, read off one counter. |
 | `scheduled-task.nyx` | `ScheduledTask` and `SonderSchedules`: a person's week, and which task covers a part of it. |
 | `sonder-flags.nyx` | `SonderFlags` and the rules for which parts can be on together. |
+| `attraction-profile.nyx` | `AttractionProfile` and `SonderAttraction`: what draws people to each other, contact likelihood, shifting taste. |
 
 ## How a game uses it
 
@@ -45,7 +46,12 @@ game so it can later move out and be rewritten in Nox as an engine system.
    `firstRealConversationDayPart` when they first talked properly),
    and what their relationship could become with `EligibleKinds`. `ChangeKind` is the moment it does.
 
-6. To save, copy what `AllEdges` returns (or the edges an event changed) into the game's own save, and put each back
+6. With social attraction on, give each person a `sex` and an `attraction` profile, and the player a `playerProfile`
+   (and, if the game has them, `playerTraits` and `playerSex`). Strangers in the player's area may start talking when the
+   clock moves (`firstContacts` says who), only someone who `CouldFallFor` another can become their partner, and a
+   partner's taste drifts toward the one they are with.
+
+7. To save, copy what `AllEdges` returns (or the edges an event changed) into the game's own save, and put each back
    with `RestoreEdge` after adding the people when a game loads.
 
 ## How Lexifera uses it
@@ -59,12 +65,15 @@ character named as a task's spot stands there only while that task is theirs. A 
 start before putting the edges back, so what classmates learned needs no save data. An acquaintance who gets close
 enough becomes a friend, or a real rival when they are the player's rival, and a friend or rival who likes the player
 offers after a talk to help in fights: the one ally, saved as `sonder.ally`, helps by the kind of the relationship in
-every battle but a milestone. The field guide's People page reads it.
+every battle but a milestone. Everyone's people file says whom they are drawn to; the player is read by the Schatten's
+personality alone, and a close friend who could fall for the player asks them out: three dates and they are a couple.
+A partner's changed taste is saved as `sonder.tastes`. The field guide's People page reads it.
 
 ## What isn't here yet
 
-Shared English as a temptation the Schatten notices (S7), attraction and preferences (P6), the background
-and warming-up tiers, and propagation between towns. The plan is
+The background and warming-up tiers, first meetings away from the player's area, saving who met whom among the
+people of the world, a sex or traits for the player, pen pals who could fall for the player, and propagation between
+towns. The plan is
 `games/lexifera/docs/technical-plan-schatten-and-sonder.md`.
 
 ## Tests

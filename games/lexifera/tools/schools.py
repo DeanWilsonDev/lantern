@@ -111,6 +111,25 @@ def render_schedule(person, school):
     return lines
 
 
+def render_attraction(person_id):
+    if person_id not in school_texts.ATTRACTION:
+        return []
+    traits, likes, likes_personality, receptivity, interest = school_texts.ATTRACTION[person_id]
+    lines = ["* attraction:"]
+    lines.append("*   traits : [" + ", ".join(quoted(trait) for trait in traits) + "]")
+    if likes:
+        lines.append("*   likes:")
+        for tag, weight in likes.items():
+            lines.append(f"*     {tag} : {weight}")
+    if likes_personality:
+        lines.append("*   likesPersonality:")
+        for dimension, value in likes_personality.items():
+            lines.append(f"*     {dimension} : {value}")
+    lines.append(f"*   receptivity : {receptivity}")
+    lines.append("*   romanticInterest : [" + ", ".join(quoted(sex) for sex in interest) + "]")
+    return lines
+
+
 def render_person(person, home_area_id):
     lines = ["@version 1", "@type Person", ""]
     lines.append(f"* displayName : {quoted(person['name'])}")
@@ -234,7 +253,7 @@ def main():
         map_path = map_path_of(school["areaId"])
         characters = []
         for index, (person, (x, z)) in enumerate(zip(cast, free_tiles(map_path, extras_name, len(cast)))):
-            write(PACK_DIRECTORY / "people" / f"{person['id']}.calamus", render_person(person, school["areaId"]) + render_schedule(person, school))
+            write(PACK_DIRECTORY / "people" / f"{person['id']}.calamus", render_person(person, school["areaId"]) + render_attraction(person["id"]) + render_schedule(person, school))
             write(PACK_DIRECTORY / "dialogs" / f"school-{person['id']}.calamus", render_dialog(person["name"], person["lines"], person["id"], person.get("reply")))
             colour, accent, hair = look_of(person, index)
             characters.append({"id": f"school-{person['id']}", "displayName": person["name"], "x": x, "z": z,

@@ -1,0 +1,188 @@
+Math :: import standard:::Math;
+PersonalityProfile :: import PersonalityProfile;
+
+// How much someone likes one trait tag (`tag`) in another person: positive draws them, negative puts them off, from -1 to 1.
+// A tag is any word the game picks ("well-groomed", "memorable-voice"); Sonder only ever compares them.
+TraitPreference :: data {
+    tag: string = "";
+    weight: f32 = 0.0f;
+}
+
+// The kind of personality someone is drawn to: on one of the nine dimensions (by its name, "socialDrive"), how near
+// `value` they like the other person to be, and how much it matters to them (`weight`, 0 to 1).
+PersonalityPreference :: data {
+    dimension: string = "";
+    value: f32 = 0.5f;
+    weight: f32 = 0.0f;
+}
+
+// What draws a person to others, and what they bring themselves. This is the attraction design's trait and preference
+// profiles, hand-written for named people (nothing is generated):
+//
+// - `traits`: their own trait tags, which others' `preferences` read. They never change. None at all means a neutral
+//   presence that neither draws nor puts anyone off.
+// - `preferences`: the trait tags they like or dislike in others.
+// - `personalityPreferences`: the personality they are drawn to. This is how people react to someone with no traits,
+//   such as a player whose personality the game builds from play.
+// - `generalReceptivity`: how easily they find people attractive at all, 0 to 1.
+// - `romanticInterest`: the sexes they could fall for ("woman", "man"). Empty: they aren't looking for romance with
+//   anyone. Someone whose sex the game leaves open (the player) counts for anyone with any interest at all.
+AttractionProfile :: data {
+    traits~ Array<string> = [];
+    preferences~ Array<TraitPreference> = [];
+    personalityPreferences~ Array<PersonalityPreference> = [];
+    generalReceptivity~ f32 = 0.5f;
+    romanticInterest~ Array<string> = [];
+}
+
+// The arithmetic of attraction, from the attraction design (fearless-hq's social-attraction-system.md). Attraction is a
+// reason to talk, not a reason to like: it decides who starts talking to a stranger, and whether someone could fall for
+// a person, never how a relationship goes once it has started.
+SonderAttraction :: namespace {
+    PHYSICAL_WEIGHT :: 0.35f;
+    CONTEXT_WEIGHT :: 0.30f;
+    NEED_WEIGHT :: 0.25f;
+    COMPATIBILITY_WEIGHT :: 0.10f;
+    PROXIMITY_BASELINE :: 0.2f;
+    SAME_TASK_BONUS :: 0.3f;
+    LONELY_UNDER :: 5.0f;
+
+    // How strongly `observer` is drawn to someone with these traits and this personality, from -1 (put off) to 1. The
+    // traits count as the design says: the liked and disliked tags the other has, against everything the observer could
+    // like. The personality counts the same way, each dimension by how near the other is to what the observer likes. The
+    // two are averaged by how much the observer weighs each, then scaled by their receptivity.
+    Attraction :: (observer: AttractionProfile, traits: Array<string>, personality: PersonalityProfile) -> f32 {
+        traitPart := TraitMatch(observer, traits);
+        personalityPart := PersonalityMatch(observer, personality);
+        traitWeight := MostLiked(observer);
+        personalityWeight := PersonalityWeight(observer);
+        guard traitWeight + personalityWeight > 0.0f return 0.0f;
+        blended := (traitPart * traitWeight + personalityPart * personalityWeight) / (traitWeight + personalityWeight);
+        return Math:::clamp(blended, -1.0f, 1.0f) * observer.generalReceptivity;
+    }
+
+    TraitMatch :: (observer: AttractionProfile, traits: Array<string>) -> f32 {
+        most := MostLiked(observer);
+        guard most > 0.0f return 0.0f;
+        score~ f32 = 0.0f;
+        for preference in observer.preferences {
+            if traits.contains(preference.tag) {
+                score += preference.weight;
+            }
+        }
+        return Math:::clamp(score / most, -1.0f, 1.0f);
+    }
+
+    MostLiked :: (observer: AttractionProfile) -> f32 {
+        total~ f32 = 0.0f;
+        for preference in observer.preferences {
+            if preference.weight > 0.0f {
+                total += preference.weight;
+            }
+        }
+        return total;
+    }
+
+    // From -1 to 1: 1 when the other is exactly what the observer likes on every dimension they care about, -1 when
+    // they are as far from it as can be.
+    PersonalityMatch :: (observer: AttractionProfile, personality: PersonalityProfile) -> f32 {
+        weight := PersonalityWeight(observer);
+        guard weight > 0.0f return 0.0f;
+        score~ f32 = 0.0f;
+        for preference in observer.personalityPreferences {
+            distance := Math:::abs(Dimension(personality, preference.dimension) - preference.value);
+            score += preference.weight * (1.0f - 2.0f * Math:::min(distance * 2.0f, 1.0f));
+        }
+        return Math:::clamp(score / weight, -1.0f, 1.0f);
+    }
+
+    PersonalityWeight :: (observer: AttractionProfile) -> f32 {
+        total~ f32 = 0.0f;
+        for preference in observer.personalityPreferences {
+            total += Math:::max(preference.weight, 0.0f);
+        }
+        return total;
+    }
+
+    // One of the nine dimensions by name; the neutral middle for a name that isn't one.
+    Dimension :: (profile: PersonalityProfile, name: string) -> f32 {
+        return when name {
+            "socialDrive" -> profile.socialDrive,
+            "attachmentStyle" -> profile.attachmentStyle,
+            "stressResponse" -> profile.stressResponse,
+            "decisionBasis" -> profile.decisionBasis,
+            "stabilityNeed" -> profile.stabilityNeed,
+            "riskTolerance" -> profile.riskTolerance,
+            "partnerExclusivity" -> profile.partnerExclusivity,
+            "relationshipPriority" -> profile.relationshipPriority,
+            "selfishness" -> profile.selfishness,
+            default -> 0.5f
+        };
+    }
+
+    IsDimension :: (name: string) -> bool {
+        return ["socialDrive", "attachmentStyle", "stressResponse", "decisionBasis", "stabilityNeed", "riskTolerance", "partnerExclusivity", "relationshipPriority", "selfishness"].contains(name);
+    }
+
+    // Whether someone could fall for a person of this sex: they are looking at all, and the sex is one they could fall
+    // for, or isn't set.
+    InterestedIn :: (observer: AttractionProfile, sex: string) -> bool {
+        guard observer.romanticInterest.length() > 0 return false;
+        return sex == "" || observer.romanticInterest.contains(sex);
+    }
+
+    // The first impression a stranger can read across a room: only how outgoing they are and how they carry stress.
+    // From 0 to 1.
+    Compatibility :: (initiator: PersonalityProfile, subject: PersonalityProfile) -> f32 {
+        energy := 1.0f - Math:::abs(initiator.socialDrive - subject.socialDrive);
+        tone := 1.0f - Math:::abs(initiator.stressResponse - subject.stressResponse);
+        return Math:::clamp(energy * 0.6f + tone * 0.4f, 0.0f, 1.0f);
+    }
+
+    // How much someone wants company right now, whoever is around: lonelier with fewer relationships, scaled by how much
+    // people matter to them. From 0 to 1.
+    NeedState :: (relationships: i32, profile: PersonalityProfile) -> f32 {
+        lonely := Math:::clamp(1.0f - f32(relationships) / LONELY_UNDER, 0.0f, 1.0f);
+        return Math:::clamp(lonely * profile.relationshipPriority, 0.0f, 1.0f);
+    }
+
+    // What makes this a natural moment to speak: being in the same place, more when both are there for the same thing
+    // (the same class, the same work). From 0 to 1.
+    SharedContext :: (sameTask: bool) -> f32 {
+        return Math:::clamp(PROXIMITY_BASELINE + (sameTask ? SAME_TASK_BONUS : 0.0f), 0.0f, 1.0f);
+    }
+
+    // How likely the initiator is to start talking, from 0 to 1. Someone who keeps to themselves acts on every signal
+    // less.
+    ContactLikelihood :: (physical: f32, context: f32, need: f32, compatibility: f32, initiator: PersonalityProfile) -> f32 {
+        drive := 0.5f + initiator.socialDrive * 0.5f;
+        raw := physical * PHYSICAL_WEIGHT + context * CONTEXT_WEIGHT + need * NEED_WEIGHT + compatibility * COMPATIBILITY_WEIGHT;
+        return Math:::clamp(raw * drive, 0.0f, 1.0f);
+    }
+
+    // Preferences that shift with experience: every dimension someone cares about moves `rate` of the way toward the
+    // partner they are with.
+    Shift :: (observer: AttractionProfile, partner: PersonalityProfile, rate: f32) -> AttractionProfile {
+        shifted~ AttractionProfile = observer;
+        moved~ Array<PersonalityPreference> = [];
+        for preference in observer.personalityPreferences {
+            target := Dimension(partner, preference.dimension);
+            moved.add({ dimension: preference.dimension, value: preference.value + (target - preference.value) * rate, weight: preference.weight });
+        }
+        shifted.personalityPreferences = moved;
+        return shifted;
+    }
+
+    // A roll from 0 to 1 that is always the same for the same numbers, so first meetings don't depend on when the game
+    // asks.
+    Roll :: (first: i64, second: i64, third: i64) -> f32 {
+        state~ i64 = (first * 7919 + second * 104729 + third * 1299709 + 12345) % 2147483647;
+        if state < 0 {
+            state = -state;
+        }
+        for step~ i32 = 0; step < 3; step++ {
+            state = (state * 48271) % 2147483647;
+        }
+        return f32(state) / 2147483647.0f;
+    }
+}
