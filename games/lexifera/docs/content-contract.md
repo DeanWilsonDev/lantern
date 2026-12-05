@@ -44,7 +44,7 @@ content/
     definitions/<id>.calamus  @type Definition
     actions/<id>.calamus      @type Action
     lexicon/<name>.calamus    @type Lexicon: many actions in one file
-    fields/<id>.calamus       @type FieldLexicon: a field's words, taught by a vault archetype, or later by a person
+    fields/<id>.calamus       @type FieldLexicon: a field's words, taught by a vault archetype or a person
     items/<id>.calamus        @type Item
     areas/<id>.calamus        @type Area
     maps/<id>.calamus         @type TileMap
@@ -158,9 +158,10 @@ what its learnset teaches.
 
 A field lexicon holds the words of one field that the ordinary lexicon leaves out: a specialist field a person teaches
 through Sonder, a close friend's or a partner's words, or the idioms and proverbs an archetype teaches in the vault's
-depths. The vault's archetypes read theirs: a field whose `teacher` is `archetype` has its words loaded as Actions too
-(in no pool), which its archetype teaches (MemoryVault `archetypes`). The people's fields are read by nothing yet. A
-field's words are never pool words, so they are never collected or asked until something teaches them.
+depths. A field whose `teacher` is `archetype` or `person` has its words loaded as Actions too (in no pool): its
+archetype teaches them (MemoryVault `archetypes`), or the person whose `teaches` names it (Person). The close friend's
+and the partner's fields are read by nothing yet. A field's words are never pool words, so they are never collected or
+asked until something teaches them, and the Schatten never fights with them: they are practised in the memory vault.
 
 | Field | Kind | Meaning |
 | --- | --- | --- |
@@ -282,6 +283,7 @@ MapExtras file), so the player can meet the other schools' people too.
 | `scenes` | list | A rival's turns on the journey, in order: `id`, `areaId` ("" anywhere), `afterBadges`, `lines`. |
 | `schedule` | list of tasks [none] | Their week; the first task that covers now is what they are doing (below). |
 | `languageGrowth` | list | How they learn from classes: `language`, `classesPerStep` [8] (classes for each half-CEFR step), `cap` [12]. |
+| `teaches` | object [none] | The specialist field they teach: `field` (a FieldLexicon whose `teacher` is `person`), `tier` [3] (the conversation tier it opens at, 1 "a few words" to 4 "anything"), `wordsPerLesson` [4] and `offer` (the German line they offer a lesson with; "" for the game's own). |
 
 A task has `weekdays` (`monday` … `sunday`; none for every day), `dayParts` (`morning`, `afternoon`, `evening`,
 `night`; none for all), `areaId`, `spot` (the id of a map character in that area's map), `activity` (`class`, `work`,
@@ -295,6 +297,13 @@ The latest scene not yet seen whose badges are won plays the next time the playe
 every scene before it as seen (flags `rival:<id>`). The content check lists a school or person that breaks these rules.
 `tools/schools.py` writes the German pack's schools, people (with their weeks), their dialogs and where they stand from
 placeholder text.
+
+Someone with `teaches` offers a lesson at the end of a conversation with them (a dialog with their `talkWith`), at most
+once a visit to an area, once the German the two share reaches the field's tier and they know (familiarity 20%) and like
+(affinity 15%) the player (game/field-lessons.nyx). A lesson shows the next `wordsPerLesson` words of the field the
+player doesn't have, one a page, and collects them with the source `person:<id>`. The content check reports a person
+who teaches a field that doesn't exist or isn't a person's, a tier outside 1 to 4, someone no dialog talks with, and a
+person's field nobody teaches.
 
 ### TypeChart
 
