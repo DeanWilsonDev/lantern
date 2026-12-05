@@ -5354,9 +5354,9 @@ language being learned can only get as close as the weaker speaker allows, and y
 **Why:** everyone having their own progress is what makes waiting for a classmate, and the first proper talk with
 them, a moment. Not reviewed by Dean: sessions per step, the intensity for a real conversation, and which tier counts.
 
-## D-467: Ida and the rivals are the first people the player gets close to, and closeness costs German
+## D-472: Ida and the rivals are the first people the player gets close to, and closeness costs German
 
-Slice P2, the first time the game uses Sonder (D-462 to D-466). Story `p2-first-vertical-slice-ida-and-the-rival`.
+Slice P2, the first time the game uses Sonder (D-462 to D-464, D-470 and D-471). Story `p2-first-vertical-slice-ida-and-the-rival`.
 Its question (which two people) is answered provisionally with the recommendation: Ida and the player's school rival.
 
 - **One place talks to Sonder.** `game/relationships.nyx` builds Sonder's world from every file in the pack's
