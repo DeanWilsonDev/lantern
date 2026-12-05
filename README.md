@@ -35,7 +35,7 @@ neither shader tool.
 ```text
 engine/              the Nox engine: engine/src (one folder per domain), tests, shaders, native bridge, tools
 games/platformer/    the demo game, all Nyx: entities, systems, rules, settings and Chaos UI
-games/collector/     Lexifera, a content-neutral creature-collector prototype with an example pack and a German pack; see its docs/
+games/lexifera/     Lexifera, a content-neutral creature-collector prototype with an example pack and a German pack; see its docs/
 apps/world-editor/   the world editor: Chaos UI in src/ui and its Nox host in nox/
 games/platformer/assets/   the game project's textures, models, sounds, music, Silhouettes, worlds and editor palette
 docs/                the guides, the decision log and the kanban board that tracks the work
@@ -53,6 +53,6 @@ docs/                the guides, the decision log and the kanban board that trac
 ## Credits
 
 The 8x8 bitmap font is Daniel Hepper's public-domain `font8x8_basic`. The game's text font is Fira Sans (The Mozilla
-Foundation and Telefonica S.A., designed by Carrois and Edenspiekermann, SIL Open Font License 1.1, in `games/platformer/assets/fonts/FiraSans-LICENSE.txt`, and the collector's copy beside its own assets). The world editor's UI font is Inter, under the
+Foundation and Telefonica S.A., designed by Carrois and Edenspiekermann, SIL Open Font License 1.1, in `games/platformer/assets/fonts/FiraSans-LICENSE.txt`, and Lexifera's copy beside its own assets). The world editor's UI font is Inter, under the
 licence in `apps/world-editor/data/fonts/Inter-LICENSE.txt`. Actor (Thomas Junold, SIL Open Font License 1.1, in
 `apps/world-editor/data/fonts/Actor-LICENSE.txt`) is kept beside it for the Graph tab's look.

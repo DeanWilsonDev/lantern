@@ -1,0 +1,97 @@
+// Lexifera's assets/pictures/ and pictures.json are what the engine bakes from its pictures/ folder right now: a
+// fresh bake (with no index to reuse) writes the same index and the same file for every picture. The game reads only the
+// bake, so a stale one would show an old sketch or none. LANTERN_UPDATE_BAKED_CONTENT=1 rebakes the committed files.
+lantern :: import lantern;
+
+LEXIFERA_GAME: string : "../games/lexifera";
+LEXIFERA_ASSETS: string : "../games/lexifera/assets";
+COMMITTED_INDEX: string : "../games/lexifera/assets/pictures.json";
+FRESH_ASSETS: string : "build/test-scratch/lexifera-pictures";
+FRESH_INDEX: string : "build/test-scratch/lexifera-pictures/pictures.json";
+
+ReadBytes :: (path: string) -> Array<u8>! {
+    when readFileBytes(path) {
+        Result:::Ok(bytes) -> {
+            return bytes!;
+        },
+        Result:::Err(error) -> {
+            delete error;
+            return [];
+        }
+    }
+}
+
+SameBytes :: (firstPath: string, secondPath: string) -> bool {
+    first: Array<u8>! = ReadBytes(firstPath);
+    defer delete first;
+    second: Array<u8>! = ReadBytes(secondPath);
+    defer delete second;
+    same~ bool = first.length() > 0 && first.length() == second.length();
+    for byteIndex~ usize = 0; same && byteIndex < first.length(); byteIndex += 1 {
+        same = first[byteIndex] == second[byteIndex];
+    }
+    return same;
+}
+
+main :: () -> i32 {
+    updateRequested: string!? = environmentVariable("LANTERN_UPDATE_BAKED_CONTENT");
+    defer delete updateRequested;
+    if request := updateRequested {
+        if request == "1" {
+            when lantern:::picturebake:::BakeGamePictures(LEXIFERA_GAME, LEXIFERA_ASSETS) {
+                Result:::Ok(changed) -> { },
+                Result:::Err(message) -> {
+                    print(`could not rebake the pictures: ${message}`);
+                    delete message;
+                    return 1;
+                }
+            }
+        }
+    }
+    when createDirectories(FRESH_ASSETS) {
+        Result:::Ok(created) -> { },
+        Result:::Err(error) -> { delete error; }
+    }
+    when removeFile(FRESH_INDEX) {
+        Result:::Ok(removed) -> { },
+        Result:::Err(error) -> { delete error; }
+    }
+    when lantern:::picturebake:::BakeGamePictures(LEXIFERA_GAME, FRESH_ASSETS) {
+        Result:::Err(message) -> {
+            print(`Lexifera's pictures don't bake: ${message}`);
+            delete message;
+            return 1;
+        },
+        Result:::Ok(changed) -> { }
+    }
+    if !SameBytes(FRESH_INDEX, COMMITTED_INDEX) {
+        print("games/lexifera/assets/pictures.json is stale: run this test with LANTERN_UPDATE_BAKED_CONTENT=1");
+        return 1;
+    }
+    when lantern:::picturebake:::LoadBakedPictureIndex(FRESH_ASSETS) {
+        Result:::Err(message) -> {
+            print(message);
+            delete message;
+            return 1;
+        },
+        Result:::Ok(index) -> {
+            defer delete index;
+            assert(index->Find("monsters/aktenordner") != null, "every monster has a sketch, drawn or generated");
+            for pictureName in index->names {
+                fresh: string! = `${FRESH_ASSETS}/pictures/${pictureName}.png`;
+                committed: string! = `${LEXIFERA_ASSETS}/pictures/${pictureName}.png`;
+                same: bool = SameBytes(fresh, committed);
+                if !same {
+                    print(`${committed} is stale: run this test with LANTERN_UPDATE_BAKED_CONTENT=1`);
+                }
+                delete fresh;
+                delete committed;
+                if !same {
+                    return 1;
+                }
+            }
+        }
+    }
+    print("the committed baked pictures match the picture files");
+    return 0;
+}

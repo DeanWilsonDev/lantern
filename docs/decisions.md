@@ -4197,19 +4197,21 @@ Deck.
 
 ## D-410: The collector is called Lexifera
 
-**Decision:** the creature collector in `games/collector` is called **Lexifera** wherever a player sees it: the title
-screen, the window title (`game.json`), the Linux and Steam Deck folder (`lexifera-linux-x86_64/lexifera.sh`), the
-`mist run lexifera` script and the docs. A pack's display name is the subtitle under it on the title screen, so the
-German pack shows "Deutsch A1: Der Weg zum Meer" under Lexifera, and a later language pack is a sequel under the same
-name.
+**Decision:** the creature collector is called **Lexifera**, in what a player sees and in the code. The title screen
+and the window title (`game.json`) say Lexifera, with the pack's display name as the subtitle under it (the German pack
+shows "Deutsch A1: Der Weg zum Meer"), so a later language pack is a sequel under the same name.
 
-- The code keeps its names: `games/collector`, the `Collector` application class, the `Collector/` debug keys, the
-  collector tests and `mist run collector`, which stays as an alias. Whether those move is an open card.
-- Saves stay where they were. `package-linux-bundle.sh` takes `LANTERN_BUNDLE_NAME` for the folder and launcher, and
-  keeps naming the saves folder after the game's folder, so the Deck keeps `~/.local/share/lantern/collector/saves/`.
-- `mist run deck` removes the old `collector-linux-x86_64` folder on the Deck and says so; the Steam shortcut has to be
-  added again for `lexifera.sh` (docs/steam-deck.md).
+- The game moved from `games/collector` to `games/lexifera`, and every name followed: the `Lexifera` application class,
+  `LexiferaGame`, `LexiferaUiModel`, the `Lexifera/` debug keys, the `LEXIFERA_*` settings (`LEXIFERA_PACK`,
+  `LEXIFERA_SLOT`, `LEXIFERA_SHOWCASE` and the rest), `engine/tests/lexifera/` and its test support, and the Mist
+  scripts `lexifera`, `lexifera-sketches` and `package-lexifera-deck`.
+- Saves start over: slots are `lexifera-<pack>-<n>.json`, and the Linux and Deck launcher keeps them in
+  `~/.local/share/lantern/lexifera/saves/`.
+- The Linux and Deck folder is `lexifera-linux-x86_64/lexifera.sh`. `mist run deck` removes the old
+  `collector-linux-x86_64` folder on the Deck and says so; the Steam shortcut has to be added again (docs/steam-deck.md).
+- Card names on the board and earlier entries in this log keep the old name, as history.
 
 **Why:** Dean (2026-12-05) chose Lexifera, Greek *lexis* (word) and Latin *fera* (wild beast), as a language-neutral
 name so later packs can be sequels ("Lexifera: Der Weg zum Meer"), after turning down -mon names as too close to the
-games the collector is like.
+games the collector is like. Asked whether to rename the code too, he said "rename everything but don't be too worried
+about losing saves", since only he plays it and is in the first area.

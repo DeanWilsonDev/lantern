@@ -8,14 +8,12 @@ On a Linux machine (or a cloud session) with the tools from [Running Lantern](ru
 
 ```sh
 mist install
-mist run package-collector-deck
+mist run package-lexifera-deck
 ```
 
-That writes Lexifera, the collector, as `engine/build/linux-bundle/lexifera-linux-x86_64/` and
+That writes Lexifera as `engine/build/linux-bundle/lexifera-linux-x86_64/` and
 `lexifera-linux-x86_64.tar.gz` beside it. For another game, `engine/tools/package-linux-bundle.sh games/<game>
-<output-folder> [NAME=value...]`, where each `NAME=value` is a setting the launcher sets unless it is already set. The
-folder and launcher are named after the game's folder unless `LANTERN_BUNDLE_NAME` names them; the saves folder is
-always named after the game's folder.
+<output-folder> [NAME=value...]`, where each `NAME=value` is a setting the launcher sets unless it is already set.
 
 The folder holds:
 
@@ -23,7 +21,7 @@ The folder holds:
 | --- | --- |
 | `lantern` | The engine with the game's data and compiled shaders inside, as `mist run package` makes it. |
 | `lib/` | The libraries `lantern` loads: SDL3, SDL3_ttf, `liblantern-native.so`, `libstdc++` and `libgcc_s`. |
-| `lexifera.sh` | The launcher. It puts `lib/` first on the library path, keeps saves in `~/.local/share/lantern/collector/saves/`, sets `COLLECTOR_PACK=german` and `LANTERN_WINDOW_SIZE=1280x800` (the Deck's screen), and starts `lantern`. |
+| `lexifera.sh` | The launcher. It puts `lib/` first on the library path, keeps saves in `~/.local/share/lantern/lexifera/saves/`, sets `LEXIFERA_PACK=german` and `LANTERN_WINDOW_SIZE=1280x800` (the Deck's screen), and starts `lantern`. |
 | `README.md` | These steps, for whoever gets the folder. |
 
 glibc isn't in `lib/`: the game uses the machine's own. The bundle script prints the newest glibc version it needs
@@ -74,7 +72,7 @@ The token reaches the private repositories from the container through git's envi
 the volume.
 
 The container installs the ALSA, PulseAudio and PipeWire headers, so its SDL plays sound. A folder built by
-`mist run package-collector-deck` in a cloud session has no audio driver, because the cloud image lacks them.
+`mist run package-lexifera-deck` in a cloud session has no audio driver, because the cloud image lacks them.
 
 ## Copy it to the Deck
 
@@ -97,9 +95,10 @@ left stick as arrow keys: the game walks and moves through menus with them, but 
 Builds before the game was named Lexifera made `~/Games/collector-linux-x86_64/collector.sh`. The first `mist run deck`
 after the rename removes that folder and says so, so a Steam shortcut to `collector.sh` stops working. Once, in Desktop
 Mode, open Steam, right-click the old shortcut, choose Manage, then Remove non-Steam game from your library, and add
-`~/Games/lexifera-linux-x86_64/lexifera.sh` as in step 3 above. Saves are in the same place as before
-(`~/.local/share/lantern/collector/saves/`), so the game carries on where it left off. Copying an archive by hand, delete
-the old `collector-linux-x86_64` folder yourself.
+`~/Games/lexifera-linux-x86_64/lexifera.sh` as in step 3 above. Saves start over: they now live in
+`~/.local/share/lantern/lexifera/saves/` as `lexifera-<pack>-<n>.json`, and the old
+`~/.local/share/lantern/collector/` folder can be deleted. Copying an archive by hand, delete the old
+`collector-linux-x86_64` folder yourself.
 
 ## Updating
 

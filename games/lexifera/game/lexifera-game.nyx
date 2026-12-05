@@ -1,0 +1,906 @@
+Area :: import Area;
+AreaAtmosphere :: import AreaAtmosphere;
+AreaScene :: import AreaScene;
+BattleArena :: import BattleArena;
+BattleOutcome :: import BattleOutcome;
+Bike :: import Bike;
+Challenge :: import Challenge;
+LexiferaUiModel :: import LexiferaUiModel;
+CompendiumIndex :: import CompendiumIndex;
+ContentCheck :: import ContentCheck;
+ContentLibrary :: import ContentLibrary;
+DateTime :: import standard:::DateTime;
+EncounterEntry :: import EncounterEntry;
+FieldSkill :: import FieldSkill;
+ControlTip :: import ControlTip;
+FollowCamera :: import FollowCamera;
+GateCheck :: import GateCheck;
+GridWalker :: import GridWalker;
+Introduction :: import Introduction;
+Introductions :: import Introductions;
+Growth :: import Growth;
+HudChipView :: import HudChipView;
+InputSettings :: import InputSettings;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+JourneyMap :: import JourneyMap;
+Math :: import standard:::Math;
+OwnedInstance :: import OwnedInstance;
+Pack :: import Pack;
+People :: import People;
+Progress :: import Progress;
+RandomNumbers :: import RandomNumbers;
+SaveFile :: import SaveFile;
+Screen :: import Screen;
+Shapes :: import Shapes;
+SoundDirector :: import SoundDirector;
+StudyTable :: import StudyTable;
+Terrain :: import Terrain;
+TileKind :: import TileKind;
+TileMap :: import TileMap;
+WordColours :: import WordColours;
+
+// What reading a word scroll did: whether it taught anything (and so is spent), and what to tell the player.
+WordScrollResult :: data {
+    taught: bool = false;
+    message: string = "";
+}
+
+// The state every mode shares: the content, the player's progress, the area on screen and the UI model. The modes
+// (modes/) decide what input does; this class holds what they change and the rules that don't belong to any one mode:
+// which tiles can be walked on, what joining the team does, what a battle's outcome changes, and where the player wakes
+// after losing one.
+//
+// It never names any content. Everything specific comes from the pack in content/packs/<pack>/.
+LexiferaGame :: class {
+public:
+    library~ ContentLibrary = new ContentLibrary();
+    progress~ Progress = new Progress();
+    random~ RandomNumbers = new RandomNumbers(i64(1));
+    ui~ LexiferaUiModel = new LexiferaUiModel();
+    shapes~ Shapes = new Shapes();
+    scene~ AreaScene = new AreaScene();
+    atmosphere~ AreaAtmosphere = new AreaAtmosphere();
+    people~ People = new People();
+    arena~ BattleArena = new BattleArena();
+    study~ StudyTable = new StudyTable();
+    walker~ GridWalker = new GridWalker();
+    camera~ FollowCamera = new FollowCamera();
+    terrain~ Terrain = new Terrain();
+    pack~ Pack = {};
+    area~ Area = {};
+    map~ TileMap = {};
+    contentProblems~ Array<string> = [];
+    badgeChallenges~ Array<Challenge> = [];
+    // The slot the game on screen is saved to; "" behind the title menu, where nothing is saved.
+    saveSlot~ string = "";
+    savesProgress~ bool = true;
+    walkerSpawned~ bool = false;
+    // Whether this run has the title menu (the tests play one slot without it), and whether the player asked for it
+    // while walking (Esc), which Lexifera answers by saving and putting it up.
+    hasTitleMenu~ bool = false;
+    wantsTitleMenu~ bool = false;
+    // The field guide tab a guide page asked for as it closed ("" for none): see modes/guide.nyx.
+    guideRequest~ string = "";
+    // Set when a page of the guide travelled somewhere: the pause list under it closes too, back to the walk.
+    leaveGuide~ bool = false;
+    toast~ string = "";
+    toastSeconds~ f32 = 0.0f;
+    idleSeconds~ f32 = 0.0f;
+    // The area plate and the counters beside it show for a few seconds when they change, then fade, so walking shows
+    // only the world. `bannerArea` and `chipsText` are what was last shown, to notice a change.
+    bannerArea~ string = "";
+    bannerSeconds~ f32 = 0.0f;
+    chipsText~ string = "";
+    chipsSeconds~ f32 = 0.0f;
+    // How long the first-time tip on screen (TickTips) has left.
+    tipSeconds~ f32 = 0.0f;
+    loadNote~ string = "";
+    lastEncounter~ string = "";
+    battlesWon~ i32 = 0;
+    battlesLost~ i32 = 0;
+    // The battle on screen, for the debug window and the tests: its phase ("" with no battle) and the choice the rule
+    // set expects (-1 when it doesn't say).
+    battlePhase~ string = "";
+    battleExpectedChoice~ i32 = -1;
+    // Whether the player is on the bike. Not saved: a loaded game starts on foot.
+    riding~ bool = false;
+    ridesOutdoors~ bool = false;
+    bike~ Bike = new Bike();
+    lastWordsRead~ string = "";
+    // What the compendium looks things up in, built the first time it opens (modes/compendium-mode.nyx).
+    compendium~ CompendiumIndex = new CompendiumIndex();
+    // The Map page's places and routes, built the first time it opens (modes/map-mode.nyx).
+    journey~ JourneyMap = new JourneyMap();
+    // The music, ambience and stingers (audio/sound-director.nyx).
+    sound~ SoundDirector = new SoundDirector();
+    // The pack's onboarding schedule (game/introductions.nyx), and whether the walk should look for an introduction
+    // that is due to open on its own (set on arriving somewhere and whenever a screen closes).
+    schedule~ Array<Introduction> = [];
+    checkIntroductions~ bool = true;
+
+    static TOAST_SECONDS :: 3.5f;
+    static BANNER_SECONDS :: 3.0f;
+    static TIP_SECONDS :: 6.0f;
+    // A slow frame (the first one after loading an area can take seconds) counts as this long for what shows on screen,
+    // so the plate and the tips aren't gone before they were seen.
+    static LONGEST_SHOWN_FRAME_SECONDS :: 0.1f;
+    // The play clock counts the game being played: not the pause list or the title menu, not a frame longer than this
+    // (a hitch, or the window asleep), and not once nobody has touched the controls for IDLE_SECONDS.
+    static LONGEST_COUNTED_FRAME_SECONDS :: 0.25f;
+    static IDLE_SECONDS :: 60.0f;
+    static WALK_STEP_SECONDS :: 0.2f;
+    static RUN_STEP_SECONDS :: 0.12f;
+    static RIDE_STEP_SECONDS :: 0.075f;
+    static BIKE_NEED :: "bike";
+    static WILD_PREFIX :: "wild:";
+    static TRAINER_WORDS :: 2;
+    // Set in every game that started with the onboarding schedule. A save without it is from before, and opens every
+    // introduction as it loads, so nothing its player had goes away.
+    static SCHEDULED_FLAG :: "introductions:scheduled";
+    static GYM_WORDS :: 3;
+
+    // Loads a pack and the player's progress in it: the save in `slot` unless `startNew`, else a new game.
+    Start~: (packId: string, slot: string, startNew: bool, seed: i64) -> void {
+        LoadPack(packId, seed);
+        Play(slot, startNew, false);
+    }
+
+    // Loads a pack's content, with no progress in it yet.
+    LoadPack~: (packId: string, seed: i64) -> void {
+        random = new RandomNumbers(seed);
+        walker.terrain = terrain;
+        people.terrain = terrain;
+        scene.terrain = terrain;
+        shapes.Load();
+        library.Load(packId);
+        pack = library.ReadPack();
+        schedule = library.ReadIntroductions();
+        compendium = new CompendiumIndex();
+        journey = new JourneyMap();
+        badgeChallenges = ReadBadgeChallenges();
+        contentProblems = ContentCheck:::Problems(library);
+        for problem in contentProblems {
+            lantern:::engine:::Warn(`content: ${problem}`);
+        }
+    }
+
+    // Plays the game in `slot`: its save unless `startNew` or it has none, else a new game, saved at once when
+    // `saveNewAtOnce` so the slot holds it from the start.
+    Play~: (slot: string, startNew: bool, saveNewAtOnce: bool) -> void {
+        saveSlot = slot;
+        loadNote = "";
+        saved~ Progress? = null;
+        if !startNew {
+            saved = SaveFile:::Load(saveSlot, pack.id);
+        }
+        LeaveBike();
+        if loaded ~= saved {
+            progress = loaded;
+            if !progress.HasFlag(SCHEDULED_FLAG) {
+                IntroduceAll();
+            }
+            progress.RecordWhatIsOwned(library);
+            missed := TeachMissedWords();
+            if missed > 0 {
+                loadNote = missed == 1
+                    ? `Trainers you beat taught you a word. ${WordHint()}`
+                    : `Trainers you beat taught you ${missed:d} words. ${WordHint()}`;
+            }
+        } else {
+            NewProgress();
+            if saveNewAtOnce {
+                Save();
+            }
+        }
+        ShowWorld();
+    }
+
+    // Shows an area behind the title menu, with nothing saved: `backdrop`'s area, or the start area when it is null.
+    ShowBackdrop~: (backdrop~ Progress?) -> void {
+        saveSlot = "";
+        LeaveBike();
+        if shown ~= backdrop {
+            progress = shown;
+        } else {
+            NewProgress();
+        }
+        ShowWorld();
+    }
+
+    // Stops playing the slot's game, after saving it, so the title menu can show.
+    LeaveSlot~: () -> void {
+        Save();
+        saveSlot = "";
+    }
+
+    ShowWorld~: () -> void {
+        if !walkerSpawned {
+            walker.Spawn(shapes);
+            walkerSpawned = true;
+        }
+        EnterArea(progress.currentAreaId, progress.tileX, progress.tileZ);
+    }
+
+    LeaveBike~: () -> void {
+        if riding {
+            GetOffBike();
+        }
+        ridesOutdoors = false;
+    }
+
+    // A new game: the pack's start area, starting team, coins and items.
+    NewProgress~: () -> void {
+        progress = new Progress();
+        progress.packId = pack.id;
+        progress.currentAreaId = pack.startAreaId;
+        progress.tileX = -1;
+        progress.tileZ = -1;
+        progress.healAreaId = pack.startAreaId;
+        progress.SetFlag(SCHEDULED_FLAG);
+        progress.coins = pack.startingCoins;
+        progress.AddStartingItems(pack.startingItems);
+        for definitionId in pack.startingCollection {
+            guard definition := library.FindDefinition(definitionId) continue;
+            progress.Add(definition, pack.startingLevel, "start", true);
+        }
+    }
+
+    // Builds an area and puts the player on tile (x, z), or on the map's spawn tile when x is below 0.
+    EnterArea~: (areaId: string, x: i32, z: i32) -> void {
+        checkIntroductions = true;
+        guard nextArea := library.FindArea(areaId) throw Error:::NotFound(`area '${areaId}' doesn't exist`);
+        guard nextMap := library.FindTileMap(nextArea.mapPath) throw Error:::NotFound(`map '${nextArea.mapPath}' doesn't exist`);
+        area = nextArea;
+        map = nextMap;
+        startX := x < 0 ? map.spawnX : x;
+        startZ := x < 0 ? map.spawnZ : z;
+        progress.currentAreaId = areaId;
+        progress.Unlock(areaId);
+        if riding && map.indoors {
+            GetOffBike();
+        }
+        if ridesOutdoors && !map.indoors && HasGear("ride") {
+            riding = true;
+        }
+        atmosphere.Apply(map.look);
+        scene.hiddenPieces = HiddenPieces();
+        terrain.Load(map);
+        scene.Build(map, progress, shapes, atmosphere);
+        people.Build(map, progress, library, shapes);
+        walker.Place(startX, startZ);
+        UpdateRide();
+        RememberTile();
+        if riding {
+            bike.Mount(shapes, walker.root);
+        }
+        camera.Snap(terrain.Centre(startX, startZ));
+    }
+
+    // Sits the player on the first monster of their team while they stand on a tile whose skill is ridden (swimming,
+    // diving), and back on their feet anywhere else. Called whenever the player starts a step or arrives in an area.
+    UpdateRide~: () -> void {
+        if !IsRidden(map.TileAt(walker.tileX, walker.tileZ).needs) {
+            walker.Ride(shapes, "", "", "", "");
+            return;
+        }
+        for member in progress.PartyInstances() {
+            guard definition := library.FindDefinition(member.definitionId) continue;
+            walker.Ride(shapes, definition.id, definition.look, definition.color, definition.accent);
+            return;
+        }
+        walker.Ride(shapes, "", "", "", "");
+    }
+
+    IsRidden :: (needs: string) -> bool {
+        guard needs != "" return false;
+        guard skill := library.FindFieldSkill(needs) return false;
+        return skill.ride;
+    }
+
+    RememberTile~: () -> void {
+        progress.tileX = walker.tileX;
+        progress.tileZ = walker.tileZ;
+    }
+
+    // Whether the player can step onto (x, z) from the tile they stand on. Walls and people block; a gate blocks until it
+    // is opened; ground more than a step above or below blocks unless there are stairs. Grass, floor and exits can be
+    // walked on, unless the tile needs something the player doesn't have yet (CanPass).
+    IsWalkable :: (x: i32, z: i32) -> bool {
+        guard !people.IsOccupied(x, z) return false;
+        guard terrain.CanStep(walker.tileX, walker.tileZ, x, z) return false;
+        tile := map.TileAt(x, z);
+        guard CanPass(tile.needs, x, z) return false;
+        guard !riding || !IsRidden(tile.needs) return false;
+        return when tile.kind <TileKind> {
+            Wall -> false,
+            Gate -> IsGateOpen(tile.gateId),
+            default -> true
+        };
+    }
+
+    // Whether the player carries gear whose effect is `effect` ("run" or "ride").
+    HasGear :: (effect: string) -> bool {
+        for itemId in progress.items.keys() {
+            guard progress.ItemCount(itemId) > 0 continue;
+            guard item := library.FindItem(itemId) continue;
+            if item.kind == "gear" && item.effect == effect {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // How long the next step takes: riding beats running, and running beats walking. Holding the run button only
+    // counts with running shoes.
+    StepSeconds :: (runHeld: bool) -> f32 {
+        guard !riding return RIDE_STEP_SECONDS;
+        guard !(runHeld && HasGear("run")) return RUN_STEP_SECONDS;
+        return WALK_STEP_SECONDS;
+    }
+
+    // Gets on the bike or off it. Says why not when there is no bike, or no room to ride, or the player stands on a
+    // ramp that needs one.
+    ToggleBike~: () -> void {
+        if riding {
+            if map.TileAt(walker.tileX, walker.tileZ).needs == "bike" {
+                ShowToast("Not on a ramp: ride off it first.");
+                return;
+            }
+            GetOffBike();
+            ridesOutdoors = false;
+            ShowToast("You get off the bike.");
+            return;
+        }
+        if !HasGear("ride") {
+            ShowToast("You don't have a bike yet.");
+            return;
+        }
+        if map.indoors {
+            ShowToast("There's no room to ride in here.");
+            return;
+        }
+        if walker.IsRiding() {
+            ShowToast("Not in the water: get to the shore first.");
+            return;
+        }
+        riding = true;
+        ridesOutdoors = true;
+        bike.Mount(shapes, walker.root);
+        ShowToast("You get on the bike.");
+    }
+
+    GetOffBike~: () -> void {
+        riding = false;
+        bike.Dismount(shapes);
+    }
+
+    // Picks up whatever lies on the player's tile, once: adds it to the bag, sets the map's picked flag and takes it out of the
+    // scene. True when there was something.
+    TakePickupHere~: () -> bool {
+        guard pickup := map.PickupAt(walker.tileX, walker.tileZ) return false;
+        guard !progress.HasFlag(map.PickedFlag(pickup.id)) return false;
+        progress.SetFlag(map.PickedFlag(pickup.id));
+        progress.ChangeItem(pickup.itemId, pickup.count);
+        scene.TakePickup(pickup.id);
+        name := library.FindItem(pickup.itemId)?.displayName ?? pickup.itemId;
+        ShowToast(pickup.count > 1 ? `Found ${pickup.count:d} × ${name}!` : `Found a ${name}!`);
+        return true;
+    }
+
+    IsGateOpen :: (gateId: string) -> bool {
+        return progress.HasFlag(`opened:${gateId}`);
+    }
+
+    // Whether the player has what a tile's `needs` asks for. A need is a field skill's id, and it is met while the
+    // skill's requirement holds. "" needs nothing; "bike" is met only while riding; a need the pack has no skill for is
+    // never met.
+    Meets :: (needs: string) -> bool {
+        guard needs != "" return true;
+        guard needs != BIKE_NEED return riding;
+        guard skill := library.FindFieldSkill(needs) return false;
+        return GateCheck:::Met(skill.requirement, progress, library);
+    }
+
+    // Whether the tile at (x, z), which needs `needs`, can be walked on now. A tile that needs a clearing skill (a boulder,
+    // a thorn bush) can be walked on once it has been cleared, and not before, whatever the player has.
+    CanPass :: (needs: string, x: i32, z: i32) -> bool {
+        guard needs != "" return true;
+        guard skill := library.FindFieldSkill(needs) return Meets(needs);
+        guard skill.use == "clear" return Meets(needs);
+        return IsCleared(x, z);
+    }
+
+    IsCleared :: (x: i32, z: i32) -> bool {
+        return progress.HasFlag(ClearedFlag(x, z));
+    }
+
+    ClearedFlag :: (x: i32, z: i32) -> string {
+        return `cleared:${area.id}:${x:d}:${z:d}`;
+    }
+
+    // Uses a clearing skill on the tile at (x, z): it is gone for good, and the area is drawn again without it.
+    ClearTile~: (skill: FieldSkill, x: i32, z: i32) -> void {
+        progress.SetFlag(ClearedFlag(x, z));
+        RebuildScene();
+        ShowToast(skill.usedLine != "" ? skill.usedLine : `You used ${skill.displayName}.`);
+    }
+
+    // Builds the area's scenery again where the player stands, after something in it changed.
+    RebuildScene~: () -> void {
+        atmosphere.Apply(map.look);
+        scene.hiddenPieces = HiddenPieces();
+        scene.Build(map, progress, shapes, atmosphere);
+    }
+
+    // The tiles whose scenery piece isn't drawn: those that need a skill that removes its piece, once they can be passed
+    // (a cleared boulder, a dark passage that is lit). Keyed "x,z".
+    HiddenPieces :: () -> Dictionary<string, bool> {
+        hidden~ Dictionary<string, bool> = {};
+        for entry in map.legend {
+            guard entry.needs != "" continue;
+            guard skill := library.FindFieldSkill(entry.needs) continue;
+            guard skill.removesPiece continue;
+            clearing := skill.use == "clear";
+            met := Meets(entry.needs);
+            guard clearing || met continue;
+            for z~ i32 = 0; z < map.Height(); z++ {
+                row := map.rows[z];
+                for x~ i32 = 0; x < row.codePointCount(); x++ {
+                    if row.substring(x, 1) == entry.symbol && (!clearing || IsCleared(x, z)) {
+                        hidden[`${x:d},${z:d}`] = true;
+                    }
+                }
+            }
+        }
+        return hidden;
+    }
+
+    // The travel skills whose requirement holds: what the field key offers.
+    TravelSkills :: () -> Array<FieldSkill> {
+        found~ Array<FieldSkill> = [];
+        for skillId in library.IdsOf("FieldSkill") {
+            guard skill := library.FindFieldSkill(skillId) continue;
+            if skill.use == "travel" && GateCheck:::Met(skill.requirement, progress, library) {
+                found.add(skill);
+            }
+        }
+        return found;
+    }
+
+    // Adds a definition to what the player owns, at `level` (the pack's starting level when 0), and says where it went.
+    Collect~: (definitionId: string, level: i32, acquiredBy: string) -> void {
+        guard definition := library.FindDefinition(definitionId);
+        partyBefore := progress.party.length();
+        added := progress.Add(definition, level > 0 ? level : pack.startingLevel, acquiredBy, pack.duplicatesAllowed);
+        if added == 0 {
+            ShowToast(`${definition.displayName} again. You already have one.`);
+        } else if progress.party.length() > partyBefore {
+            ShowToast(`${definition.displayName} joined your team!`);
+        } else {
+            ShowToast(`${definition.displayName} waits for you at the inn: your team is full.`);
+        }
+    }
+
+    // A wild encounter as a challenge for the pack's battle rule set: one opponent at a level from the entry's range.
+    WildChallenge~: (entry: EncounterEntry) -> Challenge {
+        spread := Math:::max(entry.maxLevel - entry.minLevel, 0);
+        level := entry.minLevel + random.Below(spread + 1);
+        name := library.NameOf(entry.targetId);
+        parameters := Json:::parseString(`{"wild": true, "opponents": [{"definitionId": "${entry.targetId}", "level": ${level:d}}]}`);
+        return {
+            id: `${WILD_PREFIX}${entry.targetId}`,
+            displayName: `Wild ${name}`,
+            opponentName: name,
+            ruleSetId: pack.battleRuleSetId,
+            parameters: parameters
+        };
+    }
+
+    // What a rule set's Apply changed, applied to the progress. Returns what the player should also be told, such as
+    // where a caught monster went. A finished, won battle sets `won:<challengeId>` (not for wild ones) and opens every
+    // gate whose challenge it was.
+    ApplyOutcome~: (outcome: BattleOutcome, challengeId: string) -> Array<string> {
+        notes~ Array<string> = [];
+        for instance in outcome.updatedInstances {
+            progress.Store(instance);
+        }
+        for caught in outcome.caught {
+            guard definition := library.FindDefinition(caught.definitionId) continue;
+            partyBefore := progress.party.length();
+            instanceId := progress.Add(definition, caught.level, "caught", pack.duplicatesAllowed);
+            if instanceId > 0 {
+                notes.add(progress.party.length() > partyBefore
+                    ? `${definition.displayName} joins your team.`
+                    : `Your team is full, so ${definition.displayName} waits at the inn.`);
+            }
+        }
+        progress.coins = Math:::max(0, progress.coins + outcome.coinsDelta);
+        for change in outcome.itemChanges {
+            progress.ChangeItem(change.itemId, change.delta);
+        }
+        for definitionId in outcome.collectDefinitionIds {
+            guard definition := library.FindDefinition(definitionId) continue;
+            progress.Add(definition, pack.startingLevel, "reward", pack.duplicatesAllowed);
+        }
+        for flag in outcome.setFlags {
+            progress.SetFlag(flag);
+        }
+        progress.RecordWhatIsOwned(library);
+        guard outcome.finished return notes;
+        if !outcome.won {
+            battlesLost++;
+            return notes;
+        }
+        battlesWon++;
+        guard !challengeId.startsWith(WILD_PREFIX) return notes;
+        wonBefore := progress.HasFlag(`won:${challengeId}`);
+        progress.SetFlag(`won:${challengeId}`);
+        OpenGatesWonBy(challengeId);
+        badge := BadgeOf(challengeId);
+        if !wonBefore {
+            taught := TeachWordsOf(challengeId, badge != "" ? GYM_WORDS : TRAINER_WORDS);
+            if taught != "" {
+                notes.add(taught);
+            }
+        }
+        if !wonBefore && badge != "" {
+            notes.add(`You won the ${badge}! Badges: ${BadgesWon().length():d} of ${badgeChallenges.length():d}.`);
+            ShowToast(`${badge} won!  Badges ${BadgesWon().length():d} of ${badgeChallenges.length():d}`);
+        }
+        return notes;
+    }
+
+    // Uses a word scroll on a monster: collects `count` lexicon words of its type, no harder than its band. Says what was
+    // learned; `taught` is false when there was nothing left to learn, so the scroll isn't spent.
+    ReadWordScroll~: (instance: OwnedInstance, count: i32) -> WordScrollResult {
+        guard definition := library.FindDefinition(instance.definitionId) return { message: "Nothing to learn." };
+        words := progress.CollectNext(library, definition.type, Growth:::PoolLevel(instance, definition), count, "scroll");
+        guard words.length() > 0 return { message: `You know every ${definition.type} word ${definition.displayName} can use for now.` };
+        progress.RecordWhatIsOwned(library);
+        names := words.reduce((all: string, wordId: string) -> {
+            name := library.FindAction(wordId)?.displayName ?? wordId;
+            return all == "" ? name : `${all}, ${name}`;
+        }, "");
+        return { taught: true, message: `You learned ${names}. ${definition.type} monsters can use them now. Press ${InputSettings:::ShownKey("W", lantern:::input:::UsingGamepad())} to choose which words it fights with.` };
+    }
+
+    // The words a trainer teaches the first time it is beaten: `count` lexicon words the player doesn't have yet, taken in
+    // turn from its monsters' types, no harder than the band its strongest monster would use. Says what was taught, or ""
+    // for nothing (a pack without lexicon words, or a topic the player has all of).
+    TeachWordsOf~: (challengeId: string, count: i32) -> string {
+        progress.SetFlag(`taught:${challengeId}`);
+        guard challenge := library.FindChallenge(challengeId) return "";
+        guard parameters := challenge.parameters return "";
+        types~ Array<string> = [];
+        band~ i32 = 1;
+        for opponent in JsonRead:::Objects(parameters, "opponents") {
+            guard definition := library.FindDefinition(JsonRead:::Text(opponent, "definitionId", "")) continue;
+            if !types.contains(definition.type) {
+                types.add(definition.type);
+            }
+            probe: OwnedInstance = { level: JsonRead:::Whole(opponent, "level", 1) };
+            band = Math:::max(band, Growth:::PoolLevel(probe, definition));
+        }
+        taught~ Array<string> = [];
+        for step~ i32 = 0; step < count * Math:::max(types.length(), 1) && taught.length() < count && types.length() > 0; step++ {
+            for wordId in progress.CollectNext(library, types[step % types.length()], band, 1, `trainer:${challengeId}`) {
+                taught.add(library.FindAction(wordId)?.displayName ?? wordId);
+            }
+        }
+        guard taught.length() > 0 return "";
+        progress.RecordWhatIsOwned(library);
+        teacher := challenge.opponentName != "" ? challenge.opponentName : "The trainer";
+        listed := taught.reduce((all: string, word: string) -> all == "" ? word : `${all}, ${word}`, "");
+        return taught.length() == 1
+            ? `${teacher} taught you a word: ${listed}. Your monsters of its topic can use it now. ${WordHint()}`
+            : `${teacher} taught you ${taught.length():d} words: ${listed}. Your monsters of their topics can use them now. ${WordHint()}`;
+    }
+
+    TeachMissedWords~: () -> i32 {
+        before := progress.collectedWords.length();
+        flagsBefore := progress.flags;
+        for flag in flagsBefore {
+            guard flag.startsWith("won:") continue;
+            challengeId := flag.substring(4, flag.length() - 4);
+            guard !progress.HasFlag(`taught:${challengeId}`) continue;
+            TeachWordsOf(challengeId, BadgeOf(challengeId) != "" ? GYM_WORDS : TRAINER_WORDS);
+        }
+        return progress.collectedWords.length() - before;
+    }
+
+    // Marks the word moves in the texts on screen as met: a battle's prompt, its buttons and its pages, a word game's
+    // tiles, a shop's lines. Each text is read on its own, and game/word-colours.nyx decides which of its words count
+    // (only sentences in the pack's language). A screen that shows the same texts every frame is read once.
+    SeeWordsIn~: (texts: Array<string>) -> void {
+        shown := texts.reduce((all: string, text: string) -> `${all}\n${text}`, "");
+        guard shown != lastWordsRead;
+        lastWordsRead = shown;
+        for text in texts {
+            guard text != "" continue;
+            WordColours:::MarkSeen(WordColours:::Words(text, library, {}, progress), library, progress);
+        }
+    }
+
+    // Takes away anyone whose `hideFlag` was just set, such as a monster the player took home.
+    RefreshPeople~: () -> void {
+        guard people.HasHiddenSince(progress);
+        people.Build(map, progress, library, shapes);
+    }
+
+    // Whether a key of the onboarding schedule ("feature:bonus-word") is open in this game.
+    IsOpen :: (key: string) -> bool {
+        return Introductions:::IsOpen(key, schedule, progress);
+    }
+
+    // Opens an introduction, and says what is new. False when it was open already or the pack has none by that id.
+    Introduce~: (introductionId: string) -> bool {
+        guard introduction := Introductions:::Find(introductionId, schedule) return false;
+        guard !Introductions:::IsIntroduced(introduction, progress) return false;
+        progress.SetFlag(Introductions:::Flag(introduction.id));
+        ShowToast(`New in your field guide: ${introduction.title}`);
+        return true;
+    }
+
+    // Opens every introduction: for a save from before the schedule, and for tests that play past the start.
+    IntroduceAll~: () -> void {
+        for introduction in schedule {
+            progress.SetFlag(Introductions:::Flag(introduction.id));
+        }
+        progress.SetFlag(SCHEDULED_FLAG);
+    }
+
+    // The introduction due to open on its own now, if any.
+    DueIntroduction :: () -> Introduction? {
+        return Introductions:::Due(schedule, progress, library);
+    }
+
+    // Heals the whole team and remembers this spot as the place to come back to after losing a battle.
+    Heal~: () -> void {
+        progress.HealAll(library);
+        progress.healAreaId = area.id;
+        progress.healX = walker.tileX;
+        progress.healZ = walker.tileZ;
+    }
+
+    // After the whole team was knocked out: back to the last place the player healed, rested.
+    ReturnToRest~: () -> void {
+        progress.HealAll(library);
+        areaId := progress.healAreaId != "" ? progress.healAreaId : pack.startAreaId;
+        EnterArea(areaId, progress.healX, progress.healZ);
+        ShowToast("You hurried back and rested. Your team is well again.");
+    }
+
+    // Writes the progress to the save slot, unless this run doesn't save (the tests) or no slot is being played.
+    Save~: () -> void {
+        guard savesProgress && saveSlot != "";
+        RememberTile();
+        progress.savedAt = DateTime:::nowIso8601();
+        SaveFile:::Save(saveSlot, progress);
+    }
+
+    ReadBadgeChallenges :: () -> Array<Challenge> {
+        found~ Array<Challenge> = [];
+        for id in library.IdsOf("Challenge") {
+            guard challenge := library.FindChallenge(id) continue;
+            if challenge.badge != "" {
+                found.add(challenge);
+            }
+        }
+        return found;
+    }
+
+    BadgeOf :: (challengeId: string) -> string {
+        for challenge in badgeChallenges {
+            if challenge.id == challengeId {
+                return challenge.badge;
+            }
+        }
+        return "";
+    }
+
+    BadgesWon :: () -> Array<string> {
+        return BadgesWonIn(progress);
+    }
+
+    // The badges a game has won, in the pack's order.
+    BadgesWonIn :: (played: Progress) -> Array<string> {
+        won~ Array<string> = [];
+        for challenge in badgeChallenges {
+            if played.HasFlag(`won:${challenge.id}`) {
+                won.add(challenge.badge);
+            }
+        }
+        return won;
+    }
+
+    WordHint :: () -> string {
+        gamepad := lantern:::input:::UsingGamepad();
+        return `Press ${InputSettings:::ShownKey("Tab", gamepad)}, then ${InputSettings:::ShownKey("W", gamepad)}, to give them to a monster.`;
+    }
+
+    ShowArrival~: (arrival: string) -> void {
+        ShowToast(loadNote != "" ? loadNote : arrival);
+        loadNote = "";
+    }
+
+    ShowToast~: (message: string) -> void {
+        toast = message;
+        toastSeconds = TOAST_SECONDS;
+    }
+
+    // Once per frame, whatever mode is on top: the toast's clock, the HUD's status line, and whether the hints show keys
+    // or gamepad buttons. Both only show over the world,
+    // so they never cover a dialog, a battle or the team screen.
+    static CountedPlaySeconds :: (frameSeconds: f32, idle: f32, screen: Screen) -> f32 {
+        guard idle < IDLE_SECONDS && screen != Screen:::Pause && screen != Screen:::Title return 0.0f;
+        return Math:::clamp(frameSeconds, 0.0f, LONGEST_COUNTED_FRAME_SECONDS);
+    }
+
+    Tick~: (frameSeconds: f32) -> void {
+        idleSeconds = InputSettings:::AnyUsed() ? 0.0f : idleSeconds + frameSeconds;
+        if saveSlot != "" {
+            progress.playSeconds += CountedPlaySeconds(frameSeconds, idleSeconds, ui.screen);
+        }
+        exploring := ui.screen == Screen:::Exploring;
+        if exploring {
+            toastSeconds = Math:::max(toastSeconds - frameSeconds, 0.0f);
+        }
+        ui.SetToast(toastSeconds > 0.0f && exploring ? toast : "");
+        shownSeconds := Math:::min(frameSeconds, LONGEST_SHOWN_FRAME_SECONDS);
+        TickLocation(exploring, shownSeconds);
+        TickTips(exploring, shownSeconds);
+        ui.SetGamepad(lantern:::input:::UsingGamepad());
+    }
+
+    // The area plate shows for a few seconds after arriving somewhere new, and the counters for a few seconds after one
+    // changes (a coin found, a monster caught). Both then fade out. The plate stays mounted while it fades, so the
+    // stylesheet's transition can ease it away.
+    TickLocation~: (exploring: bool, frameSeconds: f32) -> void {
+        if area.displayName != bannerArea {
+            bannerArea = area.displayName;
+            bannerSeconds = BANNER_SECONDS;
+        }
+        chips := StatusChips();
+        shownChips := chips.map((chip: HudChipView) -> `${chip.icon}:${chip.text}`).reduce((all: string, text: string) -> `${all} ${text}`, "");
+        if shownChips != chipsText {
+            chipsText = shownChips;
+            chipsSeconds = BANNER_SECONDS;
+        }
+        if exploring {
+            bannerSeconds = Math:::max(bannerSeconds - frameSeconds, 0.0f);
+            chipsSeconds = Math:::max(chipsSeconds - frameSeconds, 0.0f);
+        }
+        ui.SetLocation(exploring ? area.displayName : "", exploring && bannerSeconds > 0.0f, exploring ? chips : [], exploring && chipsSeconds > 0.0f);
+    }
+
+    // A control is explained the first time it matters, once per save: walking and the field guide on the first steps,
+    // running once the shoes are in the bag, the bike once there is one, travel once a word takes you places. Each tip
+    // shows for a few seconds in the corner, one at a time, and the save remembers it was shown ("tip:run").
+    TickTips~: (exploring: bool, frameSeconds: f32) -> void {
+        if !exploring || saveSlot == "" {
+            ui.SetControls([]);
+            return;
+        }
+        if tipSeconds > 0.0f {
+            tipSeconds = Math:::max(tipSeconds - frameSeconds, 0.0f);
+            if tipSeconds <= 0.0f {
+                ui.SetControls([]);
+            }
+            return;
+        }
+        for tip in Tips() {
+            guard !progress.HasFlag(`tip:${tip.id}`) continue;
+            progress.SetFlag(`tip:${tip.id}`);
+            tipSeconds = TIP_SECONDS;
+            ui.SetControls(tip.hints);
+            return;
+        }
+    }
+
+    // The tips that matter now, in the order they are worth showing.
+    Tips :: () -> Array<ControlTip> {
+        tips~ Array<ControlTip> = [
+            { id: "walk", hints: [{ key: "WASD", action: "walk" }, { key: "E", action: "talk or look" }, { key: "Esc", action: "field guide" }] }
+        ];
+        if HasGear("run") {
+            tips.add({ id: "run", hints: [{ key: "Shift", action: "hold to run" }] });
+        }
+        if HasGear("ride") {
+            tips.add({ id: "bike", hints: [{ key: "B", action: "get on or off the bike" }] });
+        }
+        if TravelSkills().length() > 0 {
+            tips.add({ id: "travel", hints: [{ key: "F", action: "travel to a place you've been" }] });
+        }
+        return tips;
+    }
+
+    StatusChips :: () -> Array<HudChipView> {
+        chips~ Array<HudChipView> = [
+            { text: `Team ${progress.party.length():d}` },
+            { icon: "coin", text: `${progress.coins:d}` },
+            { icon: "item-catch", text: `${OwnedCount():d}` }
+        ];
+        if riding {
+            chips.add({ icon: "item-gear", text: "Bike" });
+        }
+        if badgeChallenges.length() > 0 {
+            chips.add({ icon: "badge", text: `${BadgesWon().length():d}` });
+        }
+        return chips;
+    }
+
+    // A topic's icon in the game's icon atlas, as the pack names it; "" when it names none.
+    TopicIcon :: (topic: string) -> string {
+        for topicIcon in pack.topicIcons {
+            if topicIcon.topic == topic {
+                return topicIcon.icon;
+            }
+        }
+        return "";
+    }
+
+    // A topic as a chip in a row, card or button names it: nothing when the pack gives it an icon, which the chip shows
+    // instead, else its short name.
+    ChipTopic :: (topic: string) -> string {
+        guard TopicIcon(topic) == "" return "";
+        return ShortTopic(topic);
+    }
+
+    // A topic's short name, as the pack gives it ("Gesell." for "Gesellschaft"), else the topic itself.
+    ShortTopic :: (topic: string) -> string {
+        for shortName in pack.topicShortNames {
+            if shortName.topic == topic && shortName.short != "" {
+                return shortName.short;
+            }
+        }
+        return topic;
+    }
+
+    // Whether a trainer who hasn't been beaten stands within `tiles` steps of the player, for the music's alert layer.
+    TrainerNearby :: (tiles: i32) -> bool {
+        for person in people.people {
+            challengeId := person.character.challengeId;
+            guard challengeId != "" && !progress.HasFlag(`won:${challengeId}`) continue;
+            if Math:::abs(person.tileX - walker.tileX) + Math:::abs(person.tileZ - walker.tileZ) <= tiles {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    OwnedCount :: () -> i32 {
+        return progress.DistinctOwned().length();
+    }
+
+    // How many moves the whole team has learned: what a gate that asks for moves known counts.
+    KnownCount :: () -> i32 {
+        return progress.CountKnown(library, "", "", 0.0f);
+    }
+
+    // The party as "definition:level" pairs, for the debug window and the tests.
+    PartySummary :: () -> string {
+        summary~ string = "";
+        for member in progress.PartyInstances() {
+            entry := `${member.definitionId}:${member.level:d}`;
+            summary = summary == "" ? entry : `${summary} ${entry}`;
+        }
+        return summary;
+    }
+
+private:
+    OpenGatesWonBy~: (challengeId: string) -> void {
+        for gateId in library.IdsOf("Gate") {
+            guard gate := library.FindGate(gateId) continue;
+            if gate.challengeId != challengeId || IsGateOpen(gateId) {
+                continue;
+            }
+            progress.SetFlag(`opened:${gateId}`);
+            if gate.unlocksAreaId != "" {
+                progress.Unlock(gate.unlocksAreaId);
+            }
+            scene.OpenGate(gateId);
+            ShowToast(`${gate.displayName} opens!`);
+        }
+    }
+}

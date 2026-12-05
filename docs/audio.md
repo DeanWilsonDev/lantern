@@ -150,9 +150,9 @@ Two systems in `games/platformer/game-systems/` use the calls above. The engine 
 `menu_move.wav` and `menu_select.wav` are no longer loaded; use `ui_move.wav` and `ui_select.wav`. Every generated name
 is loaded by `LoadGeneratedSounds` in `game-assets/game-assets.nyx`, so a file at `games/platformer/assets/sounds/<name>.wav` replaces it.
 
-## In the collector
+## In Lexifera
 
-`games/collector/audio/` holds the collector's two pieces. The engine knows nothing of them.
+`games/lexifera/audio/` holds Lexifera's two pieces. The engine knows nothing of them.
 
 - **`SoundDirector`** (`sound-director.nyx`) runs every frame from the game's `OnUpdate`. It starts the nine music stems
   together and silent, so they stay in step, and eases each toward a target: `title` on the title menu; in the world
@@ -166,9 +166,9 @@ is loaded by `LoadGeneratedSounds` in `game-assets/game-assets.nyx`, so a file a
   page turn when the field guide opens at a page or a list turns a page, a tab flip on Q and E, a pencil when the
   notepad saves or a word goes in or out, a blip when focus moves, and select and back.
 
-`SoundDirector.LoadSounds` loads every name from `games/collector/assets/sounds/<name>.wav`, so a recording there
+`SoundDirector.LoadSounds` loads every name from `games/lexifera/assets/sounds/<name>.wav`, so a recording there
 replaces the generated one. The debug values `Audio/Music`, `Audio/Ambience`, `Audio/LastSting` and `Audio/LastUi` say
-what is playing; `engine/tests/collector/the-music-and-ambience-follow-the-place-and-the-screen` checks them.
+what is playing; `engine/tests/lexifera/the-music-and-ambience-follow-the-place-and-the-screen` checks them.
 
 ## Testing without a device
 

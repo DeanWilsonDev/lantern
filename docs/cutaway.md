@@ -51,7 +51,7 @@ the shader reads is the game's strength times the fade above.
 
 ## An edge that looks drawn
 
-A clean circle reads as a computer effect. The collector's look is an illustrated field guide, so the hole's edge is drawn
+A clean circle reads as a computer effect. Lexifera's look is an illustrated field guide, so the hole's edge is drawn
 like a cutaway in an illustration (`CutawayEdge`):
 
 - **A ragged outline.** `wobble` is value noise in world space at two scales: a slow one that makes the outline uneven, and
@@ -64,7 +64,7 @@ like a cutaway in an illustration (`CutawayEdge`):
 - **A paper wash and hatching.** Beyond the lines the surface is washed towards the paper colour, keeping its brightness
   so it reads at night as well as by day, with thin diagonal pen lines in screen space. Both fade out over a short band.
 
-The ink and paper colours are settings (`Cutaway.ink`, `Cutaway.paper`, from Nyx `lantern:::camera:::SetCutawayInk(ink, paper)`); the defaults are a brown ink and a cream paper. The collector draws it in black ink on near-white paper, to match its ink outlines.
+The ink and paper colours are settings (`Cutaway.ink`, `Cutaway.paper`, from Nyx `lantern:::camera:::SetCutawayInk(ink, paper)`); the defaults are a brown ink and a cream paper. Lexifera draws it in black ink on near-white paper, to match its ink outlines.
 
 ## What it costs
 
@@ -89,9 +89,9 @@ fades it in and out itself. `LookAt` clears the cutaway, because the hole belong
 places its own camera has none unless it asks. Setting the strength to 0 turns it off, for a photo mode that wants the
 scene as it is.
 
-The collector marks every piece of an area (`Shapes.Cutaway`, called at the end of `AreaScene.Build`), and its follow
+Lexifera marks every piece of an area (`Shapes.Cutaway`, called at the end of `AreaScene.Build`), and its follow
 camera sets the focus at the player's chest each frame, with the floor just above their feet, easing the strength open
-when the camera arrives in an area (`games/collector/world/follow-camera.nyx`).
+when the camera arrives in an area (`games/lexifera/world/follow-camera.nyx`).
 
 In Nox, the same settings are `RenderWorld.cutaway` (a `Cutaway`) and `DrawItem.cutaway`. `UpdateCutawayOpening(world,
 backend, seconds)` moves the fade; it needs the backend for each mesh's bounds (`RenderBackend.MeshBounds`). A program that

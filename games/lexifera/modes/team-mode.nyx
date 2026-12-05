@@ -1,0 +1,722 @@
+Action :: import Action;
+LexiferaGame :: import LexiferaGame;
+Growth :: import Growth;
+GuideTab :: import GuideTab;
+InputSettings :: import InputSettings;
+Item :: import Item;
+ItemUse :: import ItemUse;
+JsonRead :: import JsonRead;
+KeyHint :: import KeyHint;
+LearnPlan :: import LearnPlan;
+LearnPlans :: import LearnPlans;
+LearnStep :: import LearnStep;
+Math :: import standard:::Math;
+OwnedInstance :: import OwnedInstance;
+PauseOptionView :: import PauseOptionView;
+Screen :: import Screen;
+TeamCardView :: import TeamCardView;
+TeamDetailView :: import TeamDetailView;
+UiLook :: import UiLook;
+UiSound :: import UiSound;
+WordEffects :: import WordEffects;
+WordRowView :: import WordRowView;
+
+// The team screen: a page of cards on the left and the selected one on the right. The first page is the party; at the
+// inn, the pages after it are everyone waiting there, six to a page. Up and down move the cursor (onto the next page at
+// the end of one), and A and D (or Q and R) turn a whole page. The right side is short: the monster's topic, health,
+// experience and the words it fights with.
+//
+// Enter on a monster opens its action menu, a short list over the page (the arrows move along it, Enter picks a line,
+// the mouse can click one, and Esc closes it):
+// - Summary shows everything about it: its description, attack and speed, when its next word comes and how it evolves.
+// - Words chooses which of its learned words it fights with, up to four: Enter puts one in or takes it out.
+// - Items uses a heal, boost or word scroll item on it.
+// - What it learns lists every word it learns, in level order: the words it has by name and the ones to come as ???
+//   with the level they come at, then how many lexicon words it has picked up. It opens on the next word to come.
+// - Make lead puts a party member first, so it fights first. At the inn, Bring along swaps someone waiting with the last
+//   party member, or brings them along when there is room.
+// Esc in any of these goes back to the list. W, I and L are quiet shortcuts to Words, Items and What it learns.
+//
+// Opened as a page of the field guide (modes/guide.nyx), `tab` names its tab: the guide's tabs show along the top, Q and
+// E flip to the tab beside it, and Esc goes back to whatever opened the guide. At the inn it has no tab.
+TeamMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    atInn~ bool = false;
+    cursor~ i32 = 0;
+    editing~ bool = false;
+    wordCursor~ i32 = 0;
+    usingItems~ bool = false;
+    itemCursor~ i32 = 0;
+    learning~ bool = false;
+    learnCursor~ i32 = -1;
+    summary~ bool = false;
+    menuOpen~ bool = false;
+    menuLine~ i32 = 0;
+    notice~ string = "";
+    planKey~ string = "";
+    plan~ LearnPlan = {};
+    tab~ string = "";
+
+    static PAGE_SIZE :: 6;
+    static ACTION_SUMMARY :: 0;
+    static ACTION_WORDS :: 1;
+    static ACTION_ITEMS :: 2;
+    static ACTION_LEARNS :: 3;
+    static ACTION_LEAD :: 4;
+    static LEARN_WINDOW :: 8;
+
+    TeamMode~: (owner~ LexiferaGame, inn: bool) {
+        game = owner;
+        atInn = inn;
+    }
+
+    OnEnter~: () -> void {
+        game.progress.RefreshDay(game.library);
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        Show();
+    }
+
+    // Back to the list, out of words, items or what it learns.
+    LeaveLists~: () -> void {
+        editing = false;
+        usingItems = false;
+        learning = false;
+        summary = false;
+        menuOpen = false;
+        notice = "";
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::COLLECTION) {
+            lantern:::modes:::Pop();
+            return;
+        }
+        if editing {
+            UpdateWords();
+            Show();
+            return;
+        }
+        if usingItems {
+            UpdateItems();
+            Show();
+            return;
+        }
+        if learning {
+            UpdateLearning();
+            Show();
+            return;
+        }
+        if menuOpen {
+            UpdateMenu();
+            return;
+        }
+        if summary {
+            if lantern:::input:::IsPressed(InputSettings:::BACK) {
+                UiSound:::Play(UiSound:::BACK);
+                summary = false;
+            }
+            Show();
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            UiSound:::Play(UiSound:::BACK);
+            lantern:::modes:::Pop();
+            return;
+        }
+        step := tab == "" ? 0 : GuideTab:::PressedStep();
+        if step != 0 {
+            game.guideRequest = GuideTab:::Beside(tab, step);
+            lantern:::modes:::Pop();
+            return;
+        }
+        listed := Listed();
+        guard listed.length() > 0;
+        if lantern:::input:::IsPressed(InputSettings:::ITEMS) {
+            Act(ACTION_ITEMS);
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::LEARNSET) {
+            Act(ACTION_LEARNS);
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::WORDS) {
+            Act(ACTION_WORDS);
+            return;
+        }
+        before := cursor;
+        if lantern:::input:::IsPressed(InputSettings:::MENU_PREVIOUS) {
+            cursor = (cursor + listed.length() - 1) % listed.length();
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_NEXT) {
+            cursor = (cursor + 1) % listed.length();
+        }
+        if lantern:::input:::IsPressed(InputSettings:::PAGE_PREVIOUS) {
+            cursor = PageStart(Math:::max(PageOf(cursor) - 1, 0));
+        }
+        if lantern:::input:::IsPressed(InputSettings:::PAGE_NEXT) {
+            cursor = Math:::min(PageStart(PageOf(cursor) + 1), listed.length() - 1);
+        }
+        if cursor != before {
+            UiSound:::Play(PageOf(cursor) != PageOf(before) ? UiSound:::PAGE_TURN : UiSound:::MOVE);
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
+            UiSound:::Play(UiSound:::NOTEPAD_OPEN);
+            menuOpen = true;
+            game.ui.TakePick();
+        }
+        Show();
+    }
+
+private:
+    // The action menu is buttons, so the engine moves along it and presses a line (the keyboard's Enter, or a click);
+    // the line pressed arrives here as a pick.
+    UpdateMenu~: () -> void {
+        line := game.ui.TakePick();
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            UiSound:::Play(UiSound:::NOTEPAD_CLOSE);
+            menuOpen = false;
+            Show();
+            return;
+        }
+        guard line >= 0;
+        menuOpen = false;
+        menuLine = line;
+        Act(line);
+    }
+
+    // Does what an action menu line (or its shortcut key) says to the selected monster.
+    Act~: (action: i32) -> void {
+        listed := Listed();
+        guard listed.length() > 0;
+        UiSound:::Play(UiSound:::SELECT);
+        notice = "";
+        if action == ACTION_SUMMARY {
+            summary = true;
+        } else if action == ACTION_WORDS {
+            editing = true;
+            wordCursor = 0;
+        } else if action == ACTION_ITEMS {
+            usingItems = true;
+            itemCursor = 0;
+        } else if action == ACTION_LEARNS {
+            learning = true;
+            learnCursor = -1;
+        } else if action == ACTION_LEAD {
+            Pick(listed[Math:::clamp(cursor, 0, listed.length() - 1)]);
+        }
+        Show();
+    }
+
+    // The action menu's lines for the selected monster: Make lead only for a party member that isn't already first, and
+    // Bring along for one waiting at the inn.
+    MenuLines :: (instance: OwnedInstance) -> Array<PauseOptionView> {
+        lines~ Array<PauseOptionView> = [
+            { index: ACTION_SUMMARY, label: "Summary" },
+            { index: ACTION_WORDS, label: "Words", detail: `${instance.knownActionIds.length():d} of ${Growth:::MOVE_SLOTS:d}` },
+            { index: ACTION_ITEMS, label: "Items" },
+            { index: ACTION_LEARNS, label: "What it learns" }
+        ];
+        inParty := game.progress.party.contains(instance.id);
+        if inParty && game.progress.party[0] != instance.id {
+            lines.add({ index: ACTION_LEAD, label: "Make lead" });
+        }
+        if !inParty {
+            lines.add({ index: ACTION_LEAD, label: "Bring along" });
+        }
+        remembered := lines.map((line: PauseOptionView) -> line.index).contains(menuLine) ? menuLine : ACTION_SUMMARY;
+        return lines.map((line: PauseOptionView) -> (PauseOptionView { ...line, first: line.index == remembered }));
+    }
+
+    UpdateLearning~: () -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            UiSound:::Play(UiSound:::BACK);
+            learning = false;
+            return;
+        }
+        rowCount := Math:::max(LearnRowCount(), 1);
+        if learnCursor < 0 {
+            learnCursor = plan.FirstLockedIndex();
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_PREVIOUS) {
+            learnCursor = Math:::max(learnCursor - 1, 0);
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_NEXT) {
+            learnCursor = Math:::min(learnCursor + 1, rowCount - 1);
+        }
+        if lantern:::input:::IsPressed(InputSettings:::PAGE_PREVIOUS) {
+            learnCursor = Math:::max(learnCursor - LEARN_WINDOW, 0);
+        }
+        if lantern:::input:::IsPressed(InputSettings:::PAGE_NEXT) {
+            learnCursor = Math:::min(learnCursor + LEARN_WINDOW, rowCount - 1);
+        }
+    }
+
+    // The learn plan of `instance`, worked out again only when something it depends on changes: which monster, its
+    // form, its level or the pool words it has. The team screen shows every frame, and a pool can hold thousands of words.
+    PlanFor~: (instance: OwnedInstance) -> LearnPlan {
+        key := `${instance.id:d}:${instance.definitionId}:${instance.level:d}:${game.progress.lexiconSerial:d}`;
+        guard key != planKey return plan;
+        guard definition := game.library.FindDefinition(instance.definitionId) return {};
+        plan = LearnPlans:::Of(instance, definition, game.library, game.progress);
+        planKey = key;
+        return plan;
+    }
+
+    // The rows of the learn list: one per word in the plan, then one for the lexicon words or for learning nothing more.
+    LearnRowCount :: () -> i32 {
+        return plan.steps.length() + 1;
+    }
+
+    LearnRows :: (instance: OwnedInstance) -> Array<WordRowView> {
+        rows~ Array<WordRowView> = [];
+        for step in plan.steps {
+            rows.add(LearnRow(instance, step));
+        }
+        rows.add(LearnTail(instance));
+        return rows;
+    }
+
+    LearnRow :: (instance: OwnedInstance, step: LearnStep) -> WordRowView {
+        level := step.fromPool ? "Extra" : `Lv ${step.level:d}`;
+        if step.learned {
+            return Row(instance, step.actionId, level, instance.knownActionIds.contains(step.actionId), false);
+        }
+        action := game.library.FindAction(step.actionId);
+        type := action?.type ?? "";
+        togo := step.level - instance.level;
+        held := HeldBefore(instance, step.level);
+        return {
+            level: level,
+            locked: true,
+            label: "???",
+            gloss: held > 0 ? MasterMoreText(held) : (step.afterEvolving ? "when it evolves" : (togo == 1 ? "next level" : `in ${togo:d} levels`)),
+            tag: game.ChipTopic(type),
+            tagTone: UiLook:::TagTone(type),
+            tagIcon: game.TopicIcon(type)
+        };
+    }
+
+    // The last row: how many of its topic's lexicon words it can use, the player's rank in the topic, and where more
+    // come from; or that it learns nothing more.
+    LearnTail :: (instance: OwnedInstance) -> WordRowView {
+        guard plan.poolSize > 0 && (plan.LearnsMore() || plan.poolLearned > 0) return { label: "Learns nothing more", locked: true };
+        nextText := plan.poolLearned >= plan.poolSize
+            ? "every word"
+            : (plan.poolWaiting > 0 ? `${plan.poolWaiting:d} more as it grows` : "from trainers, scrolls");
+        return {
+            level: "Extra",
+            label: `Lexicon rank ${plan.topicRank:d}`,
+            gloss: `${plan.poolLearned:d} of ${plan.poolSize:d} ${plan.poolType} words, ${nextText}`,
+            tag: game.ChipTopic(plan.poolType),
+            tagTone: UiLook:::TagTone(plan.poolType),
+            tagIcon: game.TopicIcon(plan.poolType)
+        };
+    }
+
+    // How many learnset words the instance must master before it can reach `level`, when `level` is the one its words
+    // hold it below; 0 for any other level.
+    HeldBefore :: (instance: OwnedInstance, level: i32) -> i32 {
+        guard definition := game.library.FindDefinition(instance.definitionId) return 0;
+        held := Growth:::HeldAtLevel(instance, definition);
+        guard held > 0 && level == held + 1 return 0;
+        return Growth:::WordsToMaster(instance, definition).length();
+    }
+
+    static MasterMoreText :: (count: i32) -> string {
+        return count == 1 ? "master 1 more word" : `master ${count:d} more words`;
+    }
+
+    static MOST_WORDS_NAMED :: 8;
+
+    // "Master trinken, heiß and brot to evolve" (or "to reach Lv 31") while its words hold it back, "" while it can grow.
+    HeldText :: (instance: OwnedInstance) -> string {
+        guard definition := game.library.FindDefinition(instance.definitionId) return "";
+        held := Growth:::HeldAtLevel(instance, definition);
+        guard held > 0 && held == instance.level return "";
+        toMaster := Growth:::WordsToMaster(instance, definition);
+        goal := definition.EvolvesAt(held) ? "evolve" : `reach Lv ${held + 1:d}`;
+        guard toMaster.length() <= MOST_WORDS_NAMED return `Master ${toMaster.length():d} words (L lists them) to ${goal}`;
+        names~ Array<string> = [];
+        for actionId in toMaster {
+            names.add(game.library.FindAction(actionId)?.displayName ?? actionId);
+        }
+        listed~ string = "";
+        for index~ i32 = 0; index < names.length(); index++ {
+            separator := index == 0 ? "" : (index == names.length() - 1 ? " and " : ", ");
+            listed = `${listed}${separator}${names[index]}`;
+        }
+        return `Master ${listed} to ${goal}`;
+    }
+
+    // The stats' line about the next word: the words to master while they hold it back, when the next comes, or that
+    // none will.
+    NextWordText :: (instance: OwnedInstance) -> string {
+        heldText := HeldText(instance);
+        guard heldText == "" return heldText;
+        guard plan.LearnsMore() return "Learns nothing more";
+        guard plan.nextLevel > 0 return "Every learnset word learned: collect lexicon words for more";
+        togo := plan.nextLevel - instance.level;
+        nextWordText := togo == 1 ? `Next word at Lv ${plan.nextLevel:d}, at the next level` : `Next word at Lv ${plan.nextLevel:d}, ${togo:d} levels to go`;
+        toMaster := HeldBefore(instance, plan.nextLevel);
+        return toMaster == 0 ? nextWordText : `${nextWordText}: ${MasterMoreText(toMaster)} first`;
+    }
+
+    UpdateWords~: () -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            UiSound:::Play(UiSound:::BACK);
+            editing = false;
+            notice = "";
+            return;
+        }
+        listed := Listed();
+        guard listed.length() > 0;
+        instance := listed[Math:::clamp(cursor, 0, listed.length() - 1)];
+        guard definition := game.library.FindDefinition(instance.definitionId);
+        learned := Growth:::Learned(instance, definition);
+        guard learned.length() > 0;
+        if lantern:::input:::IsPressed(InputSettings:::MENU_PREVIOUS) {
+            UiSound:::Play(UiSound:::MOVE);
+            wordCursor = (wordCursor + learned.length() - 1) % learned.length();
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_NEXT) {
+            UiSound:::Play(UiSound:::MOVE);
+            wordCursor = (wordCursor + 1) % learned.length();
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
+            UiSound:::Play(UiSound:::SCRIBBLE);
+            Toggle(instance, learned[Math:::clamp(wordCursor, 0, learned.length() - 1)]);
+        }
+    }
+
+    UpdateItems~: () -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            UiSound:::Play(UiSound:::BACK);
+            usingItems = false;
+            notice = "";
+            return;
+        }
+        items := UsableItems();
+        guard items.length() > 0;
+        itemCursor = Math:::clamp(itemCursor, 0, items.length() - 1);
+        if lantern:::input:::IsPressed(InputSettings:::MENU_PREVIOUS) {
+            itemCursor = (itemCursor + items.length() - 1) % items.length();
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_NEXT) {
+            itemCursor = (itemCursor + 1) % items.length();
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
+            listed := Listed();
+            guard listed.length() > 0;
+            UseItem(listed[Math:::clamp(cursor, 0, listed.length() - 1)], items[Math:::clamp(itemCursor, 0, items.length() - 1)]);
+        }
+    }
+
+    // The heal and boost items the player carries, in the pack's order.
+    UsableItems :: () -> Array<Item> {
+        usable~ Array<Item> = [];
+        for itemId in game.library.IdsOf("Item") {
+            guard game.progress.ItemCount(itemId) > 0 continue;
+            guard item := game.library.FindItem(itemId) continue;
+            if ItemUse:::IsUsable(item) {
+                usable.add(item);
+            }
+        }
+        return usable;
+    }
+
+    UseItem~: (instance: OwnedInstance, item: Item) -> void {
+        guard definition := game.library.FindDefinition(instance.definitionId);
+        if item.kind == ItemUse:::WORDS_KIND {
+            read := game.ReadWordScroll(instance, Math:::max(1, i32(item.strength)));
+            notice = read.message;
+            guard read.taught;
+            game.progress.ChangeItem(item.id, -1);
+            return;
+        }
+        result := ItemUse:::Apply(item, instance, definition);
+        notice = result.message;
+        guard result.used;
+        game.progress.Store(result.instance);
+        game.progress.ChangeItem(item.id, -1);
+    }
+
+    ItemRow :: (item: Item, selected: bool) -> WordRowView {
+        return {
+            label: item.displayName,
+            gloss: item.description,
+            use: `x${game.progress.ItemCount(item.id):d}`,
+            tagTone: UiLook:::TagTone(ItemKindName(item)),
+            tagIcon: `item-${ItemKindName(item).toLower()}`,
+            selected: selected
+        };
+    }
+
+    // What kind of item it is, as the team screen's items list groups them: "Heal", "Words" or "Boost". Each has an icon
+    // (icons/item-heal.png and the others).
+    static ItemKindName :: (item: Item) -> string {
+        return item.kind == "heal" ? "Heal" : (item.kind == ItemUse:::WORDS_KIND ? "Words" : "Boost");
+    }
+
+    // Puts a word in, or takes it out: a monster keeps at least one and uses at most four.
+    Toggle~: (instance: OwnedInstance, actionId: string) -> void {
+        name := game.library.FindAction(actionId)?.displayName ?? actionId;
+        moves~ Array<string> = instance.knownActionIds;
+        if moves.contains(actionId) {
+            if moves.length() <= 1 {
+                notice = "It needs at least one word to fight with.";
+                return;
+            }
+            moves.remove(actionId);
+            notice = `${name} is out.`;
+        } else {
+            if moves.length() >= Growth:::MOVE_SLOTS {
+                notice = "It already uses four words: take one out first.";
+                return;
+            }
+            moves.add(actionId);
+            notice = `${name} is in.`;
+        }
+        game.progress.SetMoves(instance.id, moves);
+    }
+
+    // What a word does in a fight, for its row: its effect or its power, and its word level ("Max" once mastered).
+    static Use :: (action: Action, wordLevel: i32) -> string {
+        what := action.effect != "" ? WordEffects:::Label(action.effect) : `${i32(action.power):d}`;
+        return when wordLevel {
+            1 -> what,
+            Growth:::MAXIMUM_WORD_LEVEL -> `${what}  Max`,
+            default -> `${what}  Lv ${wordLevel:d}`
+        };
+    }
+
+    Row :: (instance: OwnedInstance, actionId: string, level: string, equipped: bool, selected: bool) -> WordRowView {
+        guard action := game.library.FindAction(actionId) return { level: level, label: actionId, equipped: equipped, selected: selected };
+        return {
+            level: level,
+            label: action.displayName,
+            gloss: Gloss(action),
+            use: UseOf(instance, action, equipped),
+            useIcon: UseIconOf(action, equipped),
+            tag: game.ChipTopic(action.type),
+            tagTone: UiLook:::TagTone(action.type),
+            tagIcon: game.TopicIcon(action.type),
+            equipped: equipped,
+            selected: selected
+        };
+    }
+
+    // The icon beside a row's use: "review" for a word due for review, "power" before a plain attack's power, else none.
+    UseIconOf :: (action: Action, equipped: bool) -> string {
+        guard !game.progress.IsDueForReview(action.id) return "review";
+        guard equipped || !IsNewWord(action.id) return "";
+        return action.effect == "" ? "power" : "";
+    }
+
+    UseOf :: (instance: OwnedInstance, action: Action, equipped: bool) -> string {
+        guard !game.progress.IsDueForReview(action.id) return "Review";
+        guard equipped || !IsNewWord(action.id) return "New";
+        return Use(action, Growth:::WordLevel(instance, action.id));
+    }
+
+    IsNewWord :: (actionId: string) -> bool {
+        return game.progress.collectedWords.contains(actionId) && game.progress.WordLandings(actionId) == 0.0f;
+    }
+
+    // The word's English, or "" when it has none. The row cuts it to fit.
+    static Gloss :: (action: Action) -> string {
+        guard word := action.source return "";
+        return JsonRead:::Text(word, "english", "");
+    }
+
+    // The party first, then (at the inn) everyone else.
+    Listed :: () -> Array<OwnedInstance> {
+        listed~ Array<OwnedInstance> = game.progress.PartyInstances();
+        guard atInn return listed;
+        for instance in game.progress.instances {
+            if !game.progress.party.contains(instance.id) {
+                listed.add(instance);
+            }
+        }
+        return listed;
+    }
+
+    Pick~: (instance: OwnedInstance) -> void {
+        if game.progress.party.contains(instance.id) {
+            game.progress.Lead(instance.id);
+            cursor = 0;
+            return;
+        }
+        last := game.progress.party.length() >= Growth:::PARTY_SIZE ? game.progress.party.length() - 1 : -1;
+        game.progress.SwapIntoParty(last, instance.id);
+    }
+
+    // The party is page 0, however many it holds; the inn's pages follow, PAGE_SIZE to a page.
+    PageOf :: (index: i32) -> i32 {
+        partySize := game.progress.party.length();
+        guard index >= partySize return 0;
+        return 1 + (index - partySize) / PAGE_SIZE;
+    }
+
+    PageStart :: (page: i32) -> i32 {
+        guard page > 0 return 0;
+        return game.progress.party.length() + (page - 1) * PAGE_SIZE;
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Collection);
+        game.ui.SetControls([]);
+        listed := Listed();
+        partySize := game.progress.party.length();
+        cursor = Math:::clamp(cursor, 0, Math:::max(listed.length() - 1, 0));
+        page := PageOf(cursor);
+        pages := PageOf(Math:::max(listed.length() - 1, 0)) + 1;
+        first := PageStart(page);
+        last := page == 0 ? partySize : Math:::min(first + PAGE_SIZE, listed.length());
+        cards~ Array<TeamCardView> = [];
+        for index~ i32 = first; index < last; index++ {
+            cards.add(Card(listed[index], index == cursor, index == 0));
+        }
+        if listed.length() > 0 {
+            PlanFor(listed[cursor]);
+        }
+        detail: TeamDetailView = listed.length() > 0 ? Detail(listed[cursor]) : {};
+        title := page == 0 ? "Your team" : "Waiting at the inn";
+        subtitle := tab == "" ? "" : title;
+        pageText := pages > 1 ? `Page ${page + 1:d} / ${pages:d}` : "";
+        hints~ Array<KeyHint> = [];
+        if editing {
+            hints = [{ key: "Enter", action: "in or out" }, { key: "Esc", action: "done" }];
+        } else if usingItems {
+            hints = [{ key: "Enter", action: "use" }, { key: "Esc", action: "done" }];
+        } else if learning || summary || menuOpen {
+            hints = [{ key: "Esc", action: "back" }];
+        } else {
+            hints.add({ key: "Enter", action: "actions" });
+            if pages > 1 {
+                hints.add({ key: "A/D", action: "page" });
+            }
+            hints.add({ key: "Esc", action: "back" });
+        }
+        game.ui.SetGuideTabs(tab == "" ? [] : GuideTab:::Views(tab));
+        game.ui.SetCollection(title, subtitle, pageText, cards, detail, hints);
+        game.ui.SetTeamActions(menuOpen && listed.length() > 0 ? MenuLines(listed[cursor]) : [], menuOpen && listed.length() > 0 ? Card(listed[cursor], false, false).name : "");
+    }
+
+    Card :: (instance: OwnedInstance, selected: bool, lead: bool) -> TeamCardView {
+        guard definition := game.library.FindDefinition(instance.definitionId) return { name: instance.definitionId, selected: selected };
+        maximum := Growth:::MaximumHealthOf(definition, instance);
+        fraction := maximum > 0.0f ? Math:::clamp(instance.health / maximum, 0.0f, 1.0f) : 0.0f;
+        return {
+            name: definition.displayName,
+            badge: `Lv ${instance.level:d}`,
+            tag: game.ChipTopic(definition.type),
+            tagTone: UiLook:::TagTone(definition.type),
+            tagIcon: game.TopicIcon(definition.type),
+            healthText: `${i32(Math:::ceil(instance.health)):d} / ${i32(maximum):d}`,
+            tone: UiLook:::Tone(fraction),
+            bar: UiLook:::Segments(fraction, 16),
+            selected: selected,
+            lead: lead && game.progress.party.contains(instance.id),
+            master: Growth:::IsWordMaster(instance, definition),
+            fainted: instance.health <= 0.0f
+        };
+    }
+
+    Detail :: (instance: OwnedInstance) -> TeamDetailView {
+        guard definition := game.library.FindDefinition(instance.definitionId) return { name: instance.definitionId };
+        maximum := Growth:::MaximumHealthOf(definition, instance);
+        fraction := maximum > 0.0f ? Math:::clamp(instance.health / maximum, 0.0f, 1.0f) : 0.0f;
+        learned := Growth:::Learned(instance, definition);
+        moves~ Array<WordRowView> = [];
+        mastered := Growth:::MasteredCount(instance, definition);
+        movesPosition~ string = "";
+        movesCursor~ i32 = -1;
+        movesHeading~ string = `Words in use ${instance.knownActionIds.length():d} of ${Growth:::MOVE_SLOTS:d}   Mastered ${mastered:d} of ${learned.length():d}`;
+        if editing {
+            at := Math:::clamp(wordCursor, 0, Math:::max(learned.length() - 1, 0));
+            movesCursor = at;
+            for index~ i32 = 0; index < learned.length(); index++ {
+                moves.add(Row(instance, learned[index], "", instance.knownActionIds.contains(learned[index]), index == at));
+            }
+            movesHeading = notice != "" ? notice : `Choose up to four   ${instance.knownActionIds.length():d} of ${Growth:::MOVE_SLOTS:d} in use`;
+            movesPosition = `${at + 1:d} / ${learned.length():d}`;
+        } else if usingItems {
+            items := UsableItems();
+            at := Math:::clamp(itemCursor, 0, Math:::max(items.length() - 1, 0));
+            movesCursor = items.length() == 0 ? -1 : at;
+            for index~ i32 = 0; index < items.length(); index++ {
+                moves.add(ItemRow(items[index], index == at));
+            }
+            movesHeading = notice != "" ? notice : (items.length() == 0 ? "No items to use: look around, or buy some." : `Use an item on ${definition.displayName}`);
+            movesPosition = items.length() == 0 ? "" : `${at + 1:d} / ${items.length():d}`;
+        } else if learning {
+            rows := LearnRows(instance);
+            at := Math:::clamp(learnCursor < 0 ? plan.FirstLockedIndex() : learnCursor, 0, Math:::max(rows.length() - 1, 0));
+            movesCursor = at;
+            for index~ i32 = 0; index < rows.length(); index++ {
+                moves.add({ ...rows[index], selected: index == at });
+            }
+            movesHeading = `Learnset   ${plan.LearnedCount():d} learned, ${plan.LockedCount():d} to come`;
+            movesPosition = `${at + 1:d} / ${rows.length():d}`;
+        } else {
+            for actionId in instance.knownActionIds {
+                moves.add(Row(instance, actionId, "", true, false));
+            }
+        }
+        levelStart := Growth:::ExperienceForLevel(instance.level);
+        levelEnd := Growth:::ExperienceForLevel(instance.level + 1);
+        atTop := instance.level >= Growth:::MAXIMUM_LEVEL || levelEnd <= levelStart;
+        progress := Growth:::LevelProgress(instance.level, instance.experience);
+        held := Growth:::HeldAtLevel(instance, definition) == instance.level;
+        full := held && instance.experience >= levelEnd;
+        experienceText := atTop ? "Top level" : (full ? `XP full: ${MasterMoreText(Growth:::WordsToMaster(instance, definition).length())} for Lv ${instance.level + 1:d}` : `${levelEnd - instance.experience:d} XP to Lv ${instance.level + 1:d}`);
+        evolution := definition.evolvesTo != "" && definition.evolveLevel > 0
+            ? (instance.level >= definition.evolveLevel
+                ? (held ? "Evolves once its words are mastered" : "Ready to evolve after its next win")
+                : `Evolves at Lv ${definition.evolveLevel:d}`)
+            : (definition.stage > 1 ? `Evolved form, stage ${definition.stage:d}` : "Does not evolve");
+        boosts := Boosts(instance);
+        return {
+            name: definition.displayName,
+            badge: `Lv ${instance.level:d}`,
+            tag: definition.type,
+            tagTone: UiLook:::TagTone(definition.type),
+            tagIcon: game.TopicIcon(definition.type),
+            description: definition.description == "" ? [] : [definition.description],
+            healthText: `HP ${i32(Math:::ceil(instance.health)):d} / ${i32(maximum):d}`,
+            tone: UiLook:::Tone(fraction),
+            bar: UiLook:::Bar(fraction),
+            experienceText: experienceText,
+            experienceBar: UiLook:::Segments(progress, UiLook:::BAR_SEGMENTS),
+            statsText: `Attack ${i32(Math:::round(Growth:::AttackOf(definition, instance))):d}   Speed ${i32(Math:::round(Growth:::Speed(definition, instance.level))):d}`,
+            nextWord: NextWordText(instance),
+            moves: moves,
+            movesHeading: movesHeading,
+            movesPosition: movesPosition,
+            movesCursor: movesCursor,
+            editing: editing,
+            learning: learning,
+            usingItems: usingItems,
+            full: summary,
+            evolution: boosts == "" ? evolution : `${evolution}   ${boosts}`
+        };
+    }
+
+    // "Attack +10%  Health +5%" for what boost items did to it, "" for nothing.
+    static Boosts :: (instance: OwnedInstance) -> string {
+        parts~ Array<string> = [];
+        attack := ItemUse:::BoostText(instance, "attack");
+        if attack != "" {
+            parts.add(`Attack ${attack}`);
+        }
+        health := ItemUse:::BoostText(instance, "health");
+        if health != "" {
+            parts.add(`Health ${health}`);
+        }
+        return parts.reduce((all: string, part: string) -> all == "" ? part : `${all}  ${part}`, "");
+    }
+}

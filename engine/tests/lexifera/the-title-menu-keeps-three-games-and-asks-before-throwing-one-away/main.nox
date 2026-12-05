@@ -1,0 +1,155 @@
+// Lexifera opens on a title menu with three save slots. An empty slot starts a new game; a full one offers Continue,
+// Start over and Delete, and both of those ask again with "Keep it" focused. Esc while walking saves and comes back to
+// the menu. A save from before the slots moves into slot 1. The test uses the menu's own "menutest" slots.
+NyxC :: import NyxC;
+ChaosUiC :: import ChaosUiC;
+lantern :: import lantern;
+
+SavePath :: (host: lantern:::host:::GameHost~*, slot: string) -> string! {
+    directory: string! = lantern:::host:::SaveDirectory(host->StatePointer());
+    path: string! = `${directory}/${slot}.json`;
+    delete directory;
+    return path!;
+}
+
+SaveExists :: (host: lantern:::host:::GameHost~*, slot: string) -> bool {
+    path: string! = SavePath(host, slot);
+    contents: string!? = tryReadTextFile(path);
+    delete path;
+    exists: bool = contents != null;
+    delete contents;
+    return exists;
+}
+
+RemoveSave :: (host: lantern:::host:::GameHost~*, slot: string) -> void {
+    path: string! = SavePath(host, slot);
+    when removeFile(path) {
+        Result:::Ok(removed) -> { },
+        Result:::Err(error) -> {
+            delete error;
+        }
+    }
+    delete path;
+}
+
+RemoveAllSaves :: (host: lantern:::host:::GameHost~*) -> void {
+    RemoveSave(host, "menutest-example");
+    RemoveSave(host, "menutest-example-1");
+    RemoveSave(host, "menutest-example-2");
+    RemoveSave(host, "menutest-example-3");
+    RemoveSave(host, "menutest-example-1-replaced");
+    RemoveSave(host, "menutest-example-2-replaced");
+    RemoveSave(host, "menutest-example-3-replaced");
+}
+
+// Copies slot 2's save to the name a pack's one save had before there were slots, for the next start to move.
+MakeOldSingleSave :: (host: lantern:::host:::GameHost~*) -> void {
+    from: string! = SavePath(host, "menutest-example-2");
+    to: string! = SavePath(host, "menutest-example");
+    contents: string!? = tryReadTextFile(from);
+    if text := contents {
+        when writeTextFile(to, text) {
+            Result:::Ok(bytes) -> { },
+            Result:::Err(error) -> {
+                delete error;
+            }
+        }
+    }
+    delete contents;
+    delete from;
+    delete to;
+}
+
+Expect :: (host: lantern:::host:::GameHost~*, path: string, wanted: string, message: string) -> void {
+    lantern:::testing:::ExpectWithState(host, lantern:::testing:::DebugText(host, path) == wanted, message);
+}
+
+PlaysThreeGamesAndAsksFirst :: (manifest: lantern:::host:::GameManifest*) -> void {
+    host := lantern:::testing:::StartLexiferaWithMenu(manifest, 0);
+    defer delete host;
+    platform := lantern:::testing:::NewPlatformerPlatform();
+    defer delete platform;
+    frameLoop := lantern:::testing:::NewFrameLoop();
+    defer delete frameLoop;
+    lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
+    Expect(host, "Lexifera/Screen", "title", "the game opens on the title menu");
+    Expect(host, "Title/Slots", "1:empty 2:empty 3:empty", "with three empty slots");
+    Expect(host, "Title/Options", "Quit", "and Quit under them");
+
+    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
+    Expect(host, "Lexifera/Screen", "exploring", "picking an empty slot starts a new game at once");
+    lantern:::testing:::ExpectWithState(host, SaveExists(host, "menutest-example-1"), "the new game is saved to slot 1 at once");
+    lantern:::testing:::StepOnce(host, platform, frameLoop, lantern:::core:::KeyCode:::D);
+    lantern:::testing:::LeaveThroughPauseList(host, platform, frameLoop);
+    Expect(host, "Lexifera/Screen", "title", "the pause list's Title screen line comes back to the title menu comes back to the title menu");
+    lantern:::testing:::ExpectWithState(host, !lantern:::testing:::DebugText(host, "Title/Slots").startsWith("1:empty"), "slot 1 now holds a game");
+
+    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
+    Expect(host, "Title/Options", "Continue | Start over | Delete | Back", "a full slot offers what to do with its game");
+    Expect(host, "Lexifera/Focus", "1", "Continue has focus");
+    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Right);
+    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
+    Expect(host, "Title/Options", "Keep it | Start over", "starting over asks again");
+    Expect(host, "Lexifera/Focus", "1", "with Keep it focused");
+    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
+    Expect(host, "Title/Options", "Continue | Start over | Delete | Back", "Keep it goes back to the slot's choices");
+    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Escape);
+    Expect(host, "Title/Options", "Quit", "Esc goes back to the slots");
+
+    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Digit2);
+    Expect(host, "Lexifera/Screen", "exploring", "2 starts a new game in slot 2");
+    Expect(host, "Lexifera/Owned", "1", "a new game owns only the starter");
+    lantern:::testing:::LeaveThroughPauseList(host, platform, frameLoop);
+    lantern:::testing:::ExpectWithState(host, lantern:::testing:::DebugText(host, "Title/Slots").endsWith("3:empty"), "slot 3 is still empty");
+
+    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Digit1);
+    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Right);
+    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Right);
+    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
+    Expect(host, "Title/Options", "Keep it | Delete", "deleting asks again");
+    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Right);
+    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
+    lantern:::testing:::ExpectWithState(host, lantern:::testing:::DebugText(host, "Title/Slots").startsWith("1:empty"), "Delete empties slot 1");
+    lantern:::testing:::ExpectWithState(host, !SaveExists(host, "menutest-example-1"), "slot 1's save is gone");
+    lantern:::testing:::ExpectWithState(host, SaveExists(host, "menutest-example-1-replaced"), "but a copy is kept as menutest-example-1-replaced");
+
+    lantern:::testing:::TapLexiferaButton(host, platform, frameLoop, lantern:::core:::GamepadButton:::DPadRight);
+    Expect(host, "Lexifera/Focus", "2", "the D-pad moves between the slots");
+    lantern:::testing:::TapLexiferaButton(host, platform, frameLoop, lantern:::core:::GamepadButton:::South);
+    Expect(host, "Title/Options", "Continue | Start over | Delete | Back", "A picks slot 2");
+    lantern:::testing:::TapLexiferaButton(host, platform, frameLoop, lantern:::core:::GamepadButton:::South);
+    Expect(host, "Lexifera/Screen", "exploring", "A on Continue plays slot 2's game");
+    lantern:::testing:::AssertNoScriptError(host, "playing three slots");
+    MakeOldSingleSave(host);
+}
+
+MovesTheOldSaveIntoSlotOne :: (manifest: lantern:::host:::GameManifest*) -> void {
+    host := lantern:::testing:::StartLexiferaWithMenu(manifest, 0);
+    defer delete host;
+    platform := lantern:::testing:::NewPlatformerPlatform();
+    defer delete platform;
+    frameLoop := lantern:::testing:::NewFrameLoop();
+    defer delete frameLoop;
+    lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
+    lantern:::testing:::ExpectWithState(host, !lantern:::testing:::DebugText(host, "Title/Slots").startsWith("1:empty"), "the save from before the slots is in slot 1");
+    lantern:::testing:::ExpectWithState(host, !SaveExists(host, "menutest-example"), "and no longer under its old name");
+    lantern:::testing:::AssertNoScriptError(host, "moving the old save");
+    RemoveAllSaves(host);
+}
+
+// A game reads its slots as it starts, so the slots left by an earlier run are cleared through a host that is then let go.
+ClearSlots :: (manifest: lantern:::host:::GameManifest*) -> void {
+    host := lantern:::testing:::StartLexiferaWithMenu(manifest, 0);
+    RemoveAllSaves(host);
+    delete host;
+}
+
+main :: () -> i32 {
+    manifest := lantern:::testing:::LoadLexiferaManifest();
+    defer delete manifest;
+    ClearSlots(manifest);
+    PlaysThreeGamesAndAsksFirst(manifest);
+    MovesTheOldSaveIntoSlotOne(manifest);
+    print("the title menu keeps three games and asks before throwing one away");
+    return 0;
+}

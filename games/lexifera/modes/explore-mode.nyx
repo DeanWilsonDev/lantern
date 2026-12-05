@@ -1,0 +1,390 @@
+BattleMode :: import BattleMode;
+LexiferaGame :: import LexiferaGame;
+Dialog :: import Dialog;
+DialogEffect :: import DialogEffect;
+DialogMode :: import DialogMode;
+MapCharacter :: import MapCharacter;
+EncounterKind :: import EncounterKind;
+FieldSkill :: import FieldSkill;
+Encounters :: import Encounters;
+GateCheck :: import GateCheck;
+Guide :: import Guide;
+GuideTab :: import GuideTab;
+InputSettings :: import InputSettings;
+Introductions :: import Introductions;
+MapMode :: import MapMode;
+Math :: import standard:::Math;
+PauseMode :: import PauseMode;
+Screen :: import Screen;
+TileKind :: import TileKind;
+
+// One step on the grid: east is +x, south is +z.
+TileStep :: data {
+    x: i32 = 0;
+    z: i32 = 0;
+}
+
+// Walking the area: the bottom mode, always on the stack. It is the only mode that moves the player, and every other
+// screen is a mode pushed on top of it, so while a dialog, a battle or the collection is open the world stands still (the
+// engine only calls the top mode's update hooks) but is still drawn (every mode's OnRender is called, bottom up).
+//
+// - Holding a direction steps one tile at a time. A step onto a grass tile rolls that zone's encounter table; a step
+//   onto an exit moves to another area; a step onto something lying there picks it up.
+// - With running shoes, holding Shift runs. With a bike, B gets on or off it, and so does E while facing a ramp: riding
+//   is fastest, and only a rider gets up a ramp. Each step's length is set as it starts (LexiferaGame.StepSeconds).
+// - People walk their routes meanwhile (world/people.nyx). A trainer who hasn't been beaten and sees you along their
+//   line walks you into their battle.
+// - E talks to the person, reads the sign or tries the gate next to you (the one you face first). A gate whose
+//   requirement holds starts its challenge; one that doesn't says what is missing.
+// - Esc (Start on a pad) opens the pause list (modes/pause-mode.nyx), which opens the field guide and saves. Tab and C
+//   are quiet ways straight into the guide's team and monsters pages, and F into travel.
+// - Nothing lists the controls while you walk: the HUD shows what E does here, and a first-time tip explains each other
+//   control once (LexiferaGame.TickTips).
+ExploreMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    guide~ Guide;
+
+    static STICK_THRESHOLD :: 0.5f;
+
+    ExploreMode~: (owner~ LexiferaGame) {
+        game = owner;
+        guide = new Guide(owner);
+    }
+
+    OnEnter~: () -> void {
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        game.leaveGuide = false;
+        game.checkIntroductions = true;
+        guard !guide.OpenRequested();
+        Show();
+    }
+
+    OnCovered~: () -> void {
+        game.ui.SetHint("", "");
+    }
+
+    OnFixedUpdate~: (dt: f32) -> void {
+        game.people.Advance(dt, game.map, game.walker.tileX, game.walker.tileZ, game.walker.fromX, game.walker.fromZ);
+        if game.walker.Advance(dt) {
+            guard Arrive() return;
+        }
+        guard !game.walker.IsMoving();
+        step := StickStep();
+        guard step.x != 0 || step.z != 0;
+        if game.IsWalkable(game.walker.tileX + step.x, game.walker.tileZ + step.z) {
+            game.walker.stepSeconds = game.StepSeconds(lantern:::input:::IsHeld(InputSettings:::RUN));
+            game.walker.StartStep(step.x, step.z);
+            game.UpdateRide();
+        } else {
+            game.walker.Face(step.x, step.z);
+            TellBlocked(game.walker.tileX + step.x, game.walker.tileZ + step.z);
+        }
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if game.checkIntroductions && !game.walker.IsMoving() {
+            game.checkIntroductions = false;
+            if ShowDueIntroduction() {
+                return;
+            }
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MENU) {
+            lantern:::modes:::Push(new PauseMode(game, guide));
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::COLLECTION) {
+            guide.Open(GuideTab:::TEAM);
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::COMPENDIUM) {
+            guide.Open(GuideTab:::MONSTERS);
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::FIELD) && !game.walker.IsMoving() {
+            Travel();
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::INTERACT) && !game.walker.IsMoving() {
+            Interact();
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::RIDE) && !game.walker.IsMoving() {
+            game.ToggleBike();
+            Show();
+            return;
+        }
+        hint := Hint();
+        if hint == "" {
+            ShowRampHint();
+            return;
+        }
+        game.ui.SetHint("E", hint);
+    }
+
+    OnRender~: (alpha: f32, frameSeconds: f32) -> void {
+        centre := lantern:::world:::InterpolatedPosition(game.walker.root, alpha);
+        game.camera.Place(centre, frameSeconds);
+        game.atmosphere.Frame(centre, frameSeconds);
+    }
+
+private:
+    Show~: () -> void {
+        game.ui.Show(Screen:::Exploring);
+    }
+
+    // An introduction whose time has come (game/introductions.nyx) shows its card, which opens it as it closes.
+    ShowDueIntroduction~: () -> bool {
+        guard introduction := game.DueIntroduction() return false;
+        card: Dialog = { id: `${Introductions:::CARD_PREFIX}${introduction.id}`, speaker: introduction.speaker, lines: introduction.pages };
+        opens: Array<DialogEffect> = [{ kind: "introduce", introductionId: introduction.id }];
+        lantern:::modes:::Push(new DialogMode(game, card, [], opens));
+        return true;
+    }
+
+    // Facing a ramp on foot: what it takes. With a bike, E gets on it.
+    ShowRampHint~: () -> void {
+        if !FacesRampOnFoot() {
+            game.ui.SetHint("E", "");
+            return;
+        }
+        if game.HasGear("ride") {
+            game.ui.SetHint("E", "Get on the bike");
+            return;
+        }
+        game.ui.SetHint("", "Too steep on foot. A bike would get up it.");
+    }
+
+    FacesRampOnFoot :: () -> bool {
+        return !game.riding && game.map.TileAt(game.walker.AheadX(), game.walker.AheadZ()).needs == "bike";
+    }
+
+    // The stick's direction as one grid step, the stronger axis winning. Up on the stick is north, -z.
+    StickStep :: () -> TileStep {
+        stick := lantern:::input:::Vector(InputSettings:::MOVE);
+        guard Math:::abs(stick.x) >= STICK_THRESHOLD || Math:::abs(stick.y) >= STICK_THRESHOLD return {};
+        guard Math:::abs(stick.x) < Math:::abs(stick.y) return { x: stick.x > 0.0f ? 1 : -1 };
+        return { z: stick.y > 0.0f ? -1 : 1 };
+    }
+
+    // The four neighbouring tiles, the one faced first.
+    Neighbours :: () -> Array<TileStep> {
+        facing: TileStep = { x: game.walker.facingX, z: game.walker.facingZ };
+        steps~ Array<TileStep> = [facing];
+        all: Array<TileStep> = [{ z: -1 }, { x: 1 }, { z: 1 }, { x: -1 }];
+        for step in all {
+            if step.x != facing.x || step.z != facing.z {
+                steps.add(step);
+            }
+        }
+        return steps;
+    }
+
+    // What happens on arriving at a tile. True when nothing did, so a held direction carries straight on into the next
+    // step on the same fixed update instead of standing still for one, which made walking stutter at every tile.
+    Arrive~: () -> bool {
+        game.RememberTile();
+        game.TakePickupHere();
+        tile := game.map.TileAt(game.walker.tileX, game.walker.tileZ);
+        if tile.needs != "" && game.map.TileAt(game.walker.fromX, game.walker.fromZ).needs != tile.needs {
+            if skill := game.library.FindFieldSkill(tile.needs) {
+                if skill.use == "cross" && skill.usedLine != "" {
+                    game.ShowToast(skill.usedLine);
+                }
+            }
+        }
+        if tile.kind == TileKind:::Exit {
+            game.EnterArea(tile.toAreaId, tile.toX, tile.toZ);
+            Show();
+            return false;
+        }
+        if tile.kind == TileKind:::Zone && RollEncounter(tile.zoneId) {
+            return false;
+        }
+        return !CheckTrainers();
+    }
+
+    // Rolls the zone's table. True when what it met opened a screen (a battle or a dialog).
+    RollEncounter~: (zoneId: string) -> bool {
+        guard zone := game.area.FindZone(zoneId) return false;
+        guard entry := Encounters:::Roll(zone, game.random) return false;
+        game.lastEncounter = entry.targetId;
+        when entry.kind <EncounterKind> {
+            Wild -> {
+                lantern:::modes:::Push(new BattleMode(game, game.WildChallenge(entry)));
+            },
+            Collect -> {
+                game.Collect(entry.targetId, entry.minLevel, "grass");
+            },
+            Battle -> {
+                StartChallenge(entry.targetId);
+            },
+            Dialog -> {
+                OpenDialog(entry.targetId, [], []);
+            }
+        }
+        return entry.kind != EncounterKind:::Collect;
+    }
+
+    // A trainer who hasn't been beaten and sees the player turns to them and starts their battle.
+    CheckTrainers~: () -> bool {
+        for index~ i32 = 0; index < game.people.people.length(); index++ {
+            character := game.people.people[index].character;
+            if character.challengeId == "" || game.progress.HasFlag(`won:${character.challengeId}`) {
+                continue;
+            }
+            if game.people.Sees(index, game.map, game.walker.tileX, game.walker.tileZ) {
+                game.sound.Sting("sting_spotted");
+                game.people.FaceTile(index, game.walker.tileX, game.walker.tileZ);
+                FaceToward(index);
+                TalkTo(character);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Turns the player to look at person `index`.
+    FaceToward~: (index: i32) -> void {
+        person := game.people.people[index];
+        directionX := person.tileX - game.walker.tileX;
+        directionZ := person.tileZ - game.walker.tileZ;
+        game.walker.Face(directionX > 0 ? 1 : (directionX < 0 ? -1 : 0), directionZ > 0 ? 1 : (directionZ < 0 ? -1 : 0));
+    }
+
+    Interact~: () -> void {
+        for step in Neighbours() {
+            if InteractWith(game.walker.tileX + step.x, game.walker.tileZ + step.z) {
+                game.walker.Face(step.x, step.z);
+                return;
+            }
+        }
+        if FacesRampOnFoot() && game.HasGear("ride") {
+            game.ToggleBike();
+        }
+    }
+
+    // Talks to a person, reads a sign or tries a closed gate on tile (x, z). False when there is none of them.
+    InteractWith~: (x: i32, z: i32) -> bool {
+        personIndex := game.people.IndexAt(x, z);
+        if personIndex >= 0 {
+            game.people.FaceTile(personIndex, game.walker.tileX, game.walker.tileZ);
+            TalkTo(game.people.people[personIndex].character);
+            return true;
+        }
+        if sign := game.map.SignAt(x, z) {
+            lantern:::modes:::Push(new DialogMode(game, { id: "sign", lines: [sign.text] }, [], []));
+            return true;
+        }
+        tile := game.map.TileAt(x, z);
+        if tile.needs != "" && !game.CanPass(tile.needs, x, z) {
+            return UseSkillOn(tile.needs, x, z);
+        }
+        guard tile.kind == TileKind:::Gate && !game.IsGateOpen(tile.gateId) return false;
+        guard gate := game.library.FindGate(tile.gateId) return false;
+        if GateCheck:::Met(gate.requirement, game.progress, game.library) {
+            StartChallenge(gate.challengeId);
+        } else {
+            OpenDialog(gate.lockedDialogId, GateCheck:::Missing(gate.requirement, game.progress, game.library), []);
+        }
+        return true;
+    }
+
+    // Uses a field skill on the tile at (x, z), which the player can't pass yet: a clearing skill whose requirement holds
+    // clears it; anything else says what is in the way and what is still missing. False when the pack has no such skill.
+    UseSkillOn~: (needs: string, x: i32, z: i32) -> bool {
+        guard skill := game.library.FindFieldSkill(needs) return false;
+        if skill.use == "clear" && game.Meets(needs) {
+            game.ClearTile(skill, x, z);
+            return true;
+        }
+        lines~ Array<string> = [skill.blockedLine != "" ? skill.blockedLine : `You need ${skill.displayName} here.`];
+        for line in GateCheck:::Missing(skill.requirement, game.progress, game.library) {
+            lines.add(line);
+        }
+        lantern:::modes:::Push(new DialogMode(game, { id: `skill:${skill.id}`, speaker: skill.displayName, lines: lines }, [], []));
+        return true;
+    }
+
+    // Walking into a tile that needs a skill the player can't use there yet says so, once until the toast fades.
+    TellBlocked~: (x: i32, z: i32) -> void {
+        tile := game.map.TileAt(x, z);
+        guard tile.needs != "" && !game.people.IsOccupied(x, z);
+        guard skill := game.library.FindFieldSkill(tile.needs);
+        line := skill.blockedLine != "" ? skill.blockedLine : `You need ${skill.displayName} here.`;
+        guard game.toast != line || game.toastSeconds <= 0.0f;
+        game.ShowToast(line);
+    }
+
+    // The field key: a travel skill whose requirement holds opens the map to pick a place. Indoors there is nowhere to go.
+    Travel~: () -> void {
+        skills := game.TravelSkills();
+        if skills.length() == 0 {
+            game.ShowToast("You don't know a word that takes you places yet.");
+            return;
+        }
+        if game.map.indoors {
+            game.ShowToast(`${skills[0].displayName} only works outside.`);
+            return;
+        }
+        lantern:::modes:::Push(new MapMode(game));
+    }
+
+    // A trainer says their piece and battles, once; after that they say their `afterDialogId`. Anyone else says their
+    // dialog.
+    TalkTo~: (character: MapCharacter) -> void {
+        if character.challengeId == "" {
+            OpenDialog(character.dialogId, [], []);
+            return;
+        }
+        if game.progress.HasFlag(`won:${character.challengeId}`) {
+            OpenDialog(character.afterDialogId != "" ? character.afterDialogId : character.dialogId, [], []);
+            return;
+        }
+        battle: DialogEffect = { kind: "startChallenge", challengeId: character.challengeId };
+        if dialog := game.library.FindDialog(character.dialogId) {
+            lantern:::modes:::Push(new DialogMode(game, dialog, [], [battle]));
+            return;
+        }
+        StartChallenge(character.challengeId);
+    }
+
+    StartChallenge~: (challengeId: string) -> void {
+        guard challenge := game.library.FindChallenge(challengeId);
+        lantern:::modes:::Push(new BattleMode(game, challenge));
+    }
+
+    OpenDialog~: (dialogId: string, extraLines: Array<string>, extraEffects: Array<DialogEffect>) -> void {
+        guard dialog := game.library.FindDialog(dialogId);
+        lantern:::modes:::Push(new DialogMode(game, dialog, extraLines, extraEffects));
+    }
+
+    // What E would do here, for the hint box.
+    Hint :: () -> string {
+        for step in Neighbours() {
+            x := game.walker.tileX + step.x;
+            z := game.walker.tileZ + step.z;
+            if character := game.people.CharacterAt(x, z) {
+                return `Talk to ${character.displayName}`;
+            }
+            if game.map.SignAt(x, z) != null {
+                return "Read the sign";
+            }
+            tile := game.map.TileAt(x, z);
+            if tile.needs != "" && !game.CanPass(tile.needs, x, z) {
+                guard skill := game.library.FindFieldSkill(tile.needs) continue;
+                guard skill.use == "clear" continue;
+                return game.Meets(tile.needs) ? `Use ${skill.displayName}` : `${skill.displayName} (locked)`;
+            }
+            if tile.kind == TileKind:::Gate && !game.IsGateOpen(tile.gateId) {
+                guard gate := game.library.FindGate(tile.gateId) continue;
+                ready := GateCheck:::Met(gate.requirement, game.progress, game.library);
+                return ready ? `Challenge ${gate.displayName}` : `Look at ${gate.displayName} (locked)`;
+            }
+        }
+        return "";
+    }
+}

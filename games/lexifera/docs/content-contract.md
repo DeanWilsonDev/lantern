@@ -1,0 +1,439 @@
+# Content contract
+
+This is the agreement between a content pack and the code that plays it. A pack that keeps to it plays on the same code
+as every other pack. Nothing here says what a pack is about: the things a player owns could be animals, cards, words,
+stamps or spells, and the code never knows which.
+
+Where a pack needs more than this contract offers, it carries its own fields (see "Fields a pack adds") and a rule set
+reads them. It never needs a change to the code outside its rule set.
+
+## Vocabulary
+
+| Term | Meaning |
+| --- | --- |
+| Pack | One folder of content the game plays, start to finish. The game plays one pack at a time. |
+| Definition | Something a player can own: a monster, in the packs so far. The pack's catalogue. |
+| Instance | One owned copy of a definition, with its own level, experience, health, known actions and numbers. |
+| Action | A move a definition can learn. |
+| Item | Something in the player's bag: a way to catch, to heal, to make a monster stronger for good, or gear that changes how the player gets about. |
+| Type chart | How much one type's actions hurt another type. |
+| Area | A place to walk: a tile map and the zones in it. |
+| Tile map | Rows of symbols, a legend saying what each symbol is, and the people, signs and buildings on it. |
+| Zone | A set of tiles with an encounter table that is rolled on every step onto one of them. |
+| Encounter | What one roll gives: a wild battle, a collected definition, a challenge, or a dialog. |
+| Challenge | A contest with an opponent, played by a named rule set with parameters only that rule set reads. |
+| Rule set | Code that runs a challenge: it begins a session, lists the choices, and applies one. |
+| Move check | Optional pack code that asks a question before an action lands (the German pack's words). |
+| Gate | A tile that blocks the way until its requirement holds and its challenge is won. |
+| Requirement | A tree of conditions on what the player owns, has learned, and which flags are set. |
+| Dialog | Pages of text from a speaker, then effects. |
+| Flag | A plain string in the player's progress. Content sets its own; the game sets `won:<challenge>` and `opened:<gate>`. |
+| Progress | Everything a save keeps. |
+
+## Where files go
+
+```
+content/
+  bases/                      shared defaults, named with @base; never content on their own
+    <file>.calamus
+    <pack>/<file>.calamus     a pack's own bases
+  packs/<pack>/
+    pack.calamus              exactly one, @type Pack
+    type-chart.calamus        at most one, @type TypeChart
+    world-map.calamus         at most one, @type WorldMap: where the field guide's Map page draws each outdoor area
+    definitions/<id>.calamus  @type Definition
+    actions/<id>.calamus      @type Action
+    lexicon/<name>.calamus    @type Lexicon: many actions in one file
+    items/<id>.calamus        @type Item
+    areas/<id>.calamus        @type Area
+    maps/<id>.calamus         @type TileMap
+    extras/<id>.calamus       @type MapExtras: bags, bike ramps and people added to one tile map
+    challenges/<id>.calamus   @type Challenge
+    gates/<id>.calamus        @type Gate
+    skills/<id>.calamus       @type FieldSkill
+    dialogs/<id>.calamus      @type Dialog
+```
+
+- Every file is Calamus. The build bakes the whole `content/` folder into `assets/content.json`, with each file's `@base`
+  chain laid under its value; the game reads only that file.
+- A file's id is its name without `.calamus`. Ids are unique per type within a pack, and the folder name doesn't
+  matter to the game: lookups are by `@type` and id. The folders above are the convention.
+- Names may not hold quotes, backslashes or control characters.
+- Every file has `@version 1`. A file's version is the version of its own shape; bump it when a pack changes what a type
+  means, so a rule set can tell old content from new.
+- References between files are by id (`targetId : "brotling"`), except an area's `mapPath`, which is the map's content
+  path without the extension (`packs/<pack>/maps/<id>`).
+- A big pack can be written by a script. The German pack's 315 files come from
+  `generate_german_pack.py` and `german_maps.py`, and the example's from `generate_example_pack.py` (kept in the project
+  files, not the repository); the files they write are ordinary content.
+
+A broken reference doesn't stop the game. It is listed by the content check at start-up (the debug window's
+`Lexifera/ContentProblems`), and the thing that refers to it does nothing.
+
+## Types
+
+Defaults are in brackets. A field left out takes its default.
+
+### Pack
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName` | text | The pack's name. |
+| `description` | text | One sentence about it. |
+| `startAreaId` | Area id | Where a new game starts. |
+| `startingCollection` | list of Definition ids | What a new game owns. |
+| `startingLevel` | whole number [5] | The level of a definition collected without one. |
+| `startingCoins` | whole number [0] | A new game's coins. |
+| `startingItems` | list of `itemId`, `count` | A new game's bag. |
+| `duplicatesAllowed` | bool [true] | False: collecting a definition already owned adds nothing. |
+| `battleRuleSetId` | text ["monster-battle"] | The rule set wild battles use. |
+| `moveCheckId` | text [""] | The move check that asks a question before each action lands; none when empty. |
+| `regions` | list of `name`, `label`, `areaIds` [none] | The compendium's region filter. An area is in the region listing its id, or the longest id it starts with followed by `-` (`weisenburg-gym` is in the region listing `weisenburg`). `label` is shown beside the name ("Region 2 (A1.2)"). |
+| `wordLevelNames` | list of text [none] | What the compendium calls each action `level`, level 1 first ("A1", "A2"). A level without a name is "Level 3". |
+| `meaningSortKinds` | list of text [] | The `kind`s an item in a sort by meaning may be; any when empty. |
+| `meaningSortAlsoAllowed` | list of text [] | Item texts a sort by meaning takes whatever their kind. |
+| `meaningSortAmbiguous` | list of text [] | Item texts that fit more than one meaning, which no sort by meaning may use. |
+| `topicIcons` | list of `{ topic, icon }` [] | Each topic's icon, by its name in the game's icons (`german/essen` is `icons/german/essen.png`). A chip in a row, card or button then shows just the icon, and a detail pane the icon and the name. |
+| `topicShortNames` | list of `{ topic, short }` [] | A shorter name for a topic in the chips of rows, cards and buttons ("Gesell." for "Gesellschaft"). Detail panes show the whole name. |
+
+### Definition
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName` | text | Its name. |
+| `description` | text [""] | One line shown on the team screen. |
+| `type` | text [""] | Its type, for the type chart. |
+| `look` | text ["round"] | How it is built from shapes: a body plan (`round`, `tall`, `long`, `winged`, `spiky`, `quadruped`, `serpent`, `bird`, `fish`, `insect`, `plant`, `blob` or `ghost`), optionally followed by features joined with "+" (`horns`, `ears`, `tail`, `crest`, `spots`, `antennae`, `shell`, `leaves`, `mane`, `bow`): "bird+crest+tail". |
+| `color`, `accent` | hex RGB | Its body colour and the colour of its details. |
+| `meshPath` | asset path [""] | A model to draw it with instead of shapes. |
+| `tags` | list of text | Words a requirement or a rule set can select it by. The game gives no tag a meaning. |
+| `attributes` | map of text to number | `health`, `attack` and `speed` at level 1, which grow with the level. |
+| `learnset` | list of `level`, `actionId` | The actions it learns as it levels up, at levels from 1 to 100 (the level cap). An instance fights with up to four of everything it has learned: a new one takes a free slot, and the player chooses the four on the team screen. An instance can't reach the level of its next learnset action until it has mastered every learnset action it has; its experience waits there. |
+| `catchRate` | number [0.5] | How easily a weakened one is caught. |
+| `experience` | whole number [40] | Experience it gives when beaten at level 5; more at higher levels and from a trainer. |
+| `stage` | whole number [1] | Its place in its evolution line, from 1. A move check may ask more of a later stage. |
+| `evolvesTo` | Definition id [""] | What it becomes on reaching `evolveLevel`; none when empty. |
+| `evolveLevel` | whole number [0] | The level it evolves at, at most 100. It keeps its level, experience, numbers and chosen moves; moves the new definition teaches by then take any free slots. |
+
+### Action
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName` | text | The name on the move button. |
+| `type` | text [""] | Its type, for the type chart. |
+| `power` | number [4] | How hard it hits. |
+| `level` | whole number [1] | How advanced it is, from 1. A definition learns pool actions up to a level that grows with it. |
+| `effect` | text [""] | Instead of hitting: `boost` (the user's attack up a stage), `weaken` (the target's attack down), `guard` (the user takes less damage), `heal` (the user gets back a quarter of its health) or `daze` (the target loses its next move). Stages last the battle. |
+
+Anything else on an action (the German pack's word fields) is for the pack's move check.
+
+### Lexicon
+
+A lexicon file holds `words`: a list of actions, each the value an Action file would have plus its `id`. The library
+reads every one as an Action, so a pack with thousands of actions needs a few lines for each instead of a file. The
+lexicon's actions are also each type's **pool**: the player collects them (a trainer's first defeat, a `words` item),
+in the order the lexicon lists them, and an instance uses every collected action of its definition's type whose
+`level` is at most 1 + its level / 10 + its evolution stage - 1 (at most 5). Mastery of a pool action is the player's,
+shared by every instance that can use it. The instance's usable pool actions are kept on it (`poolActionIds`), on top of
+what its learnset teaches.
+
+### WordForms
+
+Optional, one per pack, at `content/packs/<pack>/word-forms`. With it a text box colours each word by how well the
+player's monsters know it (`game/word-colours.nyx`); a pack without it shows plain text.
+
+- `forms` maps each written form of each action, folded, to the action's id (`isst : "essen"`, `gegessen : "essen"`).
+  Folding takes off the punctuation around a word, lowers it, spells ä, ö, ü and ß as ae, oe, ue and ss, and writes a
+  hyphen as `_`, so every form is a plain Calamus key. The game folds a word the same way before looking it up.
+- `plain` holds the pack language's little words that aren't actions (`der : true`, `nicht : true`). They are never
+  coloured, but they count as the pack's language.
+
+A sentence is coloured only when at least half of its words are forms or little words, and never inside brackets, so
+English pages and glosses stay plain. A word is **learnt** when a monster the player owns has it at the top word level,
+**learning** when one knows it below that, **seen** when the player has met it before, and **unknown** otherwise. A
+word is met when it is read in a text box, a battle's prompt, buttons or pages, a word game's tiles or a shop, by the
+same rule (only in sentences in the pack's language), and when one of the player's monsters learns it. The pack's generator writes this file, so the game only looks words up.
+
+### Item
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName`, `description` | text | Shown in the bag and the shop. |
+| `kind` | `catch`, `heal`, `boost`, `gear` or `words` | Catch and heal items are used in battle; heal, boost and words items on the team screen (I); gear is never used up. A `words` item (a word scroll) teaches `strength` collected lexicon words of the chosen monster's topic, up to its band, and is spent only when it teaches one. |
+| `effect` | text [""] | A boost's stat: `attack` or `health` (adds `strength` as a share, kept on the monster for good, at most a quarter each), or `level` (one level up). Gear's: `run` (holding Shift or X walks faster) or `ride` (B or R1 gets on and off the bike, which is faster again and goes up ramps). |
+| `strength` | number | A catch item's multiplier on the catch chance; a heal item's health given back; a boost's share. |
+| `price` | whole number | Its price in a shop. |
+
+### TypeChart
+
+`matchups`, a list of `attacker`, `defender` and `multiplier`. A pair not listed is 1.
+
+### Area
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName` | text | Shown when the area is entered. |
+| `mapPath` | content path | Its tile map. |
+| `zones` | list of Zone | Its encounter zones. |
+
+A zone is `id`, `encounterRatePerStep` (0 to 1, the chance a step onto one of its tiles rolls the table) and `table`, a
+list of encounter entries. An entry is `kind`, `targetId`, `weight` (relative to the table's total) and, for `wild` and
+`collect`, `minLevel` and `maxLevel`. Kinds: `wild` (a battle with one wild definition at a level in the range, which
+can be caught), `collect` (the definition joins at once), `battle` (a Challenge id) and `dialog` (a Dialog id).
+
+### TileMap
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `rows` | list of text | One symbol per tile, row 0 at the north edge; a tile's column is its x and its row its z. |
+| `heights` | list of text | Optional. How high the ground stands, one character per tile like `rows`; below. Without it the map is flat. |
+| `legend` | list | What each symbol is: `symbol`, `kind`, the fields its kind needs, and how it looks (`piece`, `color`). |
+| `spawn` | `x`, `z` | Where a new game stands in its start area. |
+| `characters` | list | People (or monsters) standing on tiles; below. |
+| `signs` | list of `x`, `z`, `text` | What reading the sign on that tile shows. |
+| `buildings` | list | Houses raised over a rectangle of wall tiles: `x`, `z`, `width`, `depth`, `wallColor`, `roofColor` and `floors` [1], each floor with its own row of windows. A door is drawn wherever an exit tile is the doorstep just south of it. A building stands on the ground of its north-west tile. |
+| `groundColor` | hex RGB ["7FAF5F"] | The ground under tiles that don't colour their own. |
+| `indoors` | bool [false] | An interior. |
+| `look` | object | Optional. The area's light, sky and weather; below. Without it the area has the default daylight. |
+
+Legend kinds: `floor` (walkable), `wall`, `zone` (walkable, with `zoneId`), `gate` (blocks until `gateId` is opened) and
+`exit` (walkable; moves to `toAreaId` at `toX`, `toZ`). A symbol not in the legend, and anything off the map, is a wall.
+Any entry may also have `needs`: the id of a FieldSkill (below) the player must be able to use to walk on the tile,
+whatever its kind. Swimmable water is a `floor` with `piece` `water` that needs a swimming skill, water with encounters
+a `zone` with the same piece and need, and a dive spot an `exit` that needs a diving skill.
+A `zone` tile is drawn as tall grass unless it names a `piece`: then that piece is drawn instead, on the map's ground,
+so a cave floor (`bare`, nothing drawn), water or coral can roll encounters on every tile without grass in it.
+A `needs` of `bike` is one the game knows itself, not a FieldSkill: the tile can be walked only while riding the bike.
+A `piece` is one of `tree`, `pine`, `forest`, `bush`, `hedge`, `fence`, `water`, `wall`, `flowers`, `rock`, `lamp`,
+`bench`, `stall`, `sign`, `barrel`, `well`, `counter`, `shelf`, `table`, `bed`, `plant`, `rug`, `statue`, `snowpine`,
+`deadtree`, `autumntree`, `palm`, `boulder`, `cliff`, `ruin`, `torch`, `crystal`, `stalagmite`, `boat`, `reeds`, `wheat`,
+`mushroom`, `stairs`, `darkness` (a pitch-black block over a passage), `thornbush`, `waterfall`, `divespot`, `coral` and
+`bare` (nothing); `hedge`, `forest`, `wall`, `water`, `fence` and `cliff` are drawn as merged runs, so a long one costs a
+few shapes.
+
+Heights: each character of a `heights` row is the level of that tile's ground, `0` to `9`, then `a` to `z` (10 to 35),
+then `A` to `Z` (36 to 61). A level is a quarter of a metre. A step may climb or drop one level; a step onto or off a
+floor tile whose piece is `stairs` may climb or drop four, and a stairs tile is drawn as four steps climbing towards its
+higher neighbour, so it stands halfway up its flight. Anything steeper can't be walked, and a trainer can't see past it.
+Where open ground (floor, grass, an exit or a gate, not stairs or water) meets open ground one level higher, the
+lower tile's corners that touch it, side-on or diagonally, rise to meet it, so every corner where tiles meet has one
+height. Two corners up along one side make a slope, one or three a corner piece where a hillside bends, two opposite
+corners a pinch, and all four lift the tile a level. Someone standing on a slope stands halfway up it.
+Heights are the same across the world: the content check warns when an exit between two outdoor maps and the tile it
+lands on are more than a level apart.
+
+A `look` (`AreaLook`) holds, each optional with the default in brackets: `sky` ["9CC3E6"], `fogStart` [40] and `fogEnd`
+[110] (metres), `fogColor` [the sky], `heightFog` [0, off; up to about 1], `sunColor` ["FFE6BE"], `sunHeight` [1, high
+noon; 0.15 is a low evening sun], `skyAmbient` ["46566E"] and `groundAmbient` ["2A2418"], `exposure` [0.7],
+`saturation` [1.35], `tint` ["FFF6EC"], `vignette` [0.18], `weather` (`rain`, `snow`, `leaves`, `steam`, `dust`, `mist`
+or `motes`; none by default) with `weatherAmount` [0; 1 is a full shower], `wetness` [0], `dark` [false: a cave or a
+deep wood, with the sky's light turned down, no sun shadows and a point light at every torch, crystal and mushroom],
+`foliage` (leaf colours; the default greens if empty), `grass` (the tall grass's colour) and `water` ["3F7FC0"].
+
+A character is `id`, `displayName`, `x`, `z`, `color`, `accent`, `hair`, `facing` (`north`, `east`, `south`, `west`) and
+`dialogId`, plus any of:
+
+- `challengeId`, `sightRange` and `afterDialogId`: a trainer. They battle once, when talked to or when the player walks
+  into their line of sight, and say `afterDialogId` once beaten.
+- `route`: a loop of tiles they walk, waiting when someone is in the way.
+- `definitionId`: drawn as that definition instead of a person.
+- `hideFlag`: gone once the progress has this flag.
+
+A tile map may also have `pickups`: bags lying on the ground, each `id` (unique in the map), `x`, `z`, `itemId` and
+`count` [1]. Stepping onto one puts the items in the bag once and sets the flag `picked:<map>:<id>`.
+
+### MapExtras
+
+Things added to one tile map by a file of their own, so a generator can place them without rewriting the map:
+`mapPath` (the map), `pickups` (as above), `characters` (as above), and `ramps` and `ledges`, each a list of `x`, `z`.
+A ramp or a ledge turns that tile into floor that needs the bike, drawn as a ramp of boards or a raised ledge. The
+library folds them into the map when it is looked up.
+
+### WorldMap
+
+The field guide's journey map: `width` and `height` [2048, 1152] (the size of a background drawing for it), `townIcon`
+[""] (the icon a visited town is drawn with; "" draws a plain ring) and `places`, each an `areaId`, a `kind` ("town",
+"cave" or [route]) and an `x`, `y` in pixels from the top left. Every outdoor area is placed once; rooms and buildings
+aren't, and show as the town they open off. The routes between places come from the areas' exits.
+`tools/lay-out-world-map.py <pack>` writes a first layout from the exits (an exit on an area's north edge puts its
+neighbour to the north); after that the file is edited by hand, so rerunning it throws hand moves away. The German
+pack's first region has been moved by hand.
+
+### Challenge
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName` | text | The battle screen's title. |
+| `opponentName` | text | Who or what the player is up against. |
+| `ruleSetId` | text | The rule set that plays it. |
+| `parameters` | anything | Read only by that rule set. |
+| `badge` | text | Optional. The badge a win awards, such as a gym's. The game counts and lists the badges won. |
+
+`monster-battle` reads `opponents` (a list of `definitionId`, `level`), `reward` (coins for a win), `wild` and
+`lessonPages` (shown before the first turn).
+
+`sequence` builds an ordered answer piece by piece. It reads `rounds` (each `pieces`, in order, plus `meaning` and
+`why`), `joiner` [" "], `misses` [3], `rewardCoins` and `lessonPages`. Each turn shows the pieces still to place, at most
+six, in a random order; a wrong pick costs a miss and places the right piece.
+
+`sort` puts items into bins. It reads `bins` (at most six names), `items` (each `text`, `bin`, `meaning`, `why` and
+`kind`), `count` (how many of the items one play uses, picked at random), `misses` [3], `coinsPerItem`, `rewardCoins`,
+`lessonPages` and `sortsByMeaning` [false]. An item's `meaning` is shown only after the pick, right or wrong.
+A sort by meaning has bins for what the items mean, such as food or animals, so a player must be able to place every
+item from its meaning alone: the content check refuses an item with no `meaning`, one whose `kind` the pack's
+`meaningSortKinds` doesn't allow (unless `meaningSortAlsoAllowed` names it), one the pack lists in
+`meaningSortAmbiguous`, and one that goes in a different bin in another sort by meaning.
+
+### Gate
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName` | text | Its name. |
+| `requirement` | Requirement | What must hold before its challenge can start. |
+| `challengeId` | Challenge id | Winning it opens the gate. |
+| `unlocksAreaId` | Area id [""] | The area it opens the way to. |
+| `lockedDialogId` | Dialog id | Shown, followed by what is missing, while the requirement doesn't hold. |
+
+### FieldSkill
+
+Something the player can do out in the world once its requirement holds: cross water, light a dark passage, move a
+boulder, fly. Tiles name it in their legend's `needs`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName` | text | Its name, as the hints and messages show it. |
+| `use` | text ["cross"] | `cross`: tiles that need it can be walked on while the requirement holds. `clear`: they block until the player uses it on them with E, then they are gone for good (`cleared:<area>:<x>:<z>`). `travel`: no tiles; the field key (F) offers its `destinations`. |
+| `requirement` | Requirement | What must hold to use it; the missing lines show when the player can't. |
+| `blockedLine` | text | What the player is told on walking into, or looking at, a tile they can't pass yet. |
+| `usedLine` | text | The toast when it is used: on stepping onto its tiles, clearing one, or arriving somewhere. |
+| `removesPiece` | bool [false] | Once one of its tiles can be passed (cleared, or the requirement holds), its scenery piece isn't drawn. |
+| `ride` | bool [false] | On a tile that needs it, the player rides the first monster of their team instead of walking (swimming, diving). |
+| `destinations` | list | A travel skill's places: `areaId`, `displayName`, `x` and `z` (the map's spawn tile when below 0). Only areas the player has been to are offered. |
+
+### Requirement
+
+A tree. Every node has a `kind` and an optional `description`, the line the gate shows while that node doesn't hold.
+
+| `kind` | Fields | Holds when |
+| --- | --- | --- |
+| `all` | `children` | Every child holds. |
+| `any` | `children` | At least one child holds. |
+| `owns` | `definitionId` or `tag`, `atLeast` [1], optional `where` | At least `atLeast` distinct matching definitions are owned. |
+| `knows` | `tag` (an action type, or "" for any), `atLeast`, optional `where` | The team has learned at least `atLeast` distinct actions. |
+| `flag` | `flag` | The progress has the flag. |
+
+`where` is `number` and `atLeast`: only instances whose per-instance number of that name is at least that much count. For
+`knows` the number is per action, `<number>:<actionId>`; the German gym counts `mastery:<word>`, a word used right.
+
+### Dialog
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `speaker` | text | Shown above the text. |
+| `lines` | list of text | One page each. |
+| `effects` | list | Run in order once the last page closes. |
+| `onceFlag` | text [""] | Set after the effects run; once set, the dialog shows `repeatLines` and runs no effects. |
+| `repeatLines` | list of text | What it says after `onceFlag` is set. |
+
+Effects: `setFlag` (`flag`), `collect` (`definitionId`, `level`), `startChallenge` (`challengeId`), `heal` (the whole
+team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveCoins` (`count`),
+`shop` (`itemIds` for sale), `team` (swap who travels with the player) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
+
+### Introduction
+
+One idea the game teaches once, and what it opens. A pack with none plays with everything open.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `title` | text | The card's title, and its name in the toast. |
+| `order` | number | Introductions are read in this order; each is unique. |
+| `region` | number [1] | Where the pack means it to open, for the docs. |
+| `speaker` | text | Who says the card. |
+| `pages` | list of text | The card, one page each. |
+| `opens` | list of text | Keys: `question:<kind>` (a kind of move question), `shape:<name>` (a minigame round, item or question that names it) and `feature:<name>` (a screen feature such as `bonus-word`). |
+| `automatic` | yes or no [no] | Opens on its own when `opensWhen` holds, checked whenever the player is walking. Without it only an `introduce` effect opens it. |
+| `opensWhen` | requirement | As a gate's. |
+
+A key is closed while some introduction lists it and none listing it is open; a key nothing lists is open. Opening sets
+the flag `introduced:<id>`.
+
+## The rules contract
+
+A rule set is Nyx code that implements `RuleSet` (`rules/rule-set.nyx`) and is listed in `rules/rule-sets.nyx` under the
+id content names. It never draws anything and never touches the progress directly.
+
+| Call | Given | Returns |
+| --- | --- | --- |
+| `Id()` | | The id challenges name. |
+| `Begin(challenge, progress, library)` | The challenge, what the player owns, all the pack's content | A session. |
+| `AvailableActions(session)` | The session | This turn's choices, each an `id` and a `label`, and optionally a `tag` (a topic chip), a `note` (a small badge such as "Lv 2") and a `kind` ("back" for the way out of a submenu, which Esc presses; "bonus"; or "fight", "bag", "team" and "run" for a main menu's coloured buttons). Empty once finished. |
+| `Apply(session, choice, library)` | The session and one choice | An outcome. |
+
+A session (`BattleSession`, extended by the rule set with its own state) fills these for the battle screen: `title`,
+`opponentName`, `introPages`, `playerLine` and `opponentLine`, `playerHealth` and `opponentHealth` (0 to 1, for the
+bars), the health cards' parts (`playerCardName`, `playerCardBadge`, `playerCardTag` and `playerCardHealth`, the same for
+the opponent, `cardMeterLabel`, and `playerCardExperience`, 0 to 1 for the player's XP bar or below 0 for none; a rule set that leaves a card's name empty gets its line there, and a minigame can
+call `ShowTally` to count down what is left and the misses still allowed), `playerDefinitionId` and `opponentDefinitionId` (who stands in the arena), `prompt` and `promptDetail`,
+`expectedChoice` (the index of the best choice, or -1; only tests and the debug window read it), `finished` and `won`.
+
+A minigame with no fighting in it is played at the study table instead of the arena. `ShowTally` sets `scene` to
+"table" and fills the tally as numbers (`tallyDone`, `tallyTotal`, `tallyMissesLeft` and `tallyMissesAllowed`), which
+the table screen draws as pips. A rule set that builds something piece by piece fills `placedPieces` (the pieces put down
+this round) and `completedPieces` (a round just finished, shown in gold while its messages are read).
+
+An outcome lists `messages`, `updatedInstances` (the team's instances as the battle left them), `caught` (definitions to
+add at a level and health), `coinsDelta`, `itemChanges` (`itemId`, `delta`), `collectDefinitionIds`, `setFlags`,
+`finished`, `won` and `defeated` (the whole team fainted: the player wakes at the last place they healed). The game
+applies these to the progress, sets `won:<challenge>` on a win against a trainer, opens any gate whose challenge it
+was, and on the first win of a challenge with a `badge` says so in the battle text and with a toast back in the world.
+
+A move check (`rules/move-check.nyx`, listed in `rules/move-checks.nyx`) gives `monster-battle` a `MoveQuestion` before
+an action lands (`Attack`) and before the opponent's lands (`Defence`), a page explaining an action (`Lesson`) and a page
+for an evolution (`Evolved`). A right answer to `Attack` lands the action and adds 1 to the instance's
+`mastery:<actionId>`; a wrong one misses. A right answer to `Defence` halves the damage.
+
+Each `MoveQuestion` has a `tier` from 1. `Attack` is told the highest tier it may ask (`opened`: the higher of the
+monster's `stage` and the action's own level on that instance, 2 at a mastery of 3 and 3 at 8) and whether to ask the
+hardest it has (`hardest`, for the turn's featured action). A landed action does 30% more damage per tier above 1, half
+as much again when it was featured, and ×0.6 when it is the same action as the instance's last.
+
+## Progress and saves
+
+The game saves one JSON file per slot (`lexifera-<pack>.json`) holding a type name, a save format version (4) and the
+value. A save from a newer game, or from before version 2, starts a new game; versions 2 and 3 load, and after any
+load every owned monster counts as seen and caught and every word it has learned as met. The value is:
+
+| Field | Meaning |
+| --- | --- |
+| `saveFormatVersion` | The same number as the file's `formatVersion`, kept in the value too. |
+| `packId` | The pack it belongs to. A save is never loaded into another pack. |
+| `instances` | Each owned instance: `id`, `definitionId`, `level`, `experience`, `health`, `knownActionIds` (the up to four moves it fights with), `acquiredBy` and `numbers`. |
+| `party` | The instance ids that travel with the player, at most six. |
+| `coins`, `items` | Money and the bag. |
+| `flags` | Every flag set. |
+| `seen` | Definitions met. |
+| `caught` | Definitions ever owned, kept when one evolves. Missing before version 4. |
+| `seenWords` | Actions the player has met, each with the area it was first met in (`"essen": "feldweg"`, or `""` when that isn't known). Before version 4 it was a list of action ids, read with no area. |
+| `currentAreaId`, `tileX`, `tileZ` | Where the player stands. |
+| `healAreaId`, `healX`, `healZ` | Where the player wakes after losing. |
+| `unlockedAreaIds` | Areas opened by gates. |
+| `settings` | Text settings the player chose. |
+
+Content never writes a save. A save whose `packId` isn't the pack being played is ignored.
+
+## Fields a pack adds
+
+Any file may carry fields the contract doesn't name. They are baked with the rest, and the game keeps each file's whole
+value (`Definition.source`, `ContentLibrary.Raw`) so a rule set can read them. A pack's added fields, and what reads
+them, belong in the pack's own notes; the German pack's are in `german-pack-extensions.md`.
+
+When a field turns out to be needed by more than one pack, it moves into this contract. `description` on definitions and
+requirements, `expectedChoice` on sessions, the `library` argument to `Begin` and `Apply`, and later levels, learnsets,
+items, the type chart and the move check all moved in this way while the German pack was written.
+
+## What the contract leaves out on purpose
+
+- What any tag means, or what an action's own fields mean. Those belong to rule sets and move checks.
+- How a challenge is won. A rule set decides.
+- How things look beyond a few named shapes, pieces, colours and an optional mesh.
+- Anything about language, numbers of players or time.

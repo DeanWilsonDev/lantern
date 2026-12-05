@@ -41,4 +41,4 @@ if [[ "$old_bundle_found" == yes ]]; then
     echo "deck: removed the old collector-linux-x86_64 folder; the game is now ~/$deck_games_directory/lexifera-linux-x86_64/lexifera.sh"
     echo "deck: in Steam (Desktop Mode), remove the old collector.sh shortcut and add lexifera.sh as a Non-Steam Game (docs/steam-deck.md)"
 fi
-echo "deck: done; start Lexifera from the Steam library (saves are kept)"
+echo "deck: done; start Lexifera from the Steam library"
