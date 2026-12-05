@@ -4938,7 +4938,7 @@ one step per seven levels (`Growth:::SELF_BAND_LEVELS`), about as fast, and cove
 word scroll read by the Schatten collects one word from each topic in turn, the least collected topic first.
 
 **Why:** a stand-in so S1 plays fairly; slice S2 replaces it with a band per topic from the topic ranks (Dean,
-2026-12-05: ranks decide how hard the words of a topic can be).
+2026-12-05: ranks decide how hard the words of a topic can be). Superseded by D-465.
 
 ## D-453: Close friends and a partner teach the taboo fields, with a register on every word
 
@@ -5169,6 +5169,82 @@ that none is deleted.
 **Why:** the S4 engine slice needs something to show in place of a monster's name, and writing it as content first keeps
 that slice to code. Not reviewed by Dean: every name and description (all placeholder writing), and the pairing of
 lines to situations.
+## D-460: The Schatten goes into the memory vault
+
+Slice E1 of `games/lexifera/docs/technical-plan-schatten-and-sonder.md` (Track C). Dean (2026-12-05): the vault stays as
+the flashcard engine, but stops assuming a party of monsters now that the player is one Schatten. Story
+`e1-the-vault-without-monsters`.
+
+- **Memories stand at the player's level**: the self's level in a pack with a self, the party's average in a collector
+  pack (`MemoryVault.PlayerLevel`, debug `Vault/MemoryLevel`). A memory is still drawn as a pale definition of its
+  words' topic (the Leerstellen of S4 are the existing definitions), but never as the pack's self.
+- **The Schatten stands on the player's side** of a memory's battle (`memory-recall`): its name, `Lv` and figure in
+  place of "You" and an empty spot (debug `Battle/Player`, "name|badge|definition id"). A collector pack still shows
+  "You".
+- **Fokus stays the vault's own meter.** A wrong recall or parry costs Fokus, never the Schatten's Fassung, and the well
+  and the rest spring refill Fokus as before (card question q1).
+- Tests: `the-schatten-goes-into-the-vault-against-memories-at-its-level`; the vault's review, relearning, almost-right,
+  Fokus and save tests already played a Schatten (S1).
+
+**Why:** the vault reviews words in its own zone (D-414), so it neither wounds nor heals the Schatten for the main game;
+showing the Schatten makes it the player's own descent. Provisional, not reviewed by Dean: keeping Fokus apart from
+Fassung, and memories at the Schatten's level.
+
+## D-461: The German memory vault rewards without monsters
+
+Same story. A pack with a self catches nothing and takes no monster along.
+
+- **The German vault shop sells no monsters**: Laternchen, Sanduhrling, Kesseldrache and Uhrwerkdrache are gone from
+  its offers, leaving the Wortrolle, the Wortpaket and the three pieces of clothing. The `monster` offer kind stays in
+  the contract for collector packs, and `VaultShopMode` never lists one in a pack with a self.
+- **Stamp rewards give no nets**: 30 stamps give 2 Wortpakete instead of a Meisternetz, and 100 stamps give 5 instead of
+  a Sternennetz; the Goldbrezel at 7 stays. The Wortpaket is read to the Schatten (one word from each topic in turn,
+  D-447), and its description and the Wortrolle's say so.
+- **The content check** reports a vault monster offer, or a catch item as a chest item or stamp reward, in a pack with a
+  self.
+- Content comes from `collector/tools/german_vault_schatten.py` in the project files, run last by
+  `generate_german_pack.py` (after `german_wardrobe.py` and `german_schatten.py`); running it again changes nothing.
+- Test: `the-vault-shop-sells-for-keepsakes-and-a-monster-only-once` became
+  `the-vault-shop-sells-for-keepsakes-and-no-monsters-to-a-schatten`.
+
+**Why:** the plan's E1 drops the vault's monster rewards, and nets are no use without catching. Wortpakete grow the
+vocabulary without levels, so the vault still can't over-level the game (D-414). Provisional, not reviewed by Dean: the
+stamp rewards (card question q2), and that the shop has nothing in place of the monsters yet.
+
+
+## D-465: A self's band in each topic comes from the words of it mastered
+
+A self no longer has one band from its level (D-447). Its band in a topic is 1, and one step more at 20, 60, 140 and 260
+mastered words of that topic (`Growth:::SELF_BAND_STEPS`), up to band 5. Every collected word of any topic within that
+topic's band is the self's to use (`Progress.ShareLexicon`, `UsableWordsOfAnyTopic`), and a word scroll collects each
+topic's words up to that topic's band. The self keeps its band and its rank in each topic as numbers
+(`topicBand:<topic>`, `topicRank:<topic>`); its team page's "Topics" list (in place of "What it learns") shows each
+topic's rank, band, and words mastered, collected and in the lexicon. Topic ranks themselves are unchanged (one per 25
+mastered words, D-359).
+
+**Why:** Dean (2026-12-05): levels drive stats, topic ranks decide how hard the words of a topic the Schatten can take
+on. The steps aren't the 25-word ranks because Gesellschaft has 22 band-1 words and Gefühle 23, so a 25-word step would
+never open their band 2. Provisional, not reviewed by Dean: the step sizes.
+
+## D-466: A self fights with four words, and one more per milestone, from an ability list
+
+A self has four word slots and one more for each milestone passed, up to 16 (`Growth:::SlotsOf`, kept as its
+`wordSlots` number). Until the Shadow milestones exist, a milestone is a badge won. When it gains slots they fill with
+its words; after that the player chooses them on the team page as before. In battle, Fight shows a self's words as an
+ability list: one word to a line under a heading for each topic, scrolling, beside the message box with the focused
+word's detail (`battle-ability-panel.chaos`). The number keys still pick the first nine.
+
+**Why:** Dean (2026-12-05): word slots past four, shown in a Persona-like list, four plus one a milestone up to sixteen.
+
+## D-467: A self's stats are Fassung, Ausdruck, Verständnis and Tempo
+
+A self's summary names its stats Ausdruck (attack), Verständnis and Tempo (speed); health is Fassung (D-445).
+Verständnis is new: a definition's `understanding` attribute, growing an eighth a level like attack, and a word aimed at
+the self does 100 / (100 + Verständnis) of its damage. Monsters have none. A self's rank in a topic adds 2% a rank to
+its words of that topic (`Growth:::WordTopicBonus`), where a monster's rank in its own type raises all its words.
+
+**Why:** Dean (2026-12-05) agreed the stat names; with every topic its own, the topic bonus follows the word. Provisional,
+not reviewed by Dean: the Verständnis formula and the Schatten's base 6.
 
 
 
