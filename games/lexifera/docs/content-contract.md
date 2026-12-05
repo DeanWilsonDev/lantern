@@ -44,7 +44,7 @@ content/
     definitions/<id>.calamus  @type Definition
     actions/<id>.calamus      @type Action
     lexicon/<name>.calamus    @type Lexicon: many actions in one file
-    fields/<id>.calamus       @type FieldLexicon: a field's words, taught later by a person or an archetype (read by nothing yet)
+    fields/<id>.calamus       @type FieldLexicon: a field's words, taught by a vault archetype, or later by a person
     items/<id>.calamus        @type Item
     areas/<id>.calamus        @type Area
     maps/<id>.calamus         @type TileMap
@@ -152,8 +152,9 @@ what its learnset teaches.
 
 A field lexicon holds the words of one field that the ordinary lexicon leaves out: a specialist field a person teaches
 through Sonder, a close friend's or a partner's words, or the idioms and proverbs an archetype teaches in the vault's
-depths. Nothing reads it yet; the endgame's people and archetypes will. Its words are not actions or pool words, so
-they are never collected or asked until something teaches them.
+depths. The vault's archetypes read theirs: a field whose `teacher` is `archetype` has its words loaded as Actions too
+(in no pool), which its archetype teaches (MemoryVault `archetypes`). The people's fields are read by nothing yet. A
+field's words are never pool words, so they are never collected or asked until something teaches them.
 
 | Field | Kind | Meaning |
 | --- | --- | --- |
@@ -532,6 +533,7 @@ anywhere may lead to it (`toX` and `toZ` are ignored: the player always starts i
 | `wokeLine` | text | Shown on waking at the exit with no Fokus left. |
 | `chestItemIds` | list of Item ids | One is picked for each floor's chest. No catch item in a pack with a self. |
 | `stampRewards` | list of `stamps`, `itemId`, `count` | What reaching a stamp count gives. A stamp is given once a day, when no due word is left. No catch item in a pack with a self. |
+| `archetypes` | list of `id`, `displayName`, `fieldId`, `firstFloor` [3], `every` [3], `teaches` [6], `keepsakes` [40], `greeting` | Archetypes of the deeper floors. On floor `firstFloor` of a visit and every `every`th after it, while the FieldLexicon `fieldId` (its `teacher` "archetype") has phrases the player hasn't collected, the archetype stands by the stairs with the next `teaches`; its battle (`memory-recall` with `teaching`) shows them and asks them back, and beaten it pays `keepsakes` and the player keeps them. |
 | `looks` | list | A floor's look by the topic most of its words belong to: `topic`, `wallColor`, `floorColor`, `decoration` (a piece), `decorationColor`, `rugColor` and `look` (an AreaLook). |
 | `defaultLook` | as one of `looks` | The look for a topic `looks` doesn't name. |
 | `lights` | list of `piece`, `pieceColor`, `tint`, `exposure` | One is picked for each floor: the light piece and how it changes the look. |
