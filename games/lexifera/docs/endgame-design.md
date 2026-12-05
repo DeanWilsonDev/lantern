@@ -288,7 +288,7 @@ reviews forward, because reviewing early weakens the spacing.
 | A memory monster beaten | Keepsakes: 10 plus 4 per band of its words |
 | A chest | A Wortrolle of a topic with due words, an item, or a Fachbuch page (once a legendary is caught) |
 | Every due word of the visit passed | A stamp on the Gedächtniskalender, shown in the field guide |
-| Stamps | 7 give a Goldbrezel, 30 a Meisternetz, 100 a Sternennetz. Missing a day never takes stamps away. |
+| Stamps | 7 give a Goldbrezel, 30 two Wortpakete, 100 five Wortpakete (nets until E1, D-459). Missing a day never takes stamps away. |
 
 The stamp calendar never punishes missed days, so the vault rewards coming back without making a skipped day hurt.
 

@@ -4939,3 +4939,45 @@ word scroll read by the Schatten collects one word from each topic in turn, the 
 
 **Why:** a stand-in so S1 plays fairly; slice S2 replaces it with a band per topic from the topic ranks (Dean,
 2026-12-05: ranks decide how hard the words of a topic can be).
+
+## D-458: The Schatten goes into the memory vault
+
+Slice E1 of `games/lexifera/docs/technical-plan-schatten-and-sonder.md` (Track C). Dean (2026-12-05): the vault stays as
+the flashcard engine, but stops assuming a party of monsters now that the player is one Schatten. Story
+`e1-the-vault-without-monsters`.
+
+- **Memories stand at the player's level**: the self's level in a pack with a self, the party's average in a collector
+  pack (`MemoryVault.PlayerLevel`, debug `Vault/MemoryLevel`). A memory is still drawn as a pale definition of its
+  words' topic (the Leerstellen of S4 are the existing definitions), but never as the pack's self.
+- **The Schatten stands on the player's side** of a memory's battle (`memory-recall`): its name, `Lv` and figure in
+  place of "You" and an empty spot (debug `Battle/Player`, "name|badge|definition id"). A collector pack still shows
+  "You".
+- **Fokus stays the vault's own meter.** A wrong recall or parry costs Fokus, never the Schatten's Fassung, and the well
+  and the rest spring refill Fokus as before (card question q1).
+- Tests: `the-schatten-goes-into-the-vault-against-memories-at-its-level`; the vault's review, relearning, almost-right,
+  Fokus and save tests already played a Schatten (S1).
+
+**Why:** the vault reviews words in its own zone (D-414), so it neither wounds nor heals the Schatten for the main game;
+showing the Schatten makes it the player's own descent. Provisional, not reviewed by Dean: keeping Fokus apart from
+Fassung, and memories at the Schatten's level.
+
+## D-459: The German memory vault rewards without monsters
+
+Same story. A pack with a self catches nothing and takes no monster along.
+
+- **The German vault shop sells no monsters**: Laternchen, Sanduhrling, Kesseldrache and Uhrwerkdrache are gone from
+  its offers, leaving the Wortrolle, the Wortpaket and the three pieces of clothing. The `monster` offer kind stays in
+  the contract for collector packs, and `VaultShopMode` never lists one in a pack with a self.
+- **Stamp rewards give no nets**: 30 stamps give 2 Wortpakete instead of a Meisternetz, and 100 stamps give 5 instead of
+  a Sternennetz; the Goldbrezel at 7 stays. The Wortpaket is read to the Schatten (one word from each topic in turn,
+  D-447), and its description and the Wortrolle's say so.
+- **The content check** reports a vault monster offer, or a catch item as a chest item or stamp reward, in a pack with a
+  self.
+- Content comes from `collector/tools/german_vault_schatten.py` in the project files, run last by
+  `generate_german_pack.py` (after `german_wardrobe.py` and `german_schatten.py`); running it again changes nothing.
+- Test: `the-vault-shop-sells-for-keepsakes-and-a-monster-only-once` became
+  `the-vault-shop-sells-for-keepsakes-and-no-monsters-to-a-schatten`.
+
+**Why:** the plan's E1 drops the vault's monster rewards, and nets are no use without catching. Wortpakete grow the
+vocabulary without levels, so the vault still can't over-level the game (D-414). Provisional, not reviewed by Dean: the
+stamp rewards (card question q2), and that the shop has nothing in place of the monsters yet.
