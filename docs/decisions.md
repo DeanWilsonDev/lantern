@@ -4480,3 +4480,30 @@ of clothing, and 34 menu, map and key drawings. Task `every-bag-item-has-its-own
 
 **Why:** every net, food and scroll looked the same as the others in its pocket. Not reviewed by Dean: the map's mark
 sizes, the pin's place, and key caps mixing drawings with boxed names.
+
+## D-424: Grammar that came too late is taught in regions 4 to 6
+
+The 2026-12-05 audit of the German pack found grammar a usual course teaches by B1 arriving late or never: the full
+Präteritum only in Sternheim's museum, indirect questions only in Sternheim, temporal clauses with no lesson, zu +
+infinitive only as um ... zu, the order of time, manner and place only in region 10, and no n-Deklination. Dean asked
+(2026-12-05) for the gaps to be fixed. Story `lessons-for-the-late-grammar-in-regions-4-to-6`.
+
+- Region 4 (A2.2), Möwenhafen's school: Herr Ordnung's lesson on wann – warum – wie – wo, and Schüler Paul's six
+  sentences to build in that order. Explained in English, as region 4's lessons are.
+- Region 5 (B1.1), Weisenburg's school: Herr Damals (regular, irregular, mixed and modal Präteritum forms), Herr Versuch
+  (zu + infinitive after verbs and phrases, where it is left out, and separable verbs) and Frau Kunde (the
+  n-Deklination, with Herr → Herrn and Name → Namens). In the library, Märchenerzähler Jakob's fairy tale in six
+  Präteritum sentences.
+- Region 6 (B1.2), Hammerstadt's school: Frau Sobald (als, wenn, bevor, nachdem, während, seit, bis, sobald, and wann as
+  a question word), Herr Ob (indirect questions with ob and question words) and Frau Lass (lassen in its meanings, and
+  werden as a verb of its own). In the Werkhalle, Vorarbeiterin Greta's five sentences with temporal clauses.
+- Every lesson has twelve gap-fill questions with four written choices and a grammar tag of its own, so the choice
+  padder adds nothing to them. German with English in brackets, as in regions 5 and 6.
+- New people stand on the free side spots of the existing rooms; no map is redrawn and no id changes, so old saves load.
+  Sternheim's Präteritum and indirect-question lessons stay as later reviews.
+- Written by `german_grammar_gaps.py` in the project files' `collector/tools`, hooked into `german_maps.all_maps` after
+  `german_density`.
+
+**Why:** these are A2 and B1 topics, and the late regions' German leans on them (every story and newspaper is in the
+Präteritum). Not reviewed by Dean: which region each topic sits in, the teachers' names, and leaving Präteritum forms off
+lexicon verbs, which would need a new pack field (left on the feature).
