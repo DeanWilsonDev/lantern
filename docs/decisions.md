@@ -4325,3 +4325,21 @@ article, and in a sentence that wants the accusative or dative, the article in t
 
 **Why:** recall is the bigger learning gain, and an almost-right answer is a spelling or gender slip worth showing, not
 a lapse. Not reviewed by Dean: the near-miss rules, and that meaning parries stay picked.
+
+## D-416: The memory vault pays keepsakes, spent at its own shop
+
+Dean (2026-12-05): the vault earns its own currency, and a shop there sells unique clothing, word packs and some
+late-game monsters that start at level 1, fairly expensive. Story `the-vault-pays-its-own-currency-and-has-its-own-shop`.
+
+- A memory pays keepsakes (`BattleOutcome.keepsakesDelta`, `Progress.keepsakes`, saved from format version 7), never
+  coins: `MemoryVaultSettings.keepsakesPerMemory` and `keepsakesPerBand` replace the coin fields, at the same amounts.
+- The vault's first room has a shopkeeper (`shopkeeper`, "Die Archivarin", on the room's first memory spot); talking to
+  them says `shopLine` and opens `VaultShopMode` (dialog effect "vaultShop"), which sells `offers` for keepsakes.
+- German offers: Wortrolle 80, Wortpaket 200 (a new item: eight words of a monster's topic), and Laternchen and
+  Sanduhrling (1500), Kesseldrache (2500) and Uhrwerkdrache (3500) at level 1, monsters first met at level 70 or later.
+  A monster can be bought once (flag `vault-bought:<id>`). A floor of due words pays about 100 to 150.
+- Test: `the-vault-shop-sells-for-keepsakes-and-a-monster-only-once`; `a-due-word-landed-in-the-vault-passes-its-review`
+  checks keepsakes are paid and coins aren't.
+
+**Why:** the vault rewards coming back without feeding coins or levels into the main game. Not reviewed by Dean: the
+currency's name, the prices, which monsters, and clothing waiting for the customisation epic.
