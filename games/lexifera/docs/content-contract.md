@@ -272,10 +272,11 @@ pack's first region has been moved by hand.
 | `badge` | text | Optional. The badge a win awards, such as a gym's. The game counts and lists the badges won. |
 
 `monster-battle` reads `opponents` (a list of `definitionId`, `level`), `reward` (coins for a win), `wild` and
-`lessonPages` (shown before the first turn). With `memory` [false] the battle is a memory's from the memory vault (below):
-each opponent's `words` (action ids) are lent to the player's monster for the battle, listed first under Fight as
-review words; a lent word landed takes the memory's share of its health and passes the word's review, a lent word
-missed fails it, and the player's own moves do no damage. A memory can't be caught, and winning sets no flag.
+`lessonPages` (shown before the first turn).
+
+`memory-recall` is the memory vault's battle (below): the player alone against one memory, typing its words. It reads
+`opponents` (one `definitionId` and its `words`), `keepsakes` and `currencyName` (what clearing it pays) and
+`fokusMaximum`. Winning sets no flag.
 
 `sequence` builds an ordered answer piece by piece. It reads `rounds` (each `pieces`, in order, plus `meaning` and
 `why`), `joiner` [" "], `misses` [3], `rewardCoins` and `lessonPages`. Each turn shows the pieces still to place, at most
@@ -380,7 +381,7 @@ anywhere may lead to it (`toX` and `toZ` are ignored: the player always starts i
 | `currencyName` | text ["keepsakes"] | What the vault's currency is called. |
 | `shopkeeper`, `shopLine` | text | Who keeps the shop in the vault's first room (none when empty), and what they say before it opens. |
 | `offers` | list of `kind`, `id`, `level`, `price` | What the shop sells for keepsakes: an Item (`kind` "item") or a Definition joining at `level` (`kind` "monster"), which can be bought once. |
-| `ruleSetId` | text | The rule set a memory's battle uses: `memory-recall` (the player alone, recalling the words). Empty uses the pack's battle rule set. |
+| `ruleSetId` | text ["memory-recall"] | The rule set a memory's battle uses: `memory-recall`, the player alone, recalling the words. |
 | `fokus` | number [10] | The player's Fokus on entering: a wrong answer costs one, the well and spring refill it, and at none the player wakes at the exit. |
 | `wokeLine` | text | Shown on waking at the exit with no Fokus left. |
 | `chestItemIds` | list of Item ids | One is picked for each floor's chest. |

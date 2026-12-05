@@ -4343,3 +4343,18 @@ late-game monsters that start at level 1, fairly expensive. Story `the-vault-pay
 
 **Why:** the vault rewards coming back without feeding coins or levels into the main game. Not reviewed by Dean: the
 currency's name, the prices, which monsters, and clothing waiting for the customisation epic.
+
+## D-417: A memory regains its colour a strand at a time, and the old memory path goes
+
+Stories `memories-fade-in-strands-one-per-word` and the cleanup D-414 left open.
+
+- `BattleSession.opponentRemembered` becomes `opponentFade` (0 to 1, `Figures:::Faded`). `memory-recall` draws a memory
+  `REMEMBERED_FADE` times the share of its words still waiting, so it gets its colour back with each word recalled and
+  is whole when cleared; its card reads "1 of 3 strands back".
+- `monster-battle` no longer has a memory path (lent words, `memory` parameters, `Fighter.memoryWords`): the vault
+  only plays `memory-recall`, now the default `MemoryVault.ruleSetId`, and `MemoryVault.Enter`/`Descend` no longer take
+  the pack's battle rule set.
+- The content check covers the vault shop's offers (an item or a monster that exists, with a price) and its rule set.
+
+**Why:** the strands make progress through a memory visible in the scene, not only on the card; the dead path could
+only mislead. Not reviewed by Dean: the fade curve.
