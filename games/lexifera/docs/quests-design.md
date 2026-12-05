@@ -195,7 +195,8 @@ Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tut
 - **Practice.** `pack-rules/german/word-practice.nyx` asks quick questions about the job's words (meaning, which German
   word, and the article once articles are taught), unmastered words first. A right answer lands its word, through the new
   `BattleOutcome.landedWords`, so it counts toward mastery like a landing in battle. Jobs use 2 landings a right answer;
-  Dean agreed to that (2026-12-05); whether lexicon words master at fewer landings is still open.
+  Dean agreed to that (2026-12-05). Lexicon words master at 5 landings (Dean, 2026-12-05), and the pause list's
+  Mastery line turns that between 3 and 10; learnset words stay at 8 (D-425).
 - **Words come back in battle.** A trainer's or wild monster puts up to two of the player's collected words of its
   topic and band among its moves, due ones first, once bonus words are taught. Understanding one when it is used on
   the player lands it once, as using it would (Dean, 2026-12-05), so job words are practised in ordinary battles too.
@@ -203,6 +204,16 @@ Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tut
   review on the memory vault's floors (D-412). Before that, a practice floor (one with nothing due) takes the unmastered
   words of jobs taken and not finished first, so the vault helps finish a job (D-413). Defending against a memory's
   word lands nothing there: a vault review is passed or failed only by using the word.
+- **Jobs that must be solved (D-424).** A job can carry `tasks`: questions about its `reading` (a menu, a timetable, a
+  letter, a newspaper page) that its practice asks first, their choices mixed. Answering every one right sets
+  `job:solved:<id>`, and a job with tasks pays only once it is solved. A job with `solvedInWorld` is a trail: its reading
+  points to someone in the world, and a dialog of theirs sets the flag when the player finds them. The board shows the
+  job as `kind: title`, offers Read it, and says what is still missing. These are the late game's way-finding: nothing
+  marks the place, only the German.
+- **Late boards.** Gastheim (region 9) has eight jobs and 213 words: the menu, a recipe-book riddle, the platform change,
+  a traveller to find in the Kastanienhain, the chestnut festival for Lena Feder of the Sternheimer Rundschau, a
+  complaint letter, the spice rack and the railway embankment. Rewards are unique: a white chef's apron, a blue
+  conductor's cap, and keepsakes (a return ticket, a postcard, a press card) in a new Keepsakes pocket of the bag.
 - **Content check.** Every board has jobs and a dialog that opens it, every job has a title and words, its pay share is in
   (0, 1], its rule set and reward items exist, and no word is unknown, above the board's band or in two jobs.
 
@@ -211,10 +222,13 @@ Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tut
 Jobs are not written by hand one by one. `collector/tools/german_jobs.py` in project files is the spine:
 
 - `KINDS` maps each quest kind to a template that fills in everything a kind shares: the note's shape, the pay share,
-  the practice, the rewards from the board's rates and the order each job opens in. Only `word-stack` exists so far;
-  each later kind (errand, reading-to-navigate, naming the world) adds a template there.
-- `BOARDS` holds each town's keeper, band, pay and reward items. Later boards live in `german_job_boards_more.py`
-  beside it, and the script writes every board in region order.
+  the practice, the rewards from the board's rates and the order each job opens in. The late kinds live in
+  `german_quest_kinds.py` beside it: `raetsel`, `fahrplan`, `reportage`, `brief`, `spur`, `debatte`, `theater` and
+  `aushang`. Late words are picked by `german_job_words_late.py`: each quest names a few anchor words and its topics, the
+  rest are filled by frequency from the lexicon words no other job uses, and the pick is frozen in
+  `german_job_words_late.json` (delete a quest's entry to pick again).
+- `BOARDS` holds each town's keeper, band, pay and reward items. Later boards live in `german_job_boards_more.py`,
+  `german_job_boards_middle.py` and `german_job_boards_late.py` beside it, and the script writes every board in region order.
 - Each quest is a short entry: its kind, title, giver, words and its three story beats. Anything else a quest sets
   overrides the template (`apply_overrides`), which is where hand tweaks go to make a quest unique.
 - Run it from the lantern checkout's root, as `python3 /mnt/project-files/collector/tools/german_jobs.py games/lexifera/content/packs/german`
@@ -224,8 +238,8 @@ Jobs are not written by hand one by one. `collector/tools/german_jobs.py` in pro
 
 - **Decided (Dean, 2026-12-05):** a word-stack job pays out in full once about two thirds of its words are mastered, and
   gives a separate mastered reward when all of them are, so players keep going to 100%.
-- **Decided (Dean, 2026-12-05):** a right answer in a job's practice counts double. Still open: should lexicon words
-  master at 5 landings instead of 8 (about 52,500 answers, roughly 115 hours across the game and its post-game)?
+- **Decided (Dean, 2026-12-05):** a right answer in a job's practice counts double, and lexicon words master at 5
+  landings, with a setting to turn it up or down.
 - Can quests be failed? Recommended: early quests never; from region 5 a quest with choices can end badly but can be
   tried again another way.
 - Should the clothing system come before or with the first quests? Recommended: quests first with other rewards, clothing
