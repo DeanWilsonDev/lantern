@@ -374,16 +374,19 @@ anywhere may lead to it (`toX` and `toZ` are ignored: the player always starts i
 | `exitAreaId`, `exitX`, `exitZ` | Area id, tiles | Where the way out of the first room leads. |
 | `wordsPerFloor` | number [24] | How many due words one floor takes. |
 | `wordsPerMemory`, `memoriesPerRoom` | number [3], [3] | The most words one memory holds, and the most memories in one room. |
-| `restEvery` | number [3] | Every this many floors, one room is a rest room with a spring that heals the team. |
+| `restEvery` | number [3] | Every this many floors, one room is a rest room with a spring that refills the player's Fokus. |
 | `paidPracticeFloors` | number [3] | Practice floors (no word due) a real day pays coins for, at half. Later ones pay none. |
 | `coinsPerMemory`, `coinsPerBand` | number | A memory's coins: the first, plus the second for each band of its words. |
+| `ruleSetId` | text | The rule set a memory's battle uses: `memory-recall` (the player alone, recalling the words). Empty uses the pack's battle rule set. |
+| `fokus` | number [10] | The player's Fokus on entering: a wrong answer costs one, the well and spring refill it, and at none the player wakes at the exit. |
+| `wokeLine` | text | Shown on waking at the exit with no Fokus left. |
 | `chestItemIds` | list of Item ids | One is picked for each floor's chest. |
 | `stampRewards` | list of `stamps`, `itemId`, `count` | What reaching a stamp count gives. A stamp is given once a day, when no due word is left. |
 | `looks` | list | A floor's look by the topic most of its words belong to: `topic`, `wallColor`, `floorColor`, `decoration` (a piece), `decorationColor`, `rugColor` and `look` (an AreaLook). |
 | `defaultLook` | as one of `looks` | The look for a topic `looks` doesn't name. |
 | `lights` | list of `piece`, `pieceColor`, `tint`, `exposure` | One is picked for each floor: the light piece and how it changes the look. |
 | `entryLine`, `practiceLine`, `tomorrowLine` | text | Shown on arriving on a floor (`{floor}`, `{words}`), on a practice floor, and how many words are due tomorrow (`{count}`). |
-| `wellLine`, `wellUsedLine`, `restLine`, `stampLine` | text | The first room's well (once a visit), once used, the rest room's spring, and a new stamp (`{stamps}`). |
+| `wellLine`, `wellUsedLine`, `restLine`, `stampLine` | text | The first room's well (refills Fokus once a visit), once used, the rest room's spring, and a new stamp (`{stamps}`). |
 
 ### RoomTemplate
 
