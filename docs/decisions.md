@@ -4578,6 +4578,38 @@ example. Feature `example-sentences-for-the-most-common-lexicon-words`, stories
 sentence, ties it to use. Not reviewed by Dean: the sentences themselves (a sample is in the PR), the frequency bands,
 and the wrong choices coming from other words' gaps, which don't always fit the sentence's grammar.
 
+## D-430: Regions 5 to 8 get two boards a town, and help fades region by region
+
+Dean (2026-12-05) asked for the audit's learning gaps to be closed. Regions 5 to 8 had about 45 activities each and no
+jobs, so each town gets two notice boards of seven jobs: the Schwarzes Brett outside and one in a building that fits the
+town (Weisenburg's library, Hammerstadt's Werkhalle, Kelterburg's Weinkeller, Leuchtenburg's lighthouse). That is 56
+jobs and 820 words, about 200 a region, common words first.
+
+- Kinds mix: word stacks, and jobs with a reading and questions (D-424): Besorgung (an errand list), Fundbüro (lost and
+  found), Schicht (a shift's orders), Rezept, Dolmetschen (between a tourist and a local), Fahrplan, Brief and Aushang.
+- Help fades: region 5 glosses every line in English; region 6 keeps English only in the givers' story lines; regions 7
+  and 8 are German only, and a question's line under it and its explanation say hard words in simpler German.
+- Stories cross towns: Lina writes once a region as the player's pen pal; Jonas, the apprentice from Uhrenberg, builds
+  Kelterburg's festival tent; Anton and Greta's 1925 love letter in Weisenburg's library turns up again on a wine label
+  and in the lighthouse logbook; Kalle and Oma Hilde finally meet at Leuchtenburg's lighthouse.
+- Rewards: 18 keepsakes (postcards, a pocket watch, recipe cards, a ferry ticket, amber, a message in a bottle) and six
+  new garments (scholar's scarf, mountain boots, bobble hat, work jacket, sailor's jumper, captain's cap). The three
+  festival garments that were waiting for a quest (Lederhose, red skirt, green Trachtenhut) are Kelterburg's.
+- Bands: regions 5 and 6 use words up to band 3, regions 7 and 8 up to band 4.
+
+**Why:** the lexicon is about 10,500 words but a run practised about 1,300; the middle regions are where vocabulary has to
+grow from A2 toward B2. Not reviewed by Dean: the texts, the pay (320 to 520 coins) and which garments go where.
+
+## D-431: The middle and late boards split the lexicon by level
+
+The regions 5 to 8 boards and the regions 9 to 12 boards are written by two generators
+(`german_job_boards_middle.py`, `german_job_boards_late.py`, beside `german_jobs.py`). So that no word is in two jobs:
+levels 1 to 3 of every topic go to the middle boards first, and the late boards take what they leave; level 4 of Arbeit,
+Menschen, Natur, Gefühle, Tiere and Freizeit is the middle boards'; the rest of level 4 and all of level 5 are the late
+boards'. The late generator reads the middle file and drops any word it uses.
+
+**Why:** two threads wrote the boards at once, and the content check refuses a word in two jobs. Not reviewed by Dean.
+
 ## D-432: Paulina's letters are jobs on the next badge town's board
 
 The pen pal from the quest plan is Paulina from Sternheim. After each badge a letter from her is posted on the board of
@@ -4594,3 +4626,55 @@ are posted on. The last letter's mastered reward is a keepsake, Paulina's bundle
 **Why:** a letter that arrives after every badge, harder each time, shows the player how far they have come, and a board
 is where the player already looks for work. Not reviewed by Dean: the letters' boards, that letter 1 is held to band 2,
 and that the replies are the job's practice rather than a written answer.
+
+## D-429: Regions 5 to 12 get as much to do as their German needs, and region 12's own areas teach
+
+The 2026-12-05 content audit counted about 70 activities in each of regions 1 to 4, about 45 in regions 5 to 8 and
+about 35 in regions 9 to 11, and no lessons in region 12's Zeitenweg, Kanalviertel and Katakomben (their lessons were
+all in Sternheim). `german_extras` skips German-only maps, so regions 9 to 12 had no route trainers, word quizzes,
+sorts or sparring at all. Feature `fill-out-regions-9-to-12` (now "Fill out regions 5 to 12"), stories
+`lessons-in-region-12-s-own-areas`, `more-trainers-sparring-word-quizzes-and-sorts-in-regions-5-to-12` and
+`sentence-tables-in-the-late-caves`.
+
+- The generator's new `german_late_content.py` (project files, run by `german_maps.all_maps()` after
+  `german_density`) adds, in each region's own language (German with English glosses in regions 5 and 6, German only
+  from region 7): two route trainers on every outdoor area with wild monsters in regions 5 to 8 and three in regions 9
+  to 12; two trainers and a sentence table in every cave, placed in front of its dark tiles so the darkness still
+  hides only the cave's master; two sparring partners in every inn; a word quiz on lexicon words of the area's monster
+  topics at the region's word levels (bands 2 to 3 in regions 5 and 6, 3 to 4 in 7 and 8, 4 to 5 from 9) on every
+  outdoor area with wild monsters, with a meaning sort beside it from region 9; and an article sort on lexicon nouns
+  in every town.
+- Region 12's own areas get five C2.2 lessons and a sentence table on them: claims with sollen and wollen (with laut
+  and zufolge), conditions without wenn, word building, the old Konjunktiv II forms (käme, gäbe, stünde, hülfe) and zu
+  with the past infinitive (plus sein and haben with zu).
+- In all: 72 trainer battles, 16 word quizzes, 16 sorts, 5 lessons and 9 sentence tables. Regions 9 to 11 go from about
+  35 activities each to 51, and regions 5 to 8 from about 45 to 55 to 62.
+- Every person and challenge is new, with a new id; nothing existing changes except where the generator moves
+  bushes, boulders and items lying about to make room. Old saves load.
+
+**Why:** each region is half a CEFR level, and the step from B1 to C2 is bigger than from A1 to A2, so the late game
+should not be the thinnest part. Not reviewed by Dean: the counts per area, the word levels the quizzes draw from, and
+the region 12 topics. The grammar the audit found late in regions 4 to 6 is a separate change.
+
+## D-433: Every lexicon word has a job, and mastering a topic pays at each quarter
+
+Dean (2026-12-05): a player should be able to master the whole lexicon, about 10,500 words, and it should be rewarding.
+
+- **Wörterbuch jobs.** After the last badge (`won:gym-vesper`) every town board posts jobs for Das Große Sternheimer
+  Wörterbuch, from the lexicon words no other job uses (about 8,400). Each topic belongs to the town that fits it
+  (Kleidung and Zuhause in Nadelstadt, Zeit in Uhrenberg, Essen in Gastheim, Wissen and Stadt in Sternheim, ...). A
+  stack is about 30 words, common words first (the frequency list), and a town's topics take turns, so its board's six
+  shown jobs mix them. Jobs are generated (`collector/tools/german_lexicon_rest.py`) and their stacks frozen, so they
+  don't move when other boards change.
+- **Milestones.** A pack type `Milestone` (topic, share, lines, title, reward) and the flag `milestone:<id>`. A word
+  counts once its landings reached mastery, so a review coming due doesn't take a milestone back. Back in the world, a
+  milestone reached is announced in a dialog and paid: 25% coins and Goldbrezeln, 50% a Meisternetz, 75% a keepsake
+  page of the dictionary, 100% a piece of clothing and a title ("Meisterbrief: Tiere"). The whole lexicon has its own
+  four, the last a Sternenmantel and the title "Großer Meisterbrief des Wortschatzes"; its flag
+  (`milestone:lexikon-100`) is what the word-building mythic can wait for.
+- The player card shows how much of the lexicon is mastered and the best title earned (the whole lexicon's before a
+  topic's).
+
+**Why:** with every word in some job and a reward at each quarter of a topic, the whole lexicon is always in reach and
+progress shows. Not reviewed by Dean: the town for each topic, stacks of 30, the rewards and the titles, and that the
+Wörterbuch jobs wait for the last badge.

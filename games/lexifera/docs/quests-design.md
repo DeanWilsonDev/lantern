@@ -210,6 +210,13 @@ Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tut
   points to someone in the world, and a dialog of theirs sets the flag when the player finds them. The board shows the
   job as `kind: title`, offers Read it, and says what is still missing. These are the late game's way-finding: nothing
   marks the place, only the German.
+- **Middle boards (D-430).** Regions 5 to 8 have two boards a town, 56 jobs and 820 words: Weisenburg and its library,
+  Hammerstadt and its Werkhalle, Kelterburg and its Weinkeller, Leuchtenburg and its lighthouse. Most jobs have a reading
+  and questions (an errand list, lost property, a shift, a recipe, interpreting, a timetable, a letter, a notice). Help
+  fades: region 5 glosses every line, region 6 only the stories, regions 7 and 8 are German only and explain in simpler
+  German. Lina writes once a region; Anton and Greta's 1925 letter, Jonas's apprenticeship and Kalle and Oma Hilde's
+  story run across the towns. Rewards are keepsakes and clothing. The middle and late boards split the lexicon by
+  level (D-431).
 - **Late boards.** Every late board has eight jobs of about 200 words, in German only, and its stories run on from town
   to town: Lena Feder of the Sternheimer Rundschau reports in each one, and Ida the waitress from Gastheim moves to
   Heilbrunn to train as a nurse.
@@ -234,6 +241,11 @@ Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tut
     cutting, Ida's spare key, a ballot, a copy of the 1848 minutes) in a new Keepsakes pocket of the bag.
   - Their words never repeat a middle board's: levels 1 to 3 go to the regions 5 to 8 boards first, and the late
     generator picks its fill again when one of its frozen stacks shares a word with them.
+- **Learning every word (D-433).** After the last badge every town board posts Wörterbuch jobs from the lexicon words no
+  other job uses, about 8,400 in 280 jobs of about 30, each topic on the board of the town that fits it, common words
+  first. Milestones at 25, 50, 75 and 100% of each topic and of the whole lexicon are announced when the player is back
+  in the world: coins, nets, a dictionary page, then a piece of clothing and a title. The player card shows the lexicon
+  mastered and the title. The generator is `collector/tools/german_lexicon_rest.py`.
 - **Content check.** Every board has jobs and a dialog that opens it, every job has a title and words, its pay share is in
   (0, 1], its rule set and reward items exist, and no word is unknown, above the board's band or in two jobs.
 
