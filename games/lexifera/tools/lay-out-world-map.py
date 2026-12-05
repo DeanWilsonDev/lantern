@@ -21,6 +21,9 @@ CAVE_WORDS = ("hoehle", "grotte", "gewoelbe", "stollen", "tunnel", "katakomben")
 EDGE_DIRECTIONS = {"north": (0, -1), "south": (0, 1), "west": (-1, 0), "east": (1, 0)}
 INNER_EXIT_DIRECTION = (0.7, 0.7)
 TOWN_ICON = "german/stadt"
+ROUTE_ICON = "map-route"
+CAVE_ICON = "map-cave"
+PIN_ICON = "map-you"
 
 script_folder = os.path.dirname(os.path.abspath(__file__))
 pack_id = sys.argv[1] if len(sys.argv) > 1 else "german"
@@ -179,7 +182,7 @@ def place_kind(area_id, areas):
 
 
 def world_map_text(placements, areas):
-    lines = ["@version 1", "@type WorldMap", "", f"* width : {MAP_WIDTH}", f"* height : {MAP_HEIGHT}", f'* townIcon : "{TOWN_ICON}"', "* places:"]
+    lines = ["@version 1", "@type WorldMap", "", f"* width : {MAP_WIDTH}", f"* height : {MAP_HEIGHT}", f'* townIcon : "{TOWN_ICON}"', f'* routeIcon : "{ROUTE_ICON}"', f'* caveIcon : "{CAVE_ICON}"', f'* pinIcon : "{PIN_ICON}"', "* places:"]
     for area_id in sorted(placements):
         x, y = placements[area_id]
         lines += ["*   -", f'*     areaId : "{area_id}"', f'*     kind : "{place_kind(area_id, areas)}"', f"*     x : {x}", f"*     y : {y}"]

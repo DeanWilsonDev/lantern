@@ -164,6 +164,7 @@ same rule (only in sentences in the pack's language), and when one of the player
 | `effect` | text [""] | A boost's stat: `attack` or `health` (adds `strength` as a share, kept on the monster for good, at most a quarter each), or `level` (one level up). Gear's: `run` (holding Shift or X walks faster) or `ride` (B or R1 gets on and off the bike, which is faster again and goes up ramps). |
 | `strength` | number | A catch item's multiplier on the catch chance; a heal item's health given back; a boost's share. |
 | `price` | whole number | Its price in a shop. |
+| `icon` | text [""] | The item's own drawing in the icon atlas (`items/netz` is `icons/items/netz.png`); "" uses its pocket's (`item-catch`). |
 
 ### Garment
 
@@ -275,8 +276,9 @@ library folds them into the map when it is looked up.
 
 ### WorldMap
 
-The field guide's journey map: `width` and `height` [2048, 1152] (the size of a background drawing for it), `townIcon`
-[""] (the icon a visited town is drawn with; "" draws a plain ring) and `places`, each an `areaId`, a `kind` ("town",
+The field guide's journey map: `width` and `height` [2048, 1152] (the size of a background drawing for it), `townIcon`,
+`routeIcon` and `caveIcon` [""] (the icon a visited place of that kind is drawn with; "" draws a plain mark), `pinIcon`
+[""] (the you-are-here pin's drawing; "" draws a dot) and `places`, each an `areaId`, a `kind` ("town",
 "cave" or [route]) and an `x`, `y` in pixels from the top left. Every outdoor area is placed once; rooms and buildings
 aren't, and show as the town they open off. The routes between places come from the areas' exits.
 `tools/lay-out-world-map.py <pack>` writes a first layout from the exits (an exit on an area's north edge puts its

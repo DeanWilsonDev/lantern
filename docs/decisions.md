@@ -4454,3 +4454,29 @@ be better. Story `shops-list-their-wares-beside-a-picture-and-description`.
 **Why:** a shop is where the player decides what to spend on, so seeing what a thing is before buying it matters more
 than buying it in one key press. Not reviewed by Dean: dropping the number keys and mouse buttons, and the ink sketch
 for monsters not caught yet.
+
+## D-423: Every item, piece of clothing and menu line has its own drawing
+
+Dean (2026-12-05) drew three sheets after the list of everything that needed an image: the 23 bag items, the 19 pieces
+of clothing, and 34 menu, map and key drawings. Task `every-bag-item-has-its-own-drawing`, story
+`icons-for-each-piece-from-the-illustrated-atlas`, task `icons-for-menus-and-guide-tabs`.
+
+- `Item` gets an `icon` field like `Garment`'s: the atlas name of its own drawing (`items/netz` is
+  `games/lexifera/icons/items/netz.png`), and "" keeps its pocket's (`item-catch`). `BagMode:::ItemIcon` picks it, and
+  the bag, the town shops, the vault shop and the team screen's items list all use it.
+- Each garment names `garments/<id>`. The wardrobe's rows and detail draw it, and keep the colour swatch for a piece
+  with no drawing. The figure in the world still wears the stand-in shapes.
+- The guide tabs and pause lines are `tab-<id>`; Save and Quit are `menu-save` and `menu-leave`. The HUD's net and bike
+  chips are `hud-nets` and `hud-bike`. The player card's Words known, Words met and Played lines get `words-known`,
+  `words-met` and `play-time`.
+- The journey map names `routeIcon`, `caveIcon` and `pinIcon` beside `townIcon`. A visited route or cave is drawn 24
+  points across with its drawing, and the pin stands over the place the player is in.
+- Key hints draw a key with a drawing (`UiLook:::KeyIcon`: Enter, Shift, Tab, X, Z, C) as that drawing; Esc and the rest
+  keep their boxed names.
+- Baked but not drawn anywhere yet: `keepsake`, `stamp`, `fokus`, `job-board`, `shop` and the six `slot-*` drawings.
+- The sheets were cut with `lexifera-art/image-list/tools/cut-icon-sheet.py` in the project files (alpha mask, pieces
+  found as connected shapes, 128 px squares). The pack generator's `calamus_writer` adds `icon` to an item or garment
+  whose drawing exists.
+
+**Why:** every net, food and scroll looked the same as the others in its pocket. Not reviewed by Dean: the map's mark
+sizes, the pin's place, and key caps mixing drawings with boxed names.
