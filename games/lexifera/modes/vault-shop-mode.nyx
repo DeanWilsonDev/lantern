@@ -1,54 +1,44 @@
-ChoiceView :: import ChoiceView;
-Definition :: import Definition;
 InputSettings :: import InputSettings;
-Item :: import Item;
-KeyHint :: import KeyHint;
 LexiferaGame :: import LexiferaGame;
+Math :: import standard:::Math;
 Screen :: import Screen;
+ShopDetailView :: import ShopDetailView;
+ShopPage :: import ShopPage;
+ShopRowView :: import ShopRowView;
+UiSound :: import UiSound;
 VaultOffer :: import VaultOffer;
 Wardrobe :: import Wardrobe;
-Math :: import standard:::Math;
 
 // The memory vault's shop, kept by the shopkeeper in its first room. It sells the vault's `offers` for keepsakes, the
 // vault's own currency, never coins: items, clothing for the wardrobe, and monsters that join at their offer's level. A
 // monster can be bought once (the flag `vault-bought:<id>` remembers it), and so can a piece of clothing (the wardrobe
-// remembers it). It shares the battle screen's layout, with no health cards, so it shows PAGE_SIZE offers at a time and
-// "More" turns to the next ones.
+// remembers it). The offers are listed on the left, items first, then clothes, then monsters, and the one under the
+// cursor is shown on the right with its picture (modes/shop-page.nyx, ui/shop-screen.chaos). Up and Down choose, Enter
+// buys, and Esc leaves.
 VaultShopMode :: class : lantern:::modes:::Mode {
 public:
     game~ LexiferaGame;
     offers~ Array<VaultOffer> = [];
     message~ string = "";
-    page~ i32 = 0;
+    cursor~ i32 = 0;
 
-    static PAGE_SIZE :: 5;
     static BOUGHT_PREFIX :: "vault-bought:";
 
     VaultShopMode~: (owner~ LexiferaGame) {
         game = owner;
-        for offer in owner.vault.settings.offers {
-            if NameOf(offer) != "" {
-                offers.add(offer);
+        for kind in ["item", "garment", "monster"] {
+            for offer in owner.vault.settings.offers {
+                if offer.kind == kind && NameOf(offer) != "" {
+                    offers.add(offer);
+                }
             }
         }
         message = "What would you like?";
     }
 
-    PageCount :: () -> i32 {
-        return Math:::max(1, (offers.length() + PAGE_SIZE - 1) / PAGE_SIZE);
-    }
-
-    // The offers on the page shown.
-    Shown :: () -> Array<VaultOffer> {
-        shown~ Array<VaultOffer> = [];
-        for index~ i32 = page * PAGE_SIZE; index < offers.length() && index < (page + 1) * PAGE_SIZE; index++ {
-            shown.add(offers[index]);
-        }
-        return shown;
-    }
-
     OnEnter~: () -> void {
         Show();
+        game.SeeWordsIn(offers.map((offer: VaultOffer) -> NameOf(offer)));
     }
 
     OnUncovered~: () -> void {
@@ -56,40 +46,44 @@ public:
     }
 
     OnUpdate~: (frameSeconds: f32) -> void {
-        picked := game.ui.TakePick();
-        index := picked >= 0 ? picked : InputSettings:::PressedChoice();
-        shown := Shown();
-        more := PageCount() > 1 ? shown.length() : -1;
-        leave := PageCount() > 1 ? shown.length() + 1 : shown.length();
-        if lantern:::input:::IsPressed(InputSettings:::BACK) || index == leave {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            UiSound:::Play(UiSound:::BACK);
             lantern:::modes:::Pop();
             return;
         }
-        if index == more {
-            page = (page + 1) % PageCount();
-            message = "What else would you like?";
-        } else if index >= 0 && index < shown.length() {
-            Buy(shown[index]);
+        cursor = ShopPage:::MovedCursor(cursor, offers.length());
+        if offers.length() > 0 && lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
+            Buy(offers[Math:::clamp(cursor, 0, offers.length() - 1)]);
         }
         Show();
     }
 
 private:
+    // Whether an offer can't be bought again: a monster that has gone with the player, or clothing already owned.
+    IsGone :: (offer: VaultOffer) -> bool {
+        return (offer.kind == "monster" && game.progress.HasFlag(`${BOUGHT_PREFIX}${offer.id}`))
+            || (offer.kind == "garment" && game.progress.OwnsGarment(offer.id));
+    }
+
     Buy~: (offer: VaultOffer) -> void {
         name := NameOf(offer);
         currency := game.vault.settings.currencyName;
-        if offer.kind == "monster" && game.progress.HasFlag(`${BOUGHT_PREFIX}${offer.id}`) {
+        if offer.kind == "monster" && IsGone(offer) {
+            UiSound:::Play(UiSound:::ERROR);
             message = `${name} has already gone with you.`;
             return;
         }
-        if offer.kind == "garment" && game.progress.OwnsGarment(offer.id) {
+        if offer.kind == "garment" && IsGone(offer) {
+            UiSound:::Play(UiSound:::ERROR);
             message = `${name} is already in your wardrobe.`;
             return;
         }
         if game.progress.keepsakes < offer.price {
+            UiSound:::Play(UiSound:::ERROR);
             message = `You need ${offer.price:d} ${currency} for ${name}.`;
             return;
         }
+        UiSound:::Play(UiSound:::SELECT);
         game.progress.keepsakes -= offer.price;
         if offer.kind == "garment" {
             game.GiveGarment(offer.id, "vault");
@@ -117,32 +111,100 @@ private:
         return game.library.FindItem(offer.id)?.displayName ?? "";
     }
 
+    static HeadingOf :: (kind: string) -> string {
+        return when kind {
+            "garment" -> "Clothes",
+            "monster" -> "Monsters",
+            default -> "Items"
+        };
+    }
+
+    // The offer's picture: an item's icon, a garment's own drawing once it has one (else its colour, as `swatch`), or a
+    // monster's field sketch.
+    PictureOf :: (offer: VaultOffer) -> string {
+        if offer.kind == "garment" {
+            return game.library.FindGarment(offer.id)?.icon ?? "";
+        }
+        if offer.kind == "monster" {
+            return ShopPage:::MonsterSketch(offer.id, game.progress.caught.contains(offer.id));
+        }
+        guard item := game.library.FindItem(offer.id) return "";
+        return ShopPage:::ItemIcon(item);
+    }
+
+    SwatchOf :: (offer: VaultOffer) -> string {
+        guard offer.kind == "garment" return "";
+        guard garment := game.library.FindGarment(offer.id) return "";
+        return Wardrobe:::SwatchClass(garment);
+    }
+
+    DetailOf :: (offer: VaultOffer) -> ShopDetailView {
+        currency := game.vault.settings.currencyName;
+        price := `${offer.price:d} ${currency}`;
+        if offer.kind == "garment" {
+            guard garment := game.library.FindGarment(offer.id) return {};
+            english := garment.plural ? `${garment.english} (plural)` : garment.english;
+            return {
+                picture: garment.icon,
+                swatch: Wardrobe:::SwatchClass(garment),
+                name: Wardrobe:::NameWithArticle(garment),
+                kind: Wardrobe:::SlotLabel(garment.slot),
+                summary: `${Wardrobe:::ColourPhrase(garment)}: ${english}`,
+                description: garment.description,
+                price: IsGone(offer) ? "In your wardrobe" : price,
+                use: IsGone(offer) ? "" : "Enter: buy it",
+                notice: message
+            };
+        }
+        if offer.kind == "monster" {
+            guard definition := game.library.FindDefinition(offer.id) return {};
+            return {
+                picture: PictureOf(offer),
+                sketch: true,
+                name: definition.displayName,
+                kind: `Monster, level ${offer.level:d}`,
+                summary: IsGone(offer) ? "It has gone with you." : "It joins your team, starting again from its level.",
+                description: definition.description,
+                price: IsGone(offer) ? "Gone with you" : price,
+                use: IsGone(offer) ? "" : "Enter: buy it",
+                notice: message
+            };
+        }
+        guard item := game.library.FindItem(offer.id) return {};
+        return {
+            picture: ShopPage:::ItemIcon(item),
+            name: item.displayName,
+            kind: ShopPage:::PocketOf(item),
+            summary: game.progress.ItemCount(item.id) > 0 ? `You have ${game.progress.ItemCount(item.id):d}.` : "You have none yet.",
+            description: item.description,
+            price: price,
+            use: "Enter: buy one",
+            notice: message
+        };
+    }
+
     Show~: () -> void {
         game.ui.Show(Screen:::Shop);
         game.ui.SetControls([]);
-        game.ui.SetBattleSides(game.vault.settings.shopkeeper, {}, {});
-        currency := game.vault.settings.currencyName;
-        options~ Array<ChoiceView> = [];
-        shown := Shown();
-        for index~ i32 = 0; index < shown.length(); index++ {
-            offer := shown[index];
-            gone := (offer.kind == "monster" && game.progress.HasFlag(`${BOUGHT_PREFIX}${offer.id}`))
-                || (offer.kind == "garment" && game.progress.OwnsGarment(offer.id));
-            label := offer.kind == "monster" ? `${NameOf(offer)} (Lv ${offer.level:d})` : NameOf(offer);
-            options.add({ index: index, label: label, note: gone ? (offer.kind == "garment" ? "yours" : "gone") : `${offer.price:d}` });
+        cursor = Math:::clamp(cursor, 0, Math:::max(offers.length() - 1, 0));
+        rows~ Array<ShopRowView> = [];
+        kind~ string = "";
+        for index~ i32 = 0; index < offers.length(); index++ {
+            offer := offers[index];
+            gone := IsGone(offer);
+            rows.add({
+                heading: offer.kind != kind ? HeadingOf(offer.kind) : "",
+                icon: PictureOf(offer),
+                swatch: SwatchOf(offer),
+                label: offer.kind == "monster" ? `${NameOf(offer)} (Lv ${offer.level:d})` : NameOf(offer),
+                price: gone ? (offer.kind == "garment" ? "yours" : "gone") : `${offer.price:d}`,
+                available: !gone,
+                selected: index == cursor
+            });
+            kind = offer.kind;
         }
-        if PageCount() > 1 {
-            options.add({ index: shown.length(), label: `More (${page + 1:d}/${PageCount():d})` });
-            options.add({ index: shown.length() + 1, label: "Leave", kind: "back" });
-        } else {
-            options.add({ index: shown.length(), label: "Leave", kind: "back" });
-        }
-        hints: Array<KeyHint> = [{ key: `1-${shown.length():d}`, action: "buy" }, { key: "Enter", action: "pick" }];
-        game.ui.SetBattleBody(message, `You have ${game.progress.keepsakes:d} ${currency}.`, "", options, "", hints);
-        texts~ Array<string> = [message];
-        for offer in shown {
-            texts.add(NameOf(offer));
-        }
-        game.SeeWordsIn(texts);
+        detail: ShopDetailView = offers.length() == 0 ? { name: "Nothing for sale", notice: message } : DetailOf(offers[cursor]);
+        game.ui.SetShop(game.vault.settings.shopkeeper, `${game.progress.keepsakes:d} ${game.vault.settings.currencyName}`, rows, cursor, detail, ShopPage:::Hints());
+        game.SeeWordsIn([message]);
     }
 }

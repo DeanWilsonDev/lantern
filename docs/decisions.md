@@ -4427,3 +4427,30 @@ Feature `quests-and-the-vault-shop-hand-out-clothing`.
 
 **Why:** clothing rewards give the jobs and the vault something to earn that is not power. Not reviewed by Dean:
 which pieces are quest-only and which the vault sells, and the prices.
+
+## D-422: Shops list their wares beside a picture of the one picked
+
+Dean (2026-12-05, on the vault shop's screenshot): a list on the left and an image and description on the right would
+be better. Story `shops-list-their-wares-beside-a-picture-and-description`.
+
+- The town shops (`ShopMode`) and the memory vault's shop (`VaultShopMode`) draw one screen, `ui/shop-screen.chaos`, in
+  the field guide's look: the keeper's name and the player's money at the top, the wares on the left in a scrolling
+  list with their prices, and the one under the cursor on the right. The right side shows a picture, its name, what it
+  is, the player's count or what it means, its description, its price, what Enter does, and the shopkeeper's last line.
+- The picture is the item's icon, a monster's field sketch (ink until caught, then its colours), or a garment's own
+  drawing once it has one and its colour until then.
+- The vault groups its offers into Items, Clothes and Monsters. A piece of clothing already owned reads "yours" and a
+  monster that has gone with the player reads "gone". The pages and "More" go. A town shop is no longer cut off at six
+  items.
+- Up and Down choose, Enter buys and Esc leaves, as on the field guide's pages. The number keys and buttons go with
+  the old layout.
+- The notice board keeps the battle screen's buttons, as its own `Screen:::Board` ("board" in the debug values), so
+  "shop" now means only a shop.
+- Shared code: `modes/shop-page.nyx` (`ShopPage`). `Wardrobe:::SwatchClass` moved out of the wardrobe page so the shop
+  can colour garments.
+- Tests: `the-vault-shop-sells-for-keepsakes-and-a-monster-only-once` and `a-job-and-the-vault-shop-give-clothes` walk
+  the list, and the notice board tests wait for "board".
+
+**Why:** a shop is where the player decides what to spend on, so seeing what a thing is before buying it matters more
+than buying it in one key press. Not reviewed by Dean: dropping the number keys and mouse buttons, and the ink sketch
+for monsters not caught yet.
