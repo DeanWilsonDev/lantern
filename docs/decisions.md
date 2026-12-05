@@ -5412,6 +5412,37 @@ means the existing reviews keep them alive. Provisional, not reviewed by Dean (c
 phrases a defeat, the gap-word recall, the names and greetings, and archetypes drawn with the Schatten's figure until
 they have their own.
 
+## D-472: Ida and the rivals are the first people the player gets close to, and closeness costs German
+
+Slice P2, the first time the game uses Sonder (D-462 to D-464, D-470 and D-471). Story `p2-first-vertical-slice-ida-and-the-rival`.
+Its question (which two people) is answered provisionally with the recommendation: Ida and the player's school rival.
+
+- **One place talks to Sonder.** `game/relationships.nyx` builds Sonder's world from every file in the pack's
+  `people/` folder (the schools' people as they are, through `SchoolPerson`, plus people of the world with the new role
+  `local` and no school) and the pen pals, who have no personality in their files and get the neutral one. Ida is a
+  `local`: a trainee nurse standing in the Heilbrunn bath house (a MapExtras file), German only.
+- **The player's German follows the badges** (the plan's question 8): one half-CEFR step per badge, beside native
+  English. Lexifera's conversation tiers by shared level: a few words from 1 (familiarity up to 0.25), small talk from 3
+  (0.45), everyday life from 5 (0.7, opens friendship), anything from 8 (1.0, opens romance, which stays switched off).
+  Sharing nothing caps familiarity at 0.1. A rival from the immersion school can't get close to a player who has no
+  German yet; one who shares English can, which is the temptation the story doc names.
+- **Conversations are dialogs.** A dialog gains `talkWith` (who), `reply` (a German question with choices and the right
+  one) and `gift` (an item the person would like). After the last page the reply is asked: right is a conversation at
+  intensity 1, wrong at 0.35 (with a toast naming the right answer), no reply at 0.5. A talk counts once a visit to an
+  area. With the gift in the bag, the dialog offers it by its German name ("Kakao verschenken?"), and giving it is a
+  gift event. The three rivals' school dialogs ask a question; Ida asks one and would like a Kakao.
+- **Letters are conversations on paper.** The first reading of each of the pen pal's letters is a conversation at 0.5.
+- **The People page.** A new field guide tab after Notes, drawn on the notes' screen: everyone with an opinion of the
+  player, the kind of relationship, how well they know each other, how they feel, what holds it back in plain words
+  ("You can only talk about simple things together yet") and what it could become. Its tab has no drawing yet.
+- **Saved as `sonder`.** Save format 10 adds `sonder.relationships`: each changed edge, copied into the progress as it
+  changes (`RelationshipRecord`), so saving needs nothing else. A version 9 save still loads, with nobody known yet.
+  Sonder gains `AllEdges` and `RestoreEdge` for this.
+
+**Why:** the design's "closeness costs German": understanding someone is what brings them closer, and the language you
+share is what limits it. Not reviewed by Dean: the tiers' levels and ceilings, the intensities, once a visit, Ida's
+personality and place, the questions, the cocoa, and that the People page sits after Notes without its own drawing. No
+clock moves in the game yet (P3's integration), so feelings don't fade between visits. All the writing is placeholder.
 
 ## D-469: Wild opponents of a self are Leerstellen, overcome by beating them, and the German pack has no nets
 

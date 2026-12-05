@@ -266,14 +266,15 @@ applies to one, for good (the flag `school:<id>`). A game without a school, new 
 
 ### Person
 
-Someone from a school, in the shape Sonder reads its people in. Everyone stands in their school's building (a MapExtras
-file), so the player can meet the other schools' people too.
+Someone the player can get to know, in the shape Sonder reads its people in (game/relationships.nyx): someone from a
+school, or someone `local` to the world, such as Ida. Everyone from a school stands in their school's building (a
+MapExtras file), so the player can meet the other schools' people too.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `displayName`, `sex`, `age`, `headline` | text, `woman` or `man`, whole number, text | Who they are. |
-| `role` | `teacher`, `rival` or `classmate` | What they are at their school. |
-| `school` | School id | Their school. |
+| `role` | `teacher`, `rival`, `classmate` or `local` | What they are at their school, or `local` for someone of the world. |
+| `school` | School id | Their school; "" for someone local. |
 | `languages` | object of whole numbers | Each language they know ("de", "en" …) at a half-CEFR level, 0 to 12; natives 12. |
 | `germanOnly` | true or false [false] | Speaks only German with everyone (the immersion school). |
 | `personality` | object of numbers | Sonder's nine personality values by name, 0 to 1 [0.5]. |
@@ -491,6 +492,9 @@ A tree. Every node has a `kind` and an optional `description`, the line the gate
 | `effects` | list | Run in order once the last page closes. |
 | `onceFlag` | text [""] | Set after the effects run; once set, the dialog shows `repeatLines` and runs no effects. |
 | `repeatLines` | list of text | What it says after `onceFlag` is set. |
+| `talkWith` | Person id [""] | Makes the dialog a conversation with that person: how it goes changes how they feel. |
+| `reply` | object | A question they ask in German after the last page: `prompt`, `choices` and `answer` (the right choice, from 0). Right brings them closer; wrong only a little. |
+| `gift` | Item id [""] | Something they would like: when the player carries one, the dialog offers it by its name after the talk. |
 
 Effects: `setFlag` (`flag`), `collect` (`definitionId`, `level`), `startChallenge` (`challengeId`), `heal` (the whole
 team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveGarment` (`itemId`: a Garment, added to the wardrobe once), `giveCoins` (`count`),

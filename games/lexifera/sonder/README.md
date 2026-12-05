@@ -45,11 +45,21 @@ game so it can later move out and be rewritten in Nox as an engine system.
    `firstRealConversationDayPart` when they first talked properly),
    and what their relationship could become with `EligibleKinds`. `ChangeKind` is the moment it does.
 
+6. To save, copy what `AllEdges` returns (or the edges an event changed) into the game's own save, and put each back
+   with `RestoreEdge` after adding the people when a game loads.
+
+## How Lexifera uses it
+
+`game/relationships.nyx` is the one place the game talks to Sonder: it builds the world from the pack's people files and
+pen pals, fires a conversation when the player answers someone's German question, a gift when they give what someone
+wanted, and a conversation when they read a letter from their pen pal, and copies each changed edge into the progress
+for the save (save format 10). The field guide's People page reads it.
+
 ## What isn't here yet
 
-The game using any of it (the clock in the save, activities that move it, people standing where their task says, the
-classmates and their classes), allies (P5), attraction and preferences (P6), the background and warming-up tiers,
-propagation between towns, and saving. The plan is `games/lexifera/docs/technical-plan-schatten-and-sonder.md`.
+The game using the clock (the clock in the save, activities that move it, people standing where their task says, the
+classmates and their classes), allies (P5), attraction and preferences (P6), the background and warming-up tiers, and
+propagation between towns. The plan is `games/lexifera/docs/technical-plan-schatten-and-sonder.md`.
 
 ## Tests
 
