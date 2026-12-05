@@ -4275,3 +4275,29 @@ Dean (2026-12-05): a job's words must be reviewable in the vault too, not only a
 
 **Why:** the player took the job to learn those words, and finishing it pays. Not reviewed by Dean: job words taking the
 whole floor when a job has 24 or more left.
+
+## D-414: The player goes into the memory vault alone, with Fokus
+
+Dean (2026-12-05): the vault must not give experience, or a player could over-level the whole game; it should be its own
+zone with its own rules, without the player's monsters. Feature
+`collector-endgame.../the-vault-plays-by-its-own-rules`, story
+`you-go-into-the-vault-alone-with-a-memory-companion-and-fokus`.
+
+- A memory's battle uses the vault's own rule set (`MemoryVault.ruleSetId`, `memory-recall` in the German pack,
+  `pack-rules/german/memory-recall.nyx`). The player's side is "You", with no monster: no experience, no health lost,
+  no bag and no catching.
+- Recall: the memory shows a word's English and the player picks the German (a noun with its article). Right passes
+  its review once; wrong fails it once (`lentWordsMissed`), queues it again and costs one Fokus. The memory is won
+  when every word is recalled, and pays its coins.
+- Parry: between recalls the memory says a word and the player picks its meaning, its article, or its article in the
+  accusative or dative. Wrong costs one Fokus; a parry decides no review.
+- Fokus (`MemoryVaultSettings.fokus`, 10) is set on entering, carried from battle to battle (`BattleOutcome.fokusLeft`,
+  `Progress.vaultFokus`, not saved), refilled by the well and the rest spring. At none the player wakes at the vault's
+  exit in the library (`wokeLine`).
+- "Step back" leaves a memory on a recall turn, as running did.
+- Tests: `a-due-word-landed-in-the-vault-passes-its-review` (team experience unchanged, Fokus 10),
+  `a-due-word-missed-in-the-vault-drops-a-step-and-comes-back`, `losing-all-fokus-in-the-vault-wakes-you-in-the-library`.
+
+**Why:** the vault reviews words; leaving the team out keeps levels where the routes put them. Not reviewed by Dean:
+Fokus 10, a parry every other turn, waking in the library rather than at the vault's first room, the old memory path in
+`monster-battle.nyx` left in place until a cleanup.
