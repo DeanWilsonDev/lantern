@@ -209,7 +209,8 @@ Jobs are not written by hand one by one. `collector/tools/german_jobs.py` in pro
 - `BOARDS` holds each town's keeper, band, pay and reward items.
 - Each quest is a short entry: its kind, title, giver, words and its three story beats. Anything else a quest sets
   overrides the template (`apply_overrides`), which is where hand tweaks go to make a quest unique.
-- Run it as `python3 german_jobs.py games/lexifera/content/packs/german`, then re-bake the content.
+- Run it from the lantern checkout's root, as `python3 /mnt/project-files/collector/tools/german_jobs.py games/lexifera/content/packs/german`
+  (the script lives in project files, not in this repository), then re-bake the content.
 
 ## Decisions to make
 
