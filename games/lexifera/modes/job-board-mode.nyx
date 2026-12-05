@@ -1,0 +1,292 @@
+BattleMode :: import BattleMode;
+ChoiceView :: import ChoiceView;
+InputSettings :: import InputSettings;
+Job :: import Job;
+Jobs :: import Jobs;
+JsonRead :: import JsonRead;
+KeyHint :: import KeyHint;
+LexiferaGame :: import LexiferaGame;
+Screen :: import Screen;
+WordColours :: import WordColours;
+
+// A town's notice board (contract/job.nyx, game/jobs.nyx): its open jobs, each with how far along it is, and Leave.
+// Picking a job shows its note, its words and what it pays, with what can be done next: take it (which collects its
+// words), practise its words at the study table, see them with their meanings, or collect the pay once enough of them
+// are mastered and the mastered reward once all of them are. It shares the shop's screen.
+JobBoardMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    boardId~ string = "";
+    boardName~ string = "";
+    jobs~ Array<Job> = [];
+    picked~ i32 = -1;
+    showingWords~ bool = false;
+    message~ string = "";
+    actions~ Array<string> = [];
+    storySpeaker~ string = "";
+    storyLines~ Array<string> = [];
+    storyPage~ i32 = 0;
+
+    // One for each number key; Leave is Esc or its own button.
+    static MAXIMUM_JOBS :: 6;
+    static TAKE :: "take";
+    static PRACTISE :: "practise";
+    static COLLECT :: "collect";
+    static WORDS :: "words";
+    static BACK :: "back";
+
+    JobBoardMode~: (owner~ LexiferaGame, board: string, keeper: string) {
+        game = owner;
+        boardId = board;
+        boardName = keeper;
+        message = "What would you like to do?";
+    }
+
+    OnEnter~: () -> void {
+        Refresh();
+        if storyLines.length() > 0 {
+            ShowStory();
+            return;
+        }
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        Refresh();
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if storyLines.length() > 0 {
+            game.ui.TickDialogArrow(frameSeconds);
+            if lantern:::input:::IsPressed(InputSettings:::CONTINUE) {
+                game.ui.CountDialogPage();
+                storyPage++;
+                if storyPage >= storyLines.length() {
+                    storyLines = [];
+                    Show();
+                    return;
+                }
+                ShowStory();
+            }
+            return;
+        }
+        tapped := game.ui.TakePick();
+        index := tapped >= 0 ? tapped : InputSettings:::PressedChoice();
+        if lantern:::input:::IsPressed(InputSettings:::BACK) || (index >= 0 && index < actions.length() && actions[index] == BACK) {
+            Back();
+            return;
+        }
+        guard index >= 0 && index < actions.length();
+        action := actions[index];
+        if action == PRACTISE {
+            Practise();
+            return;
+        }
+        when action {
+            "take" -> {
+                Take();
+            },
+            "collect" -> {
+                Collect();
+            },
+            "words" -> {
+                ShowWords();
+            },
+            default -> {
+                Open(index);
+            }
+        }
+        if storyLines.length() > 0 {
+            ShowStory();
+            return;
+        }
+        Show();
+    }
+
+    // For screenshots: tells a beat of the picked job's story ("hook", "middle" or "ending") over the board.
+    TellBeat~: (beat: string) -> void {
+        Refresh();
+        guard picked >= 0 && picked < jobs.length();
+        job := jobs[picked];
+        lines := when beat {
+            "middle" -> job.paidLines,
+            "ending" -> job.masteredLines,
+            default -> job.takenLines
+        };
+        Tell(job, lines);
+    }
+
+private:
+    Refresh~: () -> void {
+        jobs = Jobs:::OpenJobs(boardId, game.progress, game.library);
+        if jobs.length() > MAXIMUM_JOBS {
+            kept~ Array<Job> = [];
+            for job in jobs {
+                if kept.length() < MAXIMUM_JOBS && !Jobs:::IsMasteredPaid(job, game.progress) {
+                    kept.add(job);
+                }
+            }
+            jobs = kept;
+        }
+        if picked >= jobs.length() {
+            picked = -1;
+        }
+    }
+
+    Open~: (index: i32) -> void {
+        guard index >= 0 && index < jobs.length();
+        picked = index;
+        showingWords = false;
+        message = Note(jobs[index]);
+    }
+
+    Back~: () -> void {
+        if showingWords {
+            showingWords = false;
+            message = Note(jobs[picked]);
+            Show();
+            return;
+        }
+        if picked >= 0 {
+            picked = -1;
+            message = "What would you like to do?";
+            Show();
+            return;
+        }
+        lantern:::modes:::Pop();
+        game.RefreshPeople();
+    }
+
+    Take~: () -> void {
+        job := jobs[picked];
+        fresh := Jobs:::Take(job, game.progress, game.library);
+        message = fresh.length() > 0
+            ? `You took the job and collected ${fresh.length():d} words. Your monsters of their topics can use them now.`
+            : "You took the job. You knew all its words already, so practise them.";
+        Refresh();
+        game.Save();
+        Tell(job, job.takenLines);
+    }
+
+    Practise~: () -> void {
+        job := jobs[picked];
+        lantern:::modes:::Push(new BattleMode(game, Jobs:::PracticeChallenge(job, boardName, game.progress)));
+    }
+
+    Collect~: () -> void {
+        job := jobs[picked];
+        paidBefore := Jobs:::IsPaid(job, game.progress);
+        got := Jobs:::Collect(job, game.progress, game.library);
+        guard got != "";
+        message = paidBefore
+            ? `Every word mastered! ${job.giver} gives you ${got}.`
+            : `${job.giver} pays you ${got}. Master all ${job.words.length():d} words for something more.`;
+        game.ShowToast(`You got ${got}.`);
+        Refresh();
+        game.Save();
+        Tell(job, paidBefore ? job.masteredLines : job.paidLines);
+    }
+
+    // One beat of the job's story, told by its giver in the dialog box, a page per line; Enter turns the page, and the
+    // board comes back after the last.
+    Tell~: (job: Job, lines: Array<string>) -> void {
+        storySpeaker = job.giver;
+        storyLines = lines;
+        storyPage = 0;
+    }
+
+    ShowStory~: () -> void {
+        game.ui.Show(Screen:::Dialog);
+        game.ui.SetControls([]);
+        words := WordColours:::Words(storyLines[storyPage], game.library, WordColours:::KnownLevels(game.progress, game.library), game.progress);
+        WordColours:::MarkSeen(words, game.library, game.progress);
+        game.ui.SetDialog(storySpeaker, words, storyPage + 1, storyLines.length());
+    }
+
+    ShowWords~: () -> void {
+        showingWords = true;
+        message = WordList(jobs[picked]);
+    }
+
+    // The job's note and what it pays, or how far along it is.
+    Note :: (job: Job) -> string {
+        note := job.pages.reduce((all: string, page: string) -> all == "" ? page : `${all} ${page}`, "");
+        return note == "" ? job.title : note;
+    }
+
+    Standing :: (job: Job) -> string {
+        total := job.words.length();
+        needed := Jobs:::PayNeeded(job);
+        pay := Jobs:::Describe(job.reward, game.library);
+        extra := Jobs:::Describe(job.masteredReward, game.library);
+        guard Jobs:::IsTaken(job, game.progress) return `${total:d} words. Pays ${pay} when you master ${needed:d} of them, and ${extra} when you master all ${total:d}.`;
+        mastered := Jobs:::Mastered(job, game.progress);
+        guard !Jobs:::IsMasteredPaid(job, game.progress) return `All ${total:d} words mastered. Job done!`;
+        guard !Jobs:::IsPaid(job, game.progress) return `${mastered:d} of ${total:d} mastered. Paid; ${extra} when you master all ${total:d}.`;
+        return `${mastered:d} of ${total:d} mastered. ${pay} at ${needed:d}, then ${extra} at all ${total:d}.`;
+    }
+
+    // The job's words with their meanings, each marked when mastered.
+    WordList :: (job: Job) -> string {
+        listed~ string = "";
+        for wordId in job.words {
+            guard action := game.library.FindAction(wordId) continue;
+            guard word := game.library.Raw("Action", wordId) continue;
+            meaning := JsonRead:::Text(word, "english", "");
+            mark := game.progress.IsMasteredWord(wordId) ? " ✓" : "";
+            entry := meaning == "" ? `${action.displayName}${mark}` : `${action.displayName} (${meaning})${mark}`;
+            listed = listed == "" ? entry : `${listed}, ${entry}`;
+        }
+        return listed;
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Shop);
+        game.ui.SetControls([]);
+        game.ui.SetBattleSides(boardName, {}, {});
+        options~ Array<ChoiceView> = [];
+        actions = [];
+        texts~ Array<string> = [message];
+        detail~ string = "";
+        if picked < 0 {
+            for index~ i32 = 0; index < jobs.length(); index++ {
+                job := jobs[index];
+                options.add({ index: index, label: job.title, note: Jobs:::Status(job, game.progress) });
+                actions.add(job.id);
+                texts.add(job.title);
+            }
+            detail = jobs.length() == 0 ? "Nothing is posted here for you yet. Come back later." : (jobs.length() == 1 ? "1 job posted." : `${jobs.length():d} jobs posted.`);
+            options.add({ index: options.length(), label: "Leave", kind: "back" });
+            actions.add(BACK);
+        } else {
+            job := jobs[picked];
+            detail = Standing(job);
+            labels~ Array<string> = [];
+            if !Jobs:::IsTaken(job, game.progress) {
+                labels.add("Take the job");
+                actions.add(TAKE);
+            } else {
+                if Jobs:::CanCollectPay(job, game.progress) || Jobs:::CanCollectMastered(job, game.progress) {
+                    labels.add(Jobs:::CanCollectPay(job, game.progress) ? "Collect the pay" : "Collect the reward");
+                    actions.add(COLLECT);
+                }
+                labels.add("Practise the words");
+                actions.add(PRACTISE);
+            }
+            if !showingWords {
+                labels.add("See the words");
+                actions.add(WORDS);
+            }
+            for label in labels {
+                options.add({ index: options.length(), label: label });
+            }
+            options.add({ index: options.length(), label: "Back", kind: "back" });
+            actions.add(BACK);
+        }
+        picks := options.length() - 1;
+        hints: Array<KeyHint> = picks > 0 ? [{ key: picks == 1 ? "1" : `1-${picks:d}`, action: picked < 0 ? "open a job" : "choose" }, { key: "Esc", action: picked < 0 ? "leave" : "back" }] : [{ key: "Esc", action: "leave" }];
+        game.ui.SetBattleBody(message, detail, "", options, "", hints);
+        game.SeeWordsIn(texts);
+    }
+}

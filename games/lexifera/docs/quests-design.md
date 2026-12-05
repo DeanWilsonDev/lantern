@@ -177,6 +177,40 @@ rewarding and easy enough. He is the first test: if he learns a lot from the gam
   quota, and no quest word is above the region's band.
 - The German content stays in the generator scripts in project files (`collector/tools/`), as every other region's does.
 
+## Built so far: notice-board jobs
+
+The first kind is in the game: word-stack jobs on the notice boards of Lindenstadt, Nadelstadt, Mühlental and
+Möwenhafen, 16 jobs and 237 words.
+
+- **Contract.** `contract/job.nyx` holds `Job` and `JobReward`. A job has a board, an order, a giver, its note
+  (`pages`), its words, `payShare` (0.66), a pay and a mastered reward, `opensWhen`, and its practice (a rule set, a
+  question count and how many landings a right answer is worth). Its state is three flags in order: `job:taken:<id>`,
+  `job:paid:<id>` and `job:mastered:<id>`.
+- **Story.** Every job tells three beats through its giver in the dialog box: `takenLines` (the hook, when it is taken),
+  `paidLines` (the middle, when it pays) and `masteredLines` (the ending, when every word is mastered). Stories cross
+  boards: Oma Lene's brother Kalle sends a letter home from Möwenhafen, and the mill job in Mühlental leads into her
+  cooking.
+- **Board.** A dialog effect `jobs` with a `boardId` opens `modes/job-board-mode.nyx`: the open jobs and their status,
+  then a job's note, its standing, and Take, Practise, Collect and See the words. `game/jobs.nyx` holds the rules.
+- **Practice.** `pack-rules/german/word-practice.nyx` asks quick questions about the job's words (meaning, which German
+  word, and the article once articles are taught), unmastered words first. A right answer lands its word, through the new
+  `BattleOutcome.landedWords`, so it counts toward mastery like a landing in battle. Jobs use 2 landings a right answer;
+  that is the recommended answer to the mastery-speed question below, not yet a decision.
+- **Content check.** Every board has jobs and a dialog that opens it, every job has a title and words, its pay share is in
+  (0, 1], its rule set and reward items exist, and no word is unknown, above the board's band or in two jobs.
+
+### The quest spine (generator)
+
+Jobs are not written by hand one by one. `collector/tools/german_jobs.py` in project files is the spine:
+
+- `KINDS` maps each quest kind to a template that fills in everything a kind shares: the note's shape, the pay share,
+  the practice, the rewards from the board's rates and the order each job opens in. Only `word-stack` exists so far;
+  each later kind (errand, reading-to-navigate, naming the world) adds a template there.
+- `BOARDS` holds each town's keeper, band, pay and reward items.
+- Each quest is a short entry: its kind, title, giver, words and its three story beats. Anything else a quest sets
+  overrides the template (`apply_overrides`), which is where hand tweaks go to make a quest unique.
+- Run it as `python3 german_jobs.py games/lexifera/content/packs/german`, then re-bake the content.
+
 ## Decisions to make
 
 - **Decided (Dean, 2026-12-05):** a word-stack job pays out in full once about two thirds of its words are mastered, and

@@ -11,6 +11,8 @@ Growth :: import Growth;
 GuideTab :: import GuideTab;
 InputSettings :: import InputSettings;
 ItemUse :: import ItemUse;
+JobBoardMode :: import JobBoardMode;
+Jobs :: import Jobs;
 KeyHint :: import KeyHint;
 BagRowView :: import BagRowView;
 MapMode :: import MapMode;
@@ -56,7 +58,8 @@ WordRowView :: import WordRowView;
 // "menutest" slots), and LEXIFERA_COLLECT_ALL starts owning every definition.
 // LEXIFERA_TEAM ("brotling:14,pfoetchen:5") adds those definitions at those levels first, and LEXIFERA_ITEMS
 // ("laufschuhe:1,netz:3") those items, and LEXIFERA_SEEN ("auenotter,bimmelbus") marks those definitions seen, for
-// tests and screenshots.
+// tests and screenshots. LEXIFERA_WORD_LANDINGS ("brot:8,reis:3") collects those lexicon
+// words and lands each that many times.
 // LEXIFERA_FLAGS ("won:gym-welle,won:schwimmen-lehre") sets those progress flags, so a test can start with badges won.
 // A test plays with every introduction open (game/introductions.nyx) unless LEXIFERA_ONBOARDING is set, which plays the
 // pack's onboarding schedule as a new player meets it.
@@ -119,6 +122,7 @@ public:
         AddSeen(lantern:::engine:::Setting("LEXIFERA_SEEN"));
         game.progress.RecordWhatIsOwned(game.library);
         AddDueReviews(lantern:::engine:::Setting("LEXIFERA_DUE_REVIEWS"));
+        AddWordLandings(lantern:::engine:::Setting("LEXIFERA_WORD_LANDINGS"));
         for flag in lantern:::engine:::Setting("LEXIFERA_FLAGS").split(",") {
             if flag != "" {
                 game.progress.SetFlag(flag);
@@ -213,6 +217,17 @@ private:
             hash = (hash * i64(31) + i64(digit + 2)) % i64(1000000007);
         }
         return hash;
+    }
+
+    // "reis:8,brot:3": each collected word has been landed that many times.
+    AddWordLandings~: (landings: string) -> void {
+        for landing in landings.split(",") {
+            parts := landing.split(":");
+            guard parts.length() == 2 && game.library.IsPoolWord(parts[0]) continue;
+            game.progress.Collect(parts[0], "debug");
+            game.progress.LandWord(parts[0], f32(WholeNumber(parts[1])));
+        }
+        game.progress.RecordWhatIsOwned(game.library);
     }
 
     // "reis:2,brot:0": each word comes back for review today, after that many reviews passed.
@@ -372,9 +387,33 @@ private:
                     }
                 }
             },
+            "practice" -> {
+                if job := game.library.FindJob(target) {
+                    Jobs:::Take(job, game.progress, game.library);
+                    battle ~= new BattleMode(game, Jobs:::PracticeChallenge(job, parts.length() > 2 ? parts[2] : job.giver, game.progress));
+                    battle.rehearsedPicks = parts.length() > 3 ? Picks([parts[0], parts[1], parts[3]]) : [];
+                    lantern:::modes:::Push(battle);
+                }
+            },
             "dialog" -> {
                 if dialog := game.library.FindDialog(target) {
                     lantern:::modes:::Push(new DialogMode(game, dialog, [], []));
+                }
+            },
+            "jobs" -> {
+                if dialog := game.library.FindDialog(target) {
+                    for effect in dialog.effects {
+                        if effect.kind == "jobs" {
+                            board ~= new JobBoardMode(game, effect.boardId, dialog.speaker);
+                            if parts.length() > 2 {
+                                board.picked = WholeNumber(parts[2]);
+                            }
+                            if parts.length() > 3 {
+                                board.TellBeat(parts[3]);
+                            }
+                            lantern:::modes:::Push(board);
+                        }
+                    }
                 }
             },
             default -> {
@@ -474,6 +513,7 @@ private:
         lantern:::debug:::SetValue("Lexifera/PartyWordLevels", PartyPoolWords(true));
         lantern:::debug:::SetValue("Lexifera/CollectedWords", Joined(game.progress.collectedWords, " "));
         lantern:::debug:::SetValue("Lexifera/WordSources", WordSources());
+        lantern:::debug:::SetValue("Lexifera/WordLandings", WordLandingsText());
         lantern:::debug:::SetValue("Lexifera/TeamNextWord", game.ui.teamDetail.nextWord);
         lantern:::debug:::SetValue("Lexifera/TeamExperience", game.ui.teamDetail.experienceText);
         lantern:::debug:::SetValue("Lexifera/TeamWords", game.ui.teamDetail.moves.reduce((all: string, row: WordRowView) -> string {
@@ -553,6 +593,18 @@ private:
     }
 
     // Where the collected words came from, each source once in the order first met: "trainer:feldweg-lisa scroll".
+    // "brot:2 reis:8": each collected word landed at least once, with its landings.
+    WordLandingsText :: () -> string {
+        landed~ Array<string> = [];
+        for wordId in game.progress.collectedWords {
+            landings := game.progress.WordLandings(wordId);
+            if landings > 0.0f {
+                landed.add(`${wordId}:${i32(landings):d}`);
+            }
+        }
+        return Joined(landed, " ");
+    }
+
     WordSources :: () -> string {
         sources~ Array<string> = [];
         for wordId in game.progress.collectedWords {
