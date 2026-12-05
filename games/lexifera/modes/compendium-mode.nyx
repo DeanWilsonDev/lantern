@@ -1,5 +1,6 @@
 LexiferaGame :: import LexiferaGame;
 CompendiumDetailView :: import CompendiumDetailView;
+Definition :: import Definition;
 CompendiumFilterView :: import CompendiumFilterView;
 CompendiumIndex :: import CompendiumIndex;
 CompendiumLineView :: import CompendiumLineView;
@@ -20,7 +21,8 @@ WordColours :: import WordColours;
 // (the right stick's button) opens Monsters straight from the walk.
 //
 // - Monsters lists every monster in the pack, numbered in the pack's order. One the player hasn't met is "???" until
-//   they do; the title counts how many have been seen and caught.
+//   they do; the title counts how many have been seen and caught. In a self pack this book is the Leerstellen: each
+//   has its own name and description, and is met, then overcome by beating it, never caught.
 // - Words is a dictionary of every word move in the pack, from A to Z. A word is unknown until the player meets it (in a
 //   text box, a battle, a word game, a shop, or because one of their monsters learned it), and then seen, learning
 //   (a monster knows it) or learnt (a monster knows it at the top word level): the colours the text boxes use. By
@@ -53,6 +55,7 @@ public:
     tab~ string = "";
 
     static BOOK_MONSTERS :: "monsters";
+    static NOT_MET_HINT :: "They wait in tall grass, caves and water.";
     static BOOK_WORDS :: "words";
     static PAGE_SIZE :: 10;
     static ROW_WINDOW_STEP :: 20;
@@ -60,6 +63,7 @@ public:
     static ROW_GLOSS_CHARACTERS :: 26;
 
     static MONSTER_STATUSES :: ["All", "Seen", "Caught", "Not caught", "Not seen"];
+    static LEERSTELLE_STATUSES :: ["All", "Met", "Overcome", "Not overcome", "Not met"];
     static WORD_STATUSES :: ["Met", "Learnt", "Learning", "Seen", "Not met", "All"];
 
     CompendiumMode~: (owner~ LexiferaGame, opening: string) {
@@ -284,7 +288,7 @@ private:
     FilterOptions :: (place: i32) -> Array<string> {
         index := game.compendium;
         filter := FilterAt(place);
-        options~ Array<string> = filter == 0 ? (book == BOOK_MONSTERS ? MONSTER_STATUSES : WORD_STATUSES) : ["All"];
+        options~ Array<string> = filter == 0 ? (book == BOOK_MONSTERS ? (Leerstellen() ? LEERSTELLE_STATUSES : MONSTER_STATUSES) : WORD_STATUSES) : ["All"];
         guard filter > 0 return options;
         name := FilterNames()[filter];
         when name {
@@ -374,7 +378,7 @@ private:
                 if type != "" && definition.type != type {
                     continue;
                 }
-                if search != "" && CompendiumIndex:::SearchFolded(definition.displayName).indexOf(CompendiumIndex:::SearchFolded(search), 0) < 0 {
+                if search != "" && CompendiumIndex:::SearchFolded(EntryName(definition)).indexOf(CompendiumIndex:::SearchFolded(search), 0) < 0 {
                     continue;
                 }
             }
@@ -460,7 +464,7 @@ private:
         game.ui.SetControls([]);
         index := game.compendium;
         books: Array<CompendiumFilterView> = [
-            { label: "Monsters", selected: book == BOOK_MONSTERS },
+            { label: Leerstellen() ? "Leerstellen" : "Monsters", selected: book == BOOK_MONSTERS },
             { label: "Words", selected: book == BOOK_WORDS }
         ];
         filters~ Array<CompendiumFilterView> = [];
@@ -513,7 +517,7 @@ private:
         return {
             number: book == BOOK_MONSTERS ? `No. ${Padded(position + 1, 3)}–${Padded(runEnd + 1, 3)}` : "",
             name: "???",
-            gloss: book == BOOK_MONSTERS ? "not seen yet" : `${count:d} words not met yet`,
+            gloss: book == BOOK_MONSTERS ? (Leerstellen() ? "not met yet" : "not seen yet") : `${count:d} words not met yet`,
             hidden: true,
             selected: selected
         };
@@ -526,8 +530,8 @@ private:
             name: "???",
             hidden: true,
             lines: Add([], "", book == BOOK_MONSTERS
-                ? `${RunLength(place):d} monsters not seen yet. Look in tall grass, caves and water.`
-                : `${RunLength(place):d} words not met yet. Talk to people, read signs, battle and catch monsters.`)
+                ? (Leerstellen() ? `${RunLength(place):d} Leerstellen not met yet. ${NOT_MET_HINT}` : `${RunLength(place):d} monsters not seen yet. Look in tall grass, caves and water.`)
+                : `${RunLength(place):d} words not met yet. ${WordHint()}`)
         };
         return book == BOOK_MONSTERS ? MonsterDetail(position) : WordDetail(position);
     }
@@ -539,7 +543,9 @@ private:
     Subtitle :: () -> string {
         index := game.compendium;
         if book == BOOK_MONSTERS {
-            return `Seen ${game.progress.seen.length():d}   Caught ${game.progress.caught.length():d}   of ${index.monsterIds.length():d}`;
+            return Leerstellen()
+                ? `Met ${ListedIn(game.progress.seen):d}   Overcome ${ListedIn(game.progress.caught):d}   of ${index.monsterIds.length():d}`
+                : `Seen ${game.progress.seen.length():d}   Caught ${game.progress.caught.length():d}   of ${index.monsterIds.length():d}`;
         }
         learnt~ i32 = 0;
         learning~ i32 = 0;
@@ -575,6 +581,64 @@ private:
         return [{ key: "Up/Down", action: "choose" }, { key: "Esc", action: "back" }];
     }
 
+    // Whether the monsters' book is the Leerstellen: in a self pack the wild ones are the blanks where the player's German
+    // runs out. Each is met, then overcome (the `caught` list) by beating it; none is caught.
+    Leerstellen :: () -> bool {
+        return game.pack.IsSelfPack();
+    }
+
+    // An entry's name: a Leerstelle's own (`leerstelleName`, "Der Schnellsprecher"), else the definition's.
+    EntryName :: (definition: Definition) -> string {
+        guard Leerstellen() return definition.displayName;
+        guard source := definition.source return definition.displayName;
+        return JsonRead:::Text(source, "leerstelleName", definition.displayName);
+    }
+
+    // An entry's description: a Leerstelle's own (`leerstelleDescription`), else the definition's.
+    EntryDescription :: (definition: Definition) -> string {
+        guard Leerstellen() return definition.description;
+        guard source := definition.source return definition.description;
+        return JsonRead:::Text(source, "leerstelleDescription", definition.description);
+    }
+
+    // How many of `ids` the monsters' book lists (a self pack's own self is met but isn't a Leerstelle).
+    ListedIn :: (ids: Array<string>) -> i32 {
+        count~ i32 = 0;
+        for id in ids {
+            if game.compendium.monsterIds.contains(id) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    WordHint :: () -> string {
+        return Leerstellen() ? "Talk to people, read signs and battle." : "Talk to people, read signs, battle and catch monsters.";
+    }
+
+    // A Leerstelle's page: what it stands for and where it waits, and once overcome the words it carries.
+    LeerstelleDetail~: (number: string, definition: Definition, overcome: bool) -> CompendiumDetailView {
+        lines~ Array<CompendiumLineView> = [];
+        lines = Add(lines, "", EntryDescription(definition));
+        lines = Add(lines, "Found in", PlacesText(definition.id));
+        if overcome {
+            lines = Add(lines, "Words", LearnsText(definition.LearnedUpTo(Growth:::MAXIMUM_LEVEL)));
+        } else {
+            lines = Add(lines, "", "Overcome it to see the words it carries.");
+        }
+        return {
+            number: number,
+            name: EntryName(definition),
+            tag: definition.type,
+            tagTone: UiLook:::TagTone(definition.type),
+            tagIcon: game.TopicIcon(definition.type),
+            status: overcome ? "caught" : "seen",
+            statusText: overcome ? "Overcome" : "Met, not overcome",
+            sketch: Sketch(definition.id, overcome ? "" : "@ink"),
+            lines: lines
+        };
+    }
+
     MonsterRow :: (position: i32, selected: bool) -> CompendiumRowView {
         id := game.compendium.monsterIds[position];
         number := `No. ${Padded(position + 1, 3)}`;
@@ -583,12 +647,12 @@ private:
         caught := game.progress.HasCaught(id);
         return {
             number: number,
-            name: definition.displayName,
+            name: EntryName(definition),
             tag: game.ChipTopic(definition.type),
             tagTone: UiLook:::TagTone(definition.type),
             tagIcon: game.TopicIcon(definition.type),
             status: caught ? "caught" : "seen",
-            statusText: caught ? "Caught" : "Seen",
+            statusText: Leerstellen() ? (caught ? "Overcome" : "Met") : (caught ? "Caught" : "Seen"),
             selected: selected
         };
     }
@@ -613,9 +677,16 @@ private:
         index := game.compendium;
         id := index.monsterIds[position];
         number := `No. ${Padded(position + 1, 3)}`;
-        guard game.progress.seen.contains(id) return { number: number, name: "???", sketch: Sketch(id, "@outline"), hidden: true, lines: Add([], "", "Not seen yet. Look in tall grass, caves and water.") };
+        guard game.progress.seen.contains(id) return {
+            number: number,
+            name: "???",
+            sketch: Sketch(id, "@outline"),
+            hidden: true,
+            lines: Add([], "", Leerstellen() ? `Not met yet. ${NOT_MET_HINT}` : "Not seen yet. Look in tall grass, caves and water.")
+        };
         guard definition := game.library.FindDefinition(id) return { number: number, name: id };
         caught := game.progress.HasCaught(id);
+        guard !Leerstellen() return LeerstelleDetail(number, definition, caught);
         lines~ Array<CompendiumLineView> = [];
         lines = Add(lines, "", definition.description);
         lines = Add(lines, "Line", LineText(id));
@@ -698,7 +769,7 @@ private:
             status: status,
             statusText: StatusText(status),
             hidden: true,
-            lines: Add([], "", "You haven't met this word yet. Talk to people, read signs, battle and catch monsters.")
+            lines: Add([], "", `You haven't met this word yet. ${WordHint()}`)
         };
         lines~ Array<CompendiumLineView> = [];
         lines = Add(lines, "English", index.wordEnglish[position]);

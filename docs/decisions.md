@@ -5443,3 +5443,29 @@ Its question (which two people) is answered provisionally with the recommendatio
 share is what limits it. Not reviewed by Dean: the tiers' levels and ceilings, the intensities, once a visit, Ida's
 personality and place, the questions, the cocoa, and that the People page sits after Notes without its own drawing. No
 clock moves in the game yet (P3's integration), so feelings don't fade between visits. All the writing is placeholder.
+
+## D-469: Wild opponents of a self are Leerstellen, overcome by beating them, and the German pack has no nets
+
+2026-12-05, slice S4 of the Schatten (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`).
+
+- **No catching:** a self can't catch. A catch item used in a self battle is refused ("A Leerstelle can't be caught.
+  Beat it and it is overcome.") and isn't spent. A wild battle a self wins hands back each opponent as overcome
+  (`BattleOutcome.overcomeDefinitionIds`), which the game records in the existing `caught` list. A collector pack keeps
+  catching as before.
+- **Leerstellen in the compendium:** in a self pack the first book is called Leerstellen. Its entries use the
+  definition's `leerstelleName` and `leerstelleDescription` where it has them, else its own name and description; they
+  are met, then overcome, never caught, and the filters say Met, Overcome, Not overcome and Not met. A page shows what
+  the Leerstelle stands for and where it waits, and once it is overcome the words it carries; the evolution line and
+  base numbers are left out. The player card, save slots and HUD count Leerstellen overcome.
+- **No nets in the German pack:** the content pass `german_no_nets.py` turns every net a dialog, shop, extra, milestone,
+  job, challenge, map or the vault hands out into the heal item nearest its price (netz to Brezel, stadtnetz to Kakao,
+  gutes-netz to Currywurst, seidennetz to Eintopf, meisternetz to Käsespätzle, sternennetz to Sauerbraten), keeping
+  each shop item once. Frau Linde gives five Brezeln. The net items stay in `items/`, and the catch kind stays in the
+  contract for the example pack.
+- **No new save format:** the `caught` list already holds what is overcome, so the save's shape doesn't change and save
+  format 11 stays unused.
+
+**Why:** Dean (2026-12-05): no catching, monsters become Leerstellen as placeholders, none deleted. Provisional, not
+reviewed by Dean: the heal item for each net, and that lines which still talk about nets ("Nimm diese Netze") wait for
+his writing pass, since all writing is placeholder. Battles still name an opponent by its monster name; the Leerstelle
+names show in the compendium first.
