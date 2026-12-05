@@ -5245,3 +5245,29 @@ its words of that topic (`Growth:::WordTopicBonus`), where a monster's rank in i
 
 **Why:** Dean (2026-12-05) agreed the stat names; with every topic its own, the topic bonus follows the word. Provisional,
 not reviewed by Dean: the Verständnis formula and the Schatten's base 6.
+
+## D-468: A self's form comes from how the player played
+
+A self has no evolution line. Its form (`game/self-form.nyx`) is worked out from play whenever the collection or the
+milestones change:
+
+- **Stage:** 1, and one more for each milestone passed (a badge, until the Shadow milestones exist), up to 12.
+- **Core and accents:** the topic with the most words mastered is the core; the second and third are the accents.
+  Temperament, the third layer, waits for the personality from play (S7).
+- **Look:** each topic has a part on the self definition (`formParts`: a figure feature and a colour). The core's
+  feature always shows and its colour tints the body; the first accent shows from stage 3 and tints the accent colour;
+  the second shows from stage 6. How far the colours move is the stage's weight, a twelfth at stage 1 and all of it at
+  stage 12, so a change of core shifts the look a little early on and drastically at the end. The self also stands 3%
+  taller a stage. Battle draws it this way; its summary says "Form 4 of 12, shaped by Essen, with Tiere, Natur".
+- **Ultimate form:** once every lexicon word is mastered, the self takes the form its definition names
+  (`ultimateName`, `ultimateLook`, `ultimateColor`, `ultimateAccent`): das Selbst for the Schatten. It replaces the
+  endgame's word-building mythic.
+- The form isn't saved: it follows from what is (the mastered words and the milestone flags), so a loaded game shows
+  the same form.
+- A self's learnset words never hold its level and it is never a word master (`Growth:::SELF_TAG`): the region gates'
+  word counts gate progress instead.
+
+**Why:** Dean (2026-12-05): the final form depends on how you played, a stage per milestone, live shifts within a stage
+(subtle early, drastic late), and das Selbst for every lexicon word mastered. Provisional, not reviewed by Dean: the
+parts each topic adds (a placeholder until his art), the accent stages and the tint. `LEXIFERA_SELF_FORM_PROBE` lets a
+test compare forms without playing that far.
