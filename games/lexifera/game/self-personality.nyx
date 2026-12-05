@@ -1,0 +1,128 @@
+Math :: import standard:::Math;
+PersonalityProfile :: import PersonalityProfile;
+Progress :: import Progress;
+
+// The Schatten's personality from play (slice S7; D-477 in docs/decisions.md). Sonder's player has no profile of their
+// own: the Schatten's stands in for it, built from what the player does in German.
+//
+// The digest (`progress.digest`) counts what the player does, and every count fades by a tenth for each real day since
+// it was last touched (`progress.digestDay`), so the personality follows how the player plays now:
+//
+// - `fight`: a finished battle. `topic:<topic>`: a word of that topic used and landed in battle.
+// - `talk`: a conversation. `person:<id>`: one with that person.
+// - `german` and `english`: which language the player answered in, where shared English was the easy way out.
+//
+// Four of Sonder's nine dimensions move with it; the others stay at the neutral middle:
+//
+// - socialDrive: talking against fighting.
+// - riskTolerance: answering in German against falling back on shared English.
+// - stabilityNeed: how much of the player's word use is one topic (routine) or spread over many (novelty).
+// - relationshipPriority: how much of the player's talking goes to the one person they talk to most.
+//
+// Each sits at 0.5 until there is something to go on, and moves at most 0.4 either way. The temperament is the
+// strongest one or two of them in a word ("outgoing and daring"), or "still finding itself" while none has moved far.
+SelfPersonality :: namespace {
+    FIGHT :: "fight";
+    TALK :: "talk";
+    GERMAN :: "german";
+    ENGLISH :: "english";
+    TOPIC_PREFIX :: "topic:";
+    PERSON_PREFIX :: "person:";
+    DAILY_KEEP :: 0.9f;
+    REACH :: 0.4f;
+    NOTICEABLE :: 0.08f;
+    UNFORMED :: "still finding itself";
+
+    // Counts `amount` of `key` in the digest, after fading it to today.
+    Note :: (progress~ Progress, key: string, amount: f32) -> void {
+        FadeToToday(progress);
+        progress.digest[key] = (progress.digest.containsKey(key) ? progress.digest[key] : 0.0f) + amount;
+        progress.digestSerial++;
+    }
+
+    // Fades every count by the real days since the digest was last touched.
+    FadeToToday :: (progress~ Progress) -> void {
+        days := progress.digestDay < 0 ? 0 : progress.today - progress.digestDay;
+        progress.digestDay = progress.today;
+        guard days > 0;
+        keep := Math:::pow(DAILY_KEEP, f32(days));
+        for key in progress.digest.keys() {
+            progress.digest[key] = progress.digest[key] * keep;
+        }
+        progress.digestSerial++;
+    }
+
+    Count :: (progress: Progress, key: string) -> f32 {
+        guard progress.digest.containsKey(key) return 0.0f;
+        return progress.digest[key];
+    }
+
+    // The largest count among the keys starting with `prefix`, and the sum of them all.
+    Spread :: (progress: Progress, prefix: string) -> Array<f32> {
+        largest~ f32 = 0.0f;
+        total~ f32 = 0.0f;
+        for key in progress.digest.keys() {
+            guard key.startsWith(prefix) continue;
+            total += progress.digest[key];
+            largest = Math:::max(largest, progress.digest[key]);
+        }
+        return [largest, total];
+    }
+
+    // One side against the other, as a dimension: 0.5 with nothing to go on, up to REACH either way. `settle` is how
+    // many counts it takes before a lead shows fully.
+    Lean :: (toward: f32, against: f32, settle: f32) -> f32 {
+        return 0.5f + REACH * (toward - against) / (toward + against + settle);
+    }
+
+    // How much of `total` is `largest`, as a dimension: 0.5 for an even spread over `even` kinds, higher when one
+    // takes most, lower when it's spread out.
+    Concentration :: (largest: f32, total: f32, even: f32, settle: f32) -> f32 {
+        guard total > 0.0f return 0.5f;
+        share := largest / total;
+        confidence := total / (total + settle);
+        return Math:::clamp(0.5f + REACH * confidence * (share - even) / (1.0f - even), 0.1f, 0.9f);
+    }
+
+    Profile :: (progress: Progress) -> PersonalityProfile {
+        topics := Spread(progress, TOPIC_PREFIX);
+        people := Spread(progress, PERSON_PREFIX);
+        return {
+            socialDrive: Lean(Count(progress, TALK), Count(progress, FIGHT), 4.0f),
+            riskTolerance: Lean(Count(progress, GERMAN), Count(progress, ENGLISH), 2.0f),
+            stabilityNeed: Concentration(topics[0], topics[1], 0.34f, 6.0f),
+            relationshipPriority: Concentration(people[0], people[1], 0.34f, 3.0f)
+        };
+    }
+
+    // The strongest one or two leanings in words, "outgoing and daring", or UNFORMED.
+    Temperament :: (profile: PersonalityProfile) -> string {
+        values := [profile.socialDrive, profile.riskTolerance, profile.stabilityNeed, profile.relationshipPriority];
+        highs := ["outgoing", "daring", "steady", "devoted"];
+        lows := ["reserved", "cautious", "curious", "free-spirited"];
+        first~ i32 = -1;
+        second~ i32 = -1;
+        for index~ i32 = 0; index < values.length(); index++ {
+            strength := Math:::abs(values[index] - 0.5f);
+            if strength < NOTICEABLE {
+                continue;
+            }
+            if first < 0 || strength > Math:::abs(values[first] - 0.5f) {
+                second = first;
+                first = index;
+            } else if second < 0 || strength > Math:::abs(values[second] - 0.5f) {
+                second = index;
+            }
+        }
+        guard first >= 0 return UNFORMED;
+        firstWord := values[first] > 0.5f ? highs[first] : lows[first];
+        guard second >= 0 return firstWord;
+        secondWord := values[second] > 0.5f ? highs[second] : lows[second];
+        return `${firstWord} and ${secondWord}`;
+    }
+
+    // The digest's dimensions, "social 0.62 risk 0.70 stability 0.50 people 0.50", for the debug window and the tests.
+    Describe :: (profile: PersonalityProfile) -> string {
+        return `social ${profile.socialDrive:.2f} risk ${profile.riskTolerance:.2f} stability ${profile.stabilityNeed:.2f} people ${profile.relationshipPriority:.2f}`;
+    }
+}
