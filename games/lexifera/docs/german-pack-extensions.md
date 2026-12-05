@@ -122,7 +122,7 @@ The design is in `german-adventure-design.md`. This note lists every extension t
 
 All of it is written by `generate_german_pack.py`, `german_maps.py`, `german_regions.py`, `german_minigames.py`,
 `german_words.py`, `german_words_more.py`, `german_grammar.py`, `german_extras.py`, `german_caves.py`,
-`german_biomes.py`, `german_looks.py`, `german_ramp.py`, `german_density.py`, `german_traversal.py` and `german_gear.py` in the project files (`lexifera/tools/`); edit those
+`german_biomes.py`, `german_looks.py`, `german_ramp.py`, `german_density.py`, `german_late_content.py`, `german_traversal.py` and `german_gear.py` in the project files (`lexifera/tools/`); edit those
 and run them again rather than editing the files by hand. Then bake with the
 `the-committed-baked-content-matches-the-calamus-files` test and `LANTERN_UPDATE_BAKED_CONTENT=1`.
 

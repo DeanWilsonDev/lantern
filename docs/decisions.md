@@ -4480,3 +4480,32 @@ of clothing, and 34 menu, map and key drawings. Task `every-bag-item-has-its-own
 
 **Why:** every net, food and scroll looked the same as the others in its pocket. Not reviewed by Dean: the map's mark
 sizes, the pin's place, and key caps mixing drawings with boxed names.
+
+## D-424: Regions 5 to 12 get as much to do as their German needs, and region 12's own areas teach
+
+The 2026-12-05 content audit counted about 70 activities in each of regions 1 to 4, about 45 in regions 5 to 8 and
+about 35 in regions 9 to 11, and no lessons in region 12's Zeitenweg, Kanalviertel and Katakomben (their lessons were
+all in Sternheim). `german_extras` skips German-only maps, so regions 9 to 12 had no route trainers, word quizzes,
+sorts or sparring at all. Feature `fill-out-regions-9-to-12` (now "Fill out regions 5 to 12"), stories
+`lessons-in-region-12-s-own-areas`, `more-trainers-sparring-word-quizzes-and-sorts-in-regions-5-to-12` and
+`sentence-tables-in-the-late-caves`.
+
+- The generator's new `german_late_content.py` (project files, run by `german_maps.all_maps()` after
+  `german_density`) adds, in each region's own language (German with English glosses in regions 5 and 6, German only
+  from region 7): two route trainers on every outdoor area with wild monsters in regions 5 to 8 and three in regions 9
+  to 12; two trainers and a sentence table in every cave, placed in front of its dark tiles so the darkness still
+  hides only the cave's master; two sparring partners in every inn; a word quiz on lexicon words of the area's monster
+  topics at the region's word levels (bands 2 to 3 in regions 5 and 6, 3 to 4 in 7 and 8, 4 to 5 from 9) on every
+  outdoor area with wild monsters, with a meaning sort beside it from region 9; and an article sort on lexicon nouns
+  in every town.
+- Region 12's own areas get five C2.2 lessons and a sentence table on them: claims with sollen and wollen (with laut
+  and zufolge), conditions without wenn, word building, the old Konjunktiv II forms (käme, gäbe, stünde, hülfe) and zu
+  with the past infinitive (plus sein and haben with zu).
+- In all: 72 trainer battles, 16 word quizzes, 16 sorts, 5 lessons and 9 sentence tables. Regions 9 to 11 go from about
+  35 activities each to 51, and regions 5 to 8 from about 45 to 55 to 62.
+- Every person and challenge is new, with a new id; nothing existing changes except where the generator moves
+  bushes, boulders and items lying about to make room. Old saves load.
+
+**Why:** each region is half a CEFR level, and the step from B1 to C2 is bigger than from A1 to A2, so the late game
+should not be the thinnest part. Not reviewed by Dean: the counts per area, the word levels the quizzes draw from, and
+the region 12 topics. The grammar the audit found late in regions 4 to 6 is a separate change.
