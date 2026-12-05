@@ -4961,6 +4961,75 @@ and sex words from a romantic partner, and only from one. Story `field-lexicons-
 
 **Why:** a learner needs to recognise these words and know how strong they are long before they would use them.
 Not reviewed by Dean: the words, their registers and the example sentences.
+## D-462: Sonder's core is content-neutral Nyx in games/lexifera/sonder
+
+Dean settled where Sonder lives on 2026-12-05 (the story thread's item 6): with the game, as a Nyx prototype to be
+rewritten in Nox as an engine system once it settles. Story `p1-sonder-core-in-content-neutral-nyx`.
+
+- **Its own folder, no game imports.** `games/lexifera/sonder/` names no Lexifera content and imports nothing from the
+  game; the game will talk to one object, `SonderWorld`. Nothing in the game uses it yet.
+- **`Sonder` in generic names.** The game imports from the same search path, so a bare `Person` would clash with
+  `world/people.nyx`. Sonder's own people are `SonderPerson`, its rule namespaces `SonderEdges`, `SonderLanguages` and
+  `SonderFlagRules`. The design's own type names stay where nothing clashes (`RelationshipEdge`, `PersonalityProfile`).
+- **The design's types, cut to the slice.** `PersonalityProfile` (nine dimensions, 0.5 is neutral), `RelationshipEdge`
+  (affinity, trust, familiarity, exclusivity, kind, the last 8 events of intensity 0.3 or more), `InteractionEvent`,
+  `LanguageLevel` (half-CEFR steps 0 to 12, question 8's recommendation, provisional), `ConversationTier` and
+  `SonderFlags`. Kinds are Acquaintance, Friend, Rival and Romantic; professional and family wait for a use.
+- **Edges are one-way and the player has none.** An event moves the target's feelings about the instigator, and for a
+  conversation, shared experience or conflict the instigator's too. The player is only ever the other end of an edge.
+- **Flags fall back, and a bad combination is listed.** Personality off weighs everyone as the neutral profile;
+  relationships off ignores events; `Problems()` lists combinations that can't run (relationships without personality,
+  romance without relationships, the scheduler or attraction, which aren't built), and events are refused while any is
+  listed. Romance is off by default until P6.
+- Tested by `sonder-people-feel-an-event-by-who-they-are` and
+  `sonder-how-close-two-people-get-is-capped-by-the-language-they-share`, with made-up people only.
+
+**Why:** a content-neutral folder with a small surface is what makes the later Nox rewrite a port, not a redesign.
+Not reviewed by Dean: the `Sonder` prefix, the base numbers in `SonderEdges:::Change`, and the log's size and threshold.
+
+## D-463: Closeness costs language, and the shared language caps it
+
+From the story direction (closeness costs German; classmates who share only German with you are only as close as the
+weaker speaker's German allows). Story `p1-sonder-core-in-content-neutral-nyx`.
+
+- **Shared level** is, over the languages both speak, the lower of the two levels, and the best of those. A person who
+  speaks only one language (`speaksOnly`, the immersion school) counts only that one; two people insisting on different
+  languages share nothing. It works both ways: a classmate whose German is weaker than the player's caps it too.
+- **Conversation tiers** are the game's list: each has a shared level that opens it, a familiarity ceiling, and the
+  kinds it opens. Familiarity stops at the best open tier's ceiling (0.1 when even the first tier is out of reach), but
+  never goes down when the shared level does. Becoming friends or romantic needs a tier that opens that kind; falling
+  out needs no words.
+- **Intensity is how well it was understood.** Affinity and trust scale with intensity; a conversation at intensity 0
+  still teaches a quarter of its familiarity and wins no affinity.
+- **A kind changes at a moment, not by drift.** `EligibleKinds` says what the numbers and the language allow;
+  `ChangeKind` is the moment, and refuses a kind that isn't eligible.
+
+**Why:** it makes learning the language the way to get close to people, in both directions. Not reviewed by Dean: the
+quarter-familiarity floor and the 0.1 ceiling without a tier.
+
+## D-464: Sonder is coarse, people away from the player sleep, and a test times it
+
+Dean is wary of Sonder's cost in Nyx (2026-12-05). Story `p1-sonder-core-in-content-neutral-nyx`.
+
+- **Two tiers.** People who live in the player's area are active; everyone else is dormant. The design's background and
+  warming-up tiers aren't needed at Lexifera's scale.
+- **No per-frame work.** Sonder runs only when the game calls it: an event, `EnterArea`, `AdvanceDayPart`. A new part of
+  the day moves on only the active people.
+- **Catching up is one step.** Between events, affinity fades towards neutral by a rate per part of the day (0.01 for a
+  middle-of-the-scale person, scaled by `1.5 - stabilityNeed`), so `n` parts multiply it by `(1 - rate)^n`. A dormant
+  person is caught up in one step when they wake, when an event reaches them (a letter), or when anyone reads their
+  feelings, and ends where stepping every part of the day would have. Trust, familiarity and exclusivity don't fade.
+- **A timing test.** `sonder-a-day-part-over-hundreds-of-people-stays-within-its-time-budget` builds 300 people in ten
+  areas (about 10,000 relationships) and times, best of five: a new part of the day (budget 4 ms), arriving in an area
+  after a week away (6 ms) and a burst of 100 events (16 ms). On a four-core cloud machine they took about 1.8, 2.6
+  and 7.4 ms. Stepping every person each part of the day instead of the active ones took 20 ms and fails it.
+- **Commitment** is a new interaction kind (the design has nothing that raises exclusivity, which Friend to Romantic
+  needs): the instigator's promise, weighed by the receiver's `partnerExclusivity`. Provisional, on the story's
+  `exclusivity-how-a-friendship-can-become-romance` task.
+
+**Why:** cost problems should show up as a failing test, not as a hitch in play. Not reviewed by Dean: the fade rate,
+the budgets, and the Commitment kind.
+
 
 ## D-442: The road from the English land: English names that fade into German
 

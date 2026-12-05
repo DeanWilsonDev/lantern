@@ -1,0 +1,104 @@
+InteractionEvent :: import InteractionEvent;
+InteractionKind :: import InteractionKind;
+Math :: import standard:::Math;
+PersonalityProfile :: import PersonalityProfile;
+RelationshipEdge :: import RelationshipEdge;
+RelationshipKind :: import RelationshipKind;
+
+// How much one event would move an edge before intensity and familiarity are applied.
+EdgeChange :: data {
+    affinity: f32 = 0.0f;
+    trust: f32 = 0.0f;
+    familiarity: f32 = 0.0f;
+    exclusivity: f32 = 0.0f;
+}
+
+// The rules that change how one person feels about another. Three steps turn an event into new numbers:
+//
+// 1. `Change` looks up what this kind of event does and weighs it by the receiver's personality. The receiver is the
+//    one whose feelings move; the instigator's personality plays no part.
+// 2. `Mutate` scales that by the event's intensity, and scales affinity and trust again by familiarity (1 + familiarity,
+//    so up to double between people who know each other well).
+// 3. Familiarity stops at the ceiling the shared language allows, and never goes down.
+//
+// Between events, `Relax` lets affinity fade a little towards neutral each part of the day, faster for people who like
+// novelty and slower for people who like routine. Trust, familiarity and exclusivity hold.
+SonderEdges :: namespace {
+    // Even a conversation that went badly (the player didn't understand) teaches the two a little about each other:
+    // familiarity always grows by at least this share of what a full-intensity event would give.
+    MINIMUM_FAMILIARITY_SHARE :: 0.25f;
+
+    FRIEND_AFFINITY :: 0.7f;
+    FRIEND_FAMILIARITY :: 0.5f;
+    ROMANTIC_AFFINITY :: 0.8f;
+    ROMANTIC_EXCLUSIVITY :: 0.5f;
+    RIVAL_AFFINITY :: -0.5f;
+    RIVAL_TRUST :: 0.2f;
+
+    // What an event of this kind does to the receiver's feelings, weighed by who the receiver is. Each line reads as a
+    // small rule about people: talkative people warm to a chat faster, people who fight back take a conflict harder,
+    // anxious people's trust collapses after a betrayal while avoidant people half expected it.
+    Change :: (kind: InteractionKind, receiver: PersonalityProfile) -> EdgeChange {
+        change := when kind {
+            InteractionKind:::Conversation -> EdgeChange { affinity: 0.06f * (0.5f + receiver.socialDrive), trust: 0.02f, familiarity: 0.06f },
+            InteractionKind:::Gift -> EdgeChange { affinity: 0.08f * (0.5f + receiver.selfishness), trust: 0.01f, familiarity: 0.02f },
+            InteractionKind:::SharedExperience -> EdgeChange { affinity: 0.06f * (0.5f + receiver.relationshipPriority), trust: 0.04f, familiarity: 0.08f },
+            InteractionKind:::Rescue -> EdgeChange { affinity: 0.15f, trust: 0.2f * (0.5f + receiver.attachmentStyle), familiarity: 0.05f },
+            InteractionKind:::Witness -> EdgeChange { familiarity: 0.02f },
+            InteractionKind:::Conflict -> EdgeChange { affinity: -0.1f * (0.5f + receiver.stressResponse), trust: -0.04f, familiarity: 0.03f },
+            InteractionKind:::Betrayal -> EdgeChange { affinity: -0.2f * (0.25f + receiver.attachmentStyle), trust: -0.3f * (0.25f + 1.5f * receiver.attachmentStyle), familiarity: 0.02f },
+            InteractionKind:::Breach -> EdgeChange { affinity: -0.15f, trust: -0.4f * (0.5f + receiver.partnerExclusivity), exclusivity: -0.3f },
+            InteractionKind:::Commitment -> EdgeChange { affinity: 0.03f, trust: 0.05f, familiarity: 0.02f, exclusivity: 0.2f * (0.5f + receiver.partnerExclusivity) }
+        };
+        guard change.affinity > 0.0f return change;
+        return { ...change, affinity: change.affinity * (0.75f + 0.5f * receiver.attachmentStyle) };
+    }
+
+    // Applies one event to the receiver's edge. `familiarityCeiling` is how far familiarity may grow given the language
+    // the two share (see ConversationTier).
+    Mutate :: (edge~ RelationshipEdge, event: InteractionEvent, receiver: PersonalityProfile, familiarityCeiling: f32) -> void {
+        intensity := Math:::clamp(event.intensity, 0.0f, 1.0f);
+        change := Change(event.kind, receiver);
+        familiarityMultiplier := 1.0f + edge.familiarity;
+        edge.affinity = Math:::clamp(edge.affinity + change.affinity * intensity * familiarityMultiplier, -1.0f, 1.0f);
+        edge.trust = Math:::clamp(edge.trust + change.trust * intensity * familiarityMultiplier, 0.0f, 1.0f);
+        edge.exclusivity = Math:::clamp(edge.exclusivity + change.exclusivity * intensity, 0.0f, 1.0f);
+        learned := change.familiarity * Math:::max(intensity, MINIMUM_FAMILIARITY_SHARE);
+        allowed := Math:::max(Math:::min(familiarityCeiling, 1.0f), edge.familiarity);
+        edge.familiarity = Math:::min(edge.familiarity + learned, allowed);
+        edge.Remember(event);
+    }
+
+    // How much of its distance from neutral an edge's affinity loses each part of the day, for this person.
+    RelaxRate :: (baseRate: f32, person: PersonalityProfile) -> f32 {
+        return Math:::clamp(baseRate * (1.5f - person.stabilityNeed), 0.0f, 1.0f);
+    }
+
+    // Lets affinity fade towards neutral over `dayParts` parts of the day in one step. Fading once per part of the day
+    // multiplies affinity by (1 - rate) each time, so many parts at once multiply by (1 - rate) to that power: a person
+    // nobody looked at for a week ends exactly where one simulated every part of the day would.
+    Relax :: (edge~ RelationshipEdge, dayParts: i64, rate: f32) -> void {
+        guard dayParts > 0 return;
+        if dayParts == 1 {
+            edge.affinity = edge.affinity * (1.0f - rate);
+            return;
+        }
+        edge.affinity = edge.affinity * Math:::pow(1.0f - rate, f32(dayParts));
+    }
+
+    // Which kinds the edge's numbers allow it to move to now. The language limit (whether the shared language opens a
+    // kind at all) is the world's to check; this is only the numbers.
+    KindsTheNumbersAllow :: (edge: RelationshipEdge, romanceAllowed: bool) -> Array<RelationshipKind> {
+        kinds~ Array<RelationshipKind> = [];
+        if edge.kind == RelationshipKind:::Acquaintance && edge.affinity > FRIEND_AFFINITY && edge.familiarity > FRIEND_FAMILIARITY {
+            kinds.add(RelationshipKind:::Friend);
+        }
+        if romanceAllowed && edge.kind == RelationshipKind:::Friend && edge.affinity > ROMANTIC_AFFINITY && edge.exclusivity > ROMANTIC_EXCLUSIVITY {
+            kinds.add(RelationshipKind:::Romantic);
+        }
+        if edge.kind != RelationshipKind:::Rival && edge.affinity < RIVAL_AFFINITY && edge.trust < RIVAL_TRUST {
+            kinds.add(RelationshipKind:::Rival);
+        }
+        return kinds;
+    }
+}
