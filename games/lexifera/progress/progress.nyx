@@ -82,13 +82,27 @@ public:
     playSeconds~ f32 = 0.0f;
     savedAt~ string = "";
     // What the pack says about the party, set by UsePack when a game starts or loads; not saved. `partySize` is how many
-    // travel with the player, and `selfDefinitionId` the pack's self ("" for a collector pack).
+    // travel with the player, `selfDefinitionId` the pack's self ("" for a collector pack), and
+    // `milestoneChallengeIds` the challenges whose wins are the milestones a self grows a word slot at (the badges).
     partySize~ i32 = Growth:::PARTY_SIZE;
     selfDefinitionId~ string = "";
+    milestoneChallengeIds~ Array<string> = [];
 
-    UsePack~: (selfId: string, size: i32) -> void {
+    UsePack~: (selfId: string, size: i32, milestoneIds: Array<string>) -> void {
         selfDefinitionId = selfId;
         partySize = Math:::max(1, size);
+        milestoneChallengeIds = milestoneIds;
+    }
+
+    // How many milestones the player has passed: the milestone challenges won.
+    MilestonesPassed :: () -> i32 {
+        passed~ i32 = 0;
+        for challengeId in milestoneChallengeIds {
+            if HasFlag(`won:${challengeId}`) {
+                passed++;
+            }
+        }
+        return passed;
     }
 
     IsSelf :: (definitionId: string) -> bool {
@@ -160,7 +174,7 @@ public:
                     grown.learnedActionIds.add(actionId);
                 }
             }
-            grown.knownActionIds = Growth:::WithLearned(grown.knownActionIds, definition.ActionsAt(level));
+            grown.knownActionIds = Growth:::WithLearnedIn(grown.knownActionIds, definition.ActionsAt(level), Growth:::SlotsOf(grown));
         }
         Store(grown);
         return grown.id;
@@ -435,6 +449,27 @@ public:
         return mastered;
     }
 
+    // How many collected words of each topic the player has mastered, not counting those due for review: every topic of
+    // the lexicon, 0 for one with none.
+    MasteredByTopic :: (library: ContentLibrary) -> Dictionary<string, i32> {
+        counts~ Dictionary<string, i32> = {};
+        for topic in library.PoolTypes() {
+            counts[topic] = 0;
+        }
+        for wordId in collectedWords {
+            topic := library.PoolWordType(wordId);
+            if counts.containsKey(topic) && IsMasteredWord(wordId) {
+                counts[topic] = counts[topic] + 1;
+            }
+        }
+        return counts;
+    }
+
+    // A self's band in each topic (Growth:::SelfTopicBand of the words of it mastered).
+    SelfBands :: (library: ContentLibrary) -> Dictionary<string, i32> {
+        return BandsFrom(MasteredByTopic(library));
+    }
+
     // The player's rank in a topic: one per Growth:::TOPIC_RANK_WORDS mastered words of it, up to Growth:::MAXIMUM_TOPIC_RANK.
     TopicRank :: (library: ContentLibrary, actionType: string) -> i32 {
         return Math:::min(Growth:::MAXIMUM_TOPIC_RANK, MasteredWordsOf(library, actionType) / Growth:::TOPIC_RANK_WORDS);
@@ -445,7 +480,8 @@ public:
     // word that wasn't collected yet, from an older save, takes the most any monster has); then
     // each monster gets the collected words of its own type up to its band (Growth:::PoolLevel), in the order they were
     // collected, each with the player's landings, and its topic rank. A word it didn't have before takes a free move
-    // slot.
+    // slot. A self gets every collected word of any topic within that topic's band, its rank and band in each topic,
+    // and its word slots (four and one a milestone); when it has just gained slots, they fill with its words.
     ShareLexicon~: (library: ContentLibrary) -> void {
         today = Calendar:::Today();
         lexiconSerial++;
@@ -465,14 +501,28 @@ public:
         }
         usableByBand~ Dictionary<string, Array<string>> = {};
         ranks~ Dictionary<string, i32> = {};
+        selfMastered~ Dictionary<string, i32> = {};
+        if selfDefinitionId != "" {
+            selfMastered = MasteredByTopic(library);
+        }
         for index~ i32 = 0; index < instances.length(); index++ {
             instance~ OwnedInstance = instances[index];
             guard definition := library.FindDefinition(instance.definitionId) continue;
             isSelf := IsSelf(definition.id);
-            band := isSelf ? Growth:::SelfPoolLevel(instance.level) : Growth:::PoolLevel(instance, definition);
-            key := isSelf ? `self:${band:d}` : `${definition.type}:${band:d}`;
+            band := isSelf ? 0 : Growth:::PoolLevel(instance, definition);
+            key := isSelf ? "self" : `${definition.type}:${band:d}`;
             if !usableByBand.containsKey(key) {
-                usableByBand[key] = isSelf ? UsableWordsOfAnyTopic(library, band) : UsableWords(library, definition.type, band);
+                usableByBand[key] = isSelf ? UsableWordsOfAnyTopic(library, BandsFrom(selfMastered)) : UsableWords(library, definition.type, band);
+            }
+            slotsGrew~ bool = false;
+            if isSelf {
+                slotsBefore := Growth:::SlotsOf(instance);
+                instance.numbers[Growth:::WORD_SLOTS] = f32(Growth:::SelfSlots(MilestonesPassed()));
+                slotsGrew = Growth:::SlotsOf(instance) > slotsBefore;
+                for topic in selfMastered.keys() {
+                    instance.numbers[`${Growth:::TOPIC_RANK_PREFIX}${topic}`] = f32(Math:::min(Growth:::MAXIMUM_TOPIC_RANK, selfMastered[topic] / Growth:::TOPIC_RANK_WORDS));
+                    instance.numbers[`${Growth:::TOPIC_BAND_PREFIX}${topic}`] = f32(Growth:::SelfTopicBand(selfMastered[topic]));
+                }
             }
             usable := usableByBand[key];
             fresh~ Array<string> = [];
@@ -486,7 +536,7 @@ public:
                 }
             }
             instance.poolActionIds = ReviewOrder(usable);
-            instance.knownActionIds = Growth:::WithLearned(instance.knownActionIds, fresh);
+            instance.knownActionIds = Growth:::WithLearnedIn(instance.knownActionIds, slotsGrew ? instance.poolActionIds : fresh, Growth:::SlotsOf(instance));
             if !ranks.containsKey(definition.type) {
                 ranks[definition.type] = TopicRank(library, definition.type);
             }
@@ -531,22 +581,28 @@ public:
         return usable;
     }
 
-    // The collected words of every topic at most band `maximumLevel`, in the order they were collected: what a self may
-    // use.
-    UsableWordsOfAnyTopic :: (library: ContentLibrary, maximumLevel: i32) -> Array<string> {
+    // The collected words of every topic, each at most its topic's band in `bands` (1 for a topic not listed), in the
+    // order they were collected: what a self may use.
+    UsableWordsOfAnyTopic :: (library: ContentLibrary, bands: Dictionary<string, i32>) -> Array<string> {
         usable~ Array<string> = [];
         for wordId in collectedWords {
-            if library.IsPoolWord(wordId) && library.PoolWordLevel(wordId) <= maximumLevel {
+            guard library.IsPoolWord(wordId) continue;
+            topic := library.PoolWordType(wordId);
+            band := bands.containsKey(topic) ? bands[topic] : 1;
+            if library.PoolWordLevel(wordId) <= band {
                 usable.add(wordId);
             }
         }
         return usable;
     }
 
-    // The hardest lexicon word `instance` may use: a self's band, or a monster's.
-    BandOf :: (instance: OwnedInstance, definition: Definition) -> i32 {
-        guard IsSelf(definition.id) return Growth:::PoolLevel(instance, definition);
-        return Growth:::SelfPoolLevel(instance.level);
+    // Each topic's band from the words of it mastered (MasteredByTopic).
+    static BandsFrom :: (mastered: Dictionary<string, i32>) -> Dictionary<string, i32> {
+        bands~ Dictionary<string, i32> = {};
+        for topic in mastered.keys() {
+            bands[topic] = Growth:::SelfTopicBand(mastered[topic]);
+        }
+        return bands;
     }
 
     IndexOfInstance :: (instanceId: i32) -> i32 {
@@ -650,7 +706,8 @@ public:
         instance~ OwnedInstance = instances[index];
         instance.poolActionIds = words;
         equipped: Array<string> = [];
-        instance.knownActionIds = Growth:::WithLearned(Growth:::WithLearned(equipped, words), instance.knownActionIds);
+        slots := Growth:::SlotsOf(instance);
+        instance.knownActionIds = Growth:::WithLearnedIn(Growth:::WithLearnedIn(equipped, words, slots), instance.knownActionIds, slots);
         instances[index] = instance;
     }
 

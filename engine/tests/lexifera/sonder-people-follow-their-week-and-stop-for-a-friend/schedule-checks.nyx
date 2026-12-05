@@ -1,0 +1,84 @@
+InteractionKind :: import InteractionKind;
+PersonalityProfile :: import PersonalityProfile;
+ScheduledTask :: import ScheduledTask;
+SimulationTier :: import SimulationTier;
+SonderCheck :: import SonderCheck;
+SonderTestCast :: import SonderTestCast;
+SonderWorld :: import SonderWorld;
+
+ScheduleChecks :: namespace {
+    MORNING :: 0;
+    AFTERNOON :: 1;
+    EVENING :: 2;
+    NIGHT :: 3;
+    SATURDAY :: 5;
+
+    // A teacher who teaches on weekday mornings and afternoons and goes to the square on Saturday evenings.
+    TeachersWeek :: () -> Array<ScheduledTask> {
+        return [
+            { weekdays: [0, 1, 2, 3, 4], dayParts: [MORNING, AFTERNOON], areaId: "school", spot: "front of the class", activityTag: "class", urgency: 0.9f, importance: 0.6f },
+            { weekdays: [SATURDAY], dayParts: [EVENING], areaId: "square", spot: "fountain", activityTag: "out", urgency: 0.2f, importance: 0.3f }
+        ];
+    }
+
+    Failures :: () -> i32 {
+        check ~= new SonderCheck();
+        world ~= new SonderWorld();
+        world.playerLanguages = SonderTestCast:::Speaks("en", 12);
+        teacher ~= SonderTestCast:::MakePerson("teacher", "flat", { stabilityNeed: 0.5f, relationshipPriority: 0.5f }, SonderTestCast:::Speaks("en", 12));
+        teacher.schedule = TeachersWeek();
+        world.AddPerson(teacher);
+        dedicated ~= SonderTestCast:::MakePerson("dedicated", "flat", { stabilityNeed: 0.95f, relationshipPriority: 0.1f }, SonderTestCast:::Speaks("en", 12));
+        dedicated.schedule = TeachersWeek();
+        world.AddPerson(dedicated);
+        world.AddPerson(SonderTestCast:::MakePerson("neighbour", "flat", {}, SonderTestCast:::Speaks("en", 12)));
+        world.EnterArea("school");
+
+        check.That(world.Now() == "Monday morning", "the clock starts on the first weekday's first part");
+        check.That(world.AreaNow("teacher") == "school", "on a Monday morning the teacher is at school");
+        check.That(world.PeopleIn("school").length() == 2, "with the other teacher");
+        check.That(world.people["teacher"].tier == SimulationTier:::Active, "the player is there too, so they are active");
+        check.That(world.people["neighbour"].tier == SimulationTier:::Dormant, "and the neighbour at home is dormant");
+        found := world.TaskNow("teacher");
+        guard task := found return check.failures + 1;
+        check.That(task.activityTag == "class" && task.spot == "front of the class", "what they're doing and where they stand come from their task");
+
+        world.AdvanceTo(EVENING);
+        check.That(world.Now() == "Monday evening", "moving on to the evening skips the afternoon");
+        check.That(world.AreaNow("teacher") == "flat" && world.TaskNow("teacher") == null, "and in the evening the teacher is home");
+        check.That(world.people["teacher"].tier == SimulationTier:::Dormant, "away from the player, so dormant");
+        check.That(world.PeopleIn("school").length() == 0, "the school is empty");
+
+        world.AdvanceTo(MORNING);
+        check.That(world.Now() == "Tuesday morning", "sleeping until morning starts the next day");
+        check.That(world.people["teacher"].tier == SimulationTier:::Active, "and the teacher is back where the player is");
+
+        for part~ i32 = 0; part < 4 * 4 + 2; part++ {
+            world.AdvanceDayPart();
+        }
+        check.That(world.Now() == "Saturday evening", "the weeks go round");
+        check.That(world.AreaNow("teacher") == "square", "on Saturday evening the teacher is at the square");
+        world.AdvanceTo(EVENING);
+        check.That(world.Now() == "Sunday evening" && world.AreaNow("teacher") == "flat", "but on Sunday evening they stay in");
+
+        world.AdvanceTo(MORNING);
+        world.EnterArea("school");
+        check.That(!world.WillStopFor("dedicated", "player", 0.6f, true), "someone who loves routine won't leave their class for a chat");
+        check.That(!world.WillStopFor("teacher", "player", 0.6f, true), "nor will the other teacher, for a stranger");
+        for talk~ i32 = 0; talk < 30; talk++ {
+            world.Fire({ instigator: "player", target: "teacher", kind: InteractionKind:::SharedExperience, intensity: 1.0f });
+        }
+        check.That(world.WillStopFor("teacher", "player", 0.6f, true), "but they will for someone they like");
+        check.That(world.WillStopFor("dedicated", "player", 1.0f, false), "and anyone stops for something pressing enough");
+        check.That(world.WillStopFor("neighbour", "player", 0.1f, true), "someone at home always has time");
+
+        dedicated.schedule = [];
+        world.ScheduleChanged("dedicated");
+        check.That(world.AreaNow("dedicated") == "flat" && world.PeopleIn("school").length() == 1, "a changed schedule moves someone at once");
+        check.That(world.people["dedicated"].tier == SimulationTier:::Dormant, "and out of the player's sight");
+
+        world.flags.enableSchedulerSystem = false;
+        check.That(world.AreaNow("teacher") == "flat", "with the scheduler off, everyone stays at home");
+        return check.failures;
+    }
+}

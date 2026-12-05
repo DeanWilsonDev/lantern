@@ -188,8 +188,8 @@ Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tut
   `job:paid:<id>` and `job:mastered:<id>`.
 - **Story.** Every job tells three beats through its giver in the dialog box: `takenLines` (the hook, when it is taken),
   `paidLines` (the middle, when it pays) and `masteredLines` (the ending, when every word is mastered). Stories cross
-  boards: Oma Lene's brother Kalle sends a letter home from Möwenhafen, and the mill job in Mühlental leads into her
-  cooking.
+  boards: Oma Hilde's brother Kalle sends a letter home to Lindenstadt from Möwenhafen, and the mill job in Mühlental
+  leads into Oma Lene's cooking (D-444).
 - **Board.** A dialog effect `jobs` with a `boardId` opens `modes/job-board-mode.nyx`: the open jobs and their status,
   then a job's note, its standing, and Take, Practise, Collect and See the words. `game/jobs.nyx` holds the rules.
 - **Practice.** `pack-rules/german/word-practice.nyx` asks quick questions about the job's words (meaning, which German

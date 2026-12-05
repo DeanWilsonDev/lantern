@@ -4938,7 +4938,7 @@ one step per seven levels (`Growth:::SELF_BAND_LEVELS`), about as fast, and cove
 word scroll read by the Schatten collects one word from each topic in turn, the least collected topic first.
 
 **Why:** a stand-in so S1 plays fairly; slice S2 replaces it with a band per topic from the topic ranks (Dean,
-2026-12-05: ranks decide how hard the words of a topic can be).
+2026-12-05: ranks decide how hard the words of a topic can be). Superseded by D-465.
 
 ## D-453: Close friends and a partner teach the taboo fields, with a register on every word
 
@@ -5137,8 +5137,9 @@ is still open.
   order. A sign's new `dialogId` makes a tile usable (its `text` is then the hint), and the shelf's dialog runs the new
   `keepsakes` effect, which tells each keepsake owned on a page of its own.
 - **Resting restores Fassung.** The bed's dialog runs the new `rest` effect: `LexiferaGame.RestoreFassung`, then home
-  is where the player wakes after a lost fight. Fassung is the Schatten's health and doesn't exist yet, so today
-  `RestoreFassung` heals the team; it is the one seam the Schatten work changes.
+  is where the player wakes after a lost fight. Fassung is the Schatten's health (the pack's `healthName`, D-445), so
+  `RestoreFassung` heals the party, which in the German pack is the self alone; it is the one seam a later Fassung of
+  its own changes.
 - `LEXIFERA_COINS` gives coins for tests and screenshots.
 
 **Why:** the home makes the move real, and keepsakes from the whole journey give it a reason to come back to. Not
@@ -5211,7 +5212,174 @@ Same story. A pack with a self catches nothing and takes no monster along.
 vocabulary without levels, so the vault still can't over-level the game (D-414). Provisional, not reviewed by Dean: the
 stamp rewards (card question q2), and that the shop has nothing in place of the monsters yet.
 
-## D-468: Archetypes in the memory vault's depths teach idioms and proverbs
+
+## D-465: A self's band in each topic comes from the words of it mastered
+
+A self no longer has one band from its level (D-447). Its band in a topic is 1, and one step more at 20, 60, 140 and 260
+mastered words of that topic (`Growth:::SELF_BAND_STEPS`), up to band 5. Every collected word of any topic within that
+topic's band is the self's to use (`Progress.ShareLexicon`, `UsableWordsOfAnyTopic`), and a word scroll collects each
+topic's words up to that topic's band. The self keeps its band and its rank in each topic as numbers
+(`topicBand:<topic>`, `topicRank:<topic>`); its team page's "Topics" list (in place of "What it learns") shows each
+topic's rank, band, and words mastered, collected and in the lexicon. Topic ranks themselves are unchanged (one per 25
+mastered words, D-359).
+
+**Why:** Dean (2026-12-05): levels drive stats, topic ranks decide how hard the words of a topic the Schatten can take
+on. The steps aren't the 25-word ranks because Gesellschaft has 22 band-1 words and Gefühle 23, so a 25-word step would
+never open their band 2. Provisional, not reviewed by Dean: the step sizes.
+
+## D-466: A self fights with four words, and one more per milestone, from an ability list
+
+A self has four word slots and one more for each milestone passed, up to 16 (`Growth:::SlotsOf`, kept as its
+`wordSlots` number). Until the Shadow milestones exist, a milestone is a badge won. When it gains slots they fill with
+its words; after that the player chooses them on the team page as before. In battle, Fight shows a self's words as an
+ability list: one word to a line under a heading for each topic, scrolling, beside the message box with the focused
+word's detail (`battle-ability-panel.chaos`). The number keys still pick the first nine.
+
+**Why:** Dean (2026-12-05): word slots past four, shown in a Persona-like list, four plus one a milestone up to sixteen.
+
+## D-467: A self's stats are Fassung, Ausdruck, Verständnis and Tempo
+
+A self's summary names its stats Ausdruck (attack), Verständnis and Tempo (speed); health is Fassung (D-445).
+Verständnis is new: a definition's `understanding` attribute, growing an eighth a level like attack, and a word aimed at
+the self does 100 / (100 + Verständnis) of its damage. Monsters have none. A self's rank in a topic adds 2% a rank to
+its words of that topic (`Growth:::WordTopicBonus`), where a monster's rank in its own type raises all its words.
+
+**Why:** Dean (2026-12-05) agreed the stat names; with every topic its own, the topic bonus follows the word. Provisional,
+not reviewed by Dean: the Verständnis formula and the Schatten's base 6.
+
+
+
+
+
+## D-442: The road from the English land: English names that fade into German
+
+The story direction (`games/lexifera/docs/story-and-world-design.md`) has the player grow up in an English-speaking land
+and travel north into the German land. Feature `the-road-from-the-english-land`.
+
+- **Places in the English land have English names that translate the German ones.** In English text a place has its
+  English name, in German text its German name, so the German names later regions use (Kalle writing to his sister "in
+  Lindenstadt", Dr. Lemma's notes) are simply what Germans call those places. Area ids, save files and job boards keep
+  the old ids.
+
+  | German | English | Why |
+  | --- | --- | --- |
+  | Ahornbach | Maplebrook | Ahorn is maple, Bach is brook |
+  | Feldweg | Field Lane | Feld is field, Weg is way |
+  | Lindenstadt | Lindentown | Linde is linden, Stadt is town |
+  | Wiesenpfad | Meadow Path | Wiese is meadow, Pfad is path |
+  | Dunkelwald | Darkwood | dunkel is dark, Wald is wood |
+  | Steinburg | Steinburg (Stonebury on its sign) | the border town, the first place named in German |
+
+- **Signs fade in four steps.** Maplebrook's signs are English only. From Field Lane to Darkwood they are English first
+  with the German in brackets ("Field Lane (Feldweg). North: Lindentown (Nördlich: Lindenstadt)."). From Steinburg,
+  the border town, through region 2 they are German first with the English in brackets, as before. In region 3
+  (Sonnenfeld, Mühlental, Nebelmoor, Uhrenberg) they are German only.
+- **Maplebrook speaks English.** Its people are Mum, Mr Maple (Herr Ahorn), Mrs Linden (Frau Linde), Mrs Summer
+  (Frau Sommer), Mr Last the shoemaker (Herr Leisten) and Mia, and none of them speaks German. German there is only
+  what is taught: Mr Maple's greetings lesson at the gate and his "Gut gemacht! That's German for well done.", and
+  the words the Schatten learns (Mrs Linden's talk about it comes from `german_schatten.py`, which uses whichever name
+  this pass left). Mrs Summer's "Wie heißt du? Ich
+  heiße ..." moved to Jonas, the first person the player meets on Field Lane, so the first German anyone speaks to the
+  player is "Hallo! Wie heißt du?" just past the village gate (the dialog-colour and compendium tests read his lines now). Region 1 past Maplebrook keeps its German with English
+  glosses, as the onboarding plan wants.
+- **The land is never named**, and neither is the border: Steinburg's signs say it is the town of stone on the border,
+  and that north is "das deutsche Land".
+- Written by `german_english_road.py` in the project files' `collector/tools`, a post-pass that rewrites the region 1 to
+  3 files in place and changes nothing when run again. `generate_german_pack.py` runs it before `german_schatten.py`. Regions 4 to 12, the monsters and the battle code are untouched.
+
+**Why:** Dean (2026-12-05): the first town is English only, and German translations start immediately after; he isn't
+fussy about the names yet. Not reviewed by Dean: the names themselves, the four steps of the fade, where the border
+falls (Steinburg), and the Maplebrook people's English names.
+
+## D-443: The pack's subtitle is just "Deutsch"
+
+**Decision:** the German pack's display name, the subtitle under Lexifera on the title screen, is "Deutsch". It was
+"Deutsch A1: Der Weg zum Meer". Feature `settle-the-game-s-title`.
+
+**Why:** Dean (2026-12-05) dropped "Der Weg zum Meer", which no longer fits a game about moving to Sternheim, and the
+pack now runs from A1 to C2, so "A1" was wrong too. Lexifera itself stays on hold until the story has a shape.
+
+## D-444: Kalle's sister is Oma Hilde
+
+**Decision:** Kalle's sister is Oma Hilde of Lindenstadt, as the content already has her: Kalle writes to his sister in
+Lindenstadt from Möwenhafen, Oma Hilde of Lindenstadt takes the train from Uhrenberg to her brother Kalle by the sea,
+and the middle boards carry on their story. Oma Lene is a different grandmother, the cook in Mühlental whom the mill job
+leads to. Only `quests-design.md` said otherwise, and it now says this. Feature `fix-kalle-s-sister-s-name`.
+
+**Why:** every piece of content already agrees on Hilde, including regions 5 to 8; changing the doc is the smallest fix.
+
+## D-470: Sonder's week: day parts, weekdays and schedules
+
+Slice P3's core, with no game changes (the game's part waits for the save versions reserved before it). Story
+`p3-day-parts-and-schedules`, taking its question's recommendation provisionally: day parts advanced by activities,
+with weekdays; real days keep driving reviews.
+
+- **One counter.** The world's `dayPart` goes up by one per part of the day; the part, day and weekday are read off it
+  through `SonderCalendar` (four parts and seven weekdays by default, named by the game). `AdvanceDayParts` moves several
+  at once and `AdvanceTo` moves to the next morning (or any part), never zero.
+- **A week of tasks.** A `ScheduledTask` covers some weekdays and some parts of the day (empty lists mean all) and says
+  where (an area and a spot), what (`activityTag`) and how much it matters (`urgency` and `importance`, the design's two
+  axes). The first task covering a part of the week wins; no task means home. With the scheduler off everyone is home.
+- **Who is where is worked out once per person.** For every part of the week, `whereabouts` lists who is in each area,
+  so a new part of the day reads one list instead of walking schedules; a changed schedule redoes only that person
+  (`ScheduleChanged(id)`). The active people are whoever is in the player's area now, not whoever lives there.
+- **Interruptions.** `WillStopFor` compares the interruption's priority with the task's (the larger of urgency and
+  importance), the task's weighed by `0.5 + stabilityNeed`; a social interruption is weighed by
+  `0.5 + relationshipPriority` and by `1 + affinity` towards the one asking. Someone at home always stops, and nothing
+  holds against priority 1.
+- **Timing.** The budget test gives all 300 people a week (a third of them in classes, see D-471). On the four-core
+  cloud machine: a part of the day 1.9 ms (budget 4), arriving after a week 3.0 ms (6), 100 events 9.0 ms (16), one
+  schedule changing 0.7 ms (budget 2), everyone's week worked out from nothing 99 ms (budget 200; once, as a game
+  starts, and Lexifera's cast is tens of people, not hundreds).
+
+**Why:** schedules are what make people feel like they have lives, and reading them from a table keeps a part of the
+day as cheap as before. Not reviewed by Dean: the interruption weights and the default calendar names.
+
+## D-471: People learn languages on their own, and the first real conversation is marked
+
+Slice P4's core, with no game changes (the classmates and the classes the player attends come with the schools feature
+and P2). Story `p4-classmates-who-learn-alongside-you`. From Dean's Tokyo example: classmates who share only the
+language being learned can only get as close as the weaker speaker allows, and you may have to wait for them.
+
+- **Growth from classes.** A `ScheduledTask` can `teach` a language; each part of the week it covers is a session.
+  A person's `LanguageGrowth` raises that language one step every `sessionsPerStep` sessions, up to `cap`, keeping the
+  sessions left over. It happens whatever the player does.
+- **Caught up like everything else.** Sessions are counted when a person is caught up: whole weeks at once from where
+  their week was placed, then the leftover parts one by one, so a classmate followed every part of the day and one
+  caught up after weeks away end at the same level. `LanguagesNow` reads someone's languages caught up; `Fire` and
+  `EligibleKinds` catch both people up before comparing their languages.
+- **The first real conversation.** An edge records `firstRealConversationDayPart`, once: the first conversation at
+  intensity 0.5 or more when the shared level opens the world's `realConversationTier` (the second tier by default,
+  past small talk).
+
+**Why:** everyone having their own progress is what makes waiting for a classmate, and the first proper talk with
+them, a moment. Not reviewed by Dean: sessions per step, the intensity for a real conversation, and which tier counts.
+## D-468: A self's form comes from how the player played
+
+A self has no evolution line. Its form (`game/self-form.nyx`) is worked out from play whenever the collection or the
+milestones change:
+
+- **Stage:** 1, and one more for each milestone passed (a badge, until the Shadow milestones exist), up to 12.
+- **Core and accents:** the topic with the most words mastered is the core; the second and third are the accents.
+  Temperament, the third layer, waits for the personality from play (S7).
+- **Look:** each topic has a part on the self definition (`formParts`: a figure feature and a colour). The core's
+  feature always shows and its colour tints the body; the first accent shows from stage 3 and tints the accent colour;
+  the second shows from stage 6. How far the colours move is the stage's weight, a twelfth at stage 1 and all of it at
+  stage 12, so a change of core shifts the look a little early on and drastically at the end. The self also stands 3%
+  taller a stage. Battle draws it this way; its summary says "Form 4 of 12, shaped by Essen, with Tiere, Natur".
+- **Ultimate form:** once every lexicon word is mastered, the self takes the form its definition names
+  (`ultimateName`, `ultimateLook`, `ultimateColor`, `ultimateAccent`): das Selbst for the Schatten. It replaces the
+  endgame's word-building mythic.
+- The form isn't saved: it follows from what is (the mastered words and the milestone flags), so a loaded game shows
+  the same form.
+- A self's learnset words never hold its level and it is never a word master (`Growth:::SELF_TAG`): the region gates'
+  word counts gate progress instead.
+
+**Why:** Dean (2026-12-05): the final form depends on how you played, a stage per milestone, live shifts within a stage
+(subtle early, drastic late), and das Selbst for every lexicon word mastered. Provisional, not reviewed by Dean: the
+parts each topic adds (a placeholder until his art), the accent stages and the tint. `LEXIFERA_SELF_FORM_PROBE` lets a
+test compare forms without playing that far.
+## D-473: Archetypes in the memory vault's depths teach idioms and proverbs
 
 Slice E4 of `games/lexifera/docs/technical-plan-schatten-and-sonder.md` (Track C). Dean (2026-12-05): idioms and proverbs
 come from archetypes in the vault's depths, fought as a self, which teach them on their defeat. Story

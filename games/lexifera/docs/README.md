@@ -7,7 +7,7 @@ up and learn new moves; inns heal, shops sell nets and tea, and gates with data-
 Progress saves to one file with a format version. Everything is built from simple shapes.
 
 The name is the same for every language; a pack's display name is the subtitle under it on the title screen (the German pack's is
-"Deutsch A1: Der Weg zum Meer"), so a later language pack is a sequel under the same name.
+"Deutsch", D-443), so a later language pack is a sequel under the same name.
 
 Two packs play on the same code: `example` (seven creatures, a meadow and a gate) and `german` ("Der Weg nach
 Steinburg": six areas to the first gym, where every move is a German word you have to use right).

@@ -88,6 +88,10 @@ Defaults are in brackets. A field left out takes its default.
 | `description` | text | One sentence about it. |
 | `startAreaId` | Area id | Where a new game starts. |
 | `startingCollection` | list of Definition ids | What a new game owns. |
+| `selfDefinitionId` | Definition id [""] | The player's self: a pack with one plays it alone instead of a team of caught monsters. It fights with words of every topic (its band in each from the words of it mastered), has four word slots and one more per badge won (up to 16), picks up a word from each opponent it beats, and can't catch. Empty for a collector pack. |
+| `partySize` | whole number [6] | How many travel with the player; 1 for a self pack. |
+| `healthName` | text ["HP"] | What health is called on cards, in battle and on the team page ("Fassung"). |
+| `loseLine` | text [""] | What losing a battle says; a standard line when empty. |
 | `startingLevel` | whole number [5] | The level of a definition collected without one. |
 | `startingCoins` | whole number [0] | A new game's coins. |
 | `startingItems` | list of `itemId`, `count` | A new game's bag. |
@@ -113,7 +117,9 @@ Defaults are in brackets. A field left out takes its default.
 | `color`, `accent` | hex RGB | Its body colour and the colour of its details. |
 | `meshPath` | asset path [""] | A model to draw it with instead of shapes. |
 | `tags` | list of text | Words a requirement or a rule set can select it by. The game gives no tag a meaning. |
-| `attributes` | map of text to number | `health`, `attack` and `speed` at level 1, which grow with the level. |
+| `attributes` | map of text to number | `health`, `attack` and `speed` at level 1, which grow with the level; a self may add `understanding` (Verständnis), which takes a share of the damage of words aimed at it. |
+| `formParts` | list of `topic`, `feature`, `color` [none] | A self only: what each topic adds to its form, a figure feature ("horns", "leaves") and a colour. Its strongest topics shape it (game/self-form.nyx). |
+| `ultimateName`, `ultimateLook`, `ultimateColor`, `ultimateAccent` | text [the definition's own] | A self only: its form once every lexicon word is mastered. |
 | `learnset` | list of `level`, `actionId` | The actions it learns as it levels up, at levels from 1 to 100 (the level cap). An instance fights with up to four of everything it has learned: a new one takes a free slot, and the player chooses the four on the team screen. An instance can't reach the level of its next learnset action until it has mastered every learnset action it has; its experience waits there. |
 | `catchRate` | number [0.5] | How easily a weakened one is caught. |
 | `experience` | whole number [40] | Experience it gives when beaten at level 5; more at higher levels and from a trainer. |
@@ -489,7 +495,7 @@ A tree. Every node has a `kind` and an optional `description`, the line the gate
 Effects: `setFlag` (`flag`), `collect` (`definitionId`, `level`), `startChallenge` (`challengeId`), `heal` (the whole
 team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveGarment` (`itemId`: a Garment, added to the wardrobe once), `giveCoins` (`count`),
 `shop` (`itemIds` for sale), `team` (swap who travels with the player), `buy` (`count` coins for `label`, setting
-`flag`; asked first, and nothing runs when the player can't pay), `rest` (at home: Fassung, today the team's health,
+`flag`; asked first, nothing runs when the player can't pay, and a dialog has at most one), `rest` (at home: the pack's health, Fassung for der Schatten,
 comes back and this spot becomes where the player wakes), `keepsakes` (a page for each keepsake the player owns) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
 
 ### Introduction

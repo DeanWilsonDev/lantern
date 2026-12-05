@@ -36,6 +36,8 @@ Progress :: import Progress;
 RandomNumbers :: import RandomNumbers;
 SaveFile :: import SaveFile;
 Screen :: import Screen;
+SelfForm :: import SelfForm;
+SelfForms :: import SelfForms;
 Shapes :: import Shapes;
 SoundDirector :: import SoundDirector;
 StudyTable :: import StudyTable;
@@ -77,6 +79,8 @@ public:
     map~ TileMap = {};
     contentProblems~ Array<string> = [];
     badgeChallenges~ Array<Challenge> = [];
+    selfForm~ SelfForm = {};
+    selfFormKey~ string = "";
     // The slot the game on screen is saved to; "" behind the title menu, where nothing is saved.
     saveSlot~ string = "";
     savesProgress~ bool = true;
@@ -195,7 +199,7 @@ public:
         LeaveBike();
         if loaded ~= saved {
             progress = loaded;
-            progress.UsePack(pack.selfDefinitionId, pack.partySize);
+            progress.UsePack(pack.selfDefinitionId, pack.partySize, BadgeChallengeIds());
             if !progress.HasFlag(SCHEDULED_FLAG) {
                 IntroduceAll();
             }
@@ -221,7 +225,7 @@ public:
         LeaveBike();
         if shown ~= backdrop {
             progress = shown;
-            progress.UsePack(pack.selfDefinitionId, pack.partySize);
+            progress.UsePack(pack.selfDefinitionId, pack.partySize, BadgeChallengeIds());
         } else {
             NewProgress();
         }
@@ -273,7 +277,7 @@ public:
     NewProgress~: () -> void {
         progress = new Progress();
         progress.packId = pack.id;
-        progress.UsePack(pack.selfDefinitionId, pack.partySize);
+        progress.UsePack(pack.selfDefinitionId, pack.partySize, BadgeChallengeIds());
         progress.currentAreaId = pack.startAreaId;
         progress.tileX = -1;
         progress.tileZ = -1;
@@ -290,9 +294,9 @@ public:
         }
     }
 
-    // Builds an area and puts the player on tile (x, z), or on the map's spawn tile when x is below 0. The memory vault
-    // is built afresh as it is entered: its first floor from anywhere else, the next floor from the vault itself (its
-    // stairs), and the player always starts at its way in.
+    // Builds an area and puts the player on tile (x, z), or on the map's spawn tile when x is below 0 or (x, z) is now a
+    // wall, as a saved tile can become when a map changes. The memory vault is built afresh as it is entered: its first
+    // floor from anywhere else, the next floor from the vault itself (its stairs), and the player always starts at its way in.
     EnterArea~: (areaId: string, x: i32, z: i32) -> void {
         checkIntroductions = true;
         enteringVault := vault.IsVaultArea(areaId);
@@ -307,8 +311,9 @@ public:
         guard nextMap := library.FindTileMap(nextArea.mapPath) throw Error:::NotFound(`map '${nextArea.mapPath}' doesn't exist`);
         area = nextArea;
         map = nextMap;
-        startX := x < 0 || enteringVault ? map.spawnX : x;
-        startZ := x < 0 || enteringVault ? map.spawnZ : z;
+        useSpawn := x < 0 || enteringVault || map.TileAt(x, z).kind == TileKind:::Wall;
+        startX := useSpawn ? map.spawnX : x;
+        startZ := useSpawn ? map.spawnZ : z;
         progress.currentAreaId = areaId;
         if !enteringVault {
             progress.Unlock(areaId);
@@ -709,14 +714,15 @@ public:
         return { taught: true, message: `You learned ${names}. ${definition.type} monsters can use them now. Press ${InputSettings:::ShownKey("W", lantern:::input:::UsingGamepad())} to choose which words it fights with.` };
     }
 
-    // A word scroll read by a self: `count` lexicon words up to its band, one from each topic in turn, starting with the
+    // A word scroll read by a self: `count` lexicon words, each up to its topic's band, one from each topic in turn, starting with the
     // topic the player has collected fewest words of.
     ReadWordScrollForSelf~: (instance: OwnedInstance, definition: Definition, count: i32) -> WordScrollResult {
-        band := Growth:::SelfPoolLevel(instance.level);
+        bands := progress.SelfBands(library);
         topics := library.PoolTypes().sort((first: string, second: string) -> CollectedOf(first) < CollectedOf(second));
         words~ Array<string> = [];
         for step~ i32 = 0; step < count * Math:::max(topics.length(), 1) && words.length() < count && topics.length() > 0; step++ {
-            for wordId in progress.CollectNext(library, topics[step % topics.length()], band, 1, "scroll") {
+            topic := topics[step % topics.length()];
+            for wordId in progress.CollectNext(library, topic, bands.containsKey(topic) ? bands[topic] : 1, 1, "scroll") {
                 words.add(wordId);
             }
         }
@@ -839,8 +845,8 @@ public:
         return Introductions:::Due(schedule, progress, library);
     }
 
-    // Brings the player's Fassung back to full. Fassung is der Schatten's health; until the Schatten replaces the team,
-    // it is the team's health, so this heals the team. This is the one seam the Schatten work points at Fassung.
+    // Brings the player's Fassung (the pack's `healthName`: der Schatten's composure, or a team's health) back to full.
+    // It is the one place resting at home restores it, so a later Fassung of its own changes only this.
     RestoreFassung~: () -> void {
         progress.HealAll(library);
     }
@@ -851,7 +857,7 @@ public:
         progress.healAreaId = area.id;
         progress.healX = walker.tileX;
         progress.healZ = walker.tileZ;
-        ShowToast("You rest at home. Your Fassung is whole again.");
+        ShowToast(`You rest at home. Your ${pack.healthName} is whole again.`);
     }
 
     // The keepsakes the player owns (items of kind "keepsake"), in the pack's order.
@@ -924,6 +930,11 @@ public:
         return found;
     }
 
+    // The ids of the badge challenges, the milestones a self grows a word slot at.
+    BadgeChallengeIds :: () -> Array<string> {
+        return badgeChallenges.map((challenge: Challenge) -> challenge.id);
+    }
+
     BadgeOf :: (challengeId: string) -> string {
         for challenge in badgeChallenges {
             if challenge.id == challengeId {
@@ -973,6 +984,9 @@ public:
     }
 
     Tick~: (frameSeconds: f32) -> void {
+        if progress.selfDefinitionId != "" {
+            SelfFormNow();
+        }
         idleSeconds = InputSettings:::AnyUsed() ? 0.0f : idleSeconds + frameSeconds;
         if saveSlot != "" {
             progress.playSeconds += CountedPlaySeconds(frameSeconds, idleSeconds, ui.screen);
@@ -1111,6 +1125,61 @@ public:
     // How many moves the whole team has learned: what a gate that asks for moves known counts.
     KnownCount :: () -> i32 {
         return progress.CountKnown(library, "", "", 0.0f);
+    }
+
+    // The self's form now (game/self-form.nyx), worked out again only when the collection or the milestones change.
+    SelfFormNow~: () -> SelfForm {
+        guard selfInstance := progress.Self() return {};
+        guard definition := library.FindDefinition(selfInstance.definitionId) return {};
+        milestones := progress.MilestonesPassed();
+        key := `${progress.lexiconSerial:d}:${milestones:d}:${definition.id}`;
+        guard key != selfFormKey return selfForm;
+        mastered := progress.MasteredByTopic(library);
+        selfForm = SelfForms:::Of(definition, SelfForms:::Stage(milestones), mastered, MasteredEveryWord(mastered));
+        selfFormKey = key;
+        return selfForm;
+    }
+
+    // The self's form as last worked out (SelfFormNow runs every frame), for code that can't change the game.
+    CurrentSelfForm :: () -> SelfForm {
+        return selfForm;
+    }
+
+    // The form to draw `definitionId` as in battle: the self's form for the self, none (the definition as it is) else.
+    FormOf~: (definitionId: string) -> SelfForm {
+        guard progress.IsSelf(definitionId) return {};
+        return SelfFormNow();
+    }
+
+    // Whether `mastered` (words mastered per topic) covers every word of the lexicon.
+    MasteredEveryWord :: (mastered: Dictionary<string, i32>) -> bool {
+        topics := library.PoolTypes();
+        guard topics.length() > 0 return false;
+        for topic in topics {
+            guard mastered.containsKey(topic) && mastered[topic] >= library.PoolSize(topic) return false;
+        }
+        return true;
+    }
+
+    // The self's band in each topic above band 1, "Essen:2 Tiere:3", for the debug window and the tests.
+    SelfBandsText :: () -> string {
+        guard selfInstance := progress.Self() return "";
+        text~ string = "";
+        for name in selfInstance.numbers.keys() {
+            guard name.startsWith(Growth:::TOPIC_BAND_PREFIX) continue;
+            band := i32(selfInstance.numbers[name]);
+            guard band > 1 continue;
+            entry := `${name.substring(Growth:::TOPIC_BAND_PREFIX.length(), name.length() - Growth:::TOPIC_BAND_PREFIX.length())}:${band:d}`;
+            text = text == "" ? entry : `${text} ${entry}`;
+        }
+        return text;
+    }
+
+    // How many words the lead fights with, for the debug window and the tests.
+    WordSlotsText :: () -> string {
+        guard progress.party.length() > 0 return "";
+        guard lead := progress.Instance(progress.party[0]) return "";
+        return `${Growth:::SlotsOf(lead):d}`;
     }
 
     // The words the self picked up from opponents it beat, space-separated, for the debug window and the tests.

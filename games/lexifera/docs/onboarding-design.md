@@ -98,6 +98,10 @@ the card under the cursor in full, and shows it again in the dialog box on Enter
 
 ## The schedule
 
+The tables use the places' German names. In the game the English land's places have English names (D-442): Ahornbach
+is Maplebrook, the Feldweg Field Lane, Lindenstadt Lindentown, the Wiesenpfad Meadow Path and the Dunkelwald Darkwood,
+and in Maplebrook Mama is Mum, Herr Ahorn Mr Maple and Frau Linde Mrs Linden.
+
 ### Region 1: A1.1, from nothing to simple sentences
 
 Every A1.1 idea is introduced by the end of Dunkelwald. Each area's minigames use only what is open when the player
