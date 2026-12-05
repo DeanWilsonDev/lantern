@@ -93,7 +93,8 @@ player already had goes away.
 
 ### The field guide
 
-A page in the field guide lists every open introduction by title and opens its card again.
+A page in the field guide, the Notes, lists every open introduction by title under its region, the latest first, shows
+the card under the cursor in full, and shows it again in the dialog box on Enter (D-438).
 
 ## The schedule
 
@@ -132,12 +133,18 @@ with the player until they build whole sentences.
 | --- | --- | --- | --- |
 | 2, A1.2 | wir, ihr, sie; plural; accusative and kein; my and your; verb second after a time or place | `conjugate-plural`, `plural`, `accusative`, `kein`, `possessive` | `sort-plural`, `satzbau-verb-second`, `satzbau-accusative`, `quiz-numbers`, `quiz-prices`, shop rounds with einen and prices |
 | 3, A2.1 | Perfekt; separable verbs; dative; modal verbs; adjective endings; comparing; commands | `perfekt`, `helper`, `separable`, `dative`, `modal`, `modal-form`, `ending-der`, `ending-ein`, `comparative`, `superlative`, `opposite`, `imperative` | `sort-helper`, `sort-separable`, `sort-case`, `satzbau-perfekt`, `satzbau-modal`, `satzbau-separable`, `quiz-opposites`, `quiz-time` |
-| 4, A2.2 | weil, dass, wenn (verb last) | | `satzbau-subordinate` |
+| 4, A2.2 | relative clauses; zu with an infinitive; wo or wohin; wann, wie, wo | | `satzbau-relative`, `satzbau-zu`, `sort-wo-wohin`, `satzbau-wechsel`, `satzbau-tekamolo` |
 | 5, B1.1 | Genitiv, Passiv, Konjunktiv II, relative clauses, um ... zu | | `satzbau-relative`, `satzbau-passive`, ... (region 5's lessons) |
 | 6 onward | as each region's lessons teach | | each region's sentence tables name the shape of their lesson |
 
 Regions 4 onward already teach their grammar in their own lessons; the work there is to name the shape on each round,
 so a shape is never played before its lesson.
+
+Built for regions 2 to 4 (D-437): every round and grammar sort there names its shape. Verb-last clauses (weil, dass,
+wenn, `satzbau-subordinate`) open with the Nadelstadt badge, at the start of region 3, because region 3's route tables
+are made of them; `sort-helper`, `sort-separable` and `sort-case` open with the Perfekt, separable verbs and the Dativ.
+The four route tables on the way to Nadelstadt got three easy rounds each, so they have something open when the player
+passes. `german_round_shapes.py --arrival` (project files, `collector/tools`) lists what each table has open on arrival.
 
 ## Choices made provisionally
 
