@@ -4301,3 +4301,27 @@ zone with its own rules, without the player's monsters. Feature
 **Why:** the vault reviews words; leaving the team out keeps levels where the routes put them. Not reviewed by Dean:
 Fokus 10, a parry every other turn, waking in the library rather than at the vault's first room, the old memory path in
 `monster-battle.nyx` left in place until a cleanup.
+
+## D-415: In the memory vault the player types the word, with an on-screen keyboard
+
+Dean (2026-12-05): typing a word teaches more than picking it, but controller players need a keyboard; a noun needs its
+article, and in a sentence that wants the accusative or dative, the article in that case. Story
+`type-the-word-to-attack-with-an-on-screen-keyboard-for-controllers`.
+
+- A rule set can offer a choice of kind "typed": the battle screen shows the typing panel (`ui/typing-panel.chaos`)
+  in place of buttons, and passes what was typed to `Apply` in `BattleChoice.typed`. `BattleSession.expectedTyped`
+  is the perfect answer, for tests (debug `Battle/ExpectedTyped`, and `Battle/ExpectedTypedKeys` spelled for keys).
+- A keyboard types with its own letters, Space, Backspace and Enter; Enter and Space mean only themselves there, even
+  when a key of the on-screen keyboard has the focus. A controller moves over the on-screen keyboard with the D-pad,
+  presses a key with B, erases with X and checks with Start. The mouse clicks keys.
+- `memory-recall`: a recall is typed (the noun with its article). Case, spaces, and ae/oe/ue/ss for ä/ö/ü/ß don't
+  count. The right noun with a wrong article or none, or one letter off in a word of four letters or more, is "almost":
+  no Fokus lost, the review not failed, the right form shown, and the word comes round again. A parry that asks the
+  article in the accusative or dative is typed; the meaning and plain-article parries stay picked.
+- Fixed with it: `WordQuestions:::CaseArticle` marked the first option right whatever the noun's gender, so a die or
+  das noun's case question in monster battles took den or dem.
+- No automatic introduction opens in the vault (the "four words" one did).
+- Tests: `a-word-almost-right-in-the-vault-costs-nothing-and-comes-round-again`, and the vault tests now type.
+
+**Why:** recall is the bigger learning gain, and an almost-right answer is a spelling or gender slip worth showing, not
+a lapse. Not reviewed by Dean: the near-miss rules, and that meaning parries stay picked.

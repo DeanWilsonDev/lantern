@@ -15,12 +15,13 @@ WordQuestions :: import WordQuestions;
 // memory's words. Nothing here gives experience, uses the bag or catches anything.
 //
 // A memory is faded, one strand for each of its words. In turn:
-// - Recall: the player is given a word's English and names the German word, a noun with its article. Right, the word's
-//   strand comes back (and its review passes, unless it was missed earlier in this battle); wrong, it costs a Fokus and
-//   the word's review fails, once, and it comes round again after the others. The memory is cleared once every strand
-//   is back.
-// - Parry: the memory says one of its words, and the player picks what it means, or a noun's article, plain or in the
-//   case a sentence wants. Wrong costs a Fokus. A parry never passes or fails a review.
+// - Recall: the player is given a word's English and types the German word, a noun with its article (ae, oe, ue and ss
+//   stand for ä, ö, ü and ß; case and spaces don't count). Right, the word's strand comes back (and its review passes,
+//   unless it was missed earlier in this battle); wrong, it costs a Fokus and the word's review fails, once, and it comes
+//   round again after the others. Almost right (the right noun with the wrong article or none, or one letter off) costs
+//   nothing and fails nothing, but the word comes round again.
+// - Parry: the memory says one of its words, and the player picks what it means or a noun's article, or types the
+//   noun's article in the case a sentence wants. Wrong costs a Fokus. A parry never passes or fails a review.
 //
 // Fokus is the player's health here, kept on the progress for the whole visit (`vaultFokus`): with none left the battle
 // is lost and the player wakes outside the vault. The player can step back from a memory at any recall.
@@ -41,6 +42,8 @@ public:
     parries~ i32 = 0;
     wordId~ string = "";
     question~ MoveQuestion = {};
+    typing~ bool = false;
+    typedAnswer~ string = "";
     random~ RandomNumbers = new RandomNumbers(i64(1));
 }
 
@@ -50,6 +53,8 @@ implements:
 
 public:
     static STEP_BACK :: "step-back";
+    static TYPED_ANSWER :: "typed-answer";
+    static ARTICLES :: ["der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer"];
 
     Id :: () -> string {
         return "memory-recall";
@@ -87,8 +92,12 @@ public:
         choices~ Array<BattleChoice> = [];
         guard !session.finished return choices;
         guard recall := session as MemoryRecallSession return choices;
-        for index~ i32 = 0; index < recall.question.choices.length(); index++ {
-            choices.add({ id: `answer:${index:d}`, label: recall.question.choices[index] });
+        if recall.typing {
+            choices.add({ id: TYPED_ANSWER, kind: "typed" });
+        } else {
+            for index~ i32 = 0; index < recall.question.choices.length(); index++ {
+                choices.add({ id: `answer:${index:d}`, label: recall.question.choices[index] });
+            }
         }
         if !recall.parrying {
             choices.add({ id: STEP_BACK, label: "Step back", kind: "back" });
@@ -104,17 +113,69 @@ public:
             outcome.messages.add("You step back, and the memory sinks into the dark again.");
             return Finish(recall, outcome, false, false);
         }
-        right := choice.id == `answer:${recall.question.answerIndex:d}`;
-        return recall.parrying ? Parried(recall, right, library, outcome) : Recalled(recall, right, library, outcome);
+        grade := recall.typing ? Graded(choice.typed, recall.typedAnswer) : (choice.id == `answer:${recall.question.answerIndex:d}` ? "right" : "wrong");
+        return recall.parrying ? Parried(recall, grade == "right", library, outcome) : Recalled(recall, grade, choice.typed, library, outcome);
     }
 
-private:
-    static Recalled :: (recall~ MemoryRecallSession, right: bool, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+    // How close a typed answer is to the right one: "right", "article" (the right noun with the wrong article or none),
+    // "spelling" (one letter off, in a word of four letters or more) or "wrong".
+    static Graded :: (typed: string, answer: string) -> string {
+        given := Plain(typed);
+        wanted := Plain(answer);
+        guard given != "" return "wrong";
+        guard given != wanted return "right";
+        spaceAt := answer.indexOf(" ", 0);
+        if spaceAt > 0 && ARTICLES.contains(answer.substring(0, spaceAt)) {
+            noun := Plain(answer.substring(spaceAt + 1, answer.length() - spaceAt - 1));
+            if given.endsWith(noun) && (given == noun || ARTICLES.contains(given.substring(0, given.length() - noun.length()))) {
+                return "article";
+            }
+        }
+        guard wanted.length() >= 4 && OneLetterOff(given, wanted) return "wrong";
+        return "spelling";
+    }
+
+    // Lower case, with ä, ö, ü and ß as ae, oe, ue and ss, and anything but the letters a to z left out.
+    static Plain :: (text: string) -> string {
+        spelled := text.toLower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("Ä", "ae").replace("Ö", "oe").replace("Ü", "ue").replace("ß", "ss");
+        letters := "abcdefghijklmnopqrstuvwxyz";
+        kept~ string = "";
+        for position~ i32 = 0; position < spelled.length(); position++ {
+            character := spelled.substring(position, 1);
+            if letters.contains(character) {
+                kept = `${kept}${character}`;
+            }
+        }
+        return kept;
+    }
+
+    // Whether one letter added, left out or changed turns `given` into `wanted`.
+    static OneLetterOff :: (given: string, wanted: string) -> bool {
+        difference := given.length() - wanted.length();
+        guard difference >= -1 && difference <= 1 return false;
+        longer := difference >= 0 ? given : wanted;
+        shorter := difference >= 0 ? wanted : given;
+        start~ i32 = 0;
+        while start < shorter.length() && longer.substring(start, 1) == shorter.substring(start, 1) {
+            start++;
+        }
+        guard start < shorter.length() return true;
+        shorterRest := difference == 0 ? start + 1 : start;
+        return longer.substring(start + 1, longer.length() - start - 1) == shorter.substring(shorterRest, shorter.length() - shorterRest);
+    }
+
+    static Recalled :: (recall~ MemoryRecallSession, grade: string, typed: string, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
         result~ BattleOutcome = outcome;
         wordId := recall.wordId;
         shown := ShownOf(wordId, library);
         recall.waiting.remove(wordId);
-        if right {
+        if grade == "article" || grade == "spelling" {
+            recall.waiting.add(wordId);
+            wrote := typed.trim();
+            result.messages.add(grade == "article"
+                ? `Almost! You wrote "${wrote}": it is ${shown}, with ${shown.substring(0, shown.indexOf(" ", 0))}. It will come round again.`
+                : `Almost! You wrote "${wrote}": it is spelt ${shown}. It will come round again.`);
+        } else if grade == "right" {
             if !recall.missed.contains(wordId) {
                 result.lentWordsLanded.add(wordId);
             }
@@ -129,6 +190,9 @@ private:
             }
         } else {
             recall.waiting.add(wordId);
+            if typed.trim() != "" {
+                result.messages.add(`You wrote "${typed.trim()}".`);
+            }
             if !recall.missed.contains(wordId) {
                 recall.missed.add(wordId);
                 result.lentWordsMissed.add(wordId);
@@ -147,7 +211,7 @@ private:
         if right {
             result.messages.add(`You parry it. ${recall.question.why}`);
         } else {
-            result.messages.add(`It gets through. ${recall.question.why}`);
+            result.messages.add(recall.typing ? `It gets through: ${recall.typedAnswer}. ${recall.question.why}` : `It gets through. ${recall.question.why}`);
             result = LoseFokus(recall, result);
             guard !recall.finished return result;
         }
@@ -169,6 +233,8 @@ private:
         recall.parrying = false;
         recall.wordId = recall.waiting[0];
         recall.question = RecallQuestion(recall.wordId, recall.words, library, recall.random);
+        recall.typing = true;
+        recall.typedAnswer = ShownOf(recall.wordId, library);
         Describe(recall);
     }
 
@@ -180,6 +246,8 @@ private:
         wordId := recall.words[recall.parries % recall.words.length()];
         recall.question = ParryQuestion(wordId, recall.parries, library, recall.random);
         recall.parries++;
+        recall.typing = recall.question.kind == "accusative" || recall.question.kind == "dative";
+        recall.typedAnswer = recall.typing && recall.question.answerIndex >= 0 && recall.question.answerIndex < recall.question.choices.length() ? recall.question.choices[recall.question.answerIndex] : "";
         Describe(recall);
     }
 
@@ -198,7 +266,7 @@ private:
         }
         return WordQuestions:::Mixed({
             prompt: `${english} = ${WordQuestions:::GAP}`,
-            detail: kind == "noun" ? "Recall the German word, with its article." : "Recall the German word.",
+            detail: kind == "noun" ? "Type the German word, with its article." : "Type the German word.",
             choices: options,
             why: `"${english}" is ${answer}.`,
             tier: 1,
@@ -301,6 +369,10 @@ private:
         recall.playerDefinitionId = "";
         recall.prompt = recall.question.prompt;
         recall.promptDetail = recall.parrying ? `Parry it: ${recall.question.detail}` : recall.question.detail;
-        recall.expectedChoice = recall.question.answerIndex;
+        recall.expectedChoice = recall.typing ? -1 : recall.question.answerIndex;
+        recall.expectedTyped = recall.typing ? recall.typedAnswer : "";
+        if recall.typing && recall.parrying {
+            recall.promptDetail = `Parry it: type the article. ${recall.question.detail}`;
+        }
     }
 }
