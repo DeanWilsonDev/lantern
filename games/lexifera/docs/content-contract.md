@@ -286,11 +286,16 @@ A character is `id`, `displayName`, `x`, `z`, `color`, `accent`, `hair`, `facing
 - `route`: a loop of tiles they walk, waiting when someone is in the way.
 - `definitionId`: drawn as that definition instead of a person.
 - `hideFlag`: gone once the progress has this flag.
+- `showFlag`: there only once the progress has this flag.
 - `remembered` [false]: drawn pale, most of the way to the paper's white, as the memory vault's monsters are. Walking
   into one starts its challenge.
 
 A tile map may also have `pickups`: bags lying on the ground, each `id` (unique in the map), `x`, `z`, `itemId` and
 `count` [1]. Stepping onto one puts the items in the bag once and sets the flag `picked:<map>:<id>`.
+
+A sign (`signs`: `x`, `z`, `text`, on a wall tile) with a `dialogId` opens that dialog when read, and its `text` is then
+the hint, so a bed or a shelf can be used. `displays` are wall tiles (`x`, `z`, `room` [3]) where the player's keepsakes
+stand on show, one small framed picture each, filled in the order the map lists them.
 
 ### MapExtras
 
@@ -392,7 +397,9 @@ A tree. Every node has a `kind` and an optional `description`, the line the gate
 
 Effects: `setFlag` (`flag`), `collect` (`definitionId`, `level`), `startChallenge` (`challengeId`), `heal` (the whole
 team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveGarment` (`itemId`: a Garment, added to the wardrobe once), `giveCoins` (`count`),
-`shop` (`itemIds` for sale), `team` (swap who travels with the player) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
+`shop` (`itemIds` for sale), `team` (swap who travels with the player), `buy` (`count` coins for `label`, setting
+`flag`; asked first, and nothing runs when the player can't pay), `rest` (at home: Fassung, today the team's health,
+comes back and this spot becomes where the player wakes), `keepsakes` (a page for each keepsake the player owns) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
 
 ### Introduction
 
