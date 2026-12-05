@@ -4961,3 +4961,21 @@ and sex words from a romantic partner, and only from one. Story `field-lexicons-
 
 **Why:** a learner needs to recognise these words and know how strong they are long before they would use them.
 Not reviewed by Dean: the words, their registers and the example sentences.
+
+## D-454: The Trickster teaches idioms and the Wise Old Man proverbs, each with a phrase gap
+
+Dean's endgame decision (2026-12-05): the language's own fields come from Jung's archetypes in the vault's depths,
+idioms from the Trickster and proverbs from the Wise Old Man. Story
+`idiom-proverb-and-word-building-content-with-phrase-questions`.
+
+- **Two `archetype` fields**: Redewendungen (54 idioms, from "die Daumen drücken" to "Tacheles reden") and Sprichwörter
+  (42 proverbs, from "Übung macht den Meister" to "Gelegenheit macht Diebe"), bands 4 and 5.
+- **Each is one `other` word** whose `displayName` is the whole phrase, with `phrase.gap` (the word a complete-the-phrase
+  question blanks, one that keeps its form in the example) and `phrase.blanked`, `literal` (word-for-word English),
+  `english` (the English idiom that means the same), `meaning` (what it means in plain German, for a "what does it
+  mean" question with four plain-German choices) and an example of it in use.
+- Word building (Wortbildung), the third language field the old design planned, isn't written: no archetype teaches it
+  yet.
+
+**Why:** idioms and proverbs are the part of German that a word list never reaches, and the archetypes are where the
+game teaches the language itself. Not reviewed by Dean: which idioms and proverbs, their gaps and the German meanings.
