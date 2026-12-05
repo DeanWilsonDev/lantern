@@ -4810,7 +4810,7 @@ The onboarding plan promised a page where an introduction can be read again. Sto
 **Why:** an idea taught once in a card is easy to miss or forget, and the notes are where a learner looks it up again.
 Not reviewed by Dean: the tab's name and place, and the stand-in drawing.
 
-## D-445: Field lexicons are pack data the endgame's teachers will read
+## D-452: Field lexicons are pack data the endgame's teachers will read
 
 Dean settled the endgame on 2026-12-05: specialist fields come from people through Sonder, the taboo fields from close
 friends and a romantic partner, and idioms and proverbs from archetypes in the vault's depths. Their word lists can be
