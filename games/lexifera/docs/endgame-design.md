@@ -229,6 +229,7 @@ always safe, with the way out and a well that refills Fokus once per visit.
    English and the player types the German, a noun with its article (D-415). A keyboard types directly (ae, oe, ue
    and ss stand for ä, ö, ü and ß); a controller or the mouse uses the on-screen keyboard. Almost right (the right
    noun with the wrong article, or one letter off) costs nothing and fails nothing, but the word comes round again.
+   A memory is drawn faded and gets its colour back a strand (a word) at a time, whole once every word is recalled.
    Between recalls the memory **says a word** and the player parries by picking its meaning or its article, or by
    typing its article in the accusative or dative. The memory is won once every word is recalled, so every battle is
    exactly the due words, no more.
