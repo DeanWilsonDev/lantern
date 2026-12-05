@@ -4887,3 +4887,25 @@ written before any of that is built. Stories `field-lexicons-that-never-repeat-a
 **Why:** the words are the slow part of every field, and writing them now lets E2 and E4 of the Schatten and Sonder plan
 use them as soon as people and archetypes can teach. Not reviewed by Dean: the field names, which words each field holds,
 the teacher suggestions, and the German of the example sentences.
+
+## D-453: Close friends and a partner teach the taboo fields, with a register on every word
+
+Dean (2026-12-04, kept on 2026-12-05): a learner meets slang, swearing and the words for sex in films, on the street and
+at the doctor's, and textbooks skip them. They come from closeness: slang and swearing from close friends, relationship
+and sex words from a romantic partner, and only from one. Story `field-lexicons-that-never-repeat-a-lexicon-word`.
+
+- **Three fields**, written like D-452's: Umgangssprache (`close-friend`, 59 words: money, food, sleep, drink, people and
+  the body as friends say them), Schimpfwörter (`close-friend`, 42 words: curses, insults and slurs, from "verflixt" to
+  the words that end a friendship) and Liebe und Sexualität (`romantic-partner`, 59 words: dating, contraception, the
+  body, sexual health, identity and consent, with the clinical, everyday and vulgar words side by side).
+- **Every word has a `register`**: `clinical`, `neutral`, `casual`, `rude` or `offensive`, so a question can ask how strong
+  a word is, which is the useful part (Mist is fine at work, Arschloch is not).
+- **Matter-of-fact examples.** The rude and offensive words, slurs above all, are shown in sentences that say what they
+  are or how they land ("Schwuchtel ist ein Schimpfwort gegen schwule Männer"), never aimed at anyone in the game. Sex
+  words sit in a clinic, a counselling session or a conversation between partners, never in a scene.
+- The 2026-12-04 design's fourth plain-speech field, the hard topics (death, addiction, violence, where to get help), is
+  not written: Dean's endgame decision names three taboo fields. A few of its words are here where they belong (Übergriff,
+  Einwilligung, Schwangerschaftsabbruch).
+
+**Why:** a learner needs to recognise these words and know how strong they are long before they would use them.
+Not reviewed by Dean: the words, their registers and the example sentences.
