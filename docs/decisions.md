@@ -5693,3 +5693,55 @@ the recommendations.
 **Why:** the plan's E3 says the same mechanism as E2, keyed on the relationship's kind, so the words can't be farmed.
 Not reviewed by Dean: the thresholds, that a partner also teaches the close-friend fields, the smallest-share rule and
 its tie order, mildest-first order, and no content setting.
+
+## D-482: Twelve parts of the Shadow replace the gyms, set off by the old gym leaders
+
+2026-12-05, feature `shadow-milestones-replace-gyms-and-badges` (story M1). The story doc's open question 1, answered
+provisionally with placeholder writing (Dean asked for building to go on with placeholders; all of it is his to rewrite).
+
+- **The twelve parts, one per half-CEFR step, in region order:** the fear of sounding stupid (A1.1, Frau Steiner),
+  homesickness (A1.2, Herr Faden), impatience (A2.1, Frau Glocke), hiding behind English (A2.2, Kapitänin Welle),
+  pride, hating being a beginner (B1.1, Professorin Weise), perfectionism (B1.2, Meisterin Amboss), loneliness (B2.1,
+  Kellermeisterin Traube), comparing yourself (B2.2, Leuchtturmwärterin Lumen), the polite mask (C1.1, Meisterköchin
+  Würze), exhaustion on the plateau (C1.2, Kurärztin Salvia), the inner judge (C2.1, Oberrichterin Justa) and the
+  stranger you were when you came (C2.2, Astronomin Vesper).
+- **A challenge with a `shadowPart` block is a milestone** (`contract/shadow-part.nyx`): step, level, the part's German
+  name and English gloss, who sets it off and what happens with them (`setOffLines`), the certificate and its letter.
+  Its `badge` is the certificate's name ("Zertifikat A1.1").
+- **A confrontation is the existing word battle** against the part, one definition per part (`schatten-teil-<key>`,
+  tags `self` and `part`, so it isn't listed as a Leerstelle), fighting as "Dein Schatten: die Angst". It keeps the
+  gym's level and every word the gym spoke, so no word the gym taught is lost and the difficulty curve doesn't move.
+  A monster battle's opponent can now carry its own `name`, and a challenge its own `opener` line.
+- **The gym buildings stay** as the person's place (Frau Steiner's classroom, Herr Faden's tailor's shop and so on):
+  same maps and doors, new names, and new dialogs for the person after the milestone and at the locked door.
+- **Flags keep their `won:gym-*` ids**, since saves and over sixty requirements use them. About 490 other German pack
+  files still say badge, gym or Arena; story M3 sweeps them once the real writing exists.
+- Content is written by the project-files tool `collector/tools/german_shadow_milestones.py`, run last by
+  `generate_german_pack.py`; S5's speaker tool now leaves milestone challenges alone.
+
+**Why:** the story doc settles that each region ends with confronting a part of the Shadow, set off by the former gym
+leader and faced alone; reusing the word battle builds it now without a new rule set. Not reviewed by Dean: the twelve
+parts and their order, who sets off which, that the confrontation is the word battle, that the buildings stay.
+
+## D-483: A milestone is faced alone, and the certificate comes by post once the player moves on
+
+2026-12-05, story M2.
+
+- **Set off first, then faced:** trying the person's door with its requirement met plays the person's `setOffLines`
+  (speaker the person), and the confrontation starts as that dialog closes. The HUD says "Go in to Frau Steiner".
+- **Alone:** milestones are the badge challenges `progress.milestoneChallengeIds` lists, which the battle already keeps
+  the player's ally out of (D-478).
+- **By post:** winning sets `post:due:<challenge id>`. Entering another area turns it into `post:arrived:<id>`, and as
+  soon as the player stands still a letter from their school (from "The language school" when they have none) brings
+  the certificate. A certificate is held once its milestone is won and nothing about it is in the post, so saves and
+  tests that set `won:gym-*` hold their certificates with no letters to read. No save format change.
+- **Gates don't wait for the post:** what a milestone opens keeps checking its `won:` flag.
+- **Counted as milestones:** the player card says "Milestones 3 of 12", the last part faced and the latest certificate,
+  and lists the certificates where it listed badges; the pause list and the save slots say milestones. A pack without
+  Shadow milestones still says badges.
+- **A `door:<areaId>:x:z` showcase** stands the player at the door above that tile and opens it as if its requirement
+  held, for tests and screenshots.
+
+**Why:** the story doc says the certificate follows the person: the paperwork catches up with the change, so it comes
+after, and moving on is the simplest "after" the game has without making the day parts drive it. Not reviewed by Dean:
+the trigger (next area entered), the letter's sender and wording, and that the certificate is only a record for now.

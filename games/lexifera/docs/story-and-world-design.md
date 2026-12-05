@@ -104,6 +104,13 @@ through it.
 The twelve milestones still map to the twelve half-CEFR regions (A1.1 to C2.2), and the school's twelve certificates
 follow them.
 
+Built with placeholder writing (D-482, D-483): the fear of sounding stupid (A1.1, Frau Steiner), homesickness (Herr
+Faden), impatience (Frau Glocke), hiding behind English (Kapitänin Welle), pride (Professorin Weise), perfectionism
+(Meisterin Amboss), loneliness (Kellermeisterin Traube), comparing yourself (Lumen), the polite mask (Würze),
+exhaustion on the plateau (Kurärztin Salvia), the inner judge (Justa) and the stranger you were when you came (C2.2,
+Vesper). The person's scene sets the part off, the player fights it with their own words, and the certificate comes by
+post once they move on.
+
 ## Fighting
 
 Everyone who speaks has a Schatten. When two people talk, their inner selves meet, and a hard conversation is a
@@ -276,8 +283,8 @@ The endgame designed before this direction (`endgame-design.md`) assumed monster
 
 ## Open questions
 
-1. The Shadow milestones: which twelve parts of the Shadow, which person sets off each one, and what the confrontation
-   plays like.
+1. ~~The Shadow milestones: which twelve parts of the Shadow, which person sets off each one, and what the confrontation
+   plays like.~~ Built with placeholder writing (D-482, D-483), not yet reviewed by Dean.
 2. How the Schatten looks: what each of the 13 cores, the accents and the temperaments look like.
 3. Which personality dimensions the Schatten has, and how play maps onto them.
 4. ~~The other pen-pal profiles and their letters.~~ Built (D-439 to D-441).
