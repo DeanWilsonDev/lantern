@@ -119,6 +119,11 @@ Defaults are in brackets. A field left out takes its default.
 | `evolvesTo` | Definition id [""] | What it becomes on reaching `evolveLevel`; none when empty. |
 | `evolveLevel` | whole number [0] | The level it evolves at, at most 100. It keeps its level, experience, numbers and chosen moves; moves the new definition teaches by then take any free slots. |
 
+A pack may give a definition fields of its own. The German pack gives every definition but its self a
+`leerstelleName` (German, with its article: "Der Schalter") and a `leerstelleDescription` (one or two English
+sentences): the Leerstelle, the blank in the player's German, that the definition stands in for until the Leerstellen get
+their own look.
+
 ### Action
 
 | Field | Type | Meaning |
