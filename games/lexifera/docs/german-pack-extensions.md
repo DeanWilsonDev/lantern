@@ -120,9 +120,15 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   Klippenhöhle is a flooded sea grotto lit by its water and crystals instead of torches. From its pool, `tauchen` dives
   into the Unterwassergrotte, an underwater cave with three divers, a gift and the rarest sea monsters.
 
+- Late grammar brought forward (D-427): region 4's school teaches the order of time, manner and place (Herr Ordnung,
+  with Schüler Paul's sentence table); region 5's school the full Präteritum (Herr Damals), zu + infinitive (Herr
+  Versuch) and the n-Deklination (Frau Kunde), with Märchenerzähler Jakob's fairy-tale sentences in the library;
+  region 6's school temporal clauses (Frau Sobald), indirect questions (Herr Ob) and lassen and werden (Frau Lass), with
+  Vorarbeiterin Greta's sentences in the Werkhalle. Written by `german_grammar_gaps.py`.
+
 All of it is written by `generate_german_pack.py`, `german_maps.py`, `german_regions.py`, `german_minigames.py`,
 `german_words.py`, `german_words_more.py`, `german_grammar.py`, `german_extras.py`, `german_caves.py`,
-`german_biomes.py`, `german_looks.py`, `german_ramp.py`, `german_density.py`, `german_traversal.py` and `german_gear.py` in the project files (`lexifera/tools/`); edit those
+`german_biomes.py`, `german_looks.py`, `german_ramp.py`, `german_density.py`, `german_traversal.py`, `german_gear.py` and `german_grammar_gaps.py` in the project files (`lexifera/tools/`); edit those
 and run them again rather than editing the files by hand. Then bake with the
 `the-committed-baked-content-matches-the-calamus-files` test and `LANTERN_UPDATE_BAKED_CONTENT=1`.
 
@@ -175,7 +181,7 @@ These are read only by `word-check.nyx` or `gap-fill.nyx`.
 | `article`, `noun`, `plural` | noun Action | word check | "___ Apfel" asks for `der`; the plural goes on the explanation. |
 | `infinitive`, `forms` | verb Action | word check | `forms` has `ich`, `du`, `er`, `wir`, `ihr`, `sie`; the question asks for one subject's form. |
 | `adjective`, `gaps`, `distractors` | adjective Action | word check | Each gap is a `sentence` with `___` and its `english`; the distractors are the wrong choices. |
-| `english`, `example` | every word Action | word check | The meaning, and an example sentence (`de`, `en`) for the defence question and the lesson page. |
+| `english`, `example` | every word Action | word check | The meaning, and an example sentence (`de`, `en`) for the defence question and the lesson page. A lexicon word's example also has `gap` (the word's form in the sentence) and `blanked` (the sentence with `___` there), asked as a tier 1 question of kind `example`, and shown in the words book, the word chooser and after a vault recall. |
 | `questions` | every word Action | word check | The pool: each has a `stage` (its tier), `kind`, `prompt` with `___`, `detail`, `answer`, `choices` and `why`. |
 | `examples` | word Action | word check | More example sentences, each with the `stage` the opponent needs to use it. |
 | `perfekt`, `separablePrefix`, `comparative`, `superlative`, `opposite` | word Action | the generator | Grammar facts the questions were built from, kept for future rule sets. |

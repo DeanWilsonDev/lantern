@@ -4521,6 +4521,63 @@ three, beside two pieces of clothing (a white chef's apron and a blue conductor'
 
 **Why:** rewards should be unique and worth looking at again, not more coins. Not reviewed by Dean.
 
+## D-427: Grammar that came too late is taught in regions 4 to 6
+
+The 2026-12-05 audit of the German pack found grammar a usual course teaches by B1 arriving late or never: the full
+Präteritum only in Sternheim's museum, indirect questions only in Sternheim, temporal clauses with no lesson, zu +
+infinitive only as um ... zu, the order of time, manner and place only in region 10, and no n-Deklination. Dean asked
+(2026-12-05) for the gaps to be fixed. Story `lessons-for-the-late-grammar-in-regions-4-to-6`.
+
+- Region 4 (A2.2), Möwenhafen's school: Herr Ordnung's lesson on wann – warum – wie – wo, and Schüler Paul's six
+  sentences to build in that order. Explained in English, as region 4's lessons are.
+- Region 5 (B1.1), Weisenburg's school: Herr Damals (regular, irregular, mixed and modal Präteritum forms), Herr Versuch
+  (zu + infinitive after verbs and phrases, where it is left out, and separable verbs) and Frau Kunde (the
+  n-Deklination, with Herr → Herrn and Name → Namens). In the library, Märchenerzähler Jakob's fairy tale in six
+  Präteritum sentences.
+- Region 6 (B1.2), Hammerstadt's school: Frau Sobald (als, wenn, bevor, nachdem, während, seit, bis, sobald, and wann as
+  a question word), Herr Ob (indirect questions with ob and question words) and Frau Lass (lassen in its meanings, and
+  werden as a verb of its own). In the Werkhalle, Vorarbeiterin Greta's five sentences with temporal clauses.
+- Every lesson has twelve gap-fill questions with four written choices and a grammar tag of its own, so the choice
+  padder adds nothing to them. German with English in brackets, as in regions 5 and 6.
+- New people stand on the free side spots of the existing rooms; no map is redrawn and no id changes, so old saves load.
+  Sternheim's Präteritum and indirect-question lessons stay as later reviews.
+- Written by `german_grammar_gaps.py` in the project files' `collector/tools`, hooked into `german_maps.all_maps` after
+  `german_density`.
+
+**Why:** these are A2 and B1 topics, and the late regions' German leans on them (every story and newspaper is in the
+Präteritum). Not reviewed by Dean: which region each topic sits in, the teachers' names, and leaving Präteritum forms off
+lexicon verbs, which would need a new pack field (left on the feature).
+
+## D-428: Lexicon words get example sentences, most common first, asked with a gap
+
+Dean (2026-12-05) asked to fix the gaps the German content audit found; only about 40 of the 10,562 lexicon words had an
+example. Feature `example-sentences-for-the-most-common-lexicon-words`, stories
+`example-sentences-reach-every-place-a-word-is-shown-or-asked` and `examples-for-the-most-common-words-ranks-1-to-1-500`.
+
+- Examples are written by hand in the generator's `lexicon/examples/band-NN.txt` (project files `collector/tools`),
+  one line per word: `id | German with the word's form in [brackets] = English`. They sit beside the topic files, so
+  threads adding words don't touch them. `german_lexicon.load()` merges them, so a full regeneration keeps them, and
+  `apply_lexicon_examples.py` writes them into the pack's lexicon files in place.
+- Words are taken in frequency order: the rank of the headword's most common single-word form (noun, plural, infinitive,
+  an unseparated verb's present forms, participle, adjective) in the hermitdave `de_50k` subtitle list
+  (`lexifera-examples/tools/rank_lexicon.py`). Band 1 is ranks 1 to 1,500 (607 words), band 2 1,501 to 3,000 (611),
+  band 3 3,001 to 5,000 (876). The 2026-12-05 frequency list's lemma ranks were not used: its lemmatiser folded
+  common forms into rare words (war into Ware, an into anhaben).
+- A sentence uses the word in the sense the lexicon glosses, at the band's level (band 1 A1 to A2), in a typical
+  context, with cases varied. `german_lexicon_examples.py` refuses an unknown or repeated id, a gap that isn't a form
+  of the word, a determiner that can't go with the noun's gender in any case, and a missing full stop. Verb forms it
+  can't derive (Präteritum, some imperatives) go in `checked-by-hand.list` after a look.
+- The example gets `gap` and `blanked`. `WordQuestions:::InSentence` asks the blanked sentence under its English, with
+  three other words' gaps of the same kind as wrong choices (capitalised to match when the gap starts the sentence), as
+  kind `example`, so it waits for the "words in sentences" introduction like the hand-written words' example questions.
+  The opponent's sentence-meaning defence already read `example`.
+- The word chooser shows the picked word's example above the list, the words book already showed it, and the vault
+  adds "In a sentence: ..." after a word is recalled or missed.
+
+**Why:** a word met only on its own is hard to keep; seeing it in a sentence, and having to pick it by meaning from a
+sentence, ties it to use. Not reviewed by Dean: the sentences themselves (a sample is in the PR), the frequency bands,
+and the wrong choices coming from other words' gaps, which don't always fit the sentence's grammar.
+
 ## D-432: Paulina's letters are jobs on the next badge town's board
 
 The pen pal from the quest plan is Paulina from Sternheim. After each badge a letter from her is posted on the board of
