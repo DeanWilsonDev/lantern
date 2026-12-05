@@ -68,6 +68,26 @@ whole journey is what Jung called individuation.
   player is in German, which can differ from who they were at home.
 - **No two are alike.** Learning a language is a personal journey, so every player's Schatten looks and acts different.
 
+#### How the Schatten grows (settled 2026-12-05)
+
+- **Levels and ranks run side by side.** Experience gives levels, and levels drive its stats. Topic ranks come from
+  mastering words in a topic; they drive its look and open harder words and concepts in that topic. The player wants
+  both.
+- **Stats**, each a German word: **Fassung** (composure, its health: losing it means freezing and falling silent),
+  **Ausdruck** (how hard its words land), **Verständnis** (how much an opponent's words hurt) and **Tempo** (who acts
+  first). Dean: "might be a bit confusing but we will give it a go".
+- **Its form is built from how the player played**, in three layers: the **core**, from the strongest topic (13
+  possible); the **accents**, from the second and third topics (what it wears, carries, how it moves); and the
+  **temperament**, from the personality it has built (posture, palette, behaviour).
+- **Stages, with live shifts.** It has a stage for each Shadow milestone, twelve in all. Within a stage the form still
+  shifts whenever the strongest topics change. The shifts are subtle at the early stages and drastic at the last.
+- **Das Selbst.** Mastering every word in the lexicon unlocks a unique ultimate form, Jung's whole Self, where
+  individuation ends. It replaces the word-building mythic.
+- **Words it uses.** Four slots to start and one more per milestone, up to sixteen, shown as a Persona-like skill list
+  (grouped by topic, each word's kind and mastery shown). That list replaces the team screen.
+- **No catching, no party.** There are no monster pets. Saves from before the change don't carry over (there are none
+  that matter).
+
 ### The milestones: confronting the Shadow
 
 Each region ends with a confrontation with a part of the player's Shadow: the stages every learner goes through, given
@@ -86,8 +106,10 @@ clash. The player always fights with their own Schatten and their own words.
 
 - **Leerstellen, in the wild.** The blanks where the player's German runs out, given form: the counter at the
   Bürgeramt, the fast-talking waiter, the phone call, the joke you didn't get. A gap-fill question literally fills a
-  Leerstelle. The 81 monsters stay in the game for now and are the likely Leerstellen: they already have topics and
-  words.
+  Leerstelle. The existing monsters are the Leerstellen's placeholders (settled 2026-12-05): none are deleted, what is
+  there is repurposed, and unused ones are fine. Their real look comes in later art sessions: demons and shadowy figures,
+  in the spirit of succubus or Lilith (Dean). German folklore's Alp or Nachtmahr, the demon that sits on a sleeper's
+  chest so they can't speak, is one candidate.
 - **Other learners.** People on the road and at the schools spar with their own Schatten, as small and unsure as the
   player's.
 - **Natives.** Their Schatten is fully grown, which is why they are hard.
@@ -104,6 +126,10 @@ Sternheim, of different sexes, and the player chooses who to write to. No gender
 says something about the player. Paulina is one of them. Her letters already grow from a nineteen-year-old's first note
 to a reporter's column, and her last letter is a ticket to a theatre premiere: the natural place to finally meet. The
 other profiles need writing, each with their own run of letters.
+
+Built (D-439 to D-441): the agency opens a new game, asks whether the player is a woman or a man, and offers Paulina,
+Ruben (a baker's apprentice), Selin (a cellist) and Fabian (a carpenter who restores old houses). Each writes twelve
+letters that teach the same words as Paulina's, and each run ends with an invitation to meet in Sternheim.
 
 Framing the pen pal as a possible romance makes the move feel purposeful: the player is moving for them. Keeping them a
 friend is just as valid.
@@ -199,6 +225,33 @@ sides had. Lexifera's classmates work the same way.
    done alone, just harder.
 4. **Natives would be too strong** as fighters. Allies assist instead of fighting (above).
 
+### Where Sonder lives (settled 2026-12-05)
+
+Inside the game for now: a prototype in Nyx (`games/lexifera/sonder/`), shaped to Sonder's interfaces and extracted
+later. Dean's pattern: prototype a system in Nyx, then rewrite it in Nox as a reusable engine system once it settles.
+He has performance concerns about Sonder in Nyx, so it simulates per part of the day or per event, never per frame,
+uses Sonder's active and dormant tiers, and carries a timing check so a problem shows early.
+
+## The endgame (settled 2026-12-05)
+
+The endgame designed before this direction (`endgame-design.md`) assumed monsters. Now:
+
+- **The memory vault stays.** It is the game's flashcard engine, and reviewing due words is essential. Whatever in it
+  assumes monsters is adjusted. In this story it is the unconscious: where forgotten words sink, and where the player
+  goes down into themselves to keep them.
+- **The world's specialist fields come from people, through Sonder.** Each is taught by someone the player grows close
+  to, many of them people already in the game: Erste Hilfe from Ida the trainee nurse, Behörden und Amt from a clerk at
+  the Bürgeramt or Lena the reporter, Musiklehre from Pjotr the violinist or Geigerin Johanna, Erdgeschichte from a miner
+  at the Silberstollen, Umwelt und Klima from the research station on the Seenplatte, Licht und Farbe from Astronomin
+  Vesper or a painter, Chemie and the Periodensystem from a chemistry teacher.
+- **The taboo fields come from intimacy.** Slang and swearing are taught by close friends, once they are close enough
+  to talk that way. Words for relationships and sex come from a romantic partner, and only from one. They are a reward of
+  the relationship, not a lesson.
+- **The language's own fields come from archetypes, in the vault's depths.** Jung's archetypes, met in the deepest
+  rooms: idioms with the Trickster, proverbs with the Wise Old Man. Each is integrated, teaching its field and adding an
+  element to the Schatten.
+- **No legendaries or mythics as monsters.** Das Selbst is the one ultimate reward.
+
 ## What carries over from what is built
 
 | Built | Becomes |
@@ -206,27 +259,32 @@ sides had. Lexifera's classmates work the same way.
 | Twelve regions, one per half CEFR level | the road from the English land to Sternheim; the first regions get English names and English-first signs |
 | Sternheim as the hub, reachable early | where the schools are: the player arrives, enrols, goes out and comes back |
 | Gym leaders and badges | the people who set off each Shadow milestone; certificates arrive by post |
-| Monsters and catching | the Schatten carries the player's words; the 81 monsters likely become the Leerstellen; catching becomes collecting words |
+| Monsters and catching | the Schatten carries the player's words; the monsters are the Leerstellen's placeholders; catching becomes collecting words |
 | Topics, the type chart, word moves | unchanged |
 | Topic ranks | drive the Schatten's look and personality |
 | Trainers | other learners and their Schatten |
 | Schools and lessons | the language school's classes |
 | Paulina's letters, Lina, Anton and Greta, Kalle, Lena Feder, Ida, Jonas | the cast; Paulina becomes one pen pal of several |
 | Wardrobe and keepsakes | gifts and the player's look; a home to keep keepsakes in |
+| The memory vault | stays as the flashcard engine; the unconscious, with archetypes in its depths |
+| Legendaries and mythics (designed, not built) | specialist fields from people, taboo fields from intimacy, idioms and proverbs from archetypes, das Selbst as the ultimate form |
 
 ## Open questions
 
 1. The Shadow milestones: which twelve parts of the Shadow, which person sets off each one, and what the confrontation
    plays like.
-2. How the Schatten looks: one element per topic rank, and how the elements combine.
+2. How the Schatten looks: what each of the 13 cores, the accents and the temperaments look like.
 3. Which personality dimensions the Schatten has, and how play maps onto them.
-4. The other pen-pal profiles and their letters.
+4. ~~The other pen-pal profiles and their letters.~~ Built (D-439 to D-441).
 5. The three schools: names, teachers, and each one's pool of characters (rival, classmates).
 6. The English land: its town names, and where German starts in the first region.
 7. The house: what owning it opens up.
-8. Which Sonder pieces the first slice needs in code, and where they live (engine or game).
-9. The monsters: confirm them as Leerstellen, and how many are needed.
+8. Which Sonder pieces the first slice needs in code (the technical plan, `technical-plan-schatten-and-sonder.md`,
+   covers this).
+9. The Leerstellen's real look and how many there will be in the end.
 10. The game's title.
+11. Who teaches each specialist field, and which archetypes guard the vault's depths besides the Trickster and the Wise
+    Old Man.
 
 ## Inconsistency to fix
 

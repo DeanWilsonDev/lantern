@@ -49,6 +49,10 @@ WordEffects :: import WordEffects;
 // The pack's introductions (game/introductions.nyx) decide which kinds of question the move check may ask yet, and
 // whether there is a bonus word ("feature:bonus-word"). A word is hinted while it is new to the monster using it.
 //
+// A self pack (`selfDefinitionId` in the pack) fights with one self. With nobody to switch to, its menu has no Team. A
+// self that beats an opponent picks up the first word of the opponent's learnset (up to its level) that it doesn't
+// know yet. The pack names health (`healthName`) and says what losing means (`loseLine`).
+//
 // A catch item works more often the weaker the opponent is, and every failed throw makes the next one likelier.
 // Where the player is in a turn.
 BattleStage :: enum {
@@ -87,6 +91,9 @@ public:
     bonusWords~ bool = true;
     practice~ bool = false;
     collectedWordIds~ Array<string> = [];
+    selfDefinitionId~ string = "";
+    healthName~ string = "HP";
+    loseLine~ string = "";
 }
 
 MonsterBattle :: class {
@@ -111,7 +118,12 @@ public:
         battle.title = challenge.displayName;
         battle.opponentName = challenge.opponentName;
         battle.typeChart = library.ReadTypeChart();
-        battle.moveCheck = MoveChecks:::Find(library.ReadPack().moveCheckId);
+        pack := library.ReadPack();
+        battle.moveCheck = MoveChecks:::Find(pack.moveCheckId);
+        battle.selfDefinitionId = pack.selfDefinitionId;
+        battle.healthName = pack.healthName;
+        battle.loseLine = pack.loseLine;
+        battle.cardMeterLabel = pack.healthName;
         battle.random = new RandomNumbers(Seed(challenge, progress));
         battle.itemCounts = progress.items;
         battle.collectedWordIds = progress.collectedWords;
@@ -136,13 +148,13 @@ public:
                 if battle.bonusWords && battle.moveCheck != null {
                     instance.knownActionIds = WithPlayersWords(instance, definition, progress, library);
                 }
-                battle.opponents.add(MakeFighter(definition, instance));
+                battle.opponents.add(MakeFighter(definition, instance, battle.healthName));
             }
         }
         guard battle.opponents.length() > 0 return Unplayable(battle, "There is nobody to battle.");
         for member in progress.PartyInstances() {
             guard definition := library.FindDefinition(member.definitionId) continue;
-            battle.team.add(MakeFighter(definition, member));
+            battle.team.add(MakeFighter(definition, member, battle.healthName));
         }
         battle.active = FirstStanding(battle);
         guard battle.active >= 0 return Unplayable(battle, "Your team needs a rest first.");
@@ -161,7 +173,9 @@ public:
             Menu -> {
                 choices.add({ id: "menu:fight", label: "Fight", kind: "fight" });
                 choices.add({ id: "menu:bag", label: "Bag", kind: "bag" });
-                choices.add({ id: "menu:team", label: "Team", kind: "team" });
+                if battle.selfDefinitionId == "" || battle.team.length() > 1 {
+                    choices.add({ id: "menu:team", label: "Team", kind: "team" });
+                }
                 choices.add({ id: "menu:run", label: "Run", kind: "run" });
             },
             Fight -> {
@@ -188,7 +202,7 @@ public:
                 for index~ i32 = 0; index < battle.team.length(); index++ {
                     member := battle.team[index];
                     if index != battle.active && !member.IsOut() {
-                        choices.add({ id: `switch:${index:d}`, label: member.Name(), tag: member.definition.type, note: `Lv ${member.instance.level:d}  HP ${member.HealthText()}` });
+                        choices.add({ id: `switch:${index:d}`, label: member.Name(), tag: member.definition.type, note: `Lv ${member.instance.level:d}  ${battle.healthName} ${member.HealthText()}` });
                     }
                 }
                 if battle.stage == BattleStage:::Team {
@@ -227,8 +241,9 @@ public:
     }
 
 private:
-    static MakeFighter :: (definition: Definition, instance: OwnedInstance) -> Fighter {
+    static MakeFighter :: (definition: Definition, instance: OwnedInstance, healthName: string) -> Fighter {
         fighter ~= new Fighter();
+        fighter.healthName = healthName;
         fighter.definition = definition;
         fighter.instance = instance;
         fighter.maximumHealth = Growth:::MaximumHealthOf(definition, instance);
@@ -454,6 +469,7 @@ private:
         result~ BattleOutcome = outcome;
         result.messages.add(`${opponent.Name()} is out of the fight!`);
         result = Grow(battle, player, opponent, library, result);
+        result = PickUpWord(battle, player, opponent, library, result);
         if battle.opponentIndex + 1 < battle.opponents.length() {
             battle.opponentIndex++;
             battle.opponentTurns = 0;
@@ -474,6 +490,28 @@ private:
         earned := Growth:::ExperienceFor(opponent.definition, opponent.instance.level, !battle.wild);
         result.messages.add(`${player.Name()} gained ${earned:d} experience.`);
         return GainExperience(battle, player, earned, library, result, true);
+    }
+
+    // A self that beats an opponent picks up the first word of the opponent's learnset, up to its level, that the self
+    // doesn't know yet; it takes a free move slot. Nothing for a monster, or an opponent with nothing new.
+    static PickUpWord :: (battle~ MonsterBattleSession, player~ Fighter, opponent: Fighter, library: ContentLibrary, outcome: BattleOutcome) -> BattleOutcome {
+        guard battle.selfDefinitionId != "" && player.definition.id == battle.selfDefinitionId return outcome;
+        known := Growth:::Learned(player.instance, player.definition);
+        for actionId in opponent.definition.LearnedUpTo(opponent.instance.level) {
+            guard !known.contains(actionId) continue;
+            player.instance.learnedActionIds.add(actionId);
+            player.instance.knownActionIds = Growth:::WithLearned(player.instance.knownActionIds, [actionId]);
+            action := FindAction(actionId, library);
+            result~ BattleOutcome = WithLine(outcome, `${player.Name()} picked up a word from ${opponent.Name()}: ${action.displayName}!`);
+            if check := battle.moveCheck {
+                lesson := check.Lesson(action, library);
+                if lesson != "" {
+                    result.messages.add(lesson);
+                }
+            }
+            return result;
+        }
+        return outcome;
     }
 
     // Whether the fighter's experience is full where its words hold it: more would wait.
@@ -617,7 +655,7 @@ private:
         guard player.IsOut() return result;
         result.messages.add(`${player.Name()} is out of the fight!`);
         if FirstStanding(battle) < 0 {
-            result.messages.add("Your whole team is out of the fight. You hurry back to rest.");
+            result.messages.add(battle.loseLine != "" ? battle.loseLine : "Your whole team is out of the fight. You hurry back to rest.");
             result.defeated = true;
             return Finish(battle, result, false);
         }
@@ -783,7 +821,7 @@ private:
     static LabelItems :: (battle~ MonsterBattleSession, library: ContentLibrary) -> void {
         for itemId in battle.itemCounts.keys() {
             if item := library.FindItem(itemId) {
-                if item.kind == "catch" || item.kind == "heal" {
+                if (item.kind == "catch" && battle.selfDefinitionId == "") || item.kind == "heal" {
                     battle.itemLabels[itemId] = item.displayName;
                 }
             }
