@@ -147,6 +147,24 @@ them. Every quest word gets an example sentence from its quest, which also close
 Mastering 3,000 more words takes many more answers than the trainers give, so every word-stack job comes with its own
 short practice (a sort, a quiz and a sentence table of its words) and the memory vault can build a floor from a stack.
 
+## Learning all of it
+
+Dean (2026-12-05): the aim is that a player can master every word in the lexicon, about 10,500, if learning them is
+rewarding and easy enough. He is the first test: if he learns a lot from the game, it works.
+
+- **Every word has a way in.** The quest budget above covers about 4,000 words by the end of the story. From Sternheim
+  on, the town boards keep posting word-stack jobs from whatever is left of each topic, common words first, so the rest of
+  the lexicon keeps arriving as jobs, not only as 400-coin scrolls.
+- **Completion is visible.** Each topic shows how much of it is mastered. 25%, 50%, 75% and 100% of a topic each give a
+  reward, and 100% gives something unique for that topic, such as a piece of clothing, a monster cosmetic or a title. The
+  field guide shows the whole lexicon's progress.
+- **The big reward.** Mastering every word of the lexicon is the condition for the word-building mythic in the endgame
+  design, and gives a title on the save card.
+- **Mastering has to be quick enough.** At 8 landings a word, 10,500 words is about 84,000 right answers, close to 190
+  hours at 8 seconds each. Ways to bring that down: a stack's practice counts more than one landing per right answer,
+  lexicon words master in fewer landings than learnset words, and the memory vault mixes due reviews with new words. This
+  is an open decision on the board.
+
 ## The mechanism (content-neutral)
 
 - A pack file type `Quest`: `id`, `title`, `giver`, `region`, `setup` pages, `words` (lexicon ids), `steps`, `rewards`,
@@ -161,8 +179,11 @@ short practice (a sort, a quiz and a sentence table of its words) and the memory
 
 ## Decisions to make
 
-- Does a word-stack job pay on collecting its words, or on mastering them? Recommended: on mastering about two thirds of
-  them, so the job is real practice but doesn't stall on the last few.
+- **Decided (Dean, 2026-12-05):** a word-stack job pays out in full once about two thirds of its words are mastered, and
+  gives a separate mastered reward when all of them are, so players keep going to 100%.
+- How fast should lexicon words master, so the whole lexicon is reachable? Recommended: a stack's practice rounds count
+  double, and lexicon words master at 5 landings instead of 8 (about 52,500 answers, roughly 115 hours across the game and
+  its post-game).
 - Can quests be failed? Recommended: early quests never; from region 5 a quest with choices can end badly but can be
   tried again another way.
 - Should the clothing system come before or with the first quests? Recommended: quests first with other rewards, clothing
@@ -176,4 +197,5 @@ short practice (a sort, a quiz and a sentence table of its words) and the memory
 3. Word-stack jobs on every town board, regions 1 to 4, with their practice minigames.
 4. Story quests for regions 1 to 4, then the middle and late kinds region by region.
 5. Reading-led way-finding in regions 9 to 12.
-6. The pen pal, then rewards as customisation arrives.
+6. Post-game boards and topic completion rewards, so the whole lexicon can be mastered.
+7. The pen pal, then rewards as customisation arrives.
