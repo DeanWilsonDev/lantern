@@ -1,0 +1,167 @@
+AttractionProfile :: import AttractionProfile;
+InteractionKind :: import InteractionKind;
+RelationshipEdge :: import RelationshipEdge;
+RelationshipKind :: import RelationshipKind;
+ScheduledTask :: import ScheduledTask;
+SonderAttraction :: import SonderAttraction;
+SonderCheck :: import SonderCheck;
+SonderPerson :: import SonderPerson;
+SonderTestCast :: import SonderTestCast;
+SonderWorld :: import SonderWorld;
+
+// Checks for Sonder's attraction (sonder/attraction-profile.nyx and the world's first meetings and romance rule), with
+// made-up people who speak one made-up language.
+AttractionChecks :: namespace {
+    // Someone who likes a memorable voice, can't stand an unkempt look, and is drawn to outgoing people.
+    Picky :: () -> AttractionProfile {
+        return {
+            preferences: [{ tag: "memorable-voice", weight: 1.0f }, { tag: "unkempt", weight: -0.5f }],
+            personalityPreferences: [{ dimension: "socialDrive", value: 0.8f, weight: 1.0f }],
+            generalReceptivity: 0.8f,
+            romanticInterest: ["woman"]
+        };
+    }
+
+    Person :: (id: string, sex: string, attraction: AttractionProfile, socialDrive: f32) -> SonderPerson {
+        person ~= SonderTestCast:::MakePerson(id, "market", { socialDrive: socialDrive, relationshipPriority: 0.8f }, SonderTestCast:::Speaks("xx", 12));
+        person.sex = sex;
+        person.attraction = attraction;
+        return person;
+    }
+
+    // Both at the stall every morning, there for the same work.
+    AtTheStall :: () -> Array<ScheduledTask> {
+        return [{ weekdays: [0, 1, 2, 3, 4, 5, 6], dayParts: [0, 1, 2, 3], areaId: "market", activityTag: "work", urgency: 0.2f }];
+    }
+
+    World :: () -> SonderWorld {
+        world ~= new SonderWorld();
+        world.flags.enableRomanticRelationships = true;
+        world.flags.enableSocialAttractionSystem = true;
+        world.playerLanguages = SonderTestCast:::Speaks("xx", 12);
+        return world;
+    }
+
+    CloseFriend :: (fromId: string, toId: string) -> RelationshipEdge {
+        edge ~= new RelationshipEdge();
+        edge.fromId = fromId;
+        edge.toId = toId;
+        edge.kind = RelationshipKind:::Friend;
+        edge.affinity = 0.9f;
+        edge.familiarity = 0.9f;
+        edge.exclusivity = 0.6f;
+        return edge;
+    }
+
+    Failures :: () -> i32 {
+        check ~= new SonderCheck();
+
+        picky := Picky();
+        check.Near(SonderAttraction:::Attraction({ preferences: picky.preferences, generalReceptivity: 0.8f }, ["memorable-voice"], {}), 0.8f, "a trait someone likes most draws them as far as their receptivity goes");
+        check.Near(SonderAttraction:::Attraction({ preferences: picky.preferences, generalReceptivity: 0.8f }, ["unkempt"], {}), -0.4f, "a trait they dislike puts them off");
+        check.Near(SonderAttraction:::Attraction({ preferences: picky.preferences, generalReceptivity: 0.8f }, [], {}), 0.0f, "someone with no traits leaves them indifferent");
+        check.Near(SonderAttraction:::Attraction(picky, [], { socialDrive: 0.8f }), 0.4f, "a personality they like counts beside the traits");
+        check.Near(SonderAttraction:::Attraction({ personalityPreferences: picky.personalityPreferences, generalReceptivity: 1.0f }, [], { socialDrive: 0.3f }), -1.0f, "and one far from it counts against");
+
+        world ~= World();
+        world.AddPerson(Person("ana", "woman", picky, 0.8f));
+        world.AddPerson(Person("ben", "man", { traits: ["memorable-voice"] }, 0.8f));
+        world.AddPerson(Person("cleo", "woman", { traits: ["memorable-voice"] }, 0.8f));
+        world.AddPerson(Person("dov", "man", {}, 0.8f));
+        check.That(world.AttractionTo("ana", "ben") > 0.5f, "Ana is drawn to Ben's voice");
+        check.That(!world.CouldFallFor("ana", "ben"), "but she only falls for women");
+        check.That(world.CouldFallFor("ana", "cleo"), "and could fall for Cleo, who has the same voice");
+        check.That(!world.CouldFallFor("ben", "ana"), "while Ben isn't looking for romance at all");
+
+        world.playerProfile = { socialDrive: 0.3f };
+        check.That(!world.CouldFallFor("ana", "player"), "a reserved player doesn't draw Ana, whatever their sex");
+        world.playerProfile = { socialDrive: 0.8f };
+        check.That(world.CouldFallFor("ana", "player"), "an outgoing one does, since the player's sex is left open");
+        world.playerSex = "man";
+        check.That(!world.CouldFallFor("ana", "player"), "unless the game sets it to one she isn't interested in");
+        world.playerSex = "";
+
+        friend ~= CloseFriend("ana", "player");
+        world.RestoreEdge(friend);
+        check.That(world.EligibleKinds("ana", "player").contains(RelationshipKind:::Romantic), "a close friend who could fall for the player could become their partner");
+        world.playerProfile = { socialDrive: 0.3f };
+        check.That(!world.EligibleKinds("ana", "player").contains(RelationshipKind:::Romantic), "one who couldn't stays a friend, however close");
+        world.flags.enableSocialAttractionSystem = false;
+        check.That(world.EligibleKinds("ana", "player").contains(RelationshipKind:::Romantic), "and with attraction off, anyone could, as before");
+        world.flags.enableSocialAttractionSystem = true;
+        world.playerProfile = { socialDrive: 0.8f };
+
+        check.That(world.ContactLikelihood("ana", "ben") > world.ContactLikelihood("ana", "dov"), "Ana is likelier to speak to the stranger whose voice she likes");
+        check.That(world.ContactLikelihood("ana", "ben") > world.ContactLikelihood("ben", "ana"), "than he, who has no preferences, is to her");
+
+        market ~= World();
+        crowd: Array<string> = ["ana", "ben", "cleo", "dov", "eli", "fay"];
+        for id in crowd {
+            stallholder ~= Person(id, "woman", Picky(), 0.9f);
+            stallholder.attraction.traits = ["memorable-voice"];
+            stallholder.schedule = AtTheStall();
+            market.AddPerson(stallholder);
+        }
+        market.EnterArea("market");
+        met~ Array<string> = [];
+        for part~ i32 = 0; part < 8; part++ {
+            market.AdvanceDayPart();
+            for contact in market.firstContacts {
+                met.add(contact);
+            }
+        }
+        check.That(met.length() > 0, "outgoing strangers who like each other and work side by side start talking");
+        firstMeeting := met.length() > 0 ? met[0] : "";
+        speaker := firstMeeting.split(">")[0];
+        listener := firstMeeting.split(">").length() > 1 ? firstMeeting.split(">")[1] : "";
+        found := market.EdgeBetween(listener, speaker);
+        check.That(found != null, "a first meeting leaves the two acquainted");
+        if edge := found {
+            check.That(edge.familiarity > 0.0f && edge.familiarity < 0.1f, "with a quiet first conversation between them");
+        }
+
+        twin ~= World();
+        for id in crowd {
+            stallholder ~= Person(id, "woman", Picky(), 0.9f);
+            stallholder.attraction.traits = ["memorable-voice"];
+            stallholder.schedule = AtTheStall();
+            twin.AddPerson(stallholder);
+        }
+        twin.EnterArea("market");
+        twinMet~ Array<string> = [];
+        for part~ i32 = 0; part < 8; part++ {
+            twin.AdvanceDayPart();
+            for contact in twin.firstContacts {
+                twinMet.add(contact);
+            }
+        }
+        check.That(twinMet.length() == met.length() && (met.length() == 0 || twinMet[0] == met[0]), "the same people at the same time meet the same way");
+
+        quiet ~= World();
+        quiet.flags.enableSocialAttractionSystem = false;
+        for id in crowd {
+            stallholder ~= Person(id, "woman", Picky(), 0.9f);
+            stallholder.schedule = AtTheStall();
+            quiet.AddPerson(stallholder);
+        }
+        quiet.EnterArea("market");
+        for part~ i32 = 0; part < 8; part++ {
+            quiet.AdvanceDayPart();
+        }
+        check.That(quiet.AllEdges().length() == 0, "with attraction off, strangers never start talking on their own");
+
+        partners ~= World();
+        partners.AddPerson(Person("gus", "man", Picky(), 0.5f));
+        couple ~= CloseFriend("gus", "player");
+        couple.kind = RelationshipKind:::Romantic;
+        partners.RestoreEdge(couple);
+        partners.playerProfile = { socialDrive: 0.2f };
+        before := partners.people["gus"].attraction.personalityPreferences[0].value;
+        for date~ i32 = 0; date < 10; date++ {
+            partners.Fire({ instigator: "player", target: "gus", kind: InteractionKind:::SharedExperience, intensity: 1.0f });
+        }
+        after := partners.people["gus"].attraction.personalityPreferences[0].value;
+        check.That(after < before && after > 0.2f, "a partner's taste drifts toward the one they are with, a little at a time");
+        return check.failures;
+    }
+}
