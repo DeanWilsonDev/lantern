@@ -4174,3 +4174,23 @@ gamepad input, as before. Nothing in the overworld used the arrows for anything 
 
 **Why:** Dean (2026-12-04), on the first Deck build: "I can move the menu with the stick, but I can't seem to move the
 player character around with the stick or the D-pad. Ideally, it should work for both."
+
+## D-409: `mist run deck` builds the Deck's folder in Docker on the Mac and copies it over SSH
+
+**Decision:** `engine/tools/deploy-to-steam-deck.sh` (`mist run deck`) builds the collector's Linux folder in an x86-64
+Ubuntu 24.04 container (`engine/tools/steam-deck/Dockerfile`) and streams it over SSH into `~/Games/` on the Deck.
+
+- The container copies the checkout into its own workspace, leaving out build folders, `mist_packages/`, saves and
+  `mist.local.json`, so the Mac's own builds are untouched. It then runs `cloud-bootstrap.sh` and
+  `mist run package-collector-deck`.
+- Its tools and Mist cache live in the `lantern-steam-deck-home` volume, with a Mist cache of its own
+  (`MIST_CACHE_DIR`), so cached cloud builds of SDL aren't reused.
+- The image has the audio, Wayland, X11, libdecor, udev and D-Bus headers, so SDL is built with sound. The cloud image
+  lacks the audio ones, so the earlier Deck builds were silent.
+- `cloud-bootstrap.sh` takes `LANTERN_GITHUB_TOKEN`: git gets it through `GIT_CONFIG_*` environment variables and curl
+  through a header, so it isn't written to disk. The deploy script takes it from `gh auth token`.
+- Ubuntu 24.04 keeps the glibc floor at 2.38, under SteamOS 3.8's 2.41.
+
+**Why:** Dean (2026-12-05) wanted "an easy way to push updates of the game to the Steam Deck, preferably with just like
+a simple command", and chose one command on the Mac over a public GitHub release the Deck downloads, or building on the
+Deck.
