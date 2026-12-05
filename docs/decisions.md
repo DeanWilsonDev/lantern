@@ -4678,3 +4678,60 @@ Dean (2026-12-05): a player should be able to master the whole lexicon, about 10
 **Why:** with every word in some job and a reward at each quarter of a topic, the whole lexicon is always in reach and
 progress shows. Not reviewed by Dean: the town for each topic, stacks of 30, the rewards and the titles, and that the
 Wörterbuch jobs wait for the last badge.
+
+## D-434: Every verb carries its Präteritum, asked once Weisenburg teaches it
+
+The 2026-12-05 audit found the lexicon stores only a verb's Perfekt participle, so the Präteritum that every story and
+newspaper uses from B1 could be taught in Herr Damals's lesson (D-427) but never practised word by word. Dean asked
+(2026-12-05) for the gap to be filled. Story `praeteritum-forms-on-every-verb-asked-in-play`.
+
+- **Data.** Every verb, the 1,418 in the lexicon and the 124 hand-made word moves, has a `praeteritum` table (`ich` to
+  `sie`) beside its `perfekt`, a separable prefix at the end (`fuhr ab`). `german_praeteritum.py` in the project files'
+  `collector/tools` writes it: strong and mixed verbs from a table of about 200 roots matched on the verb's end with its
+  prefix taken off (verstehen → stehen → stand → verstand), every other verb weak (-te, -ete after d, t and a consonant
+  before m or n). The stored participle decides strong or weak, so gehängt gives hängte and gehangen hing.
+- **Asked.** A new tier-2 question kind `praeteritum`: "wir ___ (gehen)" for a random subject, the wrong choices the
+  present form, the -te form a weak verb would have (gehten) and other subjects' forms; the answer shows the table. It
+  is closed until the introduction `praeteritum` opens, when `won:weisenburg-praeteritum` is set (region 5). Battles
+  ask it for lexicon and hand-made verbs alike; job practice asks it in its third shape; a vault memory's parry asks it
+  in turn, the fourth time typed.
+- **Shown.** The words book's Forms line gives "Präteritum er ging, wir gingen; Perfekt ist gegangen".
+- **Fixed on the way.** wiederholen and durchsuchen took a wrong ge- (now wiederholt, durchsucht), wiederkäuen is
+  separable (käut wieder, wiedergekäut), frönen had a stray -e- (frönt, gefrönt), and Oberst's plural is Obersten.
+  Fixed in the source lists and in place by `german_lexicon_fixes.py`. The Präteritum script's `--check` lists verbs
+  whose participle breaks the rules; what's left on it is correct (erben, beten, bekannt and the like).
+
+**Why:** the Präteritum is B1 and the late regions read in it, so a learner needs it per verb, not only in one lesson.
+Not reviewed by Dean: waiting for the Weisenburg lesson, the question's shape and wrong choices, and a few forms
+German allows two ways, where the generator picks one (wandte for wenden and anwenden, verwendete, sendete, backte,
+haute ab).
+
+## D-435: Grammar words are collectable, and asked against their look-alikes
+
+The audit found the words in every sentence (jemand, niemand, alle, welcher, warum, the object pronouns, ordinals,
+werden) only in lessons, never collected, mastered or reviewed. Dean asked (2026-12-05) for that gap filled too. Story
+`collect-the-core-grammar-words`. The conjunctions (als, wenn, nachdem, bevor, dass, weil, obwohl ...) were already
+lexicon words with example sentences.
+
+- **Words.** 54 new lexicon words of topic Wissen in `lexicon/wissen-05.calamus`: question words (wer, wen, wem, was,
+  wo, wohin, woher, wie, warum, welcher, wie viele), small words of place and time (und, aus, nach, zu, bis, auf, vor),
+  indefinites and quantifiers (jemand, niemand, nichts, man, alle, viele, wenige, einige, mehrere, beide, jeder,
+  dieser, andere, kein, manche), object pronouns (mich, mir, dich, dir, ihn, ihm, uns, euch, sich), and story words
+  (erste, zweite, dritte, je, desto, weder, entweder, sowohl, darüber, worüber, wessen, werden). Each has an example
+  sentence; werden is a verb with its forms and Präteritum.
+- **Look-alikes.** A word's `confusables` are three words that do NOT fit its sentence: Als, Wenn and Wann against
+  each other, mir against mich, das against dass, denn against weil by word order, Mann against man. A new tier-2
+  question kind `look-alike` asks the sentence with those as the wrong choices, harder than the tier-1 sentence
+  question whose wrong choices are any word. 17 words already in the lexicon got look-alikes too (als, wenn, ob, dass,
+  weil, denn, obwohl, trotzdem, deshalb, sondern, nachdem, bevor, während, seit, damit, ab, wann), and wann got an
+  example sentence. Job practice and the vault ask it like the Präteritum (D-434).
+- **Where they come from.** Five jobs with a story each, on boards a learner meets early: Nadelstadt (Reporterin
+  Frieda's interview questions), Quellbad (Kurgast Herr Irrweg's letter home), Uhrenberg (Wachtmeisterin Spür's case
+  of the clock nobody touched), Möwenhafen (Matrose Kalle's love letters, mir or mich) and Weisenburg (Märchenerzähler
+  Jakob's lost thread, after the Präteritum lesson). wann moves from its Wörterbuch stack to the Nadelstadt job.
+- Written by `german_grammar_words.py` in the project files' `collector/tools`, which refuses a look-alike that is the
+  gap, a gap not in the sentence, or a capital that gives the answer away.
+
+**Why:** these words are in every sentence the game shows, and the hard part of them is telling them apart, not what
+they mean, so the question is about the look-alikes. Not reviewed by Dean: which words, the boards and stories, and that
+a question word and its look-alikes are asked without a lesson first.
