@@ -417,7 +417,8 @@ pack's first region has been moved by hand.
 `monster-battle` reads `opponents` (a list of `definitionId`, `level`), `reward` (coins for a win), `wild` and
 `lessonPages` (shown before the first turn).
 
-`memory-recall` is the memory vault's battle (below): the player alone against one memory, typing its words. It reads
+`memory-recall` is the memory vault's battle (below): the player alone against one memory, typing its words (in a pack
+with a self, the self stands on the player's side, and its health is never touched). It reads
 `opponents` (one `definitionId` and its `words`), `keepsakes` and `currencyName` (what clearing it pays) and
 `fokusMaximum`. Winning sets no flag.
 
@@ -525,12 +526,12 @@ anywhere may lead to it (`toX` and `toZ` are ignored: the player always starts i
 | `keepsakesPerMemory`, `keepsakesPerBand` | number [10], [4] | A memory's keepsakes, the vault's own currency: the first, plus the second for each band of its words. Coins are never paid in the vault. |
 | `currencyName` | text ["keepsakes"] | What the vault's currency is called. |
 | `shopkeeper`, `shopLine` | text | Who keeps the shop in the vault's first room (none when empty), and what they say before it opens. |
-| `offers` | list of `kind`, `id`, `level`, `price` | What the shop sells for keepsakes: an Item (`kind` "item"), a Definition joining at `level` (`kind` "monster") or a Garment (`kind` "garment"); a monster or a garment can be bought once. The shop lists them items first, then clothes, then monsters. |
+| `offers` | list of `kind`, `id`, `level`, `price` | What the shop sells for keepsakes: an Item (`kind` "item"), a Definition joining at `level` (`kind` "monster") or a Garment (`kind` "garment"); a monster or a garment can be bought once. The shop lists them items first, then clothes, then monsters. A pack with a self may not offer monsters. |
 | `ruleSetId` | text ["memory-recall"] | The rule set a memory's battle uses: `memory-recall`, the player alone, recalling the words. |
 | `fokus` | number [10] | The player's Fokus on entering: a wrong answer costs one, the well and spring refill it, and at none the player wakes at the exit. |
 | `wokeLine` | text | Shown on waking at the exit with no Fokus left. |
-| `chestItemIds` | list of Item ids | One is picked for each floor's chest. |
-| `stampRewards` | list of `stamps`, `itemId`, `count` | What reaching a stamp count gives. A stamp is given once a day, when no due word is left. |
+| `chestItemIds` | list of Item ids | One is picked for each floor's chest. No catch item in a pack with a self. |
+| `stampRewards` | list of `stamps`, `itemId`, `count` | What reaching a stamp count gives. A stamp is given once a day, when no due word is left. No catch item in a pack with a self. |
 | `looks` | list | A floor's look by the topic most of its words belong to: `topic`, `wallColor`, `floorColor`, `decoration` (a piece), `decorationColor`, `rugColor` and `look` (an AreaLook). |
 | `defaultLook` | as one of `looks` | The look for a topic `looks` doesn't name. |
 | `lights` | list of `piece`, `pieceColor`, `tint`, `exposure` | One is picked for each floor: the light piece and how it changes the look. |
