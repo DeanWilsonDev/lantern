@@ -183,7 +183,7 @@ The first kind is in the game: word-stack jobs on the notice boards of Lindensta
 Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tutorial village, has no board.
 
 - **Contract.** `contract/job.nyx` holds `Job` and `JobReward`. A job has a board, an order, a giver, its note
-  (`pages`), its words, `payShare` (0.66), a pay and a mastered reward, `opensWhen`, and its practice (a rule set, a
+  (`pages`), its words, `payShare` (0.6667), a pay and a mastered reward, `opensWhen`, and its practice (a rule set, a
   question count and how many landings a right answer is worth). Its state is three flags in order: `job:taken:<id>`,
   `job:paid:<id>` and `job:mastered:<id>`.
 - **Story.** Every job tells three beats through its giver in the dialog box: `takenLines` (the hook, when it is taken),
@@ -195,7 +195,10 @@ Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tut
 - **Practice.** `pack-rules/german/word-practice.nyx` asks quick questions about the job's words (meaning, which German
   word, and the article once articles are taught), unmastered words first. A right answer lands its word, through the new
   `BattleOutcome.landedWords`, so it counts toward mastery like a landing in battle. Jobs use 2 landings a right answer;
-  that is the recommended answer to the mastery-speed question below, not yet a decision.
+  Dean agreed to that (2026-12-05); whether lexicon words master at fewer landings is still open.
+- **Words come back in battle.** A trainer's or wild monster puts up to two of the player's collected words of its
+  topic and band among its moves, due ones first, once bonus words are taught. Understanding one when it is used on
+  the player lands it once, as using it would (Dean, 2026-12-05), so job words are practised in ordinary battles too.
 - **Content check.** Every board has jobs and a dialog that opens it, every job has a title and words, its pay share is in
   (0, 1], its rule set and reward items exist, and no word is unknown, above the board's band or in two jobs.
 
@@ -217,9 +220,8 @@ Jobs are not written by hand one by one. `collector/tools/german_jobs.py` in pro
 
 - **Decided (Dean, 2026-12-05):** a word-stack job pays out in full once about two thirds of its words are mastered, and
   gives a separate mastered reward when all of them are, so players keep going to 100%.
-- How fast should lexicon words master, so the whole lexicon is reachable? Recommended: a stack's practice rounds count
-  double, and lexicon words master at 5 landings instead of 8 (about 52,500 answers, roughly 115 hours across the game and
-  its post-game).
+- **Decided (Dean, 2026-12-05):** a right answer in a job's practice counts double. Still open: should lexicon words
+  master at 5 landings instead of 8 (about 52,500 answers, roughly 115 hours across the game and its post-game)?
 - Can quests be failed? Recommended: early quests never; from region 5 a quest with choices can end badly but can be
   tried again another way.
 - Should the clothing system come before or with the first quests? Recommended: quests first with other rewards, clothing
