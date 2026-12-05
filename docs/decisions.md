@@ -4809,3 +4809,59 @@ The onboarding plan promised a page where an introduction can be read again. Sto
 
 **Why:** an idea taught once in a card is easy to miss or forget, and the notes are where a learner looks it up again.
 Not reviewed by Dean: the tab's name and place, and the stand-in drawing.
+
+## D-442: The road from the English land: English names that fade into German
+
+The story direction (`games/lexifera/docs/story-and-world-design.md`) has the player grow up in an English-speaking land
+and travel north into the German land. Feature `the-road-from-the-english-land`.
+
+- **Places in the English land have English names that translate the German ones.** In English text a place has its
+  English name, in German text its German name, so the German names later regions use (Kalle writing to his sister "in
+  Lindenstadt", Dr. Lemma's notes) are simply what Germans call those places. Area ids, save files and job boards keep
+  the old ids.
+
+  | German | English | Why |
+  | --- | --- | --- |
+  | Ahornbach | Maplebrook | Ahorn is maple, Bach is brook |
+  | Feldweg | Field Lane | Feld is field, Weg is way |
+  | Lindenstadt | Lindentown | Linde is linden, Stadt is town |
+  | Wiesenpfad | Meadow Path | Wiese is meadow, Pfad is path |
+  | Dunkelwald | Darkwood | dunkel is dark, Wald is wood |
+  | Steinburg | Steinburg (Stonebury on its sign) | the border town, the first place named in German |
+
+- **Signs fade in four steps.** Maplebrook's signs are English only. From Field Lane to Darkwood they are English first
+  with the German in brackets ("Field Lane (Feldweg). North: Lindentown (Nördlich: Lindenstadt)."). From Steinburg,
+  the border town, through region 2 they are German first with the English in brackets, as before. In region 3
+  (Sonnenfeld, Mühlental, Nebelmoor, Uhrenberg) they are German only.
+- **Maplebrook speaks English.** Its people are Mum, Mr Maple (Herr Ahorn), Mrs Linden (Frau Linde), Mrs Summer
+  (Frau Sommer), Mr Last the shoemaker (Herr Leisten) and Mia, and none of them speaks German. German there is only
+  what is taught: the monsters' words ("every monster speaks German, the language of the land up north"), Mr Maple's
+  greetings lesson at the gate and his "Gut gemacht! That's German for well done." Mrs Summer's "Wie heißt du? Ich
+  heiße ..." moved to Jonas, the first person the player meets on Field Lane, so the first German anyone speaks to the
+  player is "Hallo! Wie heißt du?" just past the village gate (the dialog-colour and compendium tests read his lines now). Region 1 past Maplebrook keeps its German with English
+  glosses, as the onboarding plan wants.
+- **The land is never named**, and neither is the border: Steinburg's signs say it is the town of stone on the border,
+  and that north is "das deutsche Land".
+- Written by `german_english_road.py` in the project files' `collector/tools`, a post-pass that rewrites the region 1 to
+  3 files in place and changes nothing when run again. Regions 4 to 12, the monsters and the battle code are untouched.
+
+**Why:** Dean (2026-12-05): the first town is English only, and German translations start immediately after; he isn't
+fussy about the names yet. Not reviewed by Dean: the names themselves, the four steps of the fade, where the border
+falls (Steinburg), and the Maplebrook people's English names.
+
+## D-443: The pack's subtitle is just "Deutsch"
+
+**Decision:** the German pack's display name, the subtitle under Lexifera on the title screen, is "Deutsch". It was
+"Deutsch A1: Der Weg zum Meer". Feature `settle-the-game-s-title`.
+
+**Why:** Dean (2026-12-05) dropped "Der Weg zum Meer", which no longer fits a game about moving to Sternheim, and the
+pack now runs from A1 to C2, so "A1" was wrong too. Lexifera itself stays on hold until the story has a shape.
+
+## D-444: Kalle's sister is Oma Hilde
+
+**Decision:** Kalle's sister is Oma Hilde of Lindenstadt, as the content already has her: Kalle writes to his sister in
+Lindenstadt from Möwenhafen, Oma Hilde of Lindenstadt takes the train from Uhrenberg to her brother Kalle by the sea,
+and the middle boards carry on their story. Oma Lene is a different grandmother, the cook in Mühlental whom the mill job
+leads to. Only `quests-design.md` said otherwise, and it now says this. Feature `fix-kalle-s-sister-s-name`.
+
+**Why:** every piece of content already agrees on Hilde, including regions 5 to 8; changing the doc is the smallest fix.
