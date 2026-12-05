@@ -133,21 +133,25 @@ nothing else.
   one shift can move the look grows with the stage: a small weight at stage 1, the whole look at stage 12. The stage and
   layers are saved, so loading shows the same form.
 - The ultimate form: once every lexicon word is mastered, the Schatten takes a unique form of its own, whatever its
-  layers were. The endgame's word-building mythic (`endgame-design.md`) is retired with it.
+  layers were. The endgame's word-building mythic (`endgame-design.md`) is retired with it. The rest of the endgame
+  (the legendaries, the other mythics) is monsters too, and is rethought later as its own topic (Dean's item 7); this
+  plan doesn't cover it.
 - Look: until Dean's art exists, `world/figures.nyx` builds the Schatten from its shapes, one part per layer and rank
   band (a placeholder that shows growth, not a design). The rules live in pack data (topic, rank band, part), so the art
   replaces the parts without code.
 - Tests: two players with different strongest topics get different cores; the core changes within a stage when the
   strongest topic changes, by less at stage 1 than at stage 12; every lexicon word mastered gives the ultimate form.
 
-**S4. Catching becomes collecting words; the compendium's Leerstellen (M, save version 11).** What Leerstellen are is
-still being settled with Dean (his item 5), so this slice waits for that.
+**S4. Catching becomes collecting words; the compendium's Leerstellen (M, save version 11).** Dean settled Leerstellen
+on 2026-12-05 (item 5): the existing monsters are reused as placeholders, none is deleted, and some may go unused for
+now. Their real look (demons and shadowy figures) comes much later with Dean's art.
 - Wild encounters stop offering catch: beating a Leerstelle records it as overcome (the existing `caught` list, read as
   "overcome" for a self pack) and the words the player landed in the fight count as seen, as now.
 - Catch items: none are sold, found or given in the German pack; the item kind stays in the contract for the example
   pack.
 - Compendium: the monsters half becomes Leerstellen (met, overcome) for a self pack, with the same filters.
-- Content: every German definition gets a Leerstelle name and description, the blank in someone's German it stands for
+- Content: no definition is deleted and their shapes stay as they are. Every German definition gets a Leerstelle name
+  and description, the blank in someone's German it stands for
   (the counter at the Bürgeramt, the fast talker, the phone call). This is a writing pass over 177 files; a generator
   script, as the quest boards had, keeps it reviewable. It can run as its own thread once S1 merges (it touches content
   only).
@@ -185,15 +189,24 @@ merged.
 ### Where it lives
 
 Sonder's design is game-agnostic and engine-neutral: a layer between engine and game that a game turns parts of on and
-off. For Lexifera the recommendation (question 7) is:
+off. Dean settled this on 2026-12-05 (item 6): Sonder is a prototype that lives with the game for now and is extracted
+later. His longer-term pattern is to prototype systems in Nyx and, once they settle, rewrite them in Nox as reusable
+engine systems. So:
 
 - **Nyx, content-neutral, in its own folder: `games/lexifera/sonder/`.** It names no Lexifera content, imports nothing
   from `game/` or `modes/`, and the game reads it through a small contract, the way the rules contract works today.
   Nyx because all game code is Nyx, the cast is small (tens of named people, not thousands), hot reload matters while
   tuning numbers, and the design's types are plain data that translate one to one.
-- **Not the Nox engine, yet.** The engine stays content-free and game-free; Sonder's simulation tiers only pay off at a
-  scale Lexifera won't reach. If a second game needs Sonder, the folder becomes a Mist package then (a move, not a
-  rewrite).
+- **Not the Nox engine, yet.** Once Sonder's shape settles, it is rewritten in Nox as a reusable engine system. Keeping
+  the folder content-neutral and its contract small is what makes that rewrite a port rather than a redesign.
+- **Performance, watched from the start** (Dean is concerned about Sonder's cost in Nyx):
+  - The simulation is coarse: it runs when an event happens (a talk, a gift, a letter, a class) and when a day part
+    changes, never per frame.
+  - Sonder's tiers: only people in the player's area are active; everyone else is dormant and caught up in one step
+    when the player arrives (the design's time-skip resolution).
+  - A timing check: a test runs a day-part change and a burst of events over a made-up cast of a few hundred people
+    and fails if it takes longer than a set budget (a few milliseconds), so a cost problem shows up as a red test, not
+    as a hitch in play. The budget and cast size are written in the test and raised only on purpose.
 - **Data in Calamus, baked** like every other content type (the asset rule): `content/packs/german/people/*.calamus`.
 
 ### Data model
@@ -238,10 +251,10 @@ parts drive where people are. P1 and P2 don't need any clock.
 
 ### The slices
 
-**P1. Sonder core (M).** `games/lexifera/sonder/`: the types above, `MutateEdge` with personality weighting and the
+**P1. Sonder core (M).** Unblocked (Dean settled where Sonder lives on 2026-12-05). `games/lexifera/sonder/`: the types above, `MutateEdge` with personality weighting and the
 familiarity multiplier, kind eligibility, `SharedLevel` and the tier ceiling, feature flags as in the design (the first
 slice turns on personality and relationships only). Unit tests in `engine/tests/lexifera` that use made-up people, no
-game. No game changes.
+game, and the timing check above. No game changes.
 
 **P2. The first vertical slice (M, save version 10).** Two people the player already meets: Ida (a native, full
 German) and the rival (a classmate learning at the player's pace; met early on the road). Both need a `people` file.
@@ -329,8 +342,8 @@ Each has a recommendation; threads will take the recommendation provisionally wh
    coins lost.
 6. **The clock for schedules.** Recommended: day parts advanced by activities, with weekdays. Alternatives: a real-time
    clock, or no schedules until later.
-7. **Where Sonder lives.** Recommended: content-neutral Nyx in `games/lexifera/sonder/`, moving to a Mist package only
-   when another game needs it. Alternatives: the Nox engine, or its own repository now.
+7. ~~Where Sonder lives~~ Answered (Dean, 2026-12-05): with the game, in content-neutral Nyx in `games/lexifera/sonder/`,
+   as a prototype to be rewritten in Nox as an engine system once it settles.
 8. **How German level is measured.** Recommended: half-CEFR steps 0 to 12, and the player's level is milestones
    passed. Alternative: from mastered word counts.
 9. **The first slice's two people.** Recommended: Ida and the rival. The rival doesn't exist yet; their name, school
@@ -346,9 +359,10 @@ Tempo), topic ranks drive the look and which words each topic can take on, the f
 milestone and shifts within a stage (subtle early, drastic late), a unique ultimate form for mastering every lexicon word,
 four word slots plus one a milestone up to sixteen in an ability list, no catching, no save migration. The ultimate form
 replaces the word-building mythic. Dean asked for building to start on this (2026-12-05): S1, S2 and S3 are
-unblocked, taking the recommendations for questions 1, 3 and 5 provisionally. Still being settled there: what
-Leerstellen are (item 5, which S4 and S5 wait for) and where Sonder lives (item 6, question 7 here, which Track B waits
-for).
+unblocked, taking the recommendations for questions 1, 3 and 5 provisionally. Leerstellen (item 5) reuse the existing
+monsters as placeholders, none deleted, so S4 and its content pass are unblocked; S5 still waits on question 11. Sonder
+(item 6) lives with the game as a Nyx prototype for a later Nox rewrite, so P1 is unblocked, taking questions 8 and 10's
+recommendations provisionally; P2 needs the rival (question 9 and the schools feature).
 
 The story doc's own open questions (the twelve milestones, the look, the personality dimensions, the pen pals, the
 schools, the English land, the house, the title) stay open; slices S3, S7, P4 and P6 need their answers before they
