@@ -45,8 +45,10 @@ screenshots, `LEXIFERA_SHOWCASE` opens a screen at the start: `title:1` (the tit
 `area:lindenstadt:19:20`, `ride:feldweg:14:19` (there on the bike), `battle:feldweg-lisa`, `wild:brotling`,
 `collection`, `collection:items`, `compendium:monsters` or `compendium:words` (with a search and a status filter:
 `compendium:words:fo:5`), `dialog:<id>` or `shop:<id>` (a dialog with a shop), `jobs:<id>` (a dialog's notice board;
-`jobs:<id>:0` opens its first job, and `jobs:<id>:0:hook`, `:middle` or `:ending` tells that beat of its story) and
-`practice:<jobId>` (a job's word practice, taken first; `practice:<jobId>:<host>:1,2` with the host's name and picks).
+`jobs:<id>:0` opens its first job, and `jobs:<id>:0:hook`, `:middle` or `:ending` tells that beat of its story),
+`practice:<jobId>` (a job's word practice, taken first; `practice:<jobId>:<host>:1,2` with the host's name and picks), `wardrobe` (the field guide's wardrobe page) and `outfits` (a lookbook of the player's figure in several
+outfits on plain paper: `LEXIFERA_LOOKBOOK=muetze-gruen+fischerjacke-gelb;rock-rot` lists them, else every piece once).
+`LEXIFERA_GARMENTS=muetze-gruen,rock-rot` adds clothes to the wardrobe and `LEXIFERA_OUTFIT=muetze-gruen,rock-rot` wears them.
 `LEXIFERA_WORD_LANDINGS=butter:8,salz:3` collects lexicon words and lands them that many times. `LEXIFERA_ITEMS=fahrrad:1,netz:3`
 fills the bag.
 

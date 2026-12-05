@@ -52,6 +52,7 @@ content/
     gates/<id>.calamus        @type Gate
     skills/<id>.calamus       @type FieldSkill
     dialogs/<id>.calamus      @type Dialog
+    garments/<id>.calamus     @type Garment: a piece of clothing for the wardrobe
 ```
 
 - Every file is Calamus. The build bakes the whole `content/` folder into `assets/content.json`, with each file's `@base`
@@ -163,6 +164,27 @@ same rule (only in sentences in the pack's language), and when one of the player
 | `effect` | text [""] | A boost's stat: `attack` or `health` (adds `strength` as a share, kept on the monster for good, at most a quarter each), or `level` (one level up). Gear's: `run` (holding Shift or X walks faster) or `ride` (B or R1 gets on and off the bike, which is faster again and goes up ramps). |
 | `strength` | number | A catch item's multiplier on the catch chance; a heal item's health given back; a boost's share. |
 | `price` | whole number | Its price in a shop. |
+
+### Garment
+
+A piece of clothing the player can own and wear. Clothing only changes how the player looks, and teaches its German name,
+article and colour on the way. The wardrobe page in the field guide lists what the player owns, slot by slot.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `displayName` | text | The name without its article ("Mütze"). |
+| `article` | `der`, `die` or `das` | Its article. A pair ("die Stiefel") is `die` with `plural` true. |
+| `plural` | true or false [false] | It is a pair, said in the plural. |
+| `english`, `description` | text | What it means, and a line about it for the wardrobe page. |
+| `slot` | `hair`, `head`, `neck`, `top`, `legs` or `feet` | Where it is worn. One piece per slot is worn at a time; `hair`, `top` and `legs` are never empty. |
+| `colour` | six hex digits | The colour the figure is drawn in ("3E7D4A"). |
+| `colourWord` | text | The German colour word ("grün"). The wardrobe makes it a phrase with the right ending ("eine grüne Mütze"); `lila`, `rosa`, `beige` and `orange` don't change. |
+| `shape` | text | The stand-in shape the figure is built with: `beanie`, `cap`, `sunhat`, `feathered-hat`; `scarf`; `shirt`, `jacket`, `coat`; `trousers`, `shorts`, `skirt`; `trainers`, `boots`; and `hair`. |
+| `icon` | text [""] | The piece's drawing in the icon atlas, once there is one; "" uses the slot's. |
+| `starter`, `wornAtStart` | true or false [false] | Owned from a new game, and worn then. Each slot has at most one `wornAtStart` piece, and the always-filled slots have one. |
+
+A job's reward (`masteredReward` and the rest) may name a `garmentId`, given with the coins and items. The content check
+lists a garment that breaks these rules, and a job, dialog or vault offer that names a garment that doesn't exist.
 
 ### TypeChart
 
@@ -342,7 +364,7 @@ A tree. Every node has a `kind` and an optional `description`, the line the gate
 | `repeatLines` | list of text | What it says after `onceFlag` is set. |
 
 Effects: `setFlag` (`flag`), `collect` (`definitionId`, `level`), `startChallenge` (`challengeId`), `heal` (the whole
-team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveCoins` (`count`),
+team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveGarment` (`itemId`: a Garment, added to the wardrobe once), `giveCoins` (`count`),
 `shop` (`itemIds` for sale), `team` (swap who travels with the player) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
 
 ### Introduction
@@ -380,7 +402,7 @@ anywhere may lead to it (`toX` and `toZ` are ignored: the player always starts i
 | `keepsakesPerMemory`, `keepsakesPerBand` | number [10], [4] | A memory's keepsakes, the vault's own currency: the first, plus the second for each band of its words. Coins are never paid in the vault. |
 | `currencyName` | text ["keepsakes"] | What the vault's currency is called. |
 | `shopkeeper`, `shopLine` | text | Who keeps the shop in the vault's first room (none when empty), and what they say before it opens. |
-| `offers` | list of `kind`, `id`, `level`, `price` | What the shop sells for keepsakes: an Item (`kind` "item") or a Definition joining at `level` (`kind` "monster"), which can be bought once. |
+| `offers` | list of `kind`, `id`, `level`, `price` | What the shop sells for keepsakes: an Item (`kind` "item"), a Definition joining at `level` (`kind` "monster") or a Garment (`kind` "garment"); a monster or a garment can be bought once. The shop shows five offers a page. |
 | `ruleSetId` | text ["memory-recall"] | The rule set a memory's battle uses: `memory-recall`, the player alone, recalling the words. |
 | `fokus` | number [10] | The player's Fokus on entering: a wrong answer costs one, the well and spring refill it, and at none the player wakes at the exit. |
 | `wokeLine` | text | Shown on waking at the exit with no Fokus left. |
@@ -443,7 +465,7 @@ as much again when it was featured, and ×0.6 when it is the same action as the 
 
 ## Progress and saves
 
-The game saves one JSON file per slot (`lexifera-<pack>.json`) holding a type name, a save format version (6) and the
+The game saves one JSON file per slot (`lexifera-<pack>.json`) holding a type name, a save format version (8) and the
 value. A save from a newer game, or from before version 2, starts a new game; versions 2 and 3 load, and after any
 load every owned monster counts as seen and caught and every word it has learned as met. The value is:
 
@@ -468,6 +490,9 @@ load every owned monster counts as seen and caught and every word it has learned
 | `memoryStamps`, `lastStampDay` | The memory calendar's stamps and the day the last one was given (version 6). |
 | `vaultVisits` | How often the player has gone down into the memory vault (version 6). |
 | `practiceDay`, `practiceFloorsPaid` | The day of the last paid practice floor and how many that day has paid (version 6). |
+| `keepsakes` | The memory vault's own currency (version 7; an older save reads 0). |
+| `wardrobe` | The clothes owned, in the order they came, each an object with `id` and `from` (`start`, `vault`, `job:<id>` or `gift:<dialog id>`) (version 8). An older save gets the pack's starter clothes. |
+| `outfit` | What is worn: slot to garment id (version 8). An older save wears the `wornAtStart` pieces. |
 
 Content never writes a save. A save whose `packId` isn't the pack being played is ignored.
 
