@@ -1,0 +1,208 @@
+# Story and world: moving to the German land
+
+Dean and Claude designed this in the thread "Brainstorm Lexifera story and world" on 2026-12-05. It gives the game the
+spine it was missing. Before it, the player set out for no reason except badges, the story lived only in side threads
+(letters and notice boards), and the monster collecting leaned hard on one famous series. After it, the game is about
+moving to a new country, learning its language and becoming someone new there. It changes a lot of what is built
+(Dean: "it does pretty drastically change what we have built"), but it turns a game that leaned on another series
+into one with its own ideas.
+
+Nothing here is built yet. This note records the direction, what was decided, what is still open, and how it maps
+onto what the game already has. The title is on hold: the subtitle "Der Weg zum Meer" is dropped, and Lexifera itself
+may change once this direction has a shape.
+
+## The premise
+
+The player grows up in an English-speaking land. They have a pen pal in Sternheim, the capital of the German-speaking
+land, and they decide to move there. To make a home in Sternheim they have to learn German, so the journey there is
+how they learn it.
+
+- **From English to German.** The first town is English only. German starts creeping in straight after: signs gain
+  German beside the English, people drop German words, and from there the world gets more German the closer the
+  player gets to the German land. That gives the game its ramp, simple at the start and harder later, without
+  needing a reason for it.
+- **Town names teach.** Early towns have English names that translate the German ones (Ahorn means maple, so
+  Ahornbach could start as Maplebrook). The exact names don't matter yet (Dean).
+- **The land is never named as a real country.** It is English-speaking and the player is new to the German land;
+  that is all the game needs to say.
+
+## Two worlds at once: paperwork and the inner self
+
+Moving abroad happens on two levels at once, and the game keeps both:
+
+- **Outside, it's paperwork.** Enrolling at a language school, certificates, a residence permit, then a home of your
+  own.
+- **Inside, you're quietly becoming someone else.** A second self takes shape in the new language.
+
+Dean (2026-12-05): "I do like the idea of juggling all the paperwork and the inner emotional state while you are on
+this journey."
+
+### The paperwork
+
+- **The language school.** The player enrols at one of three schools in Sternheim (below). It explains the classes,
+  the teachers and the lessons the game already has.
+- **Certificates follow the person.** The player doesn't chase exams. Each region's milestone is an inner one (below),
+  and the school's certificate for that level arrives in the post afterwards. The paperwork follows the change.
+- **The residence permit at B1.** About halfway, around the sixth milestone, the permit comes through. From then on the
+  player is learning to live there, not just to get in.
+- **A home of your own.** Once the permit is through, the player can buy a house in Sternheim. That cements that they
+  have moved, and it opens room for other systems (a home to furnish, people to invite, a place the story can come
+  back to).
+
+### Der Schatten
+
+The player has an inner self: **der Schatten**, the Shadow. The name is Carl Jung's own word: Jung wrote in German, so
+"der Schatten" is both the original term and a German word the player learns. Jung's Shadow is not only the dark side.
+It also holds the self you haven't lived yet, and that is exactly the self a person grows into in a new language. The
+whole journey is what Jung called individuation.
+
+- **It starts small and quiet.** At the start the player can barely hear it, because they can't speak its language yet.
+- **It collects the words.** The words the player learns are its words. Collecting words is the game's catching.
+- **It grows by topic, not just in size.** It levels and changes like a party member's persona in Persona 5: as the
+  player grows in a topic, it gathers elements of that part of their German self, and its appearance changes to show
+  who that self is becoming. The existing topic ranks (25 mastered words a rank, up to ten per topic) are the natural
+  driver: a rank in a topic adds an element to its look.
+- **It has a personality, built from play.** Sonder gives the player no personality profile; the Schatten has one,
+  formed from what the player does in German. A player heavy on Gefühle words grows a warmer, more open Schatten; one who
+  spends their time debating in Rechtsburg grows a sharper one. NPCs' attraction and preferences react to who the
+  player is in German, which can differ from who they were at home.
+- **No two are alike.** Learning a language is a personal journey, so every player's Schatten looks and acts different.
+
+### The milestones: confronting the Shadow
+
+Each region ends with a confrontation with a part of the player's Shadow: the stages every learner goes through, given
+form. Examples: the self that is afraid of sounding stupid, the homesick one, the proud one who hates being a beginner,
+the one who hides behind English. Each one is set off by a person whose life touches that theme; the current gym
+leaders become those people. The player faces it alone: the milestone is their own growth, so no ally can carry them
+through it.
+
+The twelve milestones still map to the twelve half-CEFR regions (A1.1 to C2.2), and the school's twelve certificates
+follow them.
+
+## Fighting
+
+Everyone who speaks has a Schatten. When two people talk, their inner selves meet, and a hard conversation is a
+clash. The player always fights with their own Schatten and their own words.
+
+- **Leerstellen, in the wild.** The blanks where the player's German runs out, given form: the counter at the
+  Bürgeramt, the fast-talking waiter, the phone call, the joke you didn't get. A gap-fill question literally fills a
+  Leerstelle. The 81 monsters stay in the game for now and are the likely Leerstellen: they already have topics and
+  words.
+- **Other learners.** People on the road and at the schools spar with their own Schatten, as small and unsure as the
+  player's.
+- **Natives.** Their Schatten is fully grown, which is why they are hard.
+- **The milestones.** The bosses, faced alone (above).
+
+Words keep their topics, and the type chart stays as it is.
+
+## People
+
+### The pen pal
+
+The pen pal is why the player goes. At the start, a pen-pal agency sends three or four short profiles of people in
+Sternheim, of different sexes, and the player chooses who to write to. No gender rule is needed, and the choice already
+says something about the player. Paulina is one of them. Her letters already grow from a nineteen-year-old's first note
+to a reporter's column, and her last letter is a ticket to a theatre premiere: the natural place to finally meet. The
+other profiles need writing, each with their own run of letters.
+
+Framing the pen pal as a possible romance makes the move feel purposeful: the player is moving for them. Keeping them a
+friend is just as valid.
+
+### The three schools
+
+At the start the player applies by letter to one of three language schools in Sternheim, as in Fire Emblem: Three
+Houses' choice of house (the idea of choosing, not its names or people). Each school has its own pool of characters:
+the player's rival, classmates who can become allies, and so some of the people they might fall for. The other
+schools' characters are still in the game; the player can meet them and later win them over.
+
+Each school teaches differently, so the choice matters to a learner. A first sketch:
+
+| School | Who studies there | What it changes |
+| --- | --- | --- |
+| A Volkshochschule (adult evening classes, a real German institution) | workers and older learners, community-minded | stronger ally bonuses; classes in the evening, which fits Sonder's schedules |
+| A strict grammar academy | ambitious students | rule hints |
+| An immersion school, German only from day one | travellers and artists | more experience, fewer glosses |
+
+### The rival
+
+The rival is a classmate from the player's school, someone else moving to the German land and learning at about the
+player's pace. They are a separate person from the pen pal. Since the player applied to the school by letter, the
+rival is on the road too: the player meets them very early, before Sternheim. They try to outdo each other, and like
+anyone else they can become a friend or more.
+
+### Allies assist, they never fight for you
+
+Rule (Dean, 2026-12-05): the player is always playing their own character. Learning a language is personal, so an
+ally's vocabulary never fights for the player. Allies assist, and what they give depends on who they are and what they
+are to the player:
+
+| Ally | What they give |
+| --- | --- |
+| A native friend | helps the player understand: halves the damage when the opponent speaks |
+| The rival | pushes: bonus experience for beating their score |
+| A mentor | a hint |
+| A partner | takes a hit for the player |
+
+Allies can come from the player's school, the other schools and anyone met on the way, as affection grows.
+
+## Sonder
+
+Relationships run on Sonder, Dean's social simulation design (fearless-hq `projects/sonder-social-simulation-engine`).
+It is a design, not code yet. Lexifera starts with a slice and pushes it as far as it keeps making sense (Dean: Sonder
+is meant to make every playthrough unique, which suits a game where everyone learns a language differently).
+
+- **The first slice.** Relationship edges (affinity, trust, familiarity, kind) for named characters; interaction events
+  from talking, gifts and quests; and letters as Sonder's journal (the journal design already names "a series of
+  letters" as one way to present it). Ida's move from Gastheim to Heilbrunn is a Sonder relocation story already, just
+  written by hand; people who walk routes and stand at stalls are the scheduler's job.
+- **Romance is optional, and everyone has their own preferences.** Characters of all sexes can be romanced, but each
+  has their own preferences, as Sonder's attraction system models them: not everyone is into the player. That keeps
+  people real rather than a fantasy. In a later Sonder, preferences can shift with experience.
+- **Closeness costs German.** Familiarity and affinity grow more when the player understands someone: answering in
+  German, picking the right reply, getting the joke. A gift needs its word: to give Ida Kastanien, the player buys them
+  by name. Someone who speaks C1 German can't get close until the player can follow them. Relationships become a reason
+  to keep learning.
+- **Bonds deepen the Schatten.** Getting close to Ida the trainee nurse strengthens the player's Körper side;
+  Meisterköchin Würze is the way to master Essen.
+
+### Problems foreseen, and their fixes
+
+1. **Relationships feel transactional** ("befriend her for the stat"). The NPC decides when to offer help, from their
+   own personality; it can't be bought with gifts.
+2. **Losing someone** to a fallout, a move or a breakup. That is story, not a penalty; they might still help by letter.
+3. **Someone the player likes isn't interested.** Nothing essential sits behind any one person: everything can be
+   done alone, just harder.
+4. **Natives would be too strong** as fighters. Allies assist instead of fighting (above).
+
+## What carries over from what is built
+
+| Built | Becomes |
+| --- | --- |
+| Twelve regions, one per half CEFR level | the road from the English land to Sternheim; the first regions get English names and English-first signs |
+| Sternheim as the hub, reachable early | where the schools are: the player arrives, enrols, goes out and comes back |
+| Gym leaders and badges | the people who set off each Shadow milestone; certificates arrive by post |
+| Monsters and catching | the Schatten carries the player's words; the 81 monsters likely become the Leerstellen; catching becomes collecting words |
+| Topics, the type chart, word moves | unchanged |
+| Topic ranks | drive the Schatten's look and personality |
+| Trainers | other learners and their Schatten |
+| Schools and lessons | the language school's classes |
+| Paulina's letters, Lina, Anton and Greta, Kalle, Lena Feder, Ida, Jonas | the cast; Paulina becomes one pen pal of several |
+| Wardrobe and keepsakes | gifts and the player's look; a home to keep keepsakes in |
+
+## Open questions
+
+1. The Shadow milestones: which twelve parts of the Shadow, which person sets off each one, and what the confrontation
+   plays like.
+2. How the Schatten looks: one element per topic rank, and how the elements combine.
+3. Which personality dimensions the Schatten has, and how play maps onto them.
+4. The other pen-pal profiles and their letters.
+5. The three schools: names, teachers, and each one's pool of characters (rival, classmates).
+6. The English land: its town names, and where German starts in the first region.
+7. The house: what owning it opens up.
+8. Which Sonder pieces the first slice needs in code, and where they live (engine or game).
+9. The monsters: confirm them as Leerstellen, and how many are needed.
+10. The game's title.
+
+## Inconsistency to fix
+
+Kalle's sister is Oma Lene in `quests-design.md` and Oma Hilde on the middle boards.
