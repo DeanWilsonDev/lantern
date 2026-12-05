@@ -118,6 +118,8 @@ Defaults are in brackets. A field left out takes its default.
 | `meshPath` | asset path [""] | A model to draw it with instead of shapes. |
 | `tags` | list of text | Words a requirement or a rule set can select it by. The game gives no tag a meaning. |
 | `attributes` | map of text to number | `health`, `attack` and `speed` at level 1, which grow with the level; a self may add `understanding` (Verständnis), which takes a share of the damage of words aimed at it. |
+| `formParts` | list of `topic`, `feature`, `color` [none] | A self only: what each topic adds to its form, a figure feature ("horns", "leaves") and a colour. Its strongest topics shape it (game/self-form.nyx). |
+| `ultimateName`, `ultimateLook`, `ultimateColor`, `ultimateAccent` | text [the definition's own] | A self only: its form once every lexicon word is mastered. |
 | `learnset` | list of `level`, `actionId` | The actions it learns as it levels up, at levels from 1 to 100 (the level cap). An instance fights with up to four of everything it has learned: a new one takes a free slot, and the player chooses the four on the team screen. An instance can't reach the level of its next learnset action until it has mastered every learnset action it has; its experience waits there. |
 | `catchRate` | number [0.5] | How easily a weakened one is caught. |
 | `experience` | whole number [40] | Experience it gives when beaten at level 5; more at higher levels and from a trainer. |

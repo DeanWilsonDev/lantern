@@ -1,0 +1,155 @@
+AreaScene :: import AreaScene;
+Definition :: import Definition;
+JsonRead :: import JsonRead;
+Math :: import standard:::Math;
+
+// What a topic adds to a self's form: the feature it grows (one of the figures' features: "horns", "ears", "tail",
+// "crest", "spots", "antennae", "shell", "leaves", "mane", "bow") and the colour it tints it. A self definition lists
+// one for each topic in its `formParts`, so art can replace them later without code.
+SelfFormPart :: data {
+    topic: string = "";
+    feature: string = "";
+    color: string = "";
+}
+
+// A self's form, worked out from how the player has played (Dean, 2026-12-05; D-468 in docs/decisions.md):
+//
+// - `stage` is how developed it is: 1, and one more for each milestone passed, up to 12.
+// - `core` is the topic the player has mastered the most words of, and `accents` the second and third. The form shifts
+//   live whenever they change, a little at stage 1 and the whole way at stage 12 (`weight`).
+// - `temperament` is the personality from play, which slice S7 fills in; empty until then.
+// - `ultimate` is the unique form a self takes once every lexicon word is mastered (das Selbst), whatever its layers.
+//
+// `look`, `color`, `accent` and `scale` are how the figures draw it (world/figures.nyx).
+SelfForm :: data {
+    stage: i32 = 1;
+    core: string = "";
+    accents: Array<string> = [];
+    temperament: string = "";
+    ultimate: bool = false;
+    name: string = "";
+    look: string = "";
+    color: string = "";
+    accent: string = "";
+    scale: f32 = 1.0f;
+    weight: f32 = 0.0f;
+}
+
+SelfForms :: namespace {
+    MAXIMUM_STAGE :: 12;
+    // The stage the first and second accents start to show at: a young self shows only its core.
+    FIRST_ACCENT_STAGE :: 3;
+    SECOND_ACCENT_STAGE :: 6;
+    // How far the core's and the first accent's colours tint the body at stage 12.
+    FULL_TINT :: 0.85f;
+    // How much bigger the self stands per stage above 1.
+    GROWTH_PER_STAGE :: 0.03f;
+
+    // The stage after `milestones` milestones.
+    Stage :: (milestones: i32) -> i32 {
+        return Math:::clamp(1 + milestones, 1, MAXIMUM_STAGE);
+    }
+
+    // How far a change in the layers moves the look at `stage`: a twelfth at stage 1, all of it at stage 12.
+    Weight :: (stage: i32) -> f32 {
+        return f32(Math:::clamp(stage, 1, MAXIMUM_STAGE)) / f32(MAXIMUM_STAGE);
+    }
+
+    // The topics with at least one word mastered, the most mastered first (ties in name order).
+    Strongest :: (mastered: Dictionary<string, i32>) -> Array<string> {
+        topics~ Array<string> = [];
+        for topic in mastered.keys() {
+            if mastered[topic] > 0 {
+                topics.add(topic);
+            }
+        }
+        return topics.sort((first: string, second: string) -> mastered[first] > mastered[second] || (mastered[first] == mastered[second] && first < second));
+    }
+
+    // The parts a self definition gives its topics (its `formParts`).
+    Parts :: (definition: Definition) -> Array<SelfFormPart> {
+        parts~ Array<SelfFormPart> = [];
+        guard source := definition.source return parts;
+        for part in JsonRead:::Objects(source, "formParts") {
+            parts.add({ topic: JsonRead:::Text(part, "topic", ""), feature: JsonRead:::Text(part, "feature", ""), color: JsonRead:::Text(part, "color", "") });
+        }
+        return parts;
+    }
+
+    PartOf :: (parts: Array<SelfFormPart>, topic: string) -> SelfFormPart {
+        for part in parts {
+            if part.topic == topic {
+                return part;
+            }
+        }
+        return {};
+    }
+
+    // The form of a self of `definition` at `stage`, with `mastered` words mastered in each topic; `complete` when every
+    // lexicon word is mastered.
+    Of :: (definition: Definition, stage: i32, mastered: Dictionary<string, i32>, complete: bool) -> SelfForm {
+        strongest := Strongest(mastered);
+        accents~ Array<string> = [];
+        for index~ i32 = 1; index < Math:::min(strongest.length(), 3); index++ {
+            accents.add(strongest[index]);
+        }
+        form: SelfForm = {
+            stage: Math:::clamp(stage, 1, MAXIMUM_STAGE),
+            core: strongest.length() > 0 ? strongest[0] : "",
+            accents: accents,
+            name: definition.displayName,
+            look: definition.look,
+            color: definition.color,
+            accent: definition.accent,
+            weight: Weight(stage),
+            scale: 1.0f + GROWTH_PER_STAGE * f32(Math:::clamp(stage, 1, MAXIMUM_STAGE) - 1)
+        };
+        if complete {
+            guard source := definition.source return { ...form, ultimate: true };
+            return {
+                ...form,
+                ultimate: true,
+                name: JsonRead:::Text(source, "ultimateName", definition.displayName),
+                look: JsonRead:::Text(source, "ultimateLook", definition.look),
+                color: JsonRead:::Text(source, "ultimateColor", definition.color),
+                accent: JsonRead:::Text(source, "ultimateAccent", definition.accent),
+                weight: 1.0f
+            };
+        }
+        parts := Parts(definition);
+        tint := FULL_TINT * form.weight;
+        look~ string = form.look;
+        color~ string = form.color;
+        accent~ string = form.accent;
+        if form.core != "" {
+            core := PartOf(parts, form.core);
+            look = WithFeature(look, core.feature);
+            if core.color != "" {
+                color = AreaScene:::Mix(color, core.color, tint);
+            }
+        }
+        if accents.length() > 0 && form.stage >= FIRST_ACCENT_STAGE {
+            first := PartOf(parts, accents[0]);
+            look = WithFeature(look, first.feature);
+            if first.color != "" {
+                accent = AreaScene:::Mix(accent, first.color, tint);
+            }
+        }
+        if accents.length() > 1 && form.stage >= SECOND_ACCENT_STAGE {
+            look = WithFeature(look, PartOf(parts, accents[1]).feature);
+        }
+        return { ...form, look: look, color: color, accent: accent };
+    }
+
+    // `look` with `feature` added ("ghost" and "horns" make "ghost+horns"), once.
+    WithFeature :: (look: string, feature: string) -> string {
+        guard feature != "" && !look.split("+").contains(feature) return look;
+        return `${look}+${feature}`;
+    }
+
+    // "3|Essen|Tiere,Natur|ultimate" plus the look: the form for the debug window and the tests.
+    Describe :: (form: SelfForm) -> string {
+        accents := form.accents.reduce((all: string, topic: string) -> all == "" ? topic : `${all},${topic}`, "");
+        return `${form.stage:d}|${form.core}|${accents}|${form.ultimate ? "ultimate" : "growing"}|${form.look}|${form.color}|${form.accent}|${form.weight:.2f}`;
+    }
+}
