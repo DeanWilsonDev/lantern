@@ -5144,3 +5144,28 @@ is still open.
 **Why:** the home makes the move real, and keepsakes from the whole journey give it a reason to come back to. Not
 reviewed by Dean: the room, the pictures standing in for each keepsake's look, and that resting heals the team until
 the Schatten lands.
+## D-458: Every German definition stands in for a Leerstelle
+
+Slice S4's content pass in `games/lexifera/docs/technical-plan-schatten-and-sonder.md`. Story
+`s4-content-leerstelle-names-and-descriptions-for-every-definition`. Dean settled on 2026-12-05 (item 5) that the
+existing monsters stay as placeholders for the Leerstellen, the "wild silences" where the player's German runs out, and
+that none is deleted.
+
+- **Two pack fields on every German definition except the Schatten:** `leerstelleName`, German with its article ("Der
+  Schalter", "Das Telefonat", "Der schnelle Kellner"), and `leerstelleDescription`, one or two English sentences about
+  the moment that silence stands for, in the story doc's tone. They sit after `description`. The contract doesn't name
+  them: the game reads them from the definition's `source` (`JsonRead:::Text(source, "leerstelleName", "")`), the way
+  the move check reads `evolutionPage`. The S4 engine slice (no catching, Leerstellen in the compendium) shows them.
+- **Nothing else changes.** `displayName`, `description`, looks, numbers, learnsets and evolution stay as they are, so
+  the example pack, saves and every test see the same definitions.
+- **An evolution line is one situation getting harder.** Stage 1 is the small version (Die Bäckertheke), stage 2 the
+  bigger one (Der Wochenmarkt), stage 3 the one that comes once you belong (Das „Wie immer?“). Lines whose words are C1
+  get the situations a C1 speaker meets: the salary talk, the lease, the oral exam. Each line keeps its topic, and all
+  177 names are different.
+- **Written by a script:** `german_leerstellen.py` in the project files' `collector/tools`, run at the end of
+  `generate_german_pack.py` after `german_schatten.py`. It refuses to run if a definition has no Leerstelle, a Leerstelle
+  has no definition, or a name is used twice; running it again changes nothing.
+
+**Why:** the S4 engine slice needs something to show in place of a monster's name, and writing it as content first keeps
+that slice to code. Not reviewed by Dean: every name and description (all placeholder writing), and the pairing of
+lines to situations.
