@@ -4249,6 +4249,9 @@ drops a step, open from reaching Sternheim. Design in `games/lexifera/docs/endga
 - **Memories** stand pale in the rooms and fight with lent words (`monster-battle`'s `memory`): a landed word passes its
   review (`Progress.LandLentWord`), a missed one drops a step and stays due as lapsed (`Progress.ReviewMissed`), and
   comes first on the next floor. The player's own moves do no damage and a memory can't be caught.
+- **Defending isn't a review.** A memory's attack uses the lent words too, but answering its defence right lands
+  nothing there: in the vault a word's review is passed or failed only by using it, so a missed word stays lapsed.
+  Outside the vault, defending against one of your words still counts as practice.
 - **Rewards.** Coins per memory (10 plus 4 per band), halved on a day's first three practice floors and none after; a
   chest a floor; a stamp once a day when nothing is due any more (7, 30 and 100 stamps give a Goldbrezel, a Meisternetz
   and a Sternennetz); a well in the first room that heals once a visit.
