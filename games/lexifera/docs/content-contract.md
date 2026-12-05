@@ -434,7 +434,11 @@ pack's first region has been moved by hand.
 | `badge` | text | Optional. The badge a win awards, such as a gym's. The game counts and lists the badges won. |
 
 `monster-battle` reads `opponents` (a list of `definitionId`, `level`), `reward` (coins for a win), `wild` and
-`lessonPages` (shown before the first turn).
+`lessonPages` (shown before the first turn). An opponent may be another speaker's self (a definition tagged `self`):
+it also takes `words`, the actions it speaks in place of its learnset, and fights under the trainer's name ("Lisa's
+Schatten"). The words it teaches when first beaten come from those words' topics. The German pack's trainers are all
+selves (`schatten-muttersprachler`, `schatten-lernende`, `schatten-kind`, `schatten-amt`); a self definition is never
+listed in the compendium.
 
 `memory-recall` is the memory vault's battle (below): the player alone against one memory, typing its words (in a pack
 with a self, the self stands on the player's side, and its health is never touched). It reads

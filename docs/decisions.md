@@ -5470,6 +5470,27 @@ reviewed by Dean: the heal item for each net, and that lines which still talk ab
 his writing pass, since all writing is placeholder. Battles still name an opponent by its monster name; the Leerstelle
 names show in the compendium first.
 
+## D-474: Every trainer of the German pack fights as one Schatten
+
+2026-12-05, slice S5 of the Schatten (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`).
+
+- **Contract:** a challenge opponent may be a self definition with `words`, the actions it speaks in place of its
+  learnset. It fights under the trainer's name ("Lisa's Schatten"), the player's self picks up a word from those
+  words when it wins, and the words a trainer teaches when first beaten come from their topics. A self definition is
+  never listed in the compendium. Collector packs keep teams of monsters.
+- **Speakers:** four self definitions, one per kind of speaker: `schatten-muttersprachler` (a native speaker, the
+  default), `schatten-lernende` (another learner: students), `schatten-kind` (a child: Schüler, Schülerin) and
+  `schatten-amt` (an official: judges, foresters). Each has its own placeholder look and colour.
+- **Content:** `german_schatten_speakers.py` moves all 428 trainer challenges to one speaker self each, at the old
+  team's highest level, speaking every word the old team had ready (each monster's last four learnset words up to its
+  level). A check over every challenge found no trainer lost a word it used. Gym leaders keep their challenges; only
+  how they fight changes. Wild encounters stay Leerstellen (D-469).
+- **No new save format:** nothing a save holds changes.
+
+**Why:** Dean's design (story-and-world-design.md, Fighting): every speaker has a Schatten, natives with grown ones, so
+each fight is two selves talking. Provisional, not reviewed by Dean: the four kinds and how a trainer's name picks
+one, a speaker self's numbers (health 50 to 70 and 120 experience, so one self is worth about a team of two), and
+that a trainer with a bigger old team now fights a shorter battle.
 ## D-475: The week comes into the game: a saved clock, people where their task says, classes the player can join
 
 Slices P3 and P4 in the game, on the cores of D-470 and D-471, after P2 (D-472). Stories `p3-day-parts-and-schedules`
