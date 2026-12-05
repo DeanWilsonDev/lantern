@@ -6,27 +6,45 @@ KeyHint :: import KeyHint;
 LexiferaGame :: import LexiferaGame;
 Screen :: import Screen;
 VaultOffer :: import VaultOffer;
+Wardrobe :: import Wardrobe;
+Math :: import standard:::Math;
 
 // The memory vault's shop, kept by the shopkeeper in its first room. It sells the vault's `offers` for keepsakes, the
-// vault's own currency, never coins: items, and monsters that join at their offer's level. A monster can be bought once
-// (the flag `vault-bought:<id>` remembers it). It shares the battle screen's layout, with no health cards.
+// vault's own currency, never coins: items, clothing for the wardrobe, and monsters that join at their offer's level. A
+// monster can be bought once (the flag `vault-bought:<id>` remembers it), and so can a piece of clothing (the wardrobe
+// remembers it). It shares the battle screen's layout, with no health cards, so it shows PAGE_SIZE offers at a time and
+// "More" turns to the next ones.
 VaultShopMode :: class : lantern:::modes:::Mode {
 public:
     game~ LexiferaGame;
     offers~ Array<VaultOffer> = [];
     message~ string = "";
+    page~ i32 = 0;
 
-    static MAXIMUM_OFFERS :: 6;
+    static PAGE_SIZE :: 5;
     static BOUGHT_PREFIX :: "vault-bought:";
 
     VaultShopMode~: (owner~ LexiferaGame) {
         game = owner;
         for offer in owner.vault.settings.offers {
-            if offers.length() < MAXIMUM_OFFERS && NameOf(offer) != "" {
+            if NameOf(offer) != "" {
                 offers.add(offer);
             }
         }
         message = "What would you like?";
+    }
+
+    PageCount :: () -> i32 {
+        return Math:::max(1, (offers.length() + PAGE_SIZE - 1) / PAGE_SIZE);
+    }
+
+    // The offers on the page shown.
+    Shown :: () -> Array<VaultOffer> {
+        shown~ Array<VaultOffer> = [];
+        for index~ i32 = page * PAGE_SIZE; index < offers.length() && index < (page + 1) * PAGE_SIZE; index++ {
+            shown.add(offers[index]);
+        }
+        return shown;
     }
 
     OnEnter~: () -> void {
@@ -40,12 +58,18 @@ public:
     OnUpdate~: (frameSeconds: f32) -> void {
         picked := game.ui.TakePick();
         index := picked >= 0 ? picked : InputSettings:::PressedChoice();
-        if lantern:::input:::IsPressed(InputSettings:::BACK) || index == offers.length() {
+        shown := Shown();
+        more := PageCount() > 1 ? shown.length() : -1;
+        leave := PageCount() > 1 ? shown.length() + 1 : shown.length();
+        if lantern:::input:::IsPressed(InputSettings:::BACK) || index == leave {
             lantern:::modes:::Pop();
             return;
         }
-        if index >= 0 && index < offers.length() {
-            Buy(offers[index]);
+        if index == more {
+            page = (page + 1) % PageCount();
+            message = "What else would you like?";
+        } else if index >= 0 && index < shown.length() {
+            Buy(shown[index]);
         }
         Show();
     }
@@ -58,11 +82,20 @@ private:
             message = `${name} has already gone with you.`;
             return;
         }
+        if offer.kind == "garment" && game.progress.OwnsGarment(offer.id) {
+            message = `${name} is already in your wardrobe.`;
+            return;
+        }
         if game.progress.keepsakes < offer.price {
             message = `You need ${offer.price:d} ${currency} for ${name}.`;
             return;
         }
         game.progress.keepsakes -= offer.price;
+        if offer.kind == "garment" {
+            game.GiveGarment(offer.id, "vault");
+            message = `${name}: it's yours. Try it on in the Wardrobe.`;
+            return;
+        }
         if offer.kind == "monster" {
             game.progress.SetFlag(`${BOUGHT_PREFIX}${offer.id}`);
             game.Collect(offer.id, offer.level, "vault");
@@ -74,6 +107,10 @@ private:
     }
 
     NameOf :: (offer: VaultOffer) -> string {
+        if offer.kind == "garment" {
+            guard garment := game.library.FindGarment(offer.id) return "";
+            return Wardrobe:::ColourPhrase(garment);
+        }
         if offer.kind == "monster" {
             return game.library.FindDefinition(offer.id)?.displayName ?? "";
         }
@@ -86,17 +123,24 @@ private:
         game.ui.SetBattleSides(game.vault.settings.shopkeeper, {}, {});
         currency := game.vault.settings.currencyName;
         options~ Array<ChoiceView> = [];
-        for index~ i32 = 0; index < offers.length(); index++ {
-            offer := offers[index];
-            gone := offer.kind == "monster" && game.progress.HasFlag(`${BOUGHT_PREFIX}${offer.id}`);
+        shown := Shown();
+        for index~ i32 = 0; index < shown.length(); index++ {
+            offer := shown[index];
+            gone := (offer.kind == "monster" && game.progress.HasFlag(`${BOUGHT_PREFIX}${offer.id}`))
+                || (offer.kind == "garment" && game.progress.OwnsGarment(offer.id));
             label := offer.kind == "monster" ? `${NameOf(offer)} (Lv ${offer.level:d})` : NameOf(offer);
-            options.add({ index: index, label: label, note: gone ? "gone" : `${offer.price:d}` });
+            options.add({ index: index, label: label, note: gone ? (offer.kind == "garment" ? "yours" : "gone") : `${offer.price:d}` });
         }
-        options.add({ index: offers.length(), label: "Leave", kind: "back" });
-        hints: Array<KeyHint> = [{ key: `1-${offers.length():d}`, action: "buy" }, { key: "Enter", action: "pick" }];
+        if PageCount() > 1 {
+            options.add({ index: shown.length(), label: `More (${page + 1:d}/${PageCount():d})` });
+            options.add({ index: shown.length() + 1, label: "Leave", kind: "back" });
+        } else {
+            options.add({ index: shown.length(), label: "Leave", kind: "back" });
+        }
+        hints: Array<KeyHint> = [{ key: `1-${shown.length():d}`, action: "buy" }, { key: "Enter", action: "pick" }];
         game.ui.SetBattleBody(message, `You have ${game.progress.keepsakes:d} ${currency}.`, "", options, "", hints);
         texts~ Array<string> = [message];
-        for offer in offers {
+        for offer in shown {
             texts.add(NameOf(offer));
         }
         game.SeeWordsIn(texts);

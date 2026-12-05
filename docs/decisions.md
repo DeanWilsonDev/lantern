@@ -4358,3 +4358,72 @@ Stories `memories-fade-in-strands-one-per-word` and the cleanup D-414 left open.
 
 **Why:** the strands make progress through a memory visible in the scene, not only on the card; the dead path could
 only mislead. Not reviewed by Dean: the fade curve.
+
+## D-418: Clothing is pack content, owned and worn in the save
+
+Dean (2026-12-05): build the wardrobe, so quests and the memory vault can give clothing as rewards. Epic
+`lexifera-character-customisation-and-clothing`, feature `clothing-pieces-and-the-saved-wardrobe`.
+
+- A piece of clothing is a `Garment` (`contract/garment.nyx`), one Calamus file each in a pack's `garments/`: its German
+  name, article (or `plural` for a pair), English, slot (`hair`, `head`, `neck`, `top`, `legs`, `feet`), one colour with
+  its German colour word, a stand-in `shape`, an `icon` for later art, and `starter`/`wornAtStart`.
+- `Progress` keeps `wardrobe` (owned ids, in the order they came), `wardrobeSources` (where each came from) and `outfit`
+  (slot to id). The save format goes to 8; an older save gets the pack's starter clothes and wears the `wornAtStart`
+  ones (`Wardrobe:::DressNewcomer`), so every old save loads dressed as before.
+- `game/wardrobe.nyx` holds the rules: hair, top and legs are never empty; a hat, scarf or shoes can come off.
+  `Wardrobe:::ColourPhrase` says a piece's colour with the right ending ("eine grüne Mütze", "grüne Stiefel").
+- The German pack has 19 pieces: four hair colours, a red T-shirt and blue trousers to start, and 13 to earn. They come
+  from `german_wardrobe.py` in the project files, which the pack generator runs last.
+- Tests: `an-older-save-wears-the-clothes-the-player-set-out-in`,
+  `the-wardrobe-puts-clothes-on-and-the-save-keeps-them`.
+
+**Why:** clothing is a reward that feeds nothing back into battles, and naming it in German teaches articles, plurals
+and adjective endings for free. Not reviewed by Dean: no stats on clothing, one colour per piece (a dye shop later),
+and the starter set.
+
+## D-419: The wardrobe is a page of the field guide
+
+Feature `wardrobe-page-in-the-field-guide`.
+
+- `WardrobeMode` is the guide's seventh tab, after the others, and a line in the Esc pause list ("N pieces"). It reads
+  only the progress and the library, so it opens at once.
+- The left column lists the pieces slot by slot, each with a colour swatch, its article and a "worn" mark; the right
+  pane shows the piece with its article in its gender's colour (der blue, die red, das green, plural purple), the
+  colour phrase, the English, where it came from and what Enter does. Enter puts a piece on or takes it off.
+- The player's figure is dressed again when the page closes, so trying things on costs nothing while it is open.
+- Seven tabs fit at 1024 wide with the guide tabs' gap at 4px and their padding trimmed.
+
+**Why:** the field guide is where the player already looks at what they have. Not reviewed by Dean: the article
+colours, and the tab's place and missing icon until he draws one.
+
+## D-420: The player's figure is built from the outfit, with stand-in shapes
+
+Feature `clothes-show-on-the-player-in-the-world`.
+
+- `Figures:::DressedPerson` builds a person from an `OutfitLook` (one shape and colour per slot), and `GridWalker`
+  builds the player's body from it under the shape group `player body`. `GridWalker.Dress` rebuilds it only when the
+  look changed (`Figures:::LookKey`). The bike keeps its seated height.
+- Stand-ins per slot: beanie, cap, sun hat, feathered hat; scarf; shirt, jacket, coat; trousers, shorts, skirt;
+  trainers, boots. A garment's `icon` is where an illustrated piece replaces its stand-in, one at a time.
+- `LEXIFERA_SHOWCASE=outfits` (`OutfitStudioMode`) shows a lookbook of outfits side by side on plain paper, for
+  comparing stand-ins now and Dean's art later.
+
+**Why:** the figures are still made of shapes, so the clothes are too, sized to read from the world camera. Not
+reviewed by Dean: the shapes and their proportions.
+
+## D-421: Jobs, dialogs and the vault shop give clothing
+
+Feature `quests-and-the-vault-shop-hand-out-clothing`.
+
+- A job's reward has `garmentId`; seven German jobs give a piece when mastered (Familienfest a green beanie,
+  Bauernhof a yellow sun hat, Schneiderei a white shirt, Hafen a yellow fisher's jacket, Markt a blue cap, Sterne a grey
+  jumper, Bahnhof white trainers). A dialog effect `giveGarment` (`itemId`) gives one too.
+- The vault shop sells garments (offer `kind` "garment"), once each: a purple scarf 300, black boots 450 and a brown
+  coat 600 keepsakes. The shop shows five offers a page, with "More" to turn it.
+- `LexiferaGame.GiveGarment` gives a piece once, marks its name as a word met, and shows "New clothes: …".
+- The content check lists a reward, effect or offer naming a garment that doesn't exist, and a garment that breaks the
+  contract's rules.
+- Test: `a-job-and-the-vault-shop-give-clothes`.
+
+**Why:** clothing rewards give the jobs and the vault something to earn that is not power. Not reviewed by Dean:
+which pieces are quest-only and which the vault sells, and the prices.
