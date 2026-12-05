@@ -199,6 +199,10 @@ Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tut
 - **Words come back in battle.** A trainer's or wild monster puts up to two of the player's collected words of its
   topic and band among its moves, due ones first, once bonus words are taught. Understanding one when it is used on
   the player lands it once, as using it would (Dean, 2026-12-05), so job words are practised in ordinary battles too.
+- **Words come back in the vault.** A job's words are collected like any word, so once mastered they come up for
+  review on the memory vault's floors (D-412). Before that, a practice floor (one with nothing due) takes the unmastered
+  words of jobs taken and not finished first, so the vault helps finish a job (D-413). Defending against a memory's
+  word lands nothing there: a vault review is passed or failed only by using the word.
 - **Content check.** Every board has jobs and a dialog that opens it, every job has a title and words, its pay share is in
   (0, 1], its rule set and reward items exist, and no word is unknown, above the board's band or in two jobs.
 
