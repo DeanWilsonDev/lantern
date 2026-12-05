@@ -96,6 +96,7 @@ public:
     pendingLent~ bool = false;
     missedLentWordIds~ Array<string> = [];
     lentWordLevels~ Dictionary<string, i32> = {};
+    collectedWordIds~ Array<string> = [];
 }
 
 MonsterBattle :: class {
@@ -109,6 +110,7 @@ public:
     static REPEAT_PENALTY :: 0.6f;
     static BONUS_WORD_FEATURE :: "feature:bonus-word";
     static LENT_PREFIX :: "lent:";
+    static OPPONENT_REVIEW_WORDS :: 2;
 
     Id :: () -> string {
         return "monster-battle";
@@ -123,6 +125,7 @@ public:
         battle.moveCheck = MoveChecks:::Find(library.ReadPack().moveCheckId);
         battle.random = new RandomNumbers(Seed(challenge, progress));
         battle.itemCounts = progress.items;
+        battle.collectedWordIds = progress.collectedWords;
         schedule := library.ReadIntroductions();
         battle.closedKinds = Introductions:::Closed(Introductions:::QUESTION_PREFIX, schedule, progress);
         battle.bonusWords = Introductions:::IsOpen(BONUS_WORD_FEATURE, schedule, progress);
@@ -135,13 +138,16 @@ public:
             for opponent in JsonRead:::Objects(parameters, "opponents") {
                 guard definition := library.FindDefinition(JsonRead:::Text(opponent, "definitionId", "")) continue;
                 level := JsonRead:::Whole(opponent, "level", 1);
-                instance: OwnedInstance = {
+                instance~ OwnedInstance = {
                     definitionId: definition.id,
                     level: level,
                     experience: Growth:::ExperienceForLevel(level),
                     health: Growth:::MaximumHealth(definition, level),
                     knownActionIds: definition.ActionsAt(level)
                 };
+                if !battle.memory && battle.bonusWords && battle.moveCheck != null {
+                    instance.knownActionIds = WithPlayersWords(instance, definition, progress, library);
+                }
                 fighter ~= MakeFighter(definition, instance);
                 if battle.memory {
                     fighter.memoryWords = KnownWords(JsonRead:::TextList(opponent, "words"), library);
@@ -426,12 +432,38 @@ private:
         action := FindAction(battle.pendingActionId, library);
         why := right ? "" : battle.question.why;
         if battle.stage == BattleStage:::DefenceQuestion {
-            return WithLine(OpponentStrikes(battle, action, right, outcome), why);
+            return WithLine(OpponentStrikes(battle, action, right, Defended(battle, action, right, outcome)), why);
         }
         if battle.pendingLent {
             return ThenOpponent(battle, library, WithLine(LentStrikes(battle, action, right, library, outcome), why));
         }
         return ThenOpponent(battle, library, WithLine(PlayerStrikes(battle, action, right, library, outcome), why));
+    }
+
+    // The opponent's moves with up to OPPONENT_REVIEW_WORDS of the player's collected words of its topic and band
+    // between them, due ones first, so being attacked reviews the player's own words.
+    static WithPlayersWords :: (instance: OwnedInstance, definition: Definition, progress: Progress, library: ContentLibrary) -> Array<string> {
+        words := progress.ReviewOrder(progress.UsableWords(library, definition.type, Growth:::PoolLevel(instance, definition)));
+        merged~ Array<string> = [];
+        wordIndex~ i32 = 0;
+        for actionId in instance.knownActionIds {
+            merged.add(actionId);
+            if wordIndex < words.length() && wordIndex < OPPONENT_REVIEW_WORDS {
+                merged.add(words[wordIndex]);
+                wordIndex++;
+            }
+        }
+        return merged;
+    }
+
+    // Understanding a collected lexicon word the opponent used lands it once for the player, as using it would, so
+    // being attacked with a word is practice too.
+    static Defended :: (battle: MonsterBattleSession, action: Action, understood: bool, outcome: BattleOutcome) -> BattleOutcome {
+        guard understood && battle.collectedWordIds.contains(action.id) return outcome;
+        result~ BattleOutcome = outcome;
+        result.landedWords.add({ wordId: action.id, landings: 1.0f });
+        result.messages.add(`You know ${action.displayName}: that counts toward mastering it.`);
+        return result;
     }
 
     static WithLine :: (outcome: BattleOutcome, line: string) -> BattleOutcome {
