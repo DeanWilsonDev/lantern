@@ -84,6 +84,22 @@ The container installs the ALSA, PulseAudio and PipeWire headers, so its SDL pla
 4. Return to Gaming Mode. The game is in the library under Non-Steam, and plays with the Deck's controls: the hints show
    the controller's buttons as soon as one is pressed.
 
+## Controls
+
+| Button | In the world | In menus and dialog |
+| --- | --- | --- |
+| Left stick or D-pad | Walk | Move between choices |
+| B | Talk, read, use (E) | Confirm, continue (Enter) |
+| A | Hold to run (Shift) | Back, cancel (Escape) |
+| X | Words | |
+| Y | Collection | |
+| Start | Pause list | |
+| L1 / R1 | Field, ride | Field guide tabs |
+| L2 / R2 | | Turn a page |
+
+These hold when the game is started from Steam. Started outside Steam, Steam's desktop layout sends A as Enter and B as
+Escape instead.
+
 To check it from Desktop Mode first, run `~/Games/lexifera-linux-x86_64/lexifera.sh` in Konsole; its log goes to the
 terminal.
 Started that way, outside Steam, the Deck's controls go through Steam's desktop layout, which sends the D-pad and the
