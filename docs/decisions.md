@@ -4809,3 +4809,133 @@ The onboarding plan promised a page where an introduction can be read again. Sto
 
 **Why:** an idea taught once in a card is easy to miss or forget, and the notes are where a learner looks it up again.
 Not reviewed by Dean: the tab's name and place, and the stand-in drawing.
+
+## D-439: A pen-pal agency picks who writes the letters
+
+The story doc (`games/lexifera/docs/story-and-world-design.md`) makes the pen pal why the player moves to Sternheim, and
+Dean asked for a pen-pal agency at the start that offers a few people to write to. Feature
+`a-pen-pal-agency-and-the-pen-pals-letters`.
+
+- **The agency comes first.** A new game opens the Sternheim Pen-Pal Agency's letter before the player walks off
+  (`modes/agency-mode.nyx`, on the notice board's screen). It is in English, since region 1 is. It asks who the player
+  is (a woman or a man), lists four profiles and shows each in full with "Write to <name>". Esc goes back a step but
+  never past the first, so a game can't start without a pen pal. A game left before answering opens it again.
+- **Four pen pals:** Paulina (19, café worker, the letters there were), Ruben (24, a baker's apprentice), Selin (28, a
+  cellist) and Fabian (34, a carpenter who restores old houses). Two women and two men, of different ages and lives. They
+  are files of a new type, `PenPal` (`content/packs/german/pen-pals/`, `contract/pen-pal.nyx`).
+- **Kept in flags, so the save format doesn't change:** `agency:waiting` until the agency is answered, then
+  `penpal:<id>` and `player:woman` or `player:man` (`game/pen-pals.nyx`).
+- **Saves from before keep Paulina.** A save with none of those flags is from before the agency; its pen pal is Paulina,
+  as it always was, so it loads with nothing taken away. Tests play the same way unless `LEXIFERA_AGENCY` is set.
+
+**Why:** choosing someone to write to already says something about the player, needs no gender rule, and gives the
+journey a person at the end of it. Not reviewed by Dean: the agency's name and wording, offering only "a woman" and "a
+man", the three new people, and asking at the very start rather than after the first town.
+
+## D-440: Letters follow the chosen pen pal and teach the same words
+
+- A Job names its pen pal (`penPal`). A notice board lists a letter only when it is from the player's pen pal; one
+  already taken stays.
+- Letter N of every pen pal is on the same board, opens after the same badge, teaches the same words and pays the same
+  as Paulina's letter N. Only the reading, its questions and the lines around it differ, so the choice changes the story,
+  not the German. The content check lets letters of different pen pals share words and still refuses any other job that
+  shares one. The last letter's mastered reward is each pen pal's own Briefbündel keepsake.
+- Each new run follows Paulina's grammar ramp, a step a letter: the present, the Perfekt, weil and dass, the Präteritum,
+  comparisons and relative clauses, the Passiv, the Konjunktiv II, the Plusquamperfekt with nachdem, indirect speech,
+  the nominal style. Letter 11 is the week the Rathausuhr stopped, seen from each pen pal's corner of Sternheim, and
+  letter 12 invites the player to meet: Ruben's bakery opening, Selin's first solo concert, Fabian's restored house (with
+  the little house next door for sale, ahead of the house the player can buy).
+- Romance stays open. Sonder isn't built, so the letters are warm and personal and assume nothing; a pen pal can end up a
+  friend or more once relationships exist.
+- `games/lexifera/tools/pen_pal_letters.py` writes the new letters from `pen_pal_letter_texts.py`, taking the shared
+  fields from Paulina's files. Any picker that scans `jobs/` for free words must skip every `brief-<pen pal>-*` file,
+  not only Paulina's.
+
+**Why:** every learner should meet the same words whoever they write to, and the letters are the one part of the story
+that is already about a person. Not reviewed by Dean: the three runs' German and stories.
+
+## D-441: Letters greet the player by their sex
+
+A letter's reading can hold `{Liebe Freundin|Lieber Freund}`. The game shows the first form to a woman and the second to
+a man, and both ("Liebe Freundin, lieber Freund") to a save from before the agency, which is what Paulina's second letter
+always said. Every pen pal's second letter opens this way.
+
+**Why:** the greeting is the first place German marks who the reader is, and it is a small, true lesson in itself.
+## D-452: Field lexicons are pack data the endgame's teachers will read
+
+Dean settled the endgame on 2026-12-05: specialist fields come from people through Sonder, the taboo fields from close
+friends and a romantic partner, and idioms and proverbs from archetypes in the vault's depths. Their word lists can be
+written before any of that is built. Stories `field-lexicons-that-never-repeat-a-lexicon-word` and
+`idiom-proverb-and-word-building-content-with-phrase-questions`.
+
+- **A new content type, `FieldLexicon`**, one file per field in `content/packs/german/fields/`. Its words are written
+  like lexicon words (gender, plural, present, Perfekt and Präteritum forms, comparison, an example sentence with its
+  gap), but they are not actions or pool words, so nothing collects or asks them until a person or an archetype teaches
+  them. The file says who teaches it (`teacher`: `person`, `close-friend`, `romantic-partner` or `archetype`) and
+  suggests who (`teachers`). The contract is in `games/lexifera/docs/content-contract.md`.
+- **The everyday fields**, all `person`: Erste Hilfe (Ida, the trainee nurse), Behörden und Amt (a Bürgeramt clerk or
+  Lena), Musiklehre (Pjotr or Geigerin Johanna), Erdgeschichte (a Silberstollen miner), Umwelt und Klima (the
+  Seenplatte research station), Licht und Farbe (Astronomin Vesper or a painter) and Chemie und Periodensystem (a
+  chemistry teacher), 426 words in bands 4 and 5, every one with an example. Chemie and the Periodensystem are one field,
+  since a chemistry teacher teaches both.
+- **No field word repeats the lexicon.** `german_field_lexicons.py` in the project files' `collector/tools` reads the
+  hand-written lists in `lexicon/fields/*.txt`, refuses any headword that is already a lexicon word, a pack action or in
+  another field, checks every example with the lexicon examples' checker, and writes the Calamus files. Many words from
+  the 2026-12-04 coverage count turned out to be in the lexicon now (Notarzt, Verbandskasten, Finanzamt, Mineral,
+  Klimawandel, Teleskop, Kupfer and more), so the lists hold only the holes.
+
+**Why:** the words are the slow part of every field, and writing them now lets E2 and E4 of the Schatten and Sonder plan
+use them as soon as people and archetypes can teach. Not reviewed by Dean: the field names, which words each field holds,
+the teacher suggestions, and the German of the example sentences.
+
+## D-445: The German pack plays one self, der Schatten
+
+Slice S1 of `games/lexifera/docs/technical-plan-schatten-and-sonder.md`. Story
+`s1-a-party-of-one-the-schatten-replaces-the-starter`.
+
+- **A pack can name a self** (`selfDefinitionId`) and how many travel with the player (`partySize`, default 6). The German
+  pack names `schatten` and a party of one, and starts every new game with it (`startingCollection`). The example pack is
+  still a collector on the same code.
+- **The Schatten is an ordinary owned instance** of a `schatten` definition: base numbers 60 / 6 / 6 (between a stage-1
+  and a stage-2 monster, with more health because it fights alone), type "Schatten" (no type chart entry, so every word
+  hits it normally), the "ghost" body in dark violet as a stand-in, and the four first words of the old starters
+  (Apfel, Hund, Baum, essen) at level 1 so the first practice has words to use.
+- **Frau Linde's lab explains it** instead of handing out one of three starters: the three starters and their dialogs are
+  gone, her talk introduces "Words are moves" and starts the practice, and the village gate asks for that talk
+  (`met-linde`) instead of a partner monster. The words-are-moves and choose-four-words introductions speak of the
+  Schatten.
+- **Health is called Fassung** (pack `healthName`) on the health cards, the battle lines, the team page and the bag.
+  Losing is the old wake-up at the last heal point, with the pack's `loseLine`: the Schatten loses its Fassung and falls
+  silent. No coins are lost.
+- **No Team in the battle menu** when nobody can be switched to, and no catch items in a self pack's battle bag.
+- **Saves are format 9 and nothing older loads**: an older save starts a new game (Dean, 2026-12-05). The test of the
+  wardrobe's migration of format 7 saves became the test that a format 8 save starts a new game.
+- The compendium leaves the self out, and the HUD's team chip and the pause list show "Schatten Lv 5".
+- Content comes from `collector/tools/german_schatten.py` in the project files, run after `german_english_road.py` by
+  `generate_german_pack.py`; it reads the teacher's name from the files, so it works before or after the English road.
+
+**Why:** Dean's item 4 of the story plan (2026-12-05): one Schatten replaces the party, health becomes Fassung, no
+catching, no save migration. Provisional, not reviewed by Dean: the Schatten's numbers, type and stand-in look, its four
+first words, the lab's lines, keeping the example pack a collector (plan question 1), a neutral defence type
+(question 3) and the losing line (question 5).
+
+## D-446: A self picks up a word from each opponent it beats
+
+Without catching, the 427 words that only monster learnsets taught (Apfel, laufen, Baum, most of the A1 core) had no way
+to reach the player. A self that beats an opponent now picks up the first word of the opponent's learnset, up to the
+opponent's level, that it doesn't know yet ("Schatten picked up a word from Hoppelhas: springen!"), with the move check's
+lesson for it. The words are kept on the instance (`learnedActionIds`, saved) and count wherever learned words count:
+the team page, the word chooser and the gates' `Knows`. One word an opponent, so wandering and fighting different
+Leerstellen is what grows the vocabulary, as catching different monsters did.
+
+**Why:** keeps every word in the pack reachable and the region gates' word counts fair the moment catching stops.
+Provisional, not reviewed by Dean: one word per opponent, and the first one in learnset order.
+
+## D-447: A self's band grows with its level until topic ranks take over
+
+A monster's lexicon band was one step per ten levels plus one per evolution stage. A self never evolves, so its band is
+one step per seven levels (`Growth:::SELF_BAND_LEVELS`), about as fast, and covers the collected words of every topic. A
+word scroll read by the Schatten collects one word from each topic in turn, the least collected topic first.
+
+**Why:** a stand-in so S1 plays fairly; slice S2 replaces it with a band per topic from the topic ranks (Dean,
+2026-12-05: ranks decide how hard the words of a topic can be).
