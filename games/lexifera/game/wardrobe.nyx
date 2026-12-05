@@ -1,0 +1,147 @@
+ContentLibrary :: import ContentLibrary;
+Garment :: import Garment;
+OutfitLook :: import OutfitLook;
+Progress :: import Progress;
+
+// The wardrobe: the clothes the player owns and wears (contract/garment.nyx), kept in the progress (`wardrobe`,
+// `outfit`). Clothing only changes how the player looks, and every piece is vocabulary too: its German name, its article
+// and its colour, said as a phrase with the right adjective ending ("eine grüne Mütze").
+//
+// Pieces come from anywhere that rewards the player: a job's reward, a dialog's `giveGarment` effect, the memory vault's
+// shop, and the quests to come. All of them call LexiferaGame.GiveGarment, which comes here.
+Wardrobe :: namespace {
+    HAIR :: "hair";
+    HEAD :: "head";
+    NECK :: "neck";
+    TOP :: "top";
+    LEGS :: "legs";
+    FEET :: "feet";
+    START_SOURCE :: "start";
+
+    // The slots in the order the wardrobe page lists them, head to toe.
+    Slots :: () -> Array<string> {
+        return [HAIR, HEAD, NECK, TOP, LEGS, FEET];
+    }
+
+    SlotLabel :: (slot: string) -> string {
+        return when slot {
+            "hair" -> "Hair",
+            "head" -> "Hats",
+            "neck" -> "Scarves",
+            "top" -> "Tops",
+            "legs" -> "Trousers and skirts",
+            "feet" -> "Shoes",
+            default -> slot
+        };
+    }
+
+    // A slot that always has something in it: the player never walks about without hair, a top or something on their
+    // legs. A hat, a scarf and shoes can be taken off.
+    IsAlwaysFilled :: (slot: string) -> bool {
+        return slot == HAIR || slot == TOP || slot == LEGS;
+    }
+
+    // "die Mütze", or "die Stiefel" for a pair.
+    NameWithArticle :: (garment: Garment) -> string {
+        guard garment.article != "" return garment.displayName;
+        return `${garment.article} ${garment.displayName}`;
+    }
+
+    // The piece with its colour, as a German phrase with the indefinite article and the adjective's ending: "ein grüner
+    // Schal", "eine grüne Mütze", "ein grünes Hemd", and "grüne Stiefel" for a pair. Colours that never change ("lila",
+    // "rosa", "beige", "orange") stay as they are: "ein lila Schal".
+    ColourPhrase :: (garment: Garment) -> string {
+        guard garment.colourWord != "" return NameWithArticle(garment);
+        invariable := garment.colourWord == "lila" || garment.colourWord == "rosa" || garment.colourWord == "beige" || garment.colourWord == "orange";
+        ending := garment.plural ? "e" : when garment.article {
+            "der" -> "er",
+            "die" -> "e",
+            "das" -> "es",
+            default -> ""
+        };
+        adjective := invariable ? garment.colourWord : `${garment.colourWord}${ending}`;
+        guard !garment.plural return `${adjective} ${garment.displayName}`;
+        indefinite := garment.article == "die" ? "eine" : "ein";
+        return `${indefinite} ${adjective} ${garment.displayName}`;
+    }
+
+    // Gives a player with an empty wardrobe the pack's starter clothes, and dresses them in the ones worn at the start.
+    // A new game starts like this, and so does a save from before the wardrobe, so that player looks as they did.
+    DressNewcomer :: (progress~ Progress, library: ContentLibrary) -> void {
+        guard progress.wardrobe.length() == 0;
+        for garmentId in library.IdsOf("Garment") {
+            guard garment := library.FindGarment(garmentId) continue;
+            guard garment.starter continue;
+            progress.AddGarment(garmentId, START_SOURCE);
+            if garment.wornAtStart && progress.Wearing(garment.slot) == "" {
+                progress.Wear(garment.slot, garmentId);
+            }
+        }
+    }
+
+    // Adds a piece to the wardrobe. Returns what to tell the player, or "" when it is already owned or doesn't exist.
+    Give :: (progress~ Progress, library: ContentLibrary, garmentId: string, source: string) -> string {
+        guard garment := library.FindGarment(garmentId) return "";
+        guard progress.AddGarment(garmentId, source) return "";
+        return `New clothes: ${ColourPhrase(garment)} (${garment.english}). Try it on in the Wardrobe.`;
+    }
+
+    // Puts a piece on, or takes it off when it is worn and its slot may be empty. Returns what happened, for the page.
+    Toggle :: (progress~ Progress, garment: Garment) -> string {
+        guard progress.OwnsGarment(garment.id) return "";
+        if progress.Wearing(garment.slot) == garment.id {
+            guard !IsAlwaysFilled(garment.slot) return `You keep ${NameWithArticle(garment)} on: pick another to change it.`;
+            progress.TakeOff(garment.slot);
+            return `You take off ${NameWithArticle(garment)}.`;
+        }
+        progress.Wear(garment.slot, garment.id);
+        return `You put on ${ColourPhrase(garment)}.`;
+    }
+
+    // Every owned piece in slot order, each slot's pieces in the pack's order.
+    Owned :: (progress: Progress, library: ContentLibrary) -> Array<Garment> {
+        owned~ Array<Garment> = [];
+        garmentIds := library.IdsOf("Garment");
+        for slot in Slots() {
+            for garmentId in garmentIds {
+                guard progress.OwnsGarment(garmentId) continue;
+                guard garment := library.FindGarment(garmentId) continue;
+                if garment.slot == slot {
+                    owned.add(garment);
+                }
+            }
+        }
+        return owned;
+    }
+
+    // How the player's figure is dressed, for world/figures.nyx. A slot with nothing worn, or a piece the pack no
+    // longer has, keeps the figure's own default.
+    Look :: (progress: Progress, library: ContentLibrary) -> OutfitLook {
+        look~ OutfitLook = {};
+        for slot in Slots() {
+            guard garment := library.FindGarment(progress.Wearing(slot)) continue;
+            when slot {
+                "hair" -> {
+                    look = { ...look, hairColour: garment.colour };
+                },
+                "head" -> {
+                    look = { ...look, headShape: garment.shape, headColour: garment.colour };
+                },
+                "neck" -> {
+                    look = { ...look, neckShape: garment.shape, neckColour: garment.colour };
+                },
+                "top" -> {
+                    look = { ...look, topShape: garment.shape, topColour: garment.colour };
+                },
+                "legs" -> {
+                    look = { ...look, legsShape: garment.shape, legsColour: garment.colour };
+                },
+                "feet" -> {
+                    look = { ...look, feetShape: garment.shape, feetColour: garment.colour };
+                },
+                default -> { }
+            }
+        }
+        return look;
+    }
+}

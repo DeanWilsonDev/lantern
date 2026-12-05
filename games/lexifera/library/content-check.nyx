@@ -10,6 +10,7 @@ RoutePoint :: import RoutePoint;
 RuleSets :: import RuleSets;
 TileKind :: import TileKind;
 TileMap :: import TileMap;
+Wardrobe :: import Wardrobe;
 
 // Holds the sorts by meaning (`sortsByMeaning` in a sort's parameters) to the pack's meaning-sort rules
 // (contract/pack.nyx): each item has a `meaning`, is a kind the pack allows or one it names, isn't one the pack lists as
@@ -298,6 +299,9 @@ ContentCheck :: namespace {
                 if effect.kind == "giveItem" && !library.Has("Item", effect.itemId) {
                     problems.add(`dialog ${dialogId}: item '${effect.itemId}' doesn't exist`);
                 }
+                if effect.kind == "giveGarment" && !library.Has("Garment", effect.itemId) {
+                    problems.add(`dialog ${dialogId}: garment '${effect.itemId}' doesn't exist`);
+                }
                 if effect.kind == "introduce" && !library.Has("Introduction", effect.introductionId) {
                     problems.add(`dialog ${dialogId}: introduction '${effect.introductionId}' doesn't exist`);
                 }
@@ -312,6 +316,9 @@ ContentCheck :: namespace {
             problems.add(problem);
         }
         for problem in JobProblems(library) {
+            problems.add(problem);
+        }
+        for problem in GarmentProblems(library) {
             problems.add(problem);
         }
         actionCount := library.CountOf("Action");
@@ -370,9 +377,14 @@ ContentCheck :: namespace {
             }
         }
         for offer in vault.offers {
-            kindType := offer.kind == "monster" ? "Definition" : (offer.kind == "item" ? "Item" : "");
+            kindType := when offer.kind {
+                "monster" -> "Definition",
+                "item" -> "Item",
+                "garment" -> "Garment",
+                default -> ""
+            };
             if kindType == "" {
-                problems.add(`vault: shop offer '${offer.id}' is a '${offer.kind}', not an item or a monster`);
+                problems.add(`vault: shop offer '${offer.id}' is a '${offer.kind}', not an item, a garment or a monster`);
             } else if !library.Has(kindType, offer.id) {
                 problems.add(`vault: shop offer ${offer.kind} '${offer.id}' doesn't exist`);
             }
@@ -426,6 +438,61 @@ ContentCheck :: namespace {
     // The notice boards' jobs (contract/job.nyx): each is on a board a dialog opens, has words, and every word is a lexicon
     // word no harder than the job's band, in no other job; its practice's rule set and its rewards' items exist. A board a
     // dialog opens has jobs.
+    // Every piece of clothing is worn in a known slot, in a hex colour with a German colour word, and has a German name
+    // with its article. At most one starter piece per slot is worn at the start, and a pack with clothing gives a new
+    // player hair, a top and something for their legs.
+    GarmentProblems :: (library: ContentLibrary) -> Array<string> {
+        problems~ Array<string> = [];
+        garmentIds := library.IdsOf("Garment");
+        guard garmentIds.length() > 0 return problems;
+        wornAtStart~ Dictionary<string, string> = {};
+        for garmentId in garmentIds {
+            guard garment := library.FindGarment(garmentId) continue;
+            if !Wardrobe:::Slots().contains(garment.slot) {
+                problems.add(`garment ${garmentId}: slot '${garment.slot}' isn't one of hair, head, neck, top, legs or feet`);
+            }
+            if garment.colour.length() != 6 {
+                problems.add(`garment ${garmentId}: colour '${garment.colour}' isn't six hex digits`);
+            }
+            if garment.colourWord == "" {
+                problems.add(`garment ${garmentId}: it has no German colour word`);
+            }
+            if garment.article != "der" && garment.article != "die" && garment.article != "das" {
+                problems.add(`garment ${garmentId}: article '${garment.article}' isn't der, die or das`);
+            }
+            if garment.plural && garment.article != "die" {
+                problems.add(`garment ${garmentId}: a plural's article is die, not '${garment.article}'`);
+            }
+            if garment.displayName == "" || garment.english == "" {
+                problems.add(`garment ${garmentId}: it needs its German name and its English`);
+            }
+            if garment.wornAtStart && !garment.starter {
+                problems.add(`garment ${garmentId}: it is worn at the start but isn't a starter piece`);
+            }
+            if garment.wornAtStart {
+                if wornAtStart.containsKey(garment.slot) {
+                    problems.add(`garment ${garmentId}: ${wornAtStart[garment.slot]} is already worn at the start in slot '${garment.slot}'`);
+                } else {
+                    wornAtStart[garment.slot] = garmentId;
+                }
+            }
+        }
+        for slot in Wardrobe:::Slots() {
+            if Wardrobe:::IsAlwaysFilled(slot) && !wornAtStart.containsKey(slot) {
+                problems.add(`garments: nothing is worn at the start in slot '${slot}', which is never empty`);
+            }
+        }
+        for jobId in library.IdsOf("Job") {
+            guard job := library.FindJob(jobId) continue;
+            for garmentId in [job.reward.garmentId, job.masteredReward.garmentId] {
+                if garmentId != "" && !library.Has("Garment", garmentId) {
+                    problems.add(`job ${jobId}: reward garment '${garmentId}' doesn't exist`);
+                }
+            }
+        }
+        return problems;
+    }
+
     JobProblems :: (library: ContentLibrary) -> Array<string> {
         problems~ Array<string> = [];
         boards~ Array<string> = [];
