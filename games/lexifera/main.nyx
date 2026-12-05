@@ -40,6 +40,8 @@ Figures :: import Figures;
 Wardrobe :: import Wardrobe;
 AgencyMode :: import AgencyMode;
 PenPals :: import PenPals;
+SchoolMode :: import SchoolMode;
+Schools :: import Schools;
 ShopRowView :: import ShopRowView;
 WardrobeRowView :: import WardrobeRowView;
 NoteRowView :: import NoteRowView;
@@ -67,7 +69,9 @@ NoteRowView :: import NoteRowView;
 // LEXIFERA_NEW_GAME starts LEXIFERA_SLOT's game over (in a test: ignores the test save), LEXIFERA_TEST plays with
 // fixed random numbers and its own save slot and no title menu, LEXIFERA_MENU shows the title menu even so (with its own
 // "menutest" slots), and LEXIFERA_COLLECT_ALL starts owning every definition.
-// LEXIFERA_TEAM ("brotling:14,pfoetchen:5") adds those definitions at those levels first, and LEXIFERA_ITEMS
+// LEXIFERA_TEAM ("brotling:14,pfoetchen:5") adds those definitions at those levels first (in a self pack, it raises the
+// self to the highest of those levels and teaches it what each of them would have learned by then; a team starting with
+// "collector," plays a self pack as a collector, for the tests of the collector's rules), and LEXIFERA_ITEMS
 // ("laufschuhe:1,netz:3") those items, and LEXIFERA_SEEN ("auenotter,bimmelbus") marks those definitions seen, for
 // tests and screenshots. LEXIFERA_WORD_LANDINGS ("brot:8,reis:3") collects those lexicon
 // words and lands each that many times.
@@ -77,6 +81,8 @@ NoteRowView :: import NoteRowView;
 // ("muetze-gruen,fischerjacke-gelb") puts those on, for tests and screenshots of the wardrobe.
 // A test plays with Paulina as its pen pal, as a save from before the pen-pal agency does, unless LEXIFERA_AGENCY is set,
 // which opens the agency as a new game does (game/pen-pals.nyx). LEXIFERA_FLAGS can pick another ("penpal:ruben").
+// A test plays without a language school, so no rival turns up, unless LEXIFERA_SCHOOL is set, which asks for one after
+// the agency as a new game does (game/schools.nyx), or LEXIFERA_FLAGS names one ("school:akademie").
 // A test plays with every introduction open (game/introductions.nyx) unless LEXIFERA_ONBOARDING is set, which plays the
 // pack's onboarding schedule as a new player meets it.
 // LEXIFERA_QUESTION_AUDIT asks the pack's move check for questions over a spread of its words at the start and
@@ -102,7 +108,9 @@ public:
         SetTheScene();
         packId := PackId();
         testing := lantern:::engine:::Flag("LEXIFERA_TEST");
+        game.library.playAsCollector = testing && lantern:::engine:::Setting("LEXIFERA_TEAM").startsWith("collector");
         game.opensAgency = !testing || lantern:::engine:::Flag("LEXIFERA_AGENCY");
+        game.opensSchools = !testing || lantern:::engine:::Flag("LEXIFERA_SCHOOL");
         slotPrefix = testing ? (lantern:::engine:::Flag("LEXIFERA_MENU") ? "menutest" : "test") : "lexifera";
         lantern:::ui:::SetNavigation(InputSettings:::MENU_PREVIOUS, InputSettings:::MENU_NEXT, InputSettings:::MENU_CONFIRM);
         lantern:::ui:::SetDirections(InputSettings:::MENU_UP, InputSettings:::MENU_DOWN, InputSettings:::MENU_LEFT, InputSettings:::MENU_RIGHT);
@@ -173,6 +181,9 @@ public:
         lantern:::modes:::Push(explore);
         game.ShowArrival(`${game.pack.displayName}: ${game.area.displayName}`);
         StageShowcase(showcase, explore);
+        if showcase == "" && game.opensSchools && Schools:::IsWaiting(game.progress) {
+            lantern:::modes:::Push(new SchoolMode(game));
+        }
         if showcase == "" && PenPals:::IsWaiting(game.progress) {
             lantern:::modes:::Push(new AgencyMode(game));
         }
@@ -287,11 +298,17 @@ private:
     AddTeam~: (team: string) -> void {
         guard team != "";
         for member in team.split(",") {
+            guard member != "collector" continue;
             parts := member.split(":");
             guard definition := game.library.FindDefinition(parts[0]) continue;
             levelParts: Array<string> = parts.length() > 1 ? parts[1].split("+") : [];
             level := levelParts.length() > 0 ? WholeNumber(levelParts[0]) : game.pack.startingLevel;
-            instanceId := game.progress.Add(definition, level, "debug", true);
+            instanceId~ i32 = 0;
+            if selfDefinition := game.library.FindDefinition(game.pack.selfDefinitionId) {
+                instanceId = game.progress.GrowSelfAsIf(definition, level, selfDefinition);
+            } else {
+                instanceId = game.progress.Add(definition, level, "debug", true);
+            }
             if levelParts.length() > 1 {
                 if added := game.progress.Instance(instanceId) {
                     banked~ OwnedInstance = added;
@@ -359,7 +376,8 @@ private:
 
     // For screenshots: LEXIFERA_SHOWCASE=title:<slot> opens the title menu on that slot's choices, and
     // title:<slot>:start-over or title:<slot>:delete on the question before that; agency opens the pen-pal agency, agency:woman (or
-    // agency:man) its list of profiles and agency:woman:2 the second profile; LEXIFERA_SHOWCASE=sketches draws every monster's stand-in field sketch and quits (modes/sketch-studio-mode.nyx), LEXIFERA_SHOWCASE=collection (the team screen; collection:words opens its word chooser,
+    // agency:man) its list of profiles and agency:woman:2 the second profile; school opens the language schools' letters and
+    // school:2 the second school's letter in full; LEXIFERA_SHOWCASE=sketches draws every monster's stand-in field sketch and quits (modes/sketch-studio-mode.nyx), LEXIFERA_SHOWCASE=collection (the team screen; collection:words opens its word chooser,
     // collection:items its items, collection:learns the list of words its lead learns,
     // collection:summary its summary and collection:actions its action menu), compendium:monsters or
     // compendium:words opens the compendium (a third part searches, and a fourth sets the status filter by its place:
@@ -373,6 +391,11 @@ private:
         parts := showcase.split(":");
         target := parts.length() > 1 ? parts[1] : "";
         when parts[0] {
+            "school" -> {
+                letters ~= new SchoolMode(game);
+                letters.Open(target != "" ? WholeNumber(target) - 1 : -1);
+                lantern:::modes:::Push(letters);
+            },
             "agency" -> {
                 agency ~= new AgencyMode(game);
                 agency.Open(target, parts.length() > 2 ? WholeNumber(parts[2]) - 1 : -1);
@@ -603,6 +626,7 @@ private:
         lantern:::debug:::SetValue("Lexifera/Items", ItemsText());
         lantern:::debug:::SetValue("Lexifera/Bike", game.riding ? "yes" : "no");
         lantern:::debug:::SetValue("Lexifera/Known", `${game.KnownCount():d}`);
+        lantern:::debug:::SetValue("Lexifera/SelfPickedUp", game.SelfPickedUpWords());
         lantern:::debug:::SetValue("Lexifera/Seen", `${game.progress.seen.length():d}`);
         lantern:::debug:::SetValue("Lexifera/Caught", `${game.progress.caught.length():d}`);
         lantern:::debug:::SetValue("Lexifera/SeenWords", `${game.progress.seenWords.length():d}`);
@@ -616,6 +640,8 @@ private:
         lantern:::debug:::SetValue("Compendium/FilterOpen", game.ui.compendiumFilterOpen ? "yes" : "no");
         lantern:::debug:::SetValue("Lexifera/SceneEntities", `${game.shapes.Count("area"):d}`);
         lantern:::debug:::SetValue("Lexifera/Dialog", game.ui.dialogText);
+        lantern:::debug:::SetValue("Lexifera/DialogSpeaker", game.ui.dialogSpeaker);
+        lantern:::debug:::SetValue("Lexifera/PeopleHere", game.people.CharacterIds());
         lantern:::debug:::SetValue("Lexifera/DialogWords", game.ui.ColouredWords());
         lantern:::debug:::SetValue("Lexifera/DialogArrow", game.ui.dialogArrow ? "yes" : "no");
         lantern:::debug:::SetValue("Battle/Detail", game.ui.battleDetailRows.reduce((all: string, row: string) -> all == "" ? row : `${all} ${row}`, ""));
@@ -630,6 +656,7 @@ private:
         lantern:::debug:::SetValue("Lexifera/WordLandings", WordLandingsText());
         lantern:::debug:::SetValue("Lexifera/TeamNextWord", game.ui.teamDetail.nextWord);
         lantern:::debug:::SetValue("Lexifera/TeamExperience", game.ui.teamDetail.experienceText);
+        lantern:::debug:::SetValue("Lexifera/TeamHealth", game.ui.teamDetail.healthText);
         lantern:::debug:::SetValue("Lexifera/TeamWords", game.ui.teamDetail.moves.reduce((all: string, row: WordRowView) -> string {
             text := row.level == "" ? row.label : `${row.level} ${row.label}`;
             return all == "" ? text : `${all}|${text}`;

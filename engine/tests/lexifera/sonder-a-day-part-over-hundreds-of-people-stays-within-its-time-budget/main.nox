@@ -1,0 +1,85 @@
+// Sonder (games/lexifera/sonder) has to stay cheap in Nyx, so this test times it on a made-up town of 300 people in ten
+// areas, each knowing the thirty people of their area and a few more elsewhere (about 10,000 relationships). Each step a
+// game makes is timed on its own, best of several rounds: a new part of the day (only the thirty active people move on),
+// the player arriving in another area after a week away (thirty dormant people caught up in one step each), and a
+// burst of a hundred events. Each must finish inside its budget, so a slowdown shows up here as a failing test rather
+// than as a hitch in play. The cast and the budgets are written here and raised only on purpose. On a four-core cloud
+// machine (2026-12-05) the steps took about 1.8, 2.6 and 7.4 ms; each budget is roughly twice that. Run with
+// SONDER_PRINT_TIMINGS=1 to print the times.
+NyxC :: import NyxC;
+lantern :: import lantern;
+
+TEST_DIRECTORY: string : "tests/lexifera/sonder-a-day-part-over-hundreds-of-people-stays-within-its-time-budget";
+BENCH_FILE: string : "tests/lexifera/sonder-a-day-part-over-hundreds-of-people-stays-within-its-time-budget/sonder-bench.nyx";
+ROUNDS: i32 : 5;
+DAY_PART_BUDGET_MILLISECONDS: f64 : 4.0f;
+ARRIVAL_BUDGET_MILLISECONDS: f64 : 6.0f;
+BURST_BUDGET_MILLISECONDS: f64 : 16.0f;
+
+Call :: (program: lantern:::nyx:::Program*, method: string) -> void {
+    noArguments: Array<lantern:::nyx:::Value*>! = [];
+    returned := lantern:::testing:::ValueOrFail(program->CallApplicationMethod(method, noArguments));
+    delete returned;
+    delete noArguments;
+}
+
+CallCount :: (program: lantern:::nyx:::Program*, method: string) -> i32 {
+    noArguments: Array<lantern:::nyx:::Value*>! = [];
+    returned := lantern:::testing:::ValueOrFail(program->CallApplicationMethod(method, noArguments));
+    count := lantern:::testing:::I32OrFail(returned->I32());
+    delete returned;
+    delete noArguments;
+    return count;
+}
+
+Fastest :: (best: f64, measured: f64) -> f64 {
+    if measured < best {
+        return measured;
+    }
+    return best;
+}
+
+TimedMilliseconds :: (program: lantern:::nyx:::Program*, method: string) -> f64 {
+    started := monotonicNanoseconds();
+    Call(program, method);
+    return f64(monotonicNanoseconds() - started) / 1000000.0f;
+}
+
+ExpectWithinBudget :: (step: string, bestMilliseconds: f64, budgetMilliseconds: f64) -> void {
+    if bestMilliseconds > budgetMilliseconds {
+        print(`${step} took ${bestMilliseconds} ms, over its budget of ${budgetMilliseconds} ms`);
+    }
+    printTimings := environmentVariable("SONDER_PRINT_TIMINGS");
+    if printTimings != null {
+        print(`${step}: ${bestMilliseconds} ms (budget ${budgetMilliseconds} ms)`);
+    }
+    delete printTimings;
+    assert(bestMilliseconds <= budgetMilliseconds, "each Sonder step finishes inside its budget");
+}
+
+main :: () -> i32 {
+    runtime := lantern:::testing:::NewSonderRuntime(TEST_DIRECTORY);
+    mounted := runtime->MountFile(BENCH_FILE, "SonderBench");
+    program := lantern:::testing:::ProgramOrFail(mounted!, runtime);
+    edges := CallCount(program, "Setup");
+    assert(edges > 9000, "the made-up town has about ten thousand relationships");
+    assert(CallCount(program, "ActiveCount") == 30, "thirty people are where the player is");
+
+    bestDayPart~ f64 = 1000000.0f;
+    bestArrival~ f64 = 1000000.0f;
+    bestBurst~ f64 = 1000000.0f;
+    for round~ i32 = 0; round < ROUNDS; round++ {
+        bestDayPart = Fastest(bestDayPart, TimedMilliseconds(program, "DayPart"));
+        Call(program, "LongAbsence");
+        bestArrival = Fastest(bestArrival, TimedMilliseconds(program, "Arrive"));
+        bestBurst = Fastest(bestBurst, TimedMilliseconds(program, "Burst"));
+    }
+    ExpectWithinBudget("a new part of the day", bestDayPart, DAY_PART_BUDGET_MILLISECONDS);
+    ExpectWithinBudget("arriving in an area after a week away", bestArrival, ARRIVAL_BUDGET_MILLISECONDS);
+    ExpectWithinBudget("a burst of a hundred events", bestBurst, BURST_BUDGET_MILLISECONDS);
+
+    delete program;
+    delete runtime;
+    print("sonder a day part over hundreds of people stays within its time budget");
+    return 0;
+}

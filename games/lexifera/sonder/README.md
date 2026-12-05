@@ -1,0 +1,50 @@
+# Sonder in Lexifera
+
+Sonder is the social simulation from `fearless-hq/projects/sonder-social-simulation-engine`: people with personalities,
+how they feel about each other, and how that changes. This folder is its first prototype, in Nyx, kept apart from the
+game so it can later move out and be rewritten in Nox as an engine system.
+
+## Rules for this folder
+
+- **Content-neutral.** Nothing here names a Lexifera person, place or language. People come from the game's data files;
+  languages are short codes the game picks.
+- **Imports nothing from the game.** The game will read Sonder through `SonderWorld`; Sonder never reads the game.
+- **Coarse.** Sonder only works when the game calls it: an event, a change of area, a new part of the day. Never every
+  frame. People away from the player are dormant and caught up in one step when needed.
+- **Names start with `Sonder` where they could clash.** The game imports from the same search path, so a generic name
+  such as `Person` would collide with the game's own (`world/people.nyx`).
+
+## Files
+
+| File | What it holds |
+| --- | --- |
+| `sonder-world.nyx` | `SonderWorld`: everyone, their relationships, the clock, the active area. The one object a game talks to. |
+| `sonder-person.nyx` | `SonderPerson` and `SimulationTier` (active or dormant). |
+| `personality-profile.nyx` | `PersonalityProfile`, the nine dimensions every reaction is weighed by. |
+| `language-level.nyx` | `LanguageLevel` and `SonderLanguages:::SharedLevel`, how well two people can talk. |
+| `relationship-edge.nyx` | `RelationshipEdge` (affinity, trust, familiarity, exclusivity, kind, recent events) and `RelationshipKind`. |
+| `interaction-event.nyx` | `InteractionEvent` and `InteractionKind`, what the game fires when something happens. |
+| `conversation-tier.nyx` | `ConversationTier`: what a shared language level opens. |
+| `edge-mutation.nyx` | `SonderEdges`: how an event changes an edge, how feelings fade, which kinds the numbers allow. |
+| `sonder-flags.nyx` | `SonderFlags` and the rules for which parts can be on together. |
+
+## How a game uses it
+
+1. Make a `SonderWorld`, set its `flags`, `conversationTiers` and the player's languages.
+2. `AddPerson` for everyone the game knows, then `EnterArea` with the player's area.
+3. `Fire` an `InteractionEvent` whenever something happens between two people. The intensity is how much it mattered;
+   for Lexifera, how well the player understood.
+4. `AdvanceDayPart` when the game's clock moves on, and `EnterArea` when the player changes area.
+5. Read how someone feels with `EdgeBetween` (its `kind`, `familiarity` and `affinity` say how close two people are),
+   and what their relationship could become with `EligibleKinds`. `ChangeKind` is the moment it does.
+
+## What isn't here yet
+
+Schedules and day parts with places (P3), people learning languages on their own (P4), allies (P5), attraction and
+preferences (P6), the background and warming-up tiers, propagation between towns, and saving. The plan is
+`games/lexifera/docs/technical-plan-schatten-and-sonder.md`.
+
+## Tests
+
+`engine/tests/lexifera/sonder-*` run Sonder on a bare Nyx runtime with made-up people
+(`engine/tests/support/sonder-nyx`). One of them times a town of 300 people against a budget.

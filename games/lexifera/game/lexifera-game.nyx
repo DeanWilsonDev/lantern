@@ -7,6 +7,7 @@ Bike :: import Bike;
 Challenge :: import Challenge;
 LexiferaUiModel :: import LexiferaUiModel;
 CompendiumIndex :: import CompendiumIndex;
+Definition :: import Definition;
 ContentCheck :: import ContentCheck;
 ContentLibrary :: import ContentLibrary;
 DateTime :: import standard:::DateTime;
@@ -85,6 +86,8 @@ public:
     hasTitleMenu~ bool = false;
     // False in the tests: a new game then takes Paulina as its pen pal, as a save from before the agency does.
     opensAgency~ bool = true;
+    // False in the tests: a game then plays without a school, and no rival turns up (game/schools.nyx).
+    opensSchools~ bool = true;
     wantsTitleMenu~ bool = false;
     // The field guide tab a guide page asked for as it closed ("" for none): see modes/guide.nyx.
     guideRequest~ string = "";
@@ -190,6 +193,7 @@ public:
         LeaveBike();
         if loaded ~= saved {
             progress = loaded;
+            progress.UsePack(pack.selfDefinitionId, pack.partySize);
             if !progress.HasFlag(SCHEDULED_FLAG) {
                 IntroduceAll();
             }
@@ -215,6 +219,7 @@ public:
         LeaveBike();
         if shown ~= backdrop {
             progress = shown;
+            progress.UsePack(pack.selfDefinitionId, pack.partySize);
         } else {
             NewProgress();
         }
@@ -266,6 +271,7 @@ public:
     NewProgress~: () -> void {
         progress = new Progress();
         progress.packId = pack.id;
+        progress.UsePack(pack.selfDefinitionId, pack.partySize);
         progress.currentAreaId = pack.startAreaId;
         progress.tileX = -1;
         progress.tileZ = -1;
@@ -557,6 +563,8 @@ public:
         added := progress.Add(definition, level > 0 ? level : pack.startingLevel, acquiredBy, pack.duplicatesAllowed);
         if added == 0 {
             ShowToast(`${definition.displayName} again. You already have one.`);
+        } else if progress.IsSelf(definition.id) {
+            ShowToast(`${definition.displayName} is with you.`);
         } else if progress.party.length() > partyBefore {
             ShowToast(`${definition.displayName} joined your team!`);
         } else {
@@ -679,6 +687,7 @@ public:
     // learned; `taught` is false when there was nothing left to learn, so the scroll isn't spent.
     ReadWordScroll~: (instance: OwnedInstance, count: i32) -> WordScrollResult {
         guard definition := library.FindDefinition(instance.definitionId) return { message: "Nothing to learn." };
+        guard !progress.IsSelf(definition.id) return ReadWordScrollForSelf(instance, definition, count);
         words := progress.CollectNext(library, definition.type, Growth:::PoolLevel(instance, definition), count, "scroll");
         guard words.length() > 0 return { message: `You know every ${definition.type} word ${definition.displayName} can use for now.` };
         progress.RecordWhatIsOwned(library);
@@ -687,6 +696,37 @@ public:
             return all == "" ? name : `${all}, ${name}`;
         }, "");
         return { taught: true, message: `You learned ${names}. ${definition.type} monsters can use them now. Press ${InputSettings:::ShownKey("W", lantern:::input:::UsingGamepad())} to choose which words it fights with.` };
+    }
+
+    // A word scroll read by a self: `count` lexicon words up to its band, one from each topic in turn, starting with the
+    // topic the player has collected fewest words of.
+    ReadWordScrollForSelf~: (instance: OwnedInstance, definition: Definition, count: i32) -> WordScrollResult {
+        band := Growth:::SelfPoolLevel(instance.level);
+        topics := library.PoolTypes().sort((first: string, second: string) -> CollectedOf(first) < CollectedOf(second));
+        words~ Array<string> = [];
+        for step~ i32 = 0; step < count * Math:::max(topics.length(), 1) && words.length() < count && topics.length() > 0; step++ {
+            for wordId in progress.CollectNext(library, topics[step % topics.length()], band, 1, "scroll") {
+                words.add(wordId);
+            }
+        }
+        guard words.length() > 0 return { message: `You know every word ${definition.displayName} can use for now.` };
+        progress.RecordWhatIsOwned(library);
+        names := words.reduce((all: string, wordId: string) -> {
+            name := library.FindAction(wordId)?.displayName ?? wordId;
+            return all == "" ? name : `${all}, ${name}`;
+        }, "");
+        return { taught: true, message: `You learned ${names}. ${definition.displayName} can use them now. Press ${InputSettings:::ShownKey("W", lantern:::input:::UsingGamepad())} to choose which words it fights with.` };
+    }
+
+    // How many lexicon words of `topic` the player has collected.
+    CollectedOf :: (topic: string) -> i32 {
+        count~ i32 = 0;
+        for wordId in progress.collectedWords {
+            if library.PoolWordType(wordId) == topic {
+                count++;
+            }
+        }
+        return count;
     }
 
     // The words a trainer teaches the first time it is beaten: `count` lexicon words the player doesn't have yet, taken in
@@ -717,8 +757,14 @@ public:
         teacher := challenge.opponentName != "" ? challenge.opponentName : "The trainer";
         listed := taught.reduce((all: string, word: string) -> all == "" ? word : `${all}, ${word}`, "");
         return taught.length() == 1
-            ? `${teacher} taught you a word: ${listed}. Your monsters of its topic can use it now. ${WordHint()}`
-            : `${teacher} taught you ${taught.length():d} words: ${listed}. Your monsters of their topics can use them now. ${WordHint()}`;
+            ? `${teacher} taught you a word: ${listed}. ${TaughtUsers(false)} ${WordHint()}`
+            : `${teacher} taught you ${taught.length():d} words: ${listed}. ${TaughtUsers(true)} ${WordHint()}`;
+    }
+
+    // Who can use words a trainer just taught.
+    TaughtUsers :: (several: bool) -> string {
+        guard selfInstance := progress.Self() return several ? "Your monsters of their topics can use them now." : "Your monsters of its topic can use it now.";
+        return `${library.NameOf(selfInstance.definitionId)} can use ${several ? "them" : "it"} now.`;
     }
 
     TeachMissedWords~: () -> i32 {
@@ -893,7 +939,8 @@ public:
 
     WordHint :: () -> string {
         gamepad := lantern:::input:::UsingGamepad();
-        return `Press ${InputSettings:::ShownKey("Tab", gamepad)}, then ${InputSettings:::ShownKey("W", gamepad)}, to give them to a monster.`;
+        target := progress.Self() == null ? "to give them to a monster" : "to choose which words to fight with";
+        return `Press ${InputSettings:::ShownKey("Tab", gamepad)}, then ${InputSettings:::ShownKey("W", gamepad)}, ${target}.`;
     }
 
     ShowArrival~: (arrival: string) -> void {
@@ -994,7 +1041,7 @@ public:
 
     StatusChips :: () -> Array<HudChipView> {
         chips~ Array<HudChipView> = [
-            { text: `Team ${progress.party.length():d}` },
+            { text: TeamChipText() },
             { icon: "coin", text: `${progress.coins:d}` },
             { icon: "hud-nets", text: `${OwnedCount():d}` }
         ];
@@ -1053,6 +1100,22 @@ public:
     // How many moves the whole team has learned: what a gate that asks for moves known counts.
     KnownCount :: () -> i32 {
         return progress.CountKnown(library, "", "", 0.0f);
+    }
+
+    // The words the self picked up from opponents it beat, space-separated, for the debug window and the tests.
+    SelfPickedUpWords :: () -> string {
+        guard selfInstance := progress.Self() return "";
+        words~ string = "";
+        for actionId in selfInstance.learnedActionIds {
+            words = words == "" ? actionId : `${words} ${actionId}`;
+        }
+        return words;
+    }
+
+    // The HUD's team chip: how many travel with the player, or a self's level.
+    TeamChipText :: () -> string {
+        guard selfInstance := progress.Self() return `Team ${progress.party.length():d}`;
+        return `${library.NameOf(selfInstance.definitionId)} Lv ${selfInstance.level:d}`;
     }
 
     // The party as "definition:level" pairs, for the debug window and the tests.
