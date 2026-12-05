@@ -234,7 +234,7 @@ Mühlental, Uhrenberg and Möwenhafen, 28 jobs and 417 words. Ahornbach, the tut
     Its keeper is Zeitungsverkäufer Gustav.
 - **Paulina's letters (D-432).** The pen pal writes from Sternheim after every badge. Each letter is a `Brief` job on
   the board of the town the player reaches next, opening with the badge, about ten words and as hard as that board
-  (the first is held to band 2). Letters 1 to 3 and 8 to 12 are in; 4 to 7 go on the regions 5 to 8 boards. Mastering
+  (the first is held to band 2). All twelve are in: letters 4 to 7 are on the Weisenburg, Hammerstadt, Kelterburg and Leuchtenburg boards. Mastering
   the last one gives Paulina's bundle of letters, a keepsake.
   - Rewards are unique: clothing (a chef's apron, a conductor's cap, a straw garden hat, a bathrobe, a judge's robe, a
     speaker's scarf, a feathered theatre hat, pilgrim's boots) and keepsakes (a return ticket, a postcard, a press card, a bottle of spring water, a newspaper
