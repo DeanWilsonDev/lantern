@@ -4940,7 +4940,7 @@ word scroll read by the Schatten collects one word from each topic in turn, the 
 **Why:** a stand-in so S1 plays fairly; slice S2 replaces it with a band per topic from the topic ranks (Dean,
 2026-12-05: ranks decide how hard the words of a topic can be).
 
-## D-458: The Schatten goes into the memory vault
+## D-460: The Schatten goes into the memory vault
 
 Slice E1 of `games/lexifera/docs/technical-plan-schatten-and-sonder.md` (Track C). Dean (2026-12-05): the vault stays as
 the flashcard engine, but stops assuming a party of monsters now that the player is one Schatten. Story
@@ -4961,7 +4961,7 @@ the flashcard engine, but stops assuming a party of monsters now that the player
 showing the Schatten makes it the player's own descent. Provisional, not reviewed by Dean: keeping Fokus apart from
 Fassung, and memories at the Schatten's level.
 
-## D-459: The German memory vault rewards without monsters
+## D-461: The German memory vault rewards without monsters
 
 Same story. A pack with a self catches nothing and takes no monster along.
 
