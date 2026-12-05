@@ -121,7 +121,7 @@ Each school teaches differently, so the choice matters to a learner. A first ske
 | --- | --- | --- |
 | A Volkshochschule (adult evening classes, a real German institution) | workers and older learners, community-minded | stronger ally bonuses; classes in the evening, which fits Sonder's schedules |
 | A strict grammar academy | ambitious students | rule hints |
-| An immersion school, German only from day one | travellers and artists | more experience, fewer glosses |
+| An immersion school, German only from day one | travellers and artists | more experience, fewer glosses; its students speak only German, however little they know |
 
 ### The rival
 
@@ -185,6 +185,8 @@ sides had. Lexifera's classmates work the same way.
 - **It's good practice.** A classmate at the player's own level speaks German the player can just follow, which is the
   easiest German in the game to learn from. The first real conversation with someone, once both can manage it, is a
   moment the game can mark.
+- **The immersion school speaks only German** (Dean). Its students use German with everyone, however good or bad
+  theirs is, even with someone who shares their English.
 - **Shared English is a temptation.** A classmate who also speaks English is easy to talk to from day one. Choosing to
   speak German with them anyway is slower but teaches more, and the Schatten notices which the player chooses.
 
