@@ -55,9 +55,10 @@ VaultLink :: data {
 // 1. Its words: up to `wordsPerFloor` due words, first those missed on an earlier floor (to be relearned), then those no
 //    earlier floor of the visit offered, oldest due first. With none left it is a practice floor, of collected words
 //    not mastered yet, those of jobs taken and not finished first.
-// 2. Its memories: the words grouped by topic, one to `wordsPerMemory` of a topic to each memory, drawn as a pale monster
-//    of that topic at the party's average level. Each memory is a challenge for the monster battle with `memory` set,
-//    which lends its words to the player (rules/monster-battle.nyx).
+// 2. Its memories: the words grouped by topic, one to `wordsPerMemory` of a topic to each memory, drawn as a pale
+//    Leerstelle (a definition of that topic, never the pack's self) at the player's level: the self's level in a pack
+//    that has one, the party's average in a collector pack. Each memory is a challenge for the vault's rule set
+//    (`memory-recall` in the German pack), which asks the player to recall its words.
 // 3. Its rooms: the entry (with the way out and a well), battle rooms of up to `memoriesPerRoom` memories, a chest room,
 //    a rest room on every `restEvery`th floor and the stairs room. They are laid on a 5 by 5 grid by a random walk from
 //    the entry, which makes a tree with no room out of reach, with one more door for a loop on bigger floors. The stairs
@@ -72,6 +73,7 @@ public:
     settings~ MemoryVaultSettings = {};
     templates~ Array<RoomTemplate> = [];
     definitionIdsByType~ Dictionary<string, Array<string>> = {};
+    selfDefinitionId~ string = "";
     present~ bool = false;
     floorNumber~ i32 = 0;
     practice~ bool = false;
@@ -87,6 +89,7 @@ public:
     usedWellSpots~ Array<string> = [];
     entryWellUsed~ bool = false;
     reviewsPassedThisVisit~ i32 = 0;
+    memoryLevel~ i32 = 0;
     layout~ string = "";
 
     static GRID_SIZE :: 5;
@@ -106,16 +109,19 @@ public:
     static OWN_SPOT :: "s";
     static SHOP_DIALOG_ID :: "vault-shop";
 
-    // Reads the pack's vault, if it has one, and which definitions each topic has for its memories.
+    // Reads the pack's vault, if it has one, and which definitions each topic has for its memories: every one but the
+    // pack's self, which is the player and never a memory.
     Load~: (library: ContentLibrary) -> void {
         present = false;
         definitionIdsByType = {};
+        selfDefinitionId = library.ReadPack().selfDefinitionId;
         guard read := library.ReadMemoryVault();
         settings = read;
         templates = library.ReadRoomTemplates();
         guard templates.length() > 0 && settings.areaId != "";
         present = true;
         for definitionId in library.IdsOf("Definition") {
+            guard definitionId != selfDefinitionId continue;
             guard definition := library.FindDefinition(definitionId) continue;
             if !definitionIdsByType.containsKey(definition.type) {
                 definitionIdsByType[definition.type] = [];
@@ -130,12 +136,12 @@ public:
         return present && areaId == settings.areaId;
     }
 
-    // Whether a challenge is one of this floor's memories.
     // What the shopkeeper says before the shop opens.
     ShopDialog :: () -> Dialog {
         return { id: SHOP_DIALOG_ID, speaker: settings.shopkeeper, lines: [settings.shopLine], effects: [{ kind: "vaultShop" }] };
     }
 
+    // Whether a challenge is one of this floor's memories.
     IsMemory :: (challengeId: string) -> bool {
         for memory in memories {
             if memory.challengeId == challengeId {
@@ -167,8 +173,8 @@ public:
         progress.ClearFlagsStartingWith(`picked:${settings.areaId}:`);
         PickWords(progress, library, random);
         groups := Groups(library, random);
-        level := PartyLevel(progress);
-        challenges := BuildMemories(groups, library, random, level);
+        memoryLevel = PlayerLevel(progress);
+        challenges := BuildMemories(groups, library, random, memoryLevel);
         LayRooms(random);
         map := BuildMap(library, random);
         library.ClearGeneratedChallenges();
@@ -333,7 +339,11 @@ private:
         return groups;
     }
 
-    static PartyLevel :: (progress: Progress) -> i32 {
+    // The level the floor's memories stand at: the self's in a pack with one, else the party's average (5 with nobody).
+    static PlayerLevel :: (progress: Progress) -> i32 {
+        if selfInstance := progress.Self() {
+            return selfInstance.level;
+        }
         party := progress.PartyInstances();
         guard party.length() > 0 return 5;
         total~ i32 = 0;
@@ -343,7 +353,7 @@ private:
         return Math:::max(1, total / party.length());
     }
 
-    // A memory for each group, as a challenge, drawn as a monster of the group's topic.
+    // A memory for each group, as a challenge, drawn as a Leerstelle of the group's topic.
     BuildMemories~: (groups: Array<Array<string>>, library: ContentLibrary, random~ RandomNumbers, level: i32) -> Array<Challenge> {
         memories = [];
         beatenChallengeIds = [];
@@ -376,7 +386,7 @@ private:
         return challenges;
     }
 
-    // A definition of the topic for a memory to be drawn as; any definition when the topic has none.
+    // A definition of the topic for a memory to be drawn as; any definition when the topic has none. Never the self.
     MemoryDefinition~: (topic: string, library: ContentLibrary, random~ RandomNumbers) -> Definition? {
         if definitionIdsByType.containsKey(topic) {
             ids := definitionIdsByType[topic];
