@@ -1,0 +1,226 @@
+ConversationTier :: import ConversationTier;
+InteractionEvent :: import InteractionEvent;
+InteractionKind :: import InteractionKind;
+LanguageLevel :: import LanguageLevel;
+PersonalityProfile :: import PersonalityProfile;
+RelationshipEdge :: import RelationshipEdge;
+RelationshipKind :: import RelationshipKind;
+SimulationTier :: import SimulationTier;
+SonderEdges :: import SonderEdges;
+SonderFlagRules :: import SonderFlagRules;
+SonderFlags :: import SonderFlags;
+SonderLanguages :: import SonderLanguages;
+SonderPerson :: import SonderPerson;
+
+// Everyone Sonder simulates, how they feel about each other, and the clock. This is the one object a game talks to:
+// it adds people from its data files, tells the world where the player is, fires an event whenever something happens
+// between two people, and moves the clock on a part of the day at a time.
+//
+// Sonder is deliberately coarse, so it costs nothing while the game runs:
+// - It only does work when the game calls it: an event, a change of area, a new part of the day. Never every frame.
+// - Only the people in the player's area are active. A new part of the day moves only them on. Everyone else is
+//   dormant, and is caught up in a single step when they are needed again, ending exactly where they would have been.
+//
+// The settings a game picks:
+// - `flags`: which parts of Sonder are on (see SonderFlags).
+// - `conversationTiers`: what the shared language opens (see ConversationTier). `familiarityCeilingWithoutTier` is how
+//   well two people can know each other when they share too little language for even the first tier.
+// - `relaxRatePerDayPart`: how fast feelings fade without contact, for a person in the middle of the routine scale.
+// - `playerId` and `playerLanguages`: who the player is and what they speak. The game updates the languages as the
+//   player learns.
+SonderWorld :: class {
+public:
+    flags~ SonderFlags = {};
+    conversationTiers~ Array<ConversationTier> = [];
+    familiarityCeilingWithoutTier~ f32 = 0.1f;
+    relaxRatePerDayPart~ f32 = 0.01f;
+    playerId~ string = "player";
+    playerLanguages~ Array<LanguageLevel> = [];
+    people~ Dictionary<string, SonderPerson> = {};
+    peopleByArea~ Dictionary<string, Array<string>> = {};
+    activeIds~ Array<string> = [];
+    playerAreaId~ string = "";
+    dayPart~ i64 = 0;
+
+    // Why the world's switches can't run as set. While anything is listed, events are refused.
+    Problems :: () -> Array<string> {
+        return SonderFlagRules:::Problems(flags);
+    }
+
+    // Adds a person, up to date with the clock, active when they live where the player is.
+    AddPerson~: (person~ SonderPerson) -> void {
+        person.lastSimulatedDayPart = dayPart;
+        person.tier = SimulationTier:::Dormant;
+        if playerAreaId != "" && person.homeAreaId == playerAreaId {
+            person.tier = SimulationTier:::Active;
+            activeIds.add(person.id);
+        }
+        people[person.id] = person;
+        neighbours~ Array<string> = [];
+        if peopleByArea.containsKey(person.homeAreaId) {
+            neighbours = peopleByArea[person.homeAreaId];
+        }
+        neighbours.add(person.id);
+        peopleByArea[person.homeAreaId] = neighbours;
+    }
+
+    // The player has moved to another area: whoever lives there wakes up and catches up, and whoever was active falls
+    // dormant where they are.
+    EnterArea~: (areaId: string) -> void {
+        for id in activeIds {
+            leaving ~= people[id];
+            leaving.tier = SimulationTier:::Dormant;
+        }
+        activeIds = [];
+        playerAreaId = areaId;
+        if peopleByArea.containsKey(areaId) {
+            activeIds = peopleByArea[areaId];
+        }
+        for id in activeIds {
+            arriving ~= people[id];
+            CatchUp(arriving);
+            arriving.tier = SimulationTier:::Active;
+        }
+    }
+
+    // Moves the clock on one part of the day. Only the active people are moved on with it.
+    AdvanceDayPart~: () -> void {
+        dayPart += 1;
+        for id in activeIds {
+            person ~= people[id];
+            CatchUp(person);
+        }
+    }
+
+    // Brings one person up to the clock: every part of the day they missed, in one step.
+    CatchUp~: (person~ SonderPerson) -> void {
+        missed := dayPart - person.lastSimulatedDayPart;
+        guard missed > 0 return;
+        rate := SonderEdges:::RelaxRate(relaxRatePerDayPart, ProfileOf(person));
+        for fading~ RelationshipEdge in person.outgoing.values() {
+            SonderEdges:::Relax(fading, missed, rate);
+        }
+        person.lastSimulatedDayPart = dayPart;
+    }
+
+    // Something happened between two people. The target's feelings about the instigator move, and for things both
+    // sides take part in (a conversation, time together, an argument) the instigator's feelings about the target move
+    // too. The player has no feelings in Sonder, so only the other side moves when the player is involved. Anyone the
+    // event reaches is caught up first, so a letter to someone far away lands on how they feel today. Returns whether
+    // anyone's feelings moved.
+    Fire~: (event: InteractionEvent) -> bool {
+        guard flags.enableRelationshipSystem && Problems().length() == 0 return false;
+        stamped~ InteractionEvent = event;
+        if stamped.dayPart < 0 {
+            stamped.dayPart = dayPart;
+        }
+        moved~ bool = false;
+        if people.containsKey(stamped.target) {
+            Feel(stamped.target, stamped.instigator, stamped);
+            moved = true;
+        }
+        if TakesBothSides(stamped.kind) && people.containsKey(stamped.instigator) {
+            Feel(stamped.instigator, stamped.target, stamped);
+            moved = true;
+        }
+        return moved;
+    }
+
+    // How `fromId` feels about `toId` today, or null when they have never met.
+    EdgeBetween~: (fromId: string, toId: string) -> RelationshipEdge? {
+        guard people.containsKey(fromId) return null;
+        person ~= people[fromId];
+        CatchUp(person);
+        guard person.outgoing.containsKey(toId) return null;
+        return person.outgoing[toId];
+    }
+
+    // How well two people (either may be the player) can talk to each other: see SonderLanguages:::SharedLevel.
+    SharedLevelBetween :: (firstId: string, secondId: string) -> i32 {
+        guard firstId != playerId return SharedLevelWithPlayer(secondId);
+        guard secondId != playerId return SharedLevelWithPlayer(firstId);
+        guard people.containsKey(firstId) && people.containsKey(secondId) return 0;
+        first := people[firstId];
+        second := people[secondId];
+        return SonderLanguages:::SharedLevel(first.languages, first.speaksOnly, second.languages, second.speaksOnly);
+    }
+
+    SharedLevelWithPlayer :: (id: string) -> i32 {
+        guard people.containsKey(id) return 0;
+        person := people[id];
+        return SonderLanguages:::SharedLevel(playerLanguages, "", person.languages, person.speaksOnly);
+    }
+
+    // How well two people can get to know each other at this shared level: the ceiling of the best tier it opens.
+    FamiliarityCeiling :: (sharedLevel: i32) -> f32 {
+        guard conversationTiers.length() > 0 return 1.0f;
+        ceiling~ f32 = familiarityCeilingWithoutTier;
+        for tier in conversationTiers {
+            if sharedLevel >= tier.minimumSharedLevel && tier.familiarityCeiling > ceiling {
+                ceiling = tier.familiarityCeiling;
+            }
+        }
+        return ceiling;
+    }
+
+    // Whether a tier open at this shared level makes this kind of relationship possible.
+    LanguageOpens :: (sharedLevel: i32, kind: RelationshipKind) -> bool {
+        guard conversationTiers.length() > 0 return true;
+        for tier in conversationTiers {
+            if sharedLevel >= tier.minimumSharedLevel && tier.opensKinds.contains(kind) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The kinds `fromId`'s relationship with `toId` could change to now: the edge's numbers allow it and, except for
+    // falling out, the language they share opens it. Being eligible changes nothing; the game picks the moment.
+    EligibleKinds~: (fromId: string, toId: string) -> Array<RelationshipKind> {
+        eligible~ Array<RelationshipKind> = [];
+        found := EdgeBetween(fromId, toId);
+        guard edge := found return eligible;
+        shared := SharedLevelBetween(fromId, toId);
+        for kind in SonderEdges:::KindsTheNumbersAllow(edge, flags.enableRomanticRelationships) {
+            if kind == RelationshipKind:::Rival || LanguageOpens(shared, kind) {
+                eligible.add(kind);
+            }
+        }
+        return eligible;
+    }
+
+    // The moment a relationship changes kind (a confession, a falling-out). It only happens when the kind is eligible;
+    // returns whether it did.
+    ChangeKind~: (fromId: string, toId: string, kind: RelationshipKind) -> bool {
+        guard EligibleKinds(fromId, toId).contains(kind) return false;
+        person ~= people[fromId];
+        changing ~= person.outgoing[toId];
+        changing.kind = kind;
+        return true;
+    }
+
+    Feel~: (receiverId: string, otherId: string, event: InteractionEvent) -> void {
+        receiver ~= people[receiverId];
+        CatchUp(receiver);
+        if !receiver.outgoing.containsKey(otherId) {
+            created ~= new RelationshipEdge();
+            created.fromId = receiverId;
+            created.toId = otherId;
+            receiver.outgoing[otherId] = created;
+        }
+        edge ~= receiver.outgoing[otherId];
+        ceiling := FamiliarityCeiling(SharedLevelBetween(receiverId, otherId));
+        SonderEdges:::Mutate(edge, event, ProfileOf(receiver), ceiling);
+    }
+
+    // The personality Sonder weighs a person's reactions by: their own, or the neutral one for everybody when the game
+    // turns personality off.
+    ProfileOf :: (person: SonderPerson) -> PersonalityProfile {
+        guard flags.enablePersonalitySystem return {};
+        return person.personality;
+    }
+
+    TakesBothSides :: (kind: InteractionKind) -> bool {
+        return kind == InteractionKind:::Conversation || kind == InteractionKind:::SharedExperience || kind == InteractionKind:::Conflict;
+    }
+}
