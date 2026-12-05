@@ -27,12 +27,19 @@ WordQuestions :: import WordQuestions;
 // - Parry: the memory says one of its words, and the player picks what it means or a noun's article, or types the
 //   noun's article in the case a sentence wants. Wrong costs a Fokus. A parry never passes or fails a review.
 //
+// An archetype of the vault's depths (`teaching` set) is fought the same way, but over phrases the player doesn't know
+// yet: before the first turn it shows each one (the phrase, what it says word for word and what it means), and a recall
+// shows the phrase with a word left out and asks for that word. Nothing it asks passes or fails a review. Beaten, it
+// pays its keepsakes and the player keeps its phrases (`collectWordIds`). A phrase recalled in an ordinary memory, once
+// taught, is asked the same way, the gap word typed.
+//
 // Fokus is the player's health here, kept on the progress for the whole visit (`vaultFokus`): with none left the battle
 // is lost and the player wakes outside the vault. The player can step back from a memory at any recall.
 //
 // The challenge's parameters, as the vault writes them:
 // - `keepsakes` (named `currencyName`): the vault's currency for clearing the memory.
 // - `fokusMaximum`: the most Fokus the player can have.
+// - `teaching` and `greeting`: whether this is an archetype teaching its words, and its first line.
 // - `opponents`: one memory, `{definitionId, level, words}`, drawn pale as a Leerstelle of its words' topic.
 MemoryRecallSession :: class : BattleSession {
 public:
@@ -52,6 +59,7 @@ public:
     selfDefinitionId~ string = "";
     selfName~ string = "";
     selfLevel~ i32 = 0;
+    teaching~ bool = false;
     random~ RandomNumbers = new RandomNumbers(i64(1));
 }
 
@@ -78,6 +86,11 @@ public:
             session.reward = JsonRead:::Whole(parameters, "keepsakes", 0);
             session.currencyName = JsonRead:::Text(parameters, "currencyName", "keepsakes");
             session.fokusMaximum = JsonRead:::Whole(parameters, "fokusMaximum", 10);
+            session.teaching = JsonRead:::Flag(parameters, "teaching", false);
+            greeting := JsonRead:::Text(parameters, "greeting", "");
+            if session.teaching && greeting != "" {
+                session.introPages.add(greeting);
+            }
             for opponent in JsonRead:::Objects(parameters, "opponents") {
                 session.opponentDefinitionId = JsonRead:::Text(opponent, "definitionId", "");
                 for wordId in JsonRead:::TextList(opponent, "words") {
@@ -96,7 +109,14 @@ public:
         session.waiting = session.words;
         guard session.words.length() > 0 return Over(session, "This memory has nothing left to recall.");
         guard session.fokus > 0 return Over(session, "You have no Fokus left. Drink from a well first.");
-        session.introPages.add(`A memory of ${session.opponentName} stirs. Recall its words to bring it back!`);
+        if session.teaching {
+            for wordId in session.words {
+                session.introPages.add(Lesson(wordId, library));
+            }
+            session.introPages.add(`${session.opponentName}: Now show me you have them.`);
+        } else {
+            session.introPages.add(`A memory of ${session.opponentName} stirs. Recall its words to bring it back!`);
+        }
         NextRecall(session, library);
         return session;
     }
@@ -187,15 +207,20 @@ public:
             wrote := typed.trim();
             result.messages.add(grade == "article"
                 ? `Almost! You wrote "${wrote}": it is ${shown}, with ${shown.substring(0, shown.indexOf(" ", 0))}. It will come round again.`
-                : `Almost! You wrote "${wrote}": it is spelt ${shown}. It will come round again.`);
+                : `Almost! You wrote "${wrote}": it is spelt ${recall.typedAnswer}. It will come round again.`);
         } else if grade == "right" {
-            if !recall.missed.contains(wordId) {
+            if !recall.missed.contains(wordId) && !recall.teaching {
                 result.lentWordsLanded.add(wordId);
             }
-            result.messages.add(`You remember ${shown}: a strand of the memory comes back.`);
+            result.messages.add(recall.teaching ? `You have it: ${shown}.` : `You remember ${shown}: a strand of the memory comes back.`);
             result = WithExample(result, wordId, library);
             if recall.waiting.length() == 0 {
-                result.messages.add(`The memory of ${recall.opponentName} is whole again.`);
+                if recall.teaching {
+                    result.collectWordIds = recall.words;
+                    result.messages.add(`${recall.opponentName} nods and steps back into the dark. The ${recall.words.length():d} phrases are yours now.`);
+                } else {
+                    result.messages.add(`The memory of ${recall.opponentName} is whole again.`);
+                }
                 if recall.reward > 0 {
                     result.keepsakesDelta += recall.reward;
                     result.messages.add(`You keep ${recall.reward:d} ${recall.currencyName}.`);
@@ -209,7 +234,9 @@ public:
             }
             if !recall.missed.contains(wordId) {
                 recall.missed.add(wordId);
-                result.lentWordsMissed.add(wordId);
+                if !recall.teaching {
+                    result.lentWordsMissed.add(wordId);
+                }
             }
             result.messages.add(`Not quite: ${recall.question.why} It will come round again.`);
             result = WithExample(result, wordId, library);
@@ -258,9 +285,9 @@ public:
     static NextRecall :: (recall~ MemoryRecallSession, library: ContentLibrary) -> void {
         recall.parrying = false;
         recall.wordId = recall.waiting[0];
-        recall.question = RecallQuestion(recall.wordId, recall.words, library, recall.random);
+        recall.question = RecallQuestion(recall.wordId, recall.words, library, recall.random, recall.teaching);
         recall.typing = true;
-        recall.typedAnswer = ShownOf(recall.wordId, library);
+        recall.typedAnswer = RecallAnswer(recall.wordId, library);
         Describe(recall);
     }
 
@@ -278,8 +305,21 @@ public:
         Describe(recall);
     }
 
-    static RecallQuestion :: (wordId: string, peers: Array<string>, library: ContentLibrary, random~ RandomNumbers) -> MoveQuestion {
+    static RecallQuestion :: (wordId: string, peers: Array<string>, library: ContentLibrary, random~ RandomNumbers, teaching: bool) -> MoveQuestion {
         guard word := library.Raw("Action", wordId) return { prompt: wordId, choices: [wordId] };
+        if phrase := Json:::get(word, "phrase") {
+            english := JsonRead:::Text(word, "english", "");
+            literal := JsonRead:::Text(word, "literal", "");
+            return {
+                prompt: JsonRead:::Text(phrase, "blanked", ""),
+                detail: teaching && literal != "" ? `${english} (word for word: ${literal}). Type the missing word.` : `${english}. Type the missing word.`,
+                choices: [JsonRead:::Text(phrase, "gap", "")],
+                answerIndex: 0,
+                why: `${WordQuestions:::Shown(word)}: ${english}.`,
+                tier: 1,
+                kind: "recall"
+            };
+        }
         answer := WordQuestions:::Shown(word);
         english := JsonRead:::Text(word, "english", "");
         options~ Array<string> = [answer];
@@ -364,6 +404,27 @@ public:
         return grown;
     }
 
+    // What a recall wants typed: a phrase's missing word, or any other word as it is shown (a noun with its article).
+    static RecallAnswer :: (wordId: string, library: ContentLibrary) -> string {
+        guard word := library.Raw("Action", wordId) return wordId;
+        if phrase := Json:::get(word, "phrase") {
+            return JsonRead:::Text(phrase, "gap", "");
+        }
+        return WordQuestions:::Shown(word);
+    }
+
+    // An archetype's lesson page for one phrase: the phrase, what it says word for word, and what it means.
+    static Lesson :: (wordId: string, library: ContentLibrary) -> string {
+        guard word := library.Raw("Action", wordId) return wordId;
+        shown := WordQuestions:::Shown(word);
+        literal := JsonRead:::Text(word, "literal", "");
+        meaning := JsonRead:::Text(word, "meaning", "");
+        english := JsonRead:::Text(word, "english", "");
+        wordForWord := literal != "" ? ` Word for word: "${literal}".` : "";
+        german := meaning != "" ? ` Auf Deutsch: ${meaning}.` : "";
+        return `${shown}: ${english}.${wordForWord}${german}`;
+    }
+
     static ShownOf :: (wordId: string, library: ContentLibrary) -> string {
         guard word := library.Raw("Action", wordId) return wordId;
         return WordQuestions:::Shown(word);
@@ -399,8 +460,8 @@ public:
         recall.playerLine = recall.playerCardHealth;
         recall.opponentCardName = recall.opponentName;
         recall.opponentCardBadge = "";
-        recall.opponentCardHealth = `${restored:d} of ${recall.words.length():d} strands back`;
-        recall.opponentFade = recall.words.length() > 0 ? Figures:::REMEMBERED_FADE * f32(recall.words.length() - restored) / f32(recall.words.length()) : 0.0f;
+        recall.opponentCardHealth = recall.teaching ? `${restored:d} of ${recall.words.length():d} phrases` : `${restored:d} of ${recall.words.length():d} strands back`;
+        recall.opponentFade = recall.teaching ? 0.0f : recall.words.length() > 0 ? Figures:::REMEMBERED_FADE * f32(recall.words.length() - restored) / f32(recall.words.length()) : 0.0f;
         recall.opponentHealth = recall.words.length() > 0 ? f32(restored) / f32(recall.words.length()) : 0.0f;
         recall.opponentLine = recall.opponentCardHealth;
         recall.cardMeterLabel = "";

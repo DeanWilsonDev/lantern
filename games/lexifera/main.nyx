@@ -47,6 +47,7 @@ Schools :: import Schools;
 ShopRowView :: import ShopRowView;
 WardrobeRowView :: import WardrobeRowView;
 NoteRowView :: import NoteRowView;
+SelfForms :: import SelfForms;
 
 // Lexifera: a small creature-collector built to find out what the engine needs for one, without the engine or this
 // code knowing what is being collected. Walk a tile area, step into tall grass to meet things, battle with rules
@@ -91,6 +92,8 @@ NoteRowView :: import NoteRowView;
 // publishes the fewest choices any offered (library/question-audit.nyx). LEXIFERA_MEANING_SORT_PROBE (a sort's
 // parameters as JSON) runs the content check's meaning-sort rules over it after the pack's own sorts and publishes what
 // they found, so a test can show the rules refuse a bad sort.
+// LEXIFERA_SELF_FORM_PROBE ("Essen:30,Tiere:5@12", or "every@3") works out the self's form for that mastery and stage
+// and publishes it (game/self-form.nyx), so a test can compare forms without playing that far.
 Lexifera :: class : Application {
 public:
     // Public because the UI reads it: the engine passes this object to ui/game-screen.chaos, which reads `game.ui`.
@@ -155,6 +158,7 @@ public:
         game.progress.RecordWhatIsOwned(game.library);
         AddDueReviews(lantern:::engine:::Setting("LEXIFERA_DUE_REVIEWS"));
         AddWordLandings(lantern:::engine:::Setting("LEXIFERA_WORD_LANDINGS"));
+        selfFormProbe = ProbeSelfForm(lantern:::engine:::Setting("LEXIFERA_SELF_FORM_PROBE"));
         for flag in lantern:::engine:::Setting("LEXIFERA_FLAGS").split(",") {
             if flag != "" {
                 game.progress.SetFlag(flag);
@@ -220,6 +224,7 @@ public:
 
 private:
     slotPrefix~ string = "";
+    selfFormProbe~ string = "";
 
     // The title menu (and its slots) is used unless this is a test, or a showcase that doesn't name a slot to play;
     // LEXIFERA_MENU uses it in a test too. Outside the tests, a showcase without a slot saves nothing.
@@ -261,6 +266,30 @@ private:
     }
 
     // "reis:8,brot:3": each collected word has been landed that many times.
+    // The self's form for made-up mastery, "Essen:30,Tiere:5@12" (words mastered per topic, then the stage) or "every@3"
+    // (every lexicon word), described as Lexifera/SelfForm is; "" without a probe or a self.
+    ProbeSelfForm~: (probe: string) -> string {
+        guard probe != "" return "";
+        guard selfInstance := game.progress.Self() return "";
+        guard definition := game.library.FindDefinition(selfInstance.definitionId) return "";
+        halves := probe.split("@");
+        stage := halves.length() > 1 ? WholeNumber(halves[1]) : 1;
+        mastered~ Dictionary<string, i32> = {};
+        if halves[0] == "every" {
+            for topic in game.library.PoolTypes() {
+                mastered[topic] = game.library.PoolSize(topic);
+            }
+        } else {
+            for entry in halves[0].split(",") {
+                parts := entry.split(":");
+                if parts.length() == 2 {
+                    mastered[parts[0]] = WholeNumber(parts[1]);
+                }
+            }
+        }
+        return SelfForms:::Describe(SelfForms:::Of(definition, stage, mastered, game.MasteredEveryWord(mastered)));
+    }
+
     AddWordLandings~: (landings: string) -> void {
         for landing in landings.split(",") {
             parts := landing.split(":");
@@ -385,7 +414,7 @@ private:
     // compendium:words opens the compendium (a third part searches, and a fourth sets the status filter by its place:
     // compendium:words::5 shows every word), pause the pause list, bag the bag, map the map, travel the map as F opens it, without the tabs, player the player's card, people the people the player knows, talk:<personId>:<times> talks with someone that many times, understanding them each time (game/relationships.nyx), then opens the people, battle:<challengeId>, wild:<definitionId> or
     // dialog:<dialogId> opens that screen at the start, vault enters the memory vault (vault:3 takes the stairs down to
-    // the third floor, vault:1:battle starts the floor's first memory, and vault:1:battle:2,1 makes those picks in it, 0 for none, a typed answer typed right; vault:1:shop opens the vault's shop, and vault:1:shop:5 with the sixth offer picked; LEXIFERA_TYPED puts text in the answer being typed), as does shop:<dialogId> for a dialog with a shop effect; area:<areaId>[:x:z] starts in that area, sign:<areaId>:<n>[:x:z] starts there reading its nth sign (from 0), fight:<areaId>[:x:z[:definitionId]] starts a wild battle there (a brotling by default), in front of the backdrop it chooses, and ride:<areaId>[:x:z] there on the bike (with LEXIFERA_ITEMS=fahrrad). A battle or wild showcase
+    // the third floor, vault:1:battle starts the floor's first memory (vault:3:archetype the floor's archetype), and vault:1:battle:2,1 makes those picks in it, 0 for none, a typed answer typed right; vault:1:shop opens the vault's shop, and vault:1:shop:5 with the sixth offer picked; LEXIFERA_TYPED puts text in the answer being typed), as does shop:<dialogId> for a dialog with a shop effect; area:<areaId>[:x:z] starts in that area, sign:<areaId>:<n>[:x:z] starts there reading its nth sign (from 0), fight:<areaId>[:x:z[:definitionId]] starts a wild battle there (a brotling by default), in front of the backdrop it chooses, and ride:<areaId>[:x:z] there on the bike (with LEXIFERA_ITEMS=fahrrad). A battle or wild showcase
     // can add the choices to make first, counted from 1: battle:museum-saetze:1,2 or wild:brotling:1. A battle's picks ending in
     // "!" stop on the last pick's messages: battle:museum-saetze:1,2!.
     StageShowcase~: (showcase: string, explore~ ExploreMode) -> void {
@@ -501,8 +530,9 @@ private:
                     shop.cursor = parts.length() > 3 ? WholeNumber(parts[3]) : 0;
                     lantern:::modes:::Push(shop);
                 }
-                if parts.length() > 2 && parts[2] == "battle" && game.vault.memories.length() > 0 {
-                    if challenge := game.library.FindChallenge(game.vault.memories[0].challengeId) {
+                firstChallengeId := parts.length() > 2 && parts[2] == "archetype" ? game.vault.archetypeChallengeId : (game.vault.memories.length() > 0 ? game.vault.memories[0].challengeId : "");
+                if parts.length() > 2 && (parts[2] == "battle" || parts[2] == "archetype") && firstChallengeId != "" {
+                    if challenge := game.library.FindChallenge(firstChallengeId) {
                         battle ~= new BattleMode(game, challenge);
                         battle.rehearsedPicks = parts.length() > 3 ? Picks([parts[0], parts[1], parts[3]]) : [];
                         battle.rehearsalEndsOnMessages = parts.length() > 3 && parts[3].indexOf("!", 0) >= 0;
@@ -651,6 +681,8 @@ private:
         lantern:::debug:::SetValue("Lexifera/Known", `${game.KnownCount():d}`);
         lantern:::debug:::SetValue("Lexifera/SelfPickedUp", game.SelfPickedUpWords());
         lantern:::debug:::SetValue("Lexifera/SelfBands", game.SelfBandsText());
+        lantern:::debug:::SetValue("Lexifera/SelfForm", game.progress.Self() == null ? "" : SelfForms:::Describe(game.CurrentSelfForm()));
+        lantern:::debug:::SetValue("Lexifera/SelfFormProbe", selfFormProbe);
         lantern:::debug:::SetValue("Lexifera/WordSlots", game.WordSlotsText());
         lantern:::debug:::SetValue("Lexifera/TeamStats", game.ui.teamDetail.statsText);
         lantern:::debug:::SetValue("Lexifera/Seen", `${game.progress.seen.length():d}`);
@@ -722,6 +754,8 @@ private:
         lantern:::debug:::SetValue("Vault/Keepsakes", `${game.progress.keepsakes:d}`);
         lantern:::debug:::SetValue("Vault/Memories", `${game.vault.RemainingMemories():d}`);
         lantern:::debug:::SetValue("Vault/MemoryLevel", `${game.vault.memoryLevel:d}`);
+        lantern:::debug:::SetValue("Vault/Archetype", game.vault.ArchetypeStanding() ? `${game.vault.archetypeId} ${Joined(game.vault.archetypeWords, " ")}` : "");
+        lantern:::debug:::SetValue("Vault/WordSources", Joined(game.progress.collectedWords.map((wordId: string) -> `${wordId}:${game.progress.wordSources[wordId]}`), " "));
         lantern:::debug:::SetValue("Vault/MemoryDefinitions", Joined(game.vault.memories.map((memory: VaultMemory) -> memory.definitionId), " "));
         lantern:::debug:::SetValue("Vault/Stamps", `${game.progress.memoryStamps:d}`);
         lantern:::debug:::SetValue("Vault/Lapsed", Joined(game.progress.wordReviewLapsed, " "));
