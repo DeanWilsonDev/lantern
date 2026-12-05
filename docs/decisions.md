@@ -5491,3 +5491,39 @@ names show in the compendium first.
 each fight is two selves talking. Provisional, not reviewed by Dean: the four kinds and how a trainer's name picks
 one, a speaker self's numbers (health 50 to 70 and 120 experience, so one self is worth about a team of two), and
 that a trainer with a bigger old team now fights a shorter battle.
+## D-475: The week comes into the game: a saved clock, people where their task says, classes the player can join
+
+Slices P3 and P4 in the game, on the cores of D-470 and D-471, after P2 (D-472). Stories `p3-day-parts-and-schedules`
+and `p4-classmates-who-learn-alongside-you`. P4's question (shared English as a temptation the Schatten notices) is
+answered provisionally with the recommendation: it waits for S7, which can read the shared levels off the edges itself.
+
+- **The clock is saved.** The progress keeps Sonder's day part (`sonder.dayPart`) and the classes the player joined
+  (`sonder.classesAttended`), and each kept relationship the day part it was kept at (`kept`). Save format 13, the
+  number the plan reserved for P3; 11 and 12 stay with the Schatten's slices. A new game starts on Monday morning.
+- **Time moves with what the player does,** never with the frame clock: joining a class takes one part of the day,
+  sleeping at home (the `rest` effect) lasts until the next morning. A toast says the time after each. Travelling and
+  healing at an inn don't move it yet.
+- **People have weeks.** A person's file gains `schedule` (contract/person-task.nyx: weekdays and parts of the day by
+  name, an area, a `spot`, an activity, what a class teaches, urgency and importance) and `languageGrowth`. A spot is the
+  id of a map character in that area: it stands there only while that task is the person's task now. With no task
+  covering now they are at home and can't be met. Characters no schedule names behave as before.
+- **The German pack's weeks.** `tools/schools.py` writes them: class at their school on weekdays at its class time, a
+  rival's outing (Noa painting at the harbour at weekends, Tomasz at work at the station on weekday days, Victoria on
+  the market square on weekend afternoons and evenings), and otherwise around their school until night. Ida works at
+  the Bäderhaus Monday to Saturday in the mornings and afternoons and is in the Kurpark every evening.
+- **Classes.** Talking to someone in class at the player's own school asks the player in ("Join the class?"). Joining is
+  a shared experience with everyone in the class and counts a class. Someone whose task won't let them stop for the
+  player (Sonder's `WillStopFor`, with a pull of 0.6) says they are busy instead of their dialog: anyone in class at
+  another school, and Noa while she paints.
+- **Classmates learn on their own.** Each student learns German from the classes in their week: four classes a step at
+  the Sprachhaus, five at the Akademie, six at the Volkshochschule, up to C2.2. A loaded game starts the clock at the
+  beginning, catches everyone up to the saved part of the day, and only then puts the feelings back, letting each fade
+  for the time since it was kept; so what classmates learned needs no save data.
+- **The first real conversation is shown:** once, as a toast ("You and Noa really talked for the first time."), and
+  on the People page with the day ("You first really talked on Monday morning."), which also says how far a learner's
+  German has come ("Their German: A1.1.").
+
+**Why:** the plan's Persona-style day parts: a coarse clock the player moves by what they choose to do, people who are
+somewhere because their week says so, and classmates who get better whatever the player does. Not reviewed by Dean:
+the weeks, the class times' effect on who is where, the pace of learning, the busy rule's numbers, that only classes and
+sleep move time, and the busy line. All the writing is placeholder.
