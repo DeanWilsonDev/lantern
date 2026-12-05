@@ -46,6 +46,7 @@ add_search_directories_from() {
             [[ -d "$search_directory" ]] && library_search_directories+=("$search_directory")
         done
     done
+    return 0
 }
 
 find_library() {
