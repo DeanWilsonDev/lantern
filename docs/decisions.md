@@ -4215,3 +4215,16 @@ shows "Deutsch A1: Der Weg zum Meer"), so a later language pack is a sequel unde
 name so later packs can be sequels ("Lexifera: Der Weg zum Meer"), after turning down -mon names as too close to the
 games the collector is like. Asked whether to rename the code too, he said "rename everything but don't be too worried
 about losing saves", since only he plays it and is in the first area.
+
+## D-411: On a gamepad, B confirms and A backs out
+
+**Decision:** Lexifera's gamepad face buttons follow a Nintendo-style layout. The right button (East: B on a Steam Deck
+or an Xbox pad) interacts, continues dialog and confirms in menus, as E and Enter do on the keyboard. The bottom button
+(South: A) backs out of menus, as Escape does, and runs while held in the world, as Shift does. Start still opens the
+pause list. The hints show B for E, Enter and Space, and A for Esc and Shift. The keyboard is unchanged.
+
+This covers the game started from Steam, where Steam Input hands it a gamepad. Started outside Steam, Steam's desktop
+layout sends A as Enter and B as Escape, so there A still confirms and B opens the pause list.
+
+**Why:** Dean (2026-12-05), playing on the Deck: "b - opens start menu, should act as the E; a - works in menus as enter
+would, this should be cancel in menus and run in the world".
