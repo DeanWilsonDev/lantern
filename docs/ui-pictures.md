@@ -1,6 +1,6 @@
 # UI pictures
 
-Large drawings in the UI, such as the collector's field sketches, are pictures: baked like icons, but each one its own
+Large drawings in the UI, such as Lexifera's field sketches, are pictures: baked like icons, but each one its own
 texture, loaded the first time it is drawn.
 
 ## Where they come from
@@ -22,7 +22,7 @@ with a 4 px margin and shrunk by a whole number of times to 256 px or less. A pi
 is not read again; a baked picture with no source is removed. `BAKE_RECIPE` in `engine/src/pictures/PictureBake.nox`
 goes up whenever the bake treats pictures differently, which rebakes all of them.
 
-The collector's test `the-committed-baked-pictures-match-the-picture-files` fails on a stale bake; run it with
+Lexifera's test `the-committed-baked-pictures-match-the-picture-files` fails on a stale bake; run it with
 `LANTERN_UPDATE_BAKED_CONTENT=1` to rebake the committed files.
 
 ## Drawing one
@@ -40,17 +40,17 @@ The overlay draws a picture as a run of its own between the atlas's runs, so dra
 is still one draw call per run. The engine keeps at most 24 pictures uploaded (by the name drawn, suffix included) and
 frees the one drawn longest ago.
 
-## The collector's field sketches
+## Lexifera's field sketches
 
-Every monster has a stand-in sketch in `games/collector/pictures/generated/monsters/`, drawn by the sketch studio:
+Every monster has a stand-in sketch in `games/lexifera/pictures/generated/monsters/`, drawn by the sketch studio:
 
 ```sh
-SDL_VIDEO_DRIVER=offscreen mist run collector-sketches
+SDL_VIDEO_DRIVER=offscreen mist run lexifera-sketches
 ```
 
 It builds each monster's figure in an empty place, in the game's inked look against a flat green, saves a 288x288
 capture per monster and quits (about 30 seconds for 177). The compendium shows the sketch as a dotted outline before a
 monster is seen, its ink lines once seen, and the whole drawing once caught.
 
-A hand drawing goes in `games/collector/pictures/monsters/<definition-id>.png`: 512 px square, facing left, the whole
+A hand drawing goes in `games/lexifera/pictures/monsters/<definition-id>.png`: 512 px square, facing left, the whole
 body, ink and wash, with no background or a plain paper one.

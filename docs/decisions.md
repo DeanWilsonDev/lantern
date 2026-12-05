@@ -4194,3 +4194,24 @@ Ubuntu 24.04 container (`engine/tools/steam-deck/Dockerfile`) and streams it ove
 **Why:** Dean (2026-12-05) wanted "an easy way to push updates of the game to the Steam Deck, preferably with just like
 a simple command", and chose one command on the Mac over a public GitHub release the Deck downloads, or building on the
 Deck.
+
+## D-410: The collector is called Lexifera
+
+**Decision:** the creature collector is called **Lexifera**, in what a player sees and in the code. The title screen
+and the window title (`game.json`) say Lexifera, with the pack's display name as the subtitle under it (the German pack
+shows "Deutsch A1: Der Weg zum Meer"), so a later language pack is a sequel under the same name.
+
+- The game moved from `games/collector` to `games/lexifera`, and every name followed: the `Lexifera` application class,
+  `LexiferaGame`, `LexiferaUiModel`, the `Lexifera/` debug keys, the `LEXIFERA_*` settings (`LEXIFERA_PACK`,
+  `LEXIFERA_SLOT`, `LEXIFERA_SHOWCASE` and the rest), `engine/tests/lexifera/` and its test support, and the Mist
+  scripts `lexifera`, `lexifera-sketches` and `package-lexifera-deck`.
+- Saves start over: slots are `lexifera-<pack>-<n>.json`, and the Linux and Deck launcher keeps them in
+  `~/.local/share/lantern/lexifera/saves/`.
+- The Linux and Deck folder is `lexifera-linux-x86_64/lexifera.sh`. `mist run deck` removes the old
+  `collector-linux-x86_64` folder on the Deck and says so; the Steam shortcut has to be added again (docs/steam-deck.md).
+- Card names on the board and earlier entries in this log keep the old name, as history.
+
+**Why:** Dean (2026-12-05) chose Lexifera, Greek *lexis* (word) and Latin *fera* (wild beast), as a language-neutral
+name so later packs can be sequels ("Lexifera: Der Weg zum Meer"), after turning down -mon names as too close to the
+games the collector is like. Asked whether to rename the code too, he said "rename everything but don't be too worried
+about losing saves", since only he plays it and is in the first area.

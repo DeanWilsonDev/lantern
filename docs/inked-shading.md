@@ -9,7 +9,7 @@ the fourth, the paper tones and grain, is `paper-tones.md`. For where it sits in
 A field guide's plates are painted in a few flat washes over the ink: one for the lit side, one for half light, one for
 shade. The shade isn't grey: it's a warm wash of the same ink. The deepest shade is worked over with pen lines. The
 renderer copies all three steps in the lit shader, so a scene built from tinted shapes reads as painted, not rendered.
-All of it is off by default; the collector turns it on and the platformer leaves it off.
+All of it is off by default; Lexifera turns it on and the platformer leaves it off.
 
 ## Bands
 
@@ -30,7 +30,7 @@ its light's band too. Ambient and sky light aren't banded: they are the shade th
 The light that reaches the unlit side (ambient and sky light) is moved towards `shadowTint` by how deep the shade is, the
 share of every light the surface doesn't get. Only the tint's hue counts: the shader divides it by its own brightness, so
 shadows keep the brightness they had and only change colour. `shadowWarmth` is how far they move, 0 (grey, as before) to
-1. A warm hue (an orange-brown at 0.4) turns green grass in shade olive and white walls buff, a sepia look; the collector
+1. A warm hue (an orange-brown at 0.4) turns green grass in shade olive and white walls buff, a sepia look; Lexifera
 keeps its shadows neutral (warmth 0) and draws its hatching in black ink.
 
 ## Pen hatching

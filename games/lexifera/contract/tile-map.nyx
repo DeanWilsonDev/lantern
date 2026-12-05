@@ -1,0 +1,232 @@
+// A tile map: rows of symbols, one per tile, and a legend that says what each symbol is. Row 0 is the north edge, and a
+// tile's column is its x and its row its z, so the map file reads the way the area looks from the camera.
+//
+// The kinds of tile:
+// - Floor: walkable.
+// - Wall: not walkable.
+// - Zone: walkable tall grass; `zoneId` names the area's zone, whose table is rolled on every step.
+// - Gate: not walkable until the gate named by `gateId` is opened.
+// - Exit: walkable; stepping on it moves to `toAreaId` at tile (`toX`, `toZ`).
+//
+// A legend entry can also say how its tiles look: `piece` names a scenery piece built from shapes ("tree", "hedge",
+// "pine", "forest", "bush", "fence", "water", "wall", "flowers", "rock", "lamp", "bench", "stall", "booth", "sign", "barrel", "well",
+// "counter", "shelf", "table", "bed", "plant", "rug", "statue", "snowpine", "deadtree", "reeds", "crystal", "stalagmite",
+// "boat", "wheat", "mushroom", "ruin", "torch", "boulder", "cliff", "autumntree", "palm", "stairs"), and `color` tints the ground
+// under it (or the piece, for a wall, a cliff, a stall, a booth's awning, a counter, a bed or a rug). A wall tile with no piece is drawn as
+// nothing: the edge of a building, or a sign's post, stands there.
+//
+// `needs` names what the player must have to walk on the tile, whatever its kind: "" for nothing, or a field skill's id
+// (contract/field-skill.nyx) such as swimming for water, or a thing the game itself knows. Water the player can swim is a
+// floor tile with a water piece that needs swimming; a dive spot is an exit that needs diving.
+// "bike" is one the game knows itself: a ramp or ledge only a rider gets up. LexiferaGame.Meets says whether the
+// player has a need right now.
+//
+// A map's `look` sets the light, the sky and the weather while the player is in it (see AreaLook).
+//
+// `heights`, when a map has them, are rows like `rows`, one character per tile, saying how high the ground stands there
+// (world/terrain.nyx reads them). A step climbs a quarter of a metre at most, except onto or off a "stairs" tile, which
+// takes a metre. Heights are the same across the world, so an exit and the tile it leads to stand at the same height.
+TileKind :: enum {
+    Floor,
+    Wall,
+    Zone,
+    Gate,
+    Exit
+}
+
+LegendEntry :: data {
+    symbol: string = ".";
+    kind: TileKind = TileKind:::Floor;
+    zoneId: string = "";
+    gateId: string = "";
+    toAreaId: string = "";
+    toX: i32 = 0;
+    toZ: i32 = 0;
+    piece: string = "";
+    color: string = "";
+    needs: string = "";
+}
+
+// Something lying on a tile, picked up by walking onto it: `count` of `itemId`. Once taken, the progress has the flag
+// "picked:<map>:<id>" (TileMap.PickedFlag) and it is gone for good.
+MapPickup :: data {
+    id: string = "";
+    x: i32 = 0;
+    z: i32 = 0;
+    itemId: string = "";
+    count: i32 = 1;
+}
+
+// A point on a character's walking route.
+RoutePoint :: data {
+    x: i32 = 0;
+    z: i32 = 0;
+}
+
+// Someone standing on a tile.
+//
+// - `dialogId` is what they say when the player talks to them.
+// - A trainer has a `challengeId`: they battle once, when the player talks to them or walks into their line of sight
+//   (`sightRange` tiles the way they face). `afterDialogId` is what they say once beaten.
+// - `route` is a loop of tiles they walk, one step at a time, when nobody is in the way.
+// - `facing` is "north", "east", "south" or "west"; `color`, `accent` and `hair` paint them.
+// - `definitionId` draws them as that definition (a monster) instead of a person.
+// - `hideFlag`: once the progress has this flag, they are gone (a monster that was taken home).
+MapCharacter :: data {
+    id: string = "";
+    displayName: string = "";
+    x: i32 = 0;
+    z: i32 = 0;
+    color: string = "FFFFFF";
+    accent: string = "3C3C46";
+    hair: string = "4A3020";
+    facing: string = "south";
+    dialogId: string = "";
+    challengeId: string = "";
+    sightRange: i32 = 0;
+    afterDialogId: string = "";
+    route: Array<RoutePoint> = [];
+    definitionId: string = "";
+    hideFlag: string = "";
+}
+
+// A sign on a tile, read with E. The tile should be a wall so it isn't walked through.
+MapSign :: data {
+    x: i32 = 0;
+    z: i32 = 0;
+    text: string = "";
+}
+
+// A building's shape, drawn over a rectangle of wall tiles: `x`, `z` is its north-west tile. An exit tile just south of
+// its south wall is its doorstep, and the building gets a door there. `floors` is how many storeys it has, each with its
+// own row of windows.
+MapBuilding :: data {
+    x: i32 = 0;
+    z: i32 = 0;
+    width: i32 = 3;
+    depth: i32 = 3;
+    floors: i32 = 1;
+    wallColor: string = "E8DCC0";
+    roofColor: string = "A0483A";
+}
+
+// How an area looks and feels: its sky colour and fog, its sun and ambient light, its plants and water, and its weather.
+// Every field has the default Lexifera used before areas had looks, so a map without one looks as it always did.
+// - `weather` is "", "rain", "snow", "mist", "leaves", "steam", "dust" or "motes" (slow glowing specks), with
+//   `weatherAmount` from 0 to 1. `wetness` darkens the ground as rain does.
+// - `heightFog` is a low fog that pools near the ground (a moor, a cave), 0 for none.
+// - `dark` makes the glowing pieces (lamps, torches, crystals, mushrooms) light their surroundings.
+// - `foliage` replaces the leaf colours, `grass` the colour of tall grass, `water` the colour of water.
+// - `contrast` is the colour grade's contrast, 1 for none. Above 1 it turns the darkest light to pure black, so a night
+//   area whose shade is lit only by a dark sky needs it lower (the content check says when; library/content-check.nyx).
+AreaLook :: data {
+    sky: string = "9CC3E6";
+    fogStart: f32 = 40.0f;
+    fogEnd: f32 = 110.0f;
+    fogColor: string = "";
+    heightFog: f32 = 0.0f;
+    sunColor: string = "FFE6BE";
+    sunHeight: f32 = 1.0f;
+    skyAmbient: string = "46566E";
+    groundAmbient: string = "2A2418";
+    exposure: f32 = 0.7f;
+    saturation: f32 = 1.35f;
+    contrast: f32 = 1.12f;
+    tint: string = "FFF6EC";
+    vignette: f32 = 0.18f;
+    weather: string = "";
+    weatherAmount: f32 = 0.0f;
+    wetness: f32 = 0.0f;
+    dark: bool = false;
+    foliage: Array<string> = [];
+    grass: string = "";
+    water: string = "3F7FC0";
+}
+
+TileMap :: data {
+    path: string = "";
+    rows: Array<string> = [];
+    heights: Array<string> = [];
+    legend: Array<LegendEntry> = [];
+    spawnX: i32 = 1;
+    spawnZ: i32 = 1;
+    characters: Array<MapCharacter> = [];
+    signs: Array<MapSign> = [];
+    buildings: Array<MapBuilding> = [];
+    pickups: Array<MapPickup> = [];
+    groundColor: string = "7FAF5F";
+    indoors: bool = false;
+    look: AreaLook = {};
+
+    static LEVEL_DIGITS :: "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+    Width :: () -> i32 {
+        guard rows.length() > 0 return 0;
+        return rows[0].codePointCount();
+    }
+
+    Height :: () -> i32 {
+        return rows.length();
+    }
+
+    // The legend entry for the tile at (x, z). Off the map, or a symbol the legend doesn't have, is a wall.
+    TileAt :: (x: i32, z: i32) -> LegendEntry {
+        wall: LegendEntry = { symbol: "#", kind: TileKind:::Wall };
+        guard z >= 0 && z < rows.length() return wall;
+        row := rows[z];
+        guard x >= 0 && x < row.length() return wall;
+        symbol := row.substring(x, 1);
+        for entry in legend {
+            if entry.symbol == symbol {
+                return entry;
+            }
+        }
+        return wall;
+    }
+
+    // The flag the progress gets once `pickupId` on this map is taken: "picked:<map>:<id>", the map being the last part
+    // of its path, so two maps can use the same pickup id.
+    PickedFlag :: (pickupId: string) -> string {
+        parts := path.split("/");
+        return `picked:${parts[parts.length() - 1]}:${pickupId}`;
+    }
+
+    PickupAt :: (x: i32, z: i32) -> MapPickup? {
+        for pickup in pickups {
+            if pickup.x == x && pickup.z == z {
+                return pickup;
+            }
+        }
+        return null;
+    }
+
+    // The ground level of tile (x, z) from `heights`: 0 where the map has none. world/terrain.nyx says what a level is.
+    LevelAt :: (x: i32, z: i32) -> i32 {
+        guard z >= 0 && z < heights.length() return 0;
+        row := heights[z];
+        guard x >= 0 && x < row.length() return 0;
+        index := LEVEL_DIGITS.indexOf(row.substring(x, 1), 0);
+        return index < 0 ? 0 : index;
+    }
+
+    // Where the first tile showing `symbol` is, as x and z, or null when no tile does.
+    FindSymbol :: (symbol: string) -> RoutePoint? {
+        for z~ i32 = 0; z < rows.length(); z++ {
+            x := rows[z].indexOf(symbol, 0);
+            if x >= 0 {
+                found: RoutePoint = { x: x, z: z };
+                return found;
+            }
+        }
+        return null;
+    }
+
+    SignAt :: (x: i32, z: i32) -> MapSign? {
+        for sign in signs {
+            if sign.x == x && sign.z == z {
+                return sign;
+            }
+        }
+        return null;
+    }
+}

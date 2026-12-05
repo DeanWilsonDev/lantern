@@ -13,6 +13,8 @@ launcher_settings=("$@")
 game_directory="$(cd "$game_directory" && pwd)"
 game_name="$(basename "$game_directory")"
 bundle_name="$game_name-linux-$(uname -m)"
+game_title="$(sed -n 's/^ *"title": *"\([^"]*\)".*/\1/p' "$game_directory/game.json" | head -n 1)"
+game_title="${game_title:-$game_name}"
 
 packed_directory="$(mktemp -d)"
 trap 'rm -rf "$packed_directory"' EXIT
@@ -53,7 +55,7 @@ needed_glibc="$( { objdump -T "$bundle_directory/lantern" "$bundle_directory"/li
 chmod +x "$bundle_directory/$game_name.sh"
 
 cat > "$bundle_directory/README.md" <<README
-# $game_name for Linux
+# $game_title for Linux
 
 Start the game with \`./$game_name.sh\`. Everything it needs is in this folder: \`lantern\` is the game
 with its data and shaders inside, and \`lib/\` holds the libraries it loads (SDL3, SDL3_ttf, the engine's

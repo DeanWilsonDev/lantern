@@ -6,7 +6,7 @@ repository_root="$(cd "$engine_directory/.." && pwd)"
 deck_host="${LANTERN_DECK_HOST:-deck@steamdeck.local}"
 deck_games_directory="${LANTERN_DECK_GAMES_DIRECTORY:-Games}"
 output_directory="$engine_directory/build/steam-deck"
-bundle_archive="$output_directory/collector-linux-x86_64.tar.gz"
+bundle_archive="$output_directory/lexifera-linux-x86_64.tar.gz"
 docker_image=lantern-steam-deck-builder
 docker_volume=lantern-steam-deck-home
 
@@ -35,5 +35,10 @@ fi
 [[ -f "$bundle_archive" ]] || { echo "deck: no bundle at $bundle_archive" >&2; exit 1; }
 
 echo "deck: sending $(du -h "$bundle_archive" | cut -f1) to $deck_host:~/$deck_games_directory"
+old_bundle_found="$(ssh "$deck_host" "if [ -d \"\$HOME/$deck_games_directory/collector-linux-x86_64\" ]; then rm -rf \"\$HOME/$deck_games_directory/collector-linux-x86_64\"; echo yes; fi" < /dev/null)"
 ssh "$deck_host" "mkdir -p \"\$HOME/$deck_games_directory\" && rm -rf \"\$HOME/.cache/lantern\" && tar -xzf - -C \"\$HOME/$deck_games_directory\"" < "$bundle_archive"
-echo "deck: done; start Collector from the Steam library (saves are kept)"
+if [[ "$old_bundle_found" == yes ]]; then
+    echo "deck: removed the old collector-linux-x86_64 folder; the game is now ~/$deck_games_directory/lexifera-linux-x86_64/lexifera.sh"
+    echo "deck: in Steam (Desktop Mode), remove the old collector.sh shortcut and add lexifera.sh as a Non-Steam Game (docs/steam-deck.md)"
+fi
+echo "deck: done; start Lexifera from the Steam library"

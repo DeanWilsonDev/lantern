@@ -15,5 +15,5 @@ export MIST_CACHE_DIR=/root/.mist/steam-deck-cache
 "$workspace_lantern_directory/engine/tools/cloud-bootstrap.sh"
 
 cd "$workspace_lantern_directory"
-mist run package-collector-deck
-cp engine/build/linux-bundle/collector-linux-x86_64.tar.gz "$output_directory/"
+mist run package-lexifera-deck
+cp engine/build/linux-bundle/lexifera-linux-x86_64.tar.gz "$output_directory/"

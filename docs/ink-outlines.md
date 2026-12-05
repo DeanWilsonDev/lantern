@@ -7,7 +7,7 @@ turns them on. For where it sits in a frame, read `renderer.md`.
 
 A field guide's plates are drawn in ink first and coloured afterwards: a line round every shape, and a line where a shape
 turns a corner. A game built from plain tinted cubes, spheres and cones has no painted textures to carry that look, so the
-renderer draws the lines itself. Outlines are off by default; the collector turns them on and the platformer leaves them
+renderer draws the lines itself. Outlines are off by default; Lexifera turns them on and the platformer leaves them
 off.
 
 ## Which lines it draws
@@ -69,7 +69,7 @@ lantern:::world:::SetInkWeight(playerBody, 2.0f);
 `SetInkOutlines` takes whether to draw them, the width of a weight-1 line in pixels at 720 pixels high, and the ink as
 `"RRGGBB"` in linear colour (`"120904"` is the default brown). `SetInkWeight` sets an entity's weight, 0 to 4.
 
-The collector turns them on in `SetTheScene` (`games/collector/main.nyx`) in black ink (`"030303"`), with the cutaway's edge in the same ink (`SetCutawayInk`), and `Figures.Person` and `Figures.Monster` give
+Lexifera turns them on in `SetTheScene` (`games/lexifera/main.nyx`) in black ink (`"030303"`), with the cutaway's edge in the same ink (`SetCutawayInk`), and `Figures.Person` and `Figures.Monster` give
 every part of a figure weight 2 (`Shapes.InkFrom`), so people and monsters stand out from the town.
 
 The settings a game can't reach from Nyx yet (`depthThreshold`, `creaseAngle`, `strength`) are fields of
