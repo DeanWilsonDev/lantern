@@ -1,0 +1,84 @@
+ConversationTier :: import ConversationTier;
+InteractionEvent :: import InteractionEvent;
+InteractionKind :: import InteractionKind;
+LanguageLevel :: import LanguageLevel;
+RelationshipKind :: import RelationshipKind;
+SonderCheck :: import SonderCheck;
+SonderLanguages :: import SonderLanguages;
+SonderTestCast :: import SonderTestCast;
+SonderWorld :: import SonderWorld;
+
+LanguageChecks :: namespace {
+    Tiers :: () -> Array<ConversationTier> {
+        return [
+            { name: "small talk", minimumSharedLevel: 1, familiarityCeiling: 0.3f },
+            { name: "plans", minimumSharedLevel: 3, familiarityCeiling: 0.6f, opensKinds: [RelationshipKind:::Friend] },
+            { name: "feelings", minimumSharedLevel: 5, familiarityCeiling: 0.85f, opensKinds: [RelationshipKind:::Friend] },
+            { name: "a confession", minimumSharedLevel: 7, familiarityCeiling: 1.0f, opensKinds: [RelationshipKind:::Friend, RelationshipKind:::Romantic] }
+        ];
+    }
+
+    PlayerSpeaks :: (learnedLevel: i32) -> Array<LanguageLevel> {
+        return [{ language: "en", level: 12 }, { language: "de", level: learnedLevel }];
+    }
+
+    Talk :: (world~ SonderWorld, to: string, kind: InteractionKind, times: i32) -> void {
+        for time~ i32 = 0; time < times; time++ {
+            world.Fire({ instigator: "player", target: to, kind: kind, intensity: 1.0f });
+        }
+    }
+
+    Failures :: () -> i32 {
+        check ~= new SonderCheck();
+        both: Array<LanguageLevel> = [{ language: "en", level: 12 }, { language: "de", level: 12 }];
+        check.That(SonderLanguages:::SharedLevel(PlayerSpeaks(3), "", both, "") == 12, "two people talk in the language they share best");
+        check.That(SonderLanguages:::SharedLevel(PlayerSpeaks(3), "", both, "de") == 3, "someone who insists on one language is only as close as that language allows");
+        check.That(SonderLanguages:::SharedLevel(both, "en", both, "de") == 0, "two people insisting on different languages have nothing to talk in");
+        check.That(SonderLanguages:::SharedLevel(PlayerSpeaks(3), "", SonderTestCast:::Speaks("ja", 12), "") == 0, "nor do two with no language in common");
+
+        world ~= new SonderWorld();
+        world.conversationTiers = Tiers();
+        world.playerLanguages = PlayerSpeaks(2);
+        teacher ~= SonderTestCast:::MakePerson("teacher", "school", {}, [{ language: "en", level: 12 }, { language: "de", level: 12 }]);
+        teacher.speaksOnly = "de";
+        world.AddPerson(teacher);
+        world.AddPerson(SonderTestCast:::MakePerson("stranger", "school", {}, SonderTestCast:::Speaks("ja", 12)));
+
+        Talk(world, "teacher", InteractionKind:::Conversation, 40);
+        found := world.EdgeBetween("teacher", "player");
+        guard edge := found return check.failures + 1;
+        check.Near(edge.familiarity, 0.3f, "with only small talk in common, two people can't get to know each other past its ceiling");
+        check.That(edge.affinity > 0.7f, "however much they like each other");
+        check.That(world.EligibleKinds("teacher", "player").length() == 0, "so they can't become friends yet");
+
+        world.playerLanguages = PlayerSpeaks(3);
+        Talk(world, "teacher", InteractionKind:::SharedExperience, 10);
+        check.Near(edge.familiarity, 0.6f, "once the player can make plans, they get to know each other up to the next ceiling");
+        check.That(world.EligibleKinds("teacher", "player").contains(RelationshipKind:::Friend), "and can become friends");
+        check.That(edge.kind == RelationshipKind:::Acquaintance, "but nothing changes until the moment comes");
+        check.That(world.ChangeKind("teacher", "player", RelationshipKind:::Friend), "when it does, they become friends");
+        check.That(edge.kind == RelationshipKind:::Friend, "and stay friends");
+
+        world.playerLanguages = PlayerSpeaks(1);
+        Talk(world, "teacher", InteractionKind:::Conversation, 1);
+        check.Near(edge.familiarity, 0.6f, "knowing each other never goes backwards, even if the shared language does");
+
+        world.playerLanguages = PlayerSpeaks(3);
+        Talk(world, "teacher", InteractionKind:::Commitment, 4);
+        check.That(edge.exclusivity > 0.5f, "promises make two people exclusive");
+        check.That(!world.EligibleKinds("teacher", "player").contains(RelationshipKind:::Romantic), "but romance is off until a game turns it on");
+        world.flags.enableRomanticRelationships = true;
+        check.That(!world.EligibleKinds("teacher", "player").contains(RelationshipKind:::Romantic), "and needs a language that can carry a confession");
+        world.playerLanguages = PlayerSpeaks(7);
+        check.That(world.EligibleKinds("teacher", "player").contains(RelationshipKind:::Romantic), "which the player reaches at last");
+        check.That(!world.ChangeKind("teacher", "player", RelationshipKind:::Rival), "a relationship can't change to a kind it isn't eligible for");
+        check.That(world.ChangeKind("teacher", "player", RelationshipKind:::Romantic), "and the confession lands");
+
+        Talk(world, "stranger", InteractionKind:::Conflict, 6);
+        argued := world.EdgeBetween("stranger", "player");
+        guard rival := argued return check.failures + 1;
+        check.Near(rival.familiarity, 0.1f, "two people with no language in common barely know each other");
+        check.That(world.EligibleKinds("stranger", "player").contains(RelationshipKind:::Rival), "but anyone can fall out, words or not");
+        return check.failures;
+    }
+}

@@ -134,8 +134,7 @@ nothing else.
   layers are saved, so loading shows the same form.
 - The ultimate form: once every lexicon word is mastered, the Schatten takes a unique form of its own, whatever its
   layers were. The endgame's word-building mythic (`endgame-design.md`) is retired with it. The rest of the endgame
-  (the legendaries, the other mythics) is monsters too, and is rethought later as its own topic (Dean's item 7); this
-  plan doesn't cover it.
+  is reworked in Track C below.
 - Look: until Dean's art exists, `world/figures.nyx` builds the Schatten from its shapes, one part per layer and rank
   band (a placeholder that shows growth, not a design). The rules live in pack data (topic, rank band, part), so the art
   replaces the parts without code.
@@ -291,6 +290,35 @@ from the schools and pen-pal features.
 
 P1 → P2 → (P3, P5 in parallel) → P4 → P6.
 
+## Track C: the endgame without monsters
+
+Dean settled the endgame on 2026-12-05 (his item 7; `story-and-world-design.md`, "The endgame", and
+`endgame-design.md`). The memory vault stays as the game's flashcard engine; no legendaries or mythics are monsters;
+das Selbst is the ultimate reward (S3). The specialist fields and the taboo words are taught by people, through Sonder;
+idioms and proverbs come from archetypes in the vault's depths.
+
+**E1. The vault without monsters (S, after S1).** Each memory today is a pale monster of its topic at the party's
+average level (`game/memory-vault.nyx`), and the vault shop can sell a monster. Memories become Leerstellen of their
+topic at the Schatten's level (the existing definitions, as S4 uses them), and the German pack's vault shop drops its
+monster rewards; the `monster` reward kind stays in the contract for the example pack. Tests: the existing vault tests
+pass against a Schatten.
+
+**E2. Specialist fields taught by people (M, after P2).** A person can carry a field lexicon (Erste Hilfe with Ida,
+Behörden with a Bürgeramt clerk, Musiklehre, Erdgeschichte, Umwelt und Klima, Licht und Farbe, Chemie). Once their
+edge and the shared language tier allow, they offer to teach it, a few words at a time, the way trainers teach words
+today; the words join the player's lexicon and its reviews. Needs the field lexicons written (content, can be written
+in parallel) and P2's people model. Contract: `Person.teaches` (a lexicon id and the tier it opens at).
+
+**E3. Words that come from closeness (S, after E2 and P6).** The same mechanism keyed on the relationship's kind:
+slang and swearing from close friends, relationship and sex words from a romantic partner. A person teaches them only
+when the relationship is that kind, so they can't be farmed.
+
+**E4. Archetypes in the vault's depths (M, after E1).** Deep vault floors end in an archetype (the Trickster, the Wise
+Old Man) fought as a self, which teaches idioms and proverbs on its first defeat. Needs the idiom and proverb lexicons
+written.
+
+Order: E1 beside or after S4; E4 after E1; E2 after P2; E3 last.
+
 ## What can run in parallel
 
 | Thread | Slices | Can start | Shares files with |
@@ -298,6 +326,7 @@ P1 → P2 → (P3, P5 in parallel) → P4 → P6.
 | Schatten | S1, S2, S3, S6 | after Dean answers questions 1 to 5 | battle, growth, progress, team screen |
 | Leerstellen content | S4 content pass, then S5's challenge script | after S1 merges | content only (S5's contract change goes in the Schatten thread) |
 | Sonder | P1, P2, P3, P4 | P1 now (no game changes); P2 after questions 6 to 10 | dialogs, field guide, save file |
+| Endgame | E1, then E4 | E1 after S1 merges | `game/memory-vault.nyx`, vault content |
 | Story writing (no code) | pen-pal profiles, three schools, English town names, Shadow milestones | any time | content and docs |
 
 Three code threads at most, matching the limit Dean set for agents. The Schatten and Sonder threads both touch
@@ -350,8 +379,8 @@ Each has a recommendation; threads will take the recommendation provisionally wh
    and look are part of the schools feature.
 10. **Named people's personalities.** Recommended: hand-authored for every named person; archetypes with variance only
     for unnamed townsfolk later.
-11. **Trainers: one self each, or a self with Leerstellen?** Recommended: one Schatten each, natives included, so every
-    fight is two selves talking.
+11. ~~Trainers~~ Answered by the agreed design (`story-and-world-design.md`, "Fighting"): every speaker has a Schatten,
+    so each trainer fights as one Schatten, natives with fully grown ones.
 12. ~~Nets a save already holds~~ Answered: no migration, so no refund is needed.
 
 Settled by Dean on 2026-12-05 (the story thread's item 4): levels drive stats (Fassung, Ausdruck, Verständnis,
@@ -360,7 +389,7 @@ milestone and shifts within a stage (subtle early, drastic late), a unique ultim
 four word slots plus one a milestone up to sixteen in an ability list, no catching, no save migration. The ultimate form
 replaces the word-building mythic. Dean asked for building to start on this (2026-12-05): S1, S2 and S3 are
 unblocked, taking the recommendations for questions 1, 3 and 5 provisionally. Leerstellen (item 5) reuse the existing
-monsters as placeholders, none deleted, so S4 and its content pass are unblocked; S5 still waits on question 11. Sonder
+monsters as placeholders, none deleted, so S4 and its content pass are unblocked; S5 follows S4, since question 11 is answered by the agreed design. Sonder
 (item 6) lives with the game as a Nyx prototype for a later Nox rewrite, so P1 is unblocked, taking questions 8 and 10's
 recommendations provisionally; P2 needs the rival (question 9 and the schools feature).
 
