@@ -125,6 +125,15 @@ The design is in `german-adventure-design.md`. This note lists every extension t
   Versuch) and the n-Deklination (Frau Kunde), with Märchenerzähler Jakob's fairy-tale sentences in the library;
   region 6's school temporal clauses (Frau Sobald), indirect questions (Herr Ob) and lassen and werden (Frau Lass), with
   Vorarbeiterin Greta's sentences in the Werkhalle. Written by `german_grammar_gaps.py`.
+- Präteritum on every verb (D-434): all 1,542 verbs carry their Präteritum table, written by `german_praeteritum.py`
+  from a strong and mixed verb table; the words book shows it beside the Perfekt. The same pass fixed wiederholen,
+  durchsuchen, wiederkäuen, frönen and Oberst (`german_lexicon_fixes.py`).
+- Grammar words (D-435): question words, small prepositions, jemand and niemand and the quantifiers, the object
+  pronouns, ordinals and the two-part connectors (54 words in `lexicon/wissen-05.calamus`, plus wann) with example
+  sentences and look-alikes, handed out by five jobs: Reporterin Frieda in Nadelstadt (Wer? Wie? Warum?), Kurgast
+  Herr Irrweg in Quellbad (Aus, nach, zu, bis), Wachtmeisterin Spür in Uhrenberg (Niemand war es), Matrose Kalle in
+  Möwenhafen (Mir oder mich?) and Märchenerzähler Jakob in Weisenburg (Der rote Faden, after the Präteritum lesson).
+  Written by `german_grammar_words.py`.
 - More to do in regions 5 to 12 (D-429): route trainers on every wild area, two trainers and a sentence table in
   every cave, two sparring partners in every inn, a word quiz on lexicon words of the area's topics, a meaning sort from
   region 9, an article sort in every town, and five C2.2 lessons with a sentence table in region 12's Zeitenweg,
@@ -141,7 +150,10 @@ and run them again rather than editing the files by hand. Then bake with the
 A lexicon word has no `questions`: `pack-rules/german/word-questions.nyx` builds them from its fields. Tier 1 asks
 what it means both ways (the wrong choices are other words of the same kind); tier 2 a noun's plural, a verb's Perfekt
 participle and an adjective's comparative; tier 3 a noun's accusative and dative article, a verb's helper and an
-adjective's superlative. Every question offers four choices, one right (D-346); the content check reports a written one
+adjective's superlative. From tier 2 every verb, hand-made or lexicon, may also be asked its Präteritum for a random
+subject (kind `praeteritum`, D-434), once Herr Damals's lesson in Weisenburg is won; and a grammar word with
+`confusables` is asked in its example sentence against those look-alikes (kind `look-alike`, D-435). Job practice asks
+both in its third shape, and a vault memory's parry asks them, the fourth time typed. Every question offers four choices, one right (D-346); the content check reports a written one
 with fewer. The rest of this section is about the hand-made words.
 
 Each word's `questions` is a pool. Every question has a tier (`stage`):
@@ -189,6 +201,8 @@ These are read only by `word-check.nyx` or `gap-fill.nyx`.
 | `questions` | every word Action | word check | The pool: each has a `stage` (its tier), `kind`, `prompt` with `___`, `detail`, `answer`, `choices` and `why`. |
 | `examples` | word Action | word check | More example sentences, each with the `stage` the opponent needs to use it. |
 | `perfekt`, `separablePrefix`, `comparative`, `superlative`, `opposite` | word Action | the generator | Grammar facts the questions were built from, kept for future rule sets. |
+| `praeteritum` | verb Action | word check, words book | The Präteritum for `ich`, `du`, `er`, `wir`, `ihr` and `sie`, a separable prefix at the end (`fuhr ab`). Written beside `perfekt` by `german_praeteritum.py`. |
+| `confusables` | lexicon word | word check | Three look-alikes that don't fit the word's example sentence (`Wenn`, `Wann`, `Ob` for als), capitalised as the gap is; the wrong choices of its `look-alike` question. Written by `german_grammar_words.py`. |
 | `evolutionPage` | Definition | word check | The page shown when a monster evolves into it. |
 | `questions`, `lessonPages`, `misses`, `rewardCoins`, `questionChallengeIds` | gap-fill parameters | gap fill | A lesson's pages and its questions (`sentence`, `english`, `answers`, `choices`, `grammarTag`, `why`). |
 
