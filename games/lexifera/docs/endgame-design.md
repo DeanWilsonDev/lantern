@@ -226,11 +226,12 @@ always safe, with the way out and a well that refills Fokus once per visit.
    of health (10 on entering); a wrong answer costs one, the well and the rest spring refill it, and at none the
    player wakes in the library. Reviews passed stay passed and a missed word stays lapsed. No bag, no catching.
 4. A memory battle (rule set `memory-recall`) has the player **recall** each of the memory's words: it shows the
-   English and the player picks the German, a noun with its article. Between recalls the memory **says a word** and
-   the player parries by its meaning, its article, or its article in the accusative or dative. Typing the word, with
-   an on-screen keyboard for controllers, comes next (card
-   `type-the-word-to-attack-with-an-on-screen-keyboard-for-controllers`). The memory is won once every word is
-   recalled, so every battle is exactly the due words, no more.
+   English and the player types the German, a noun with its article (D-415). A keyboard types directly (ae, oe, ue
+   and ss stand for ä, ö, ü and ß); a controller or the mouse uses the on-screen keyboard. Almost right (the right
+   noun with the wrong article, or one letter off) costs nothing and fails nothing, but the word comes round again.
+   Between recalls the memory **says a word** and the player parries by picking its meaning or its article, or by
+   typing its article in the accusative or dative. The memory is won once every word is recalled, so every battle is
+   exactly the due words, no more.
 5. **Passing and failing.** Recalling a word passes its review. Missing it fails it: the word drops one review
    step (14 days becomes 7, for example; Dean agreed, 2026-12-04), comes back later in the same memory and once more
    on the next floor to be relearned. This is

@@ -405,7 +405,7 @@ id content names. It never draws anything and never touches the progress directl
 | --- | --- | --- |
 | `Id()` | | The id challenges name. |
 | `Begin(challenge, progress, library)` | The challenge, what the player owns, all the pack's content | A session. |
-| `AvailableActions(session)` | The session | This turn's choices, each an `id` and a `label`, and optionally a `tag` (a topic chip), a `note` (a small badge such as "Lv 2") and a `kind` ("back" for the way out of a submenu, which Esc presses; "bonus"; or "fight", "bag", "team" and "run" for a main menu's coloured buttons). Empty once finished. |
+| `AvailableActions(session)` | The session | This turn's choices, each an `id` and a `label`, and optionally a `tag` (a topic chip), a `note` (a small badge such as "Lv 2") and a `kind` ("back" for the way out of a submenu, which Esc presses; "bonus"; or "fight", "bag", "team" and "run" for a main menu's coloured buttons; "typed" for an answer the player types on the keyboard or the on-screen keyboard, which reaches `Apply` with what was typed in `typed`). Empty once finished. |
 | `Apply(session, choice, library)` | The session and one choice | An outcome. |
 
 A session (`BattleSession`, extended by the rule set with its own state) fills these for the battle screen: `title`,
@@ -413,7 +413,8 @@ A session (`BattleSession`, extended by the rule set with its own state) fills t
 bars), the health cards' parts (`playerCardName`, `playerCardBadge`, `playerCardTag` and `playerCardHealth`, the same for
 the opponent, `cardMeterLabel`, and `playerCardExperience`, 0 to 1 for the player's XP bar or below 0 for none; a rule set that leaves a card's name empty gets its line there, and a minigame can
 call `ShowTally` to count down what is left and the misses still allowed), `playerDefinitionId` and `opponentDefinitionId` (who stands in the arena), `prompt` and `promptDetail`,
-`expectedChoice` (the index of the best choice, or -1; only tests and the debug window read it), `finished` and `won`.
+`expectedChoice` (the index of the best choice, or -1; only tests and the debug window read it), `expectedTyped` (the
+answer a perfect player types, or ""), `finished` and `won`.
 
 A minigame with no fighting in it is played at the study table instead of the arena. `ShowTally` sets `scene` to
 "table" and fills the tally as numbers (`tallyDone`, `tallyTotal`, `tallyMissesLeft` and `tallyMissesAllowed`), which
