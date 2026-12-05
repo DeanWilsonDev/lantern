@@ -4678,3 +4678,134 @@ Dean (2026-12-05): a player should be able to master the whole lexicon, about 10
 **Why:** with every word in some job and a reward at each quarter of a topic, the whole lexicon is always in reach and
 progress shows. Not reviewed by Dean: the town for each topic, stacks of 30, the rewards and the titles, and that the
 Wörterbuch jobs wait for the last badge.
+
+## D-434: Every verb carries its Präteritum, asked once Weisenburg teaches it
+
+The 2026-12-05 audit found the lexicon stores only a verb's Perfekt participle, so the Präteritum that every story and
+newspaper uses from B1 could be taught in Herr Damals's lesson (D-427) but never practised word by word. Dean asked
+(2026-12-05) for the gap to be filled. Story `praeteritum-forms-on-every-verb-asked-in-play`.
+
+- **Data.** Every verb, the 1,418 in the lexicon and the 124 hand-made word moves, has a `praeteritum` table (`ich` to
+  `sie`) beside its `perfekt`, a separable prefix at the end (`fuhr ab`). `german_praeteritum.py` in the project files'
+  `collector/tools` writes it: strong and mixed verbs from a table of about 200 roots matched on the verb's end with its
+  prefix taken off (verstehen → stehen → stand → verstand), every other verb weak (-te, -ete after d, t and a consonant
+  before m or n). The stored participle decides strong or weak, so gehängt gives hängte and gehangen hing.
+- **Asked.** A new tier-2 question kind `praeteritum`: "wir ___ (gehen)" for a random subject, the wrong choices the
+  present form, the -te form a weak verb would have (gehten) and other subjects' forms; the answer shows the table. It
+  is closed until the introduction `praeteritum` opens, when `won:weisenburg-praeteritum` is set (region 5). Battles
+  ask it for lexicon and hand-made verbs alike; job practice asks it in its third shape; a vault memory's parry asks it
+  in turn, the fourth time typed.
+- **Shown.** The words book's Forms line gives "Präteritum er ging, wir gingen; Perfekt ist gegangen".
+- **Fixed on the way.** wiederholen and durchsuchen took a wrong ge- (now wiederholt, durchsucht), wiederkäuen is
+  separable (käut wieder, wiedergekäut), frönen had a stray -e- (frönt, gefrönt), and Oberst's plural is Obersten.
+  Fixed in the source lists and in place by `german_lexicon_fixes.py`. The Präteritum script's `--check` lists verbs
+  whose participle breaks the rules; what's left on it is correct (erben, beten, bekannt and the like).
+
+**Why:** the Präteritum is B1 and the late regions read in it, so a learner needs it per verb, not only in one lesson.
+Not reviewed by Dean: waiting for the Weisenburg lesson, the question's shape and wrong choices, and a few forms
+German allows two ways, where the generator picks one (wandte for wenden and anwenden, verwendete, sendete, backte,
+haute ab).
+
+## D-435: Grammar words are collectable, and asked against their look-alikes
+
+The audit found the words in every sentence (jemand, niemand, alle, welcher, warum, the object pronouns, ordinals,
+werden) only in lessons, never collected, mastered or reviewed. Dean asked (2026-12-05) for that gap filled too. Story
+`collect-the-core-grammar-words`. The conjunctions (als, wenn, nachdem, bevor, dass, weil, obwohl ...) were already
+lexicon words with example sentences.
+
+- **Words.** 54 new lexicon words of topic Wissen in `lexicon/wissen-05.calamus`: question words (wer, wen, wem, was,
+  wo, wohin, woher, wie, warum, welcher, wie viele), small words of place and time (und, aus, nach, zu, bis, auf, vor),
+  indefinites and quantifiers (jemand, niemand, nichts, man, alle, viele, wenige, einige, mehrere, beide, jeder,
+  dieser, andere, kein, manche), object pronouns (mich, mir, dich, dir, ihn, ihm, uns, euch, sich), and story words
+  (erste, zweite, dritte, je, desto, weder, entweder, sowohl, darüber, worüber, wessen, werden). Each has an example
+  sentence; werden is a verb with its forms and Präteritum.
+- **Look-alikes.** A word's `confusables` are three words that do NOT fit its sentence: Als, Wenn and Wann against
+  each other, mir against mich, das against dass, denn against weil by word order, Mann against man. A new tier-2
+  question kind `look-alike` asks the sentence with those as the wrong choices, harder than the tier-1 sentence
+  question whose wrong choices are any word. 17 words already in the lexicon got look-alikes too (als, wenn, ob, dass,
+  weil, denn, obwohl, trotzdem, deshalb, sondern, nachdem, bevor, während, seit, damit, ab, wann), and wann got an
+  example sentence. Job practice and the vault ask it like the Präteritum (D-434).
+- **Where they come from.** Five jobs with a story each, on boards a learner meets early: Nadelstadt (Reporterin
+  Frieda's interview questions), Quellbad (Kurgast Herr Irrweg's letter home), Uhrenberg (Wachtmeisterin Spür's case
+  of the clock nobody touched), Möwenhafen (Matrose Kalle's love letters, mir or mich) and Weisenburg (Märchenerzähler
+  Jakob's lost thread, after the Präteritum lesson). wann moves from its Wörterbuch stack to the Nadelstadt job.
+- Written by `german_grammar_words.py` in the project files' `collector/tools`, which refuses a look-alike that is the
+  gap, a gap not in the sentence, or a capital that gives the answer away.
+
+**Why:** these words are in every sentence the game shows, and the hard part of them is telling them apart, not what
+they mean, so the question is about the look-alikes. Not reviewed by Dean: which words, the boards and stories, and that
+a question word and its look-alikes are asked without a lesson first.
+
+## D-436: Battles are fought in front of a backdrop that suits where they started
+
+Dean (2026-12-05): more fight backgrounds, made to suit the environment the player was in when the battle started, all
+of them. Every arena battle had been on one round meadow ringed with trees, even in a cave, on the water, in a gym and
+in the memory vault. Epic `lexifera-battle-backdrops-that-match-where-the-fight-started`.
+
+- **Content, not code.** A pack type `BattleBackdrop` (`backdrops/<id>.calamus`): ground and surface (earth, water,
+  ice), the pads under the monsters, rings of scenery pieces around the patch, flat patches (a lake, a canal, a rug),
+  a hall's walls and a lamp for dark places. The pieces are the ones map legends name, built by the same code
+  (`AreaScene.ScenePiece`, split out of the area builder), so backdrops are inked, hatched and paper-toned like the
+  world and take the area's look: its foliage, grass, water, light and weather. A ring can also take from the area
+  itself (`map:wall`, `map:scenery`, `map:light`), which is how a cave shows its own crystals or torches and the vault
+  its own walls, statues and lights.
+- **Choice.** The tile the player stood on wins when it says more than the area (water, coral, ice), then the area's
+  `backdrop`, then indoors a hall, dark a cave, a town a square, else the meadow. The German pack has 21: meadow,
+  fields, forest, darkwood, autumn, snow, dunes, moor, highland, lakeside, heath, park, street, town, cave, grotto,
+  water, beach, ice, hall and vault, and every outdoor battle area names one; the content check keeps it so.
+- **Light and weather.** In a dark area the arena's glowing pieces and its lamp get point lights of their own (at most
+  six, gone when the battle ends), and the area's weather keeps falling around the arena.
+
+**Why:** the place a fight starts in is part of what the player remembers about it, and authoring it as content keeps
+new areas one line away from a fitting backdrop. Not reviewed by Dean: the tile winning over the area, weather in
+battle, and each area's choice of backdrop.
+
+## D-437: Regions 2 to 4 play only the grammar taught so far
+
+The onboarding plan (D-403..D-406) tagged region 1's minigames with shapes; regions 2 to 4 were left untagged, so every
+round there was always open and a route table on the Bergpass asked for the Perfekt and modal verbs before Nadelstadt
+taught them. Dean asked (2026-12-05) for the rest of the onboarding leftovers. Story
+`tag-region-2-and-3-hosts-and-question-kinds`.
+
+- **Every round and sort is tagged.** All 30 sentence tables and the 11 grammar sorts of regions 2 to 4 name a shape.
+  A round takes the shape of the latest grammar it needs, read off its words: relative clause, zu with an infinitive,
+  a modal verb, a verb-last clause (weil, dass, wenn, ob, als, obwohl, nachdem, bevor, an indirect question), a
+  separable verb, the Perfekt, mein and dein, den and einen, wir and ihr, a fronted time or place, a question, nicht,
+  and plain subject-verb-object last. The wo-or-wohin and wann-wie-wo tables take their own shapes whole. Article sorts
+  are `sort-article`, the plural sort `sort-plural`, the haben-or-sein sorts `sort-helper`, the separable sort
+  `sort-separable`, the accusative-or-dative sort `sort-case` and Wanda's sort `sort-wo-wohin`. Topic sorts sort by
+  meaning and stay untagged, so always open.
+- **Five new introductions open the new shapes.** "weil, dass, wenn" (`satzbau-subordinate`) opens with the Nadelstadt
+  badge, at the start of region 3, not region 4 as the plan said, because region 3's route tables (Sonnenfeld,
+  Mühlental, Nebelmoor) are all verb-last sentences. "der Mann, der ..." (`satzbau-relative`) and "zu + the verb"
+  (`satzbau-zu`) open with the Uhrenberg badge, at the start of region 4. "wo or wohin?" (`sort-wo-wohin`,
+  `satzbau-wechsel`) opens with Möwenhafen's lesson, and Wanda introduces it as she offers her sort on the Wolkenhang,
+  which comes first. "wann, wie, wo" (`satzbau-tekamolo`) opens with Möwenhafen's lesson, and Schüler Paul introduces it
+  as he offers his table. The Perfekt, separable verbs and the Dativ introductions also open their sorts.
+- **Easy rounds for the way to Nadelstadt.** The Bergpass, Quellbad, Uferweg and Nadelstadt route tables were written
+  ahead of region 2's lessons and would have had nothing open on the way. Each gets three rounds in what region 1 and
+  Frau Steiner's badge taught (`Heute ist der Weg steil`, `Seid ihr müde?`, `Im Wasser schwimmen Fische`). The route
+  builders say "Want to build some with me?" in place of "five", since how many are open now varies.
+- Written by `german_round_shapes.py` in the project files' `collector/tools`; `--arrival` prints how many rounds of each
+  table are open when the player first gets there.
+
+**Why:** a learner should never be asked a structure before it is taught, and region 1 already works that way. Not
+reviewed by Dean: where the verb-last idea opens, the classifier's reading of each sentence, and the new easy rounds'
+German.
+
+## D-438: The field guide keeps every introduction as a note
+
+The onboarding plan promised a page where an introduction can be read again. Story
+`a-field-guide-page-lists-every-open-introduction`.
+
+- **A Notes tab** is the field guide's eighth page, after the wardrobe, with a Notes line in the pause list ("30 ideas").
+  The list holds every open introduction, the latest first, under a heading for its region. The card under the cursor
+  shows on the right with who taught it and all its pages; Enter shows it again in the dialog box, which opens nothing.
+- To fit eight tabs in a 1024 wide window, the tab labels went from 24 to 22 px and their padding down by two pixels.
+- To fit eleven lines on the pause notepad at 720 high, each line's padding went from 10/8 to 9/7 px; with ten it ran 12 px
+  past the top of the screen.
+- The tab's drawing is a stand-in notepad and pencil (`icons/tab-notes.png`, drawn by
+  `lexifera-leftovers/tools/draw-tab-notes.py` in the project files) until Dean draws one.
+
+**Why:** an idea taught once in a card is easy to miss or forget, and the notes are where a learner looks it up again.
+Not reviewed by Dean: the tab's name and place, and the stand-in drawing.

@@ -1,11 +1,25 @@
+AreaAtmosphere :: import AreaAtmosphere;
+AreaScene :: import AreaScene;
+BackdropPatch :: import BackdropPatch;
+BackdropRing :: import BackdropRing;
+BattleBackdrop :: import BattleBackdrop;
+BattleBackdrops :: import BattleBackdrops;
 ContentLibrary :: import ContentLibrary;
 Figures :: import Figures;
+LegendEntry :: import LegendEntry;
 Math :: import standard:::Math;
 Shapes :: import Shapes;
+TileKind :: import TileKind;
+TileMap :: import TileMap;
 
-// Where battles are seen: a round patch of meadow away from every area, with the player's monster in front and the
-// opponent across from it. The battle mode shows it while a battle is on and points the camera at it; the UI draws the
-// battle's text over the bottom of the screen.
+// Where battles are seen: a round patch of ground away from every area, with the player's monster in front and the
+// opponent across from it, in front of a backdrop that suits where the battle started (contract/battle-backdrop.nyx): the
+// trees of a meadow, the snow pines of a pass, a cave's stalagmites and its own crystals, a gym's walls. The battle mode
+// shows it while a battle is on and points the camera at it; the UI draws the battle's text over the bottom of the screen.
+//
+// The backdrop is built from the same scenery pieces as the areas (AreaScene.ScenePiece), coloured by the area's look, so
+// a battle in an autumn wood has its leaves and one on the water has its water. It is built again only when the backdrop
+// or the area changes. In a dark area its glowing pieces and its lamp light the patch (AreaAtmosphere.LightBattle).
 //
 // The two monsters are rebuilt whenever a different one comes out, and both breathe (a slow bob), so the scene never
 // looks frozen while the player reads.
@@ -16,20 +30,23 @@ public:
     opponentFade~ f32 = 0.0f;
     playerRoot~ i64 = -1;
     opponentRoot~ i64 = -1;
-    groundBuilt~ bool = false;
+    builtBackdrop~ string = "";
+    backdropId~ string = "";
     seconds~ f32 = 0.0f;
+    scenery~ AreaScene = new AreaScene();
 
     static GROUP :: "arena";
     static FIGURE_GROUP :: "arena figures";
     static CENTRE_X :: -200.0f;
     static CENTRE_Z :: -200.0f;
+    static GROUND_SIZE :: 90.0f;
 
-    // Builds the arena if needed and puts these two monsters in it. "" leaves a side empty. The opponent is drawn
-    // `fade` of the way to the paper's white (Figures:::Faded), as a memory of the vault is.
-    Show~: (shapes~ Shapes, library: ContentLibrary, playerId: string, opponentId: string, fade: f32) -> void {
-        if !groundBuilt {
-            BuildGround(shapes);
-            groundBuilt = true;
+    Show~: (shapes~ Shapes, atmosphere~ AreaAtmosphere, library: ContentLibrary, backdrop: BattleBackdrop, map: TileMap, playerId: string, opponentId: string, fade: f32) -> void {
+        backdropKey := `${backdrop.id} ${map.path}`;
+        if builtBackdrop != backdropKey {
+            ClearGround(shapes, atmosphere);
+            BuildGround(shapes, atmosphere, backdrop, map);
+            builtBackdrop = backdropKey;
         }
         guard playerId != playerDefinitionId || opponentId != opponentDefinitionId || fade != opponentFade;
         shapes.Clear(FIGURE_GROUP);
@@ -46,10 +63,9 @@ public:
         }
     }
 
-    Hide~: (shapes~ Shapes) -> void {
+    Hide~: (shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         shapes.Clear(FIGURE_GROUP);
-        shapes.Clear(GROUP);
-        groundBuilt = false;
+        ClearGround(shapes, atmosphere);
         playerDefinitionId = "";
         opponentDefinitionId = "";
         opponentFade = 0.0f;
@@ -57,7 +73,6 @@ public:
         opponentRoot = -1;
     }
 
-    // Each frame: the camera over the player's shoulder, and both monsters breathing.
     Frame~: (frameSeconds: f32) -> void {
         seconds += frameSeconds;
         if playerRoot >= i64(0) {
@@ -70,6 +85,10 @@ public:
         target: lantern:::math:::Vec3 = { x: CENTRE_X + 0.4f, y: 0.0f, z: CENTRE_Z - 0.2f };
         lantern:::camera:::SetFieldOfView(48.0f);
         lantern:::camera:::LookAt(eye, target);
+    }
+
+    static Centre :: () -> lantern:::math:::Vec3 {
+        return { x: CENTRE_X, z: CENTRE_Z };
     }
 
 private:
@@ -104,17 +123,117 @@ private:
         return Figures:::Monster(shapes, FIGURE_GROUP, `arena ${definitionId}`, spot, definition.look, color, accent, size);
     }
 
-    BuildGround~: (shapes~ Shapes) -> void {
-        centre: lantern:::math:::Vec3 = { x: CENTRE_X, y: -0.05f, z: CENTRE_Z };
-        shapes.Part(GROUP, "arena meadow", -1, shapes.cube, centre, { x: 40.0f, y: 0.1f, z: 40.0f }, "7FAF5F");
-        shapes.Part(GROUP, "arena player ring", -1, shapes.sphere, Lifted(PlayerSpot(), -0.04f), { x: 2.0f, y: 0.1f, z: 1.6f }, "C9B98A");
-        shapes.Part(GROUP, "arena opponent ring", -1, shapes.sphere, Lifted(OpponentSpot(), -0.04f), { x: 2.2f, y: 0.1f, z: 1.8f }, "C9B98A");
-        for index~ i32 = 0; index < 14; index++ {
-            angle := f32(index) / 14.0f * Math:::TAU;
-            distance := 7.5f + f32(index % 3);
-            spot: lantern:::math:::Vec3 = { x: CENTRE_X + Math:::cos(angle) * distance, z: CENTRE_Z + Math:::sin(angle) * distance };
-            shapes.Part(GROUP, "arena trunk", -1, shapes.capsule, Lifted(spot, 0.7f), { x: 0.3f, y: 1.4f, z: 0.3f }, "5E4632");
-            shapes.Part(GROUP, "arena canopy", -1, shapes.sphere, Lifted(spot, 2.0f), { x: 2.2f, y: 2.0f, z: 2.2f }, index % 2 == 0 ? "3F7F35" : "4F8F3A");
+    ClearGround~: (shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
+        shapes.Clear(GROUP);
+        atmosphere.ClearBattleLights();
+        builtBackdrop = "";
+        backdropId = "";
+    }
+
+    BuildGround~: (shapes~ Shapes, atmosphere~ AreaAtmosphere, backdrop: BattleBackdrop, map: TileMap) -> void {
+        scenery.look = map.look;
+        backdropId = backdrop.id;
+        atmosphere.LightBattle(true);
+        if backdrop.lamp != "" {
+            atmosphere.AddGlowLight(Lifted(Centre(), 4.0f), backdrop.lamp, 5.0f, 14.0f);
         }
+        onWater := backdrop.surface == "water";
+        groundColor := backdrop.ground != "" ? backdrop.ground : (onWater ? map.look.water : map.groundColor);
+        ground := shapes.Part(GROUP, "arena ground", -1, shapes.cube, Lifted(Centre(), -0.05f), { x: GROUND_SIZE, y: 0.1f, z: GROUND_SIZE }, groundColor);
+        Glossy(ground, backdrop.surface);
+        for patch in backdrop.patches {
+            Patch(shapes, patch, patch.color != "" ? patch.color : (patch.surface == "water" ? map.look.water : groundColor));
+        }
+        if backdrop.pad != "" {
+            Pad(shapes, "arena player ring", PlayerSpot(), 2.0f, 1.6f, backdrop.pad, onWater);
+            Pad(shapes, "arena opponent ring", OpponentSpot(), 2.2f, 1.8f, backdrop.pad, onWater);
+        }
+        if backdrop.wallColor != "" {
+            Walls(shapes, WallColor(backdrop.wallColor, map), backdrop.wallHeight);
+        }
+        for ringIndex~ i32 = 0; ringIndex < backdrop.rings.length(); ringIndex++ {
+            Ring(shapes, atmosphere, backdrop.rings[ringIndex], ringIndex, map);
+        }
+        atmosphere.LightBattle(false);
+    }
+
+    static Glossy :: (entity: i64, surface: string) -> void {
+        when surface {
+            "water" -> lantern:::world:::SetSurface(entity, 0.0f, 0.08f, "000000"),
+            "ice" -> lantern:::world:::SetSurface(entity, 0.0f, 0.15f, "000000"),
+            default -> { }
+        }
+    }
+
+    Patch~: (shapes~ Shapes, patch: BackdropPatch, color: string) -> void {
+        spot: lantern:::math:::Vec3 = { x: CENTRE_X + patch.x, y: patch.height * 0.5f - 0.01f, z: CENTRE_Z + patch.z };
+        mesh := patch.round ? shapes.sphere : shapes.cube;
+        size: lantern:::math:::Vec3 = { x: patch.width, y: patch.round ? patch.height * 2.0f : patch.height, z: patch.depth };
+        entity := shapes.Part(GROUP, "arena patch", -1, mesh, patch.round ? Lifted(spot, -patch.height * 0.5f) : spot, size, color);
+        Glossy(entity, patch.surface);
+    }
+
+    // The ring under a monster: a flat disc on ground, a raft of planks on water.
+    Pad~: (shapes~ Shapes, name: string, spot: lantern:::math:::Vec3, width: f32, depth: f32, color: string, onWater: bool) -> void {
+        if !onWater {
+            shapes.Part(GROUP, name, -1, shapes.sphere, Lifted(spot, -0.04f), { x: width, y: 0.1f, z: depth }, color);
+            return;
+        }
+        for plank~ i32 = 0; plank < 4; plank++ {
+            offset := (f32(plank) - 1.5f) * depth * 0.24f;
+            shapes.Part(GROUP, name, -1, shapes.cube, { x: spot.x, y: 0.02f, z: spot.z + offset }, { x: width, y: 0.12f, z: depth * 0.22f }, plank % 2 == 0 ? color : AreaScene:::Shade(color, 0.85f));
+        }
+    }
+
+    static WallColor :: (wallColor: string, map: TileMap) -> string {
+        guard wallColor == "map:wall" return wallColor;
+        for entry in BattleBackdrops:::EntriesOf(map, ["wall"]) {
+            if entry.color != "" {
+                return entry.color;
+            }
+        }
+        return "D8CDB0";
+    }
+
+    // A hall's four walls, a square around the patch, with a skirting a shade darker.
+    Walls~: (shapes~ Shapes, color: string, height: f32) -> void {
+        reach := 9.0f;
+        for side~ i32 = 0; side < 4; side++ {
+            alongX := side < 2;
+            sign := side % 2 == 0 ? -1.0f : 1.0f;
+            spot: lantern:::math:::Vec3 = { x: CENTRE_X + (alongX ? 0.0f : sign * reach), y: height * 0.5f, z: CENTRE_Z + (alongX ? sign * reach : 0.0f) };
+            size: lantern:::math:::Vec3 = { x: alongX ? reach * 2.0f : 0.4f, y: height, z: alongX ? 0.4f : reach * 2.0f };
+            shapes.Part(GROUP, "arena wall", -1, shapes.cube, spot, size, color);
+            skirting: lantern:::math:::Vec3 = { x: alongX ? reach * 2.0f : 0.5f, y: 0.4f, z: alongX ? 0.5f : reach * 2.0f };
+            shapes.Part(GROUP, "arena skirting", -1, shapes.cube, { x: spot.x, y: 0.2f, z: spot.z }, skirting, AreaScene:::Shade(color, 0.7f));
+        }
+    }
+
+    // The ring's pieces, from the backdrop or taken from the map, spread around the patch.
+    Ring~: (shapes~ Shapes, atmosphere~ AreaAtmosphere, ring: BackdropRing, ringIndex: i32, map: TileMap) -> void {
+        tiles := RingTiles(ring, map);
+        guard tiles.length() > 0 && ring.count > 0;
+        span := ring.toAngle - ring.fromAngle;
+        step := span / f32(ring.count);
+        for index~ i32 = 0; index < ring.count; index++ {
+            seedX := ringIndex * 31 + index;
+            seedZ := ringIndex * 17 + 5;
+            nudge := (AreaScene:::Variation(seedX, seedZ, 1) - 0.5f) * step * 0.6f;
+            degrees := ring.fromAngle + step * (f32(index) + 0.5f) + nudge;
+            radians := degrees / 180.0f * Math:::PI;
+            distance := ring.distance + ring.spread * AreaScene:::Variation(seedX, seedZ, 2);
+            spot: lantern:::math:::Vec3 = { x: CENTRE_X + Math:::cos(radians) * distance, z: CENTRE_Z + Math:::sin(radians) * distance };
+            scenery.ScenePiece(GROUP, tiles[index % tiles.length()], seedX, seedZ, spot, shapes, atmosphere);
+        }
+    }
+
+    // What a ring stands: its own piece, or the map's walls, scenery or lights.
+    static RingTiles :: (ring: BackdropRing, map: TileMap) -> Array<LegendEntry> {
+        guard ring.piece.startsWith("map:") return [{ symbol: "", kind: TileKind:::Wall, piece: ring.piece, color: ring.color }];
+        return when ring.piece {
+            "map:wall" -> BattleBackdrops:::EntriesOf(map, ["wall"]),
+            "map:light" -> BattleBackdrops:::EntriesOf(map, BattleBackdrops:::LightPieces()),
+            default -> BattleBackdrops:::EntriesOf(map, BattleBackdrops:::SceneryOf(map, 3))
+        };
     }
 }

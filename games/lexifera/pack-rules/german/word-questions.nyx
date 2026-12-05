@@ -8,8 +8,8 @@ RandomNumbers :: import RandomNumbers;
 // the German pack's lexicon (content/packs/german/lexicon/). Nothing here is stored per word: the same few shapes are
 // filled in from the word's kind, gloss, article, plural, verb forms and comparison.
 //
-// Tier 1 asks what the word means, both ways. Tier 2 asks a noun's plural, a verb's Perfekt participle and an
-// adjective's comparative. Tier 3 asks a noun's accusative and dative article, a verb's helper (haben or sein) and an
+// Tier 1 asks what the word means, both ways. Tier 2 asks a noun's plural, a verb's Perfekt participle or its Präteritum,
+// an adjective's comparative, and a grammar word in its sentence against its look-alikes. Tier 3 asks a noun's accusative and dative article, a verb's helper (haben or sein) and an
 // adjective's superlative. Wrong choices come from other words of the same kind. Every question offers CHOICES choices,
 // one of them right.
 WordQuestions :: namespace {
@@ -41,6 +41,12 @@ WordQuestions :: namespace {
             };
             if question := second {
                 questions.add(Mixed(question, random));
+            }
+            if past := Praeteritum(word, random) {
+                questions.add(past);
+            }
+            if lookAlike := LookAlike(word, random) {
+                questions.add(lookAlike);
             }
         }
         if opened >= 3 {
@@ -204,6 +210,88 @@ WordQuestions :: namespace {
             tier: 2,
             kind: "perfekt"
         };
+    }
+
+    // A grammar word in its example sentence, the wrong choices its `confusables`: look-alikes chosen because they do
+    // NOT fit that sentence ("___ ich klein war" offers Als, Wenn, Wann and Ob). Harder than the tier-1 sentence
+    // question, whose wrong choices are any other words. Null for a word without look-alikes.
+    LookAlike :: (word: Json:::Value, random~ RandomNumbers) -> MoveQuestion? {
+        guard example := Json:::get(word, "example") return null;
+        gap := JsonRead:::Text(example, "gap", "");
+        blanked := JsonRead:::Text(example, "blanked", "");
+        english := JsonRead:::Text(example, "en", "");
+        guard gap != "" && blanked != "" return null;
+        options~ Array<string> = [gap];
+        for other in JsonRead:::TextList(word, "confusables") {
+            if other != "" && options.length() < CHOICES && !options.contains(other) {
+                options.add(other);
+            }
+        }
+        guard options.length() > 1 return null;
+        return Mixed({
+            prompt: blanked,
+            detail: english,
+            choices: options,
+            why: `${JsonRead:::Text(example, "de", "")} (${english})`,
+            tier: 2,
+            kind: "look-alike"
+        }, random);
+    }
+
+    PAST_SUBJECTS :: ["ich", "du", "er", "wir", "ihr", "sie"];
+    PAST_SHOWN :: ["ich", "du", "er", "wir", "ihr", "sie (they)"];
+
+    // "wir ___ (gehen)": the verb's Präteritum for a random subject. The wrong choices are the present form for that
+    // subject, the -te form a weak verb would have (gehten), and the Präteritum of other subjects. Null for a word
+    // without a `praeteritum` table.
+    Praeteritum :: (word: Json:::Value, random~ RandomNumbers) -> MoveQuestion? {
+        guard past := Json:::get(word, "praeteritum") return null;
+        guard present := Json:::get(word, "forms") return null;
+        infinitive := JsonRead:::Text(word, "infinitive", "");
+        subjectIndex := random.Below(PAST_SUBJECTS.length());
+        subject := PAST_SUBJECTS[subjectIndex];
+        answer := JsonRead:::Text(past, subject, "");
+        guard infinitive != "" && answer != "" return null;
+        options~ Array<string> = [answer];
+        for candidate in [WeakGuess(word, subject), JsonRead:::Text(present, subject, "")] {
+            if candidate != "" && options.length() < CHOICES && !options.contains(candidate) {
+                options.add(candidate);
+            }
+        }
+        for other in random.Shuffled(PAST_SUBJECTS) {
+            candidate := JsonRead:::Text(past, other, "");
+            if candidate != "" && options.length() < CHOICES && !options.contains(candidate) {
+                options.add(candidate);
+            }
+        }
+        guard options.length() > 1 return null;
+        return Mixed({
+            prompt: `${PAST_SHOWN[subjectIndex]} ${GAP} (${infinitive})`,
+            detail: `${JsonRead:::Text(word, "english", "")}, in the Präteritum`,
+            choices: options,
+            why: `${infinitive}: ich ${JsonRead:::Text(past, "ich", "")}, du ${JsonRead:::Text(past, "du", "")}, wir ${JsonRead:::Text(past, "wir", "")}.`,
+            tier: 2,
+            kind: "praeteritum"
+        }, random);
+    }
+
+    // The Präteritum as if the verb were weak: stem + te and the subject's ending, the separable prefix kept at the end.
+    // For a strong verb it is the tempting mistake (kommte); for a weak one it is the answer and isn't offered twice.
+    WeakGuess :: (word: Json:::Value, subject: string) -> string {
+        infinitive := JsonRead:::Text(word, "infinitive", "");
+        prefix := JsonRead:::Text(word, "separablePrefix", "");
+        guard infinitive != "" && infinitive.indexOf(" ", 0) < 0 return "";
+        base := prefix != "" && infinitive.startsWith(prefix) ? infinitive.substring(prefix.length(), infinitive.length() - prefix.length()) : infinitive;
+        stem := base.endsWith("en") ? base.substring(0, base.length() - 2) : base.substring(0, base.length() - 1);
+        core := stem.endsWith("t") || stem.endsWith("d") ? `${stem}ete` : `${stem}te`;
+        form := when subject {
+            "du" -> `${core}st`,
+            "wir" -> `${core}n`,
+            "ihr" -> `${core}t`,
+            "sie" -> `${core}n`,
+            default -> core
+        };
+        return prefix == "" ? form : `${form} ${prefix}`;
     }
 
     Helper :: (word: Json:::Value) -> MoveQuestion? {
