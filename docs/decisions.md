@@ -4481,7 +4481,74 @@ of clothing, and 34 menu, map and key drawings. Task `every-bag-item-has-its-own
 **Why:** every net, food and scroll looked the same as the others in its pocket. Not reviewed by Dean: the map's mark
 sizes, the pin's place, and key caps mixing drawings with boxed names.
 
-## D-427: Lexicon words get example sentences, most common first, asked with a gap
+## D-424: A job can need solving: questions about its reading, or someone to find
+
+Dean (2026-12-05) wants the late game to lead by reading, not markers, and quests that are more than a stack of words:
+mysteries, a timetable, a reporter, letters. Story `job-tasks-a-reading-and-questions-a-job-must-be-solved-with-d-424`,
+story `spur-jobs-a-reading-points-to-someone-in-the-world-who-solves-the-job`.
+
+- `Job` gets `kind` (shown on the board as `kind: title`), `reading` (pages read with Read it), `tasks` (`JobTask`: a
+  prompt, choices, the answer, why, and the job words a right answer lands) and `solvedInWorld`.
+- A job with tasks or `solvedInWorld` needs solving, kept as `job:solved:<id>`. It pays only once solved.
+- Its practice asks the tasks first, their choices mixed, then its words. Every task answered right in one practice sets
+  the flag; a right task lands each of its words.
+- A `solvedInWorld` job is solved by a dialog that sets the flag: the reading names a person and a place in German, and
+  talking to them there solves it. Nothing on the map points to them.
+- The content check wants a reading on a job that needs solving, tasks with a prompt, two choices or more, an answer in
+  range and only the job's own words, and a dialog that sets the flag of every `solvedInWorld` job.
+
+**Why:** the reading is the puzzle, so understanding German is what moves the quest on. Not reviewed by Dean: that a
+practice with one wrong task must be played again whole.
+
+## D-425: Lexicon words master at 5 landings, and a setting turns it
+
+Dean (2026-12-05, decision card) chose 5 landings for a lexicon word (learnset words stay at 8), and asked for a
+setting to turn it up or down. Story `lexicon-words-master-at-5-landings-with-a-setting-dean-2026-12-05`.
+
+- `Growth:::LEXICON_MASTERY` is 5. A lexicon word reaches level 2 at two fifths of it and level 3 at it.
+- The pause list gets a Mastery line (before Save): Enter cycles 3, 4, 5, 6, 8 and 10. It is kept in the save's
+  settings as `masteryLandings`, and every monster's lexicon words follow it at once.
+- Learnset words keep their 8 landings and are not touched by the setting.
+
+**Why:** about 10,500 lexicon words at 8 landings was more than a player can finish; at 5, with jobs counting double, the
+whole lexicon is in reach. Not reviewed by Dean: the choices offered and the line's place in the pause list.
+
+## D-426: Keepsakes have their own bag pocket
+
+Late jobs give unique things to keep: a return ticket, a postcard, a press card. An item of kind `keepsake` goes in a
+Keepsakes pocket of the bag and can't be used ("A keepsake: yours to keep"). Gastheim's board (region 9) gives the first
+three, beside two pieces of clothing (a white chef's apron and a blue conductor's cap).
+
+**Why:** rewards should be unique and worth looking at again, not more coins. Not reviewed by Dean.
+
+## D-427: Grammar that came too late is taught in regions 4 to 6
+
+The 2026-12-05 audit of the German pack found grammar a usual course teaches by B1 arriving late or never: the full
+Präteritum only in Sternheim's museum, indirect questions only in Sternheim, temporal clauses with no lesson, zu +
+infinitive only as um ... zu, the order of time, manner and place only in region 10, and no n-Deklination. Dean asked
+(2026-12-05) for the gaps to be fixed. Story `lessons-for-the-late-grammar-in-regions-4-to-6`.
+
+- Region 4 (A2.2), Möwenhafen's school: Herr Ordnung's lesson on wann – warum – wie – wo, and Schüler Paul's six
+  sentences to build in that order. Explained in English, as region 4's lessons are.
+- Region 5 (B1.1), Weisenburg's school: Herr Damals (regular, irregular, mixed and modal Präteritum forms), Herr Versuch
+  (zu + infinitive after verbs and phrases, where it is left out, and separable verbs) and Frau Kunde (the
+  n-Deklination, with Herr → Herrn and Name → Namens). In the library, Märchenerzähler Jakob's fairy tale in six
+  Präteritum sentences.
+- Region 6 (B1.2), Hammerstadt's school: Frau Sobald (als, wenn, bevor, nachdem, während, seit, bis, sobald, and wann as
+  a question word), Herr Ob (indirect questions with ob and question words) and Frau Lass (lassen in its meanings, and
+  werden as a verb of its own). In the Werkhalle, Vorarbeiterin Greta's five sentences with temporal clauses.
+- Every lesson has twelve gap-fill questions with four written choices and a grammar tag of its own, so the choice
+  padder adds nothing to them. German with English in brackets, as in regions 5 and 6.
+- New people stand on the free side spots of the existing rooms; no map is redrawn and no id changes, so old saves load.
+  Sternheim's Präteritum and indirect-question lessons stay as later reviews.
+- Written by `german_grammar_gaps.py` in the project files' `collector/tools`, hooked into `german_maps.all_maps` after
+  `german_density`.
+
+**Why:** these are A2 and B1 topics, and the late regions' German leans on them (every story and newspaper is in the
+Präteritum). Not reviewed by Dean: which region each topic sits in, the teachers' names, and leaving Präteritum forms off
+lexicon verbs, which would need a new pack field (left on the feature).
+
+## D-428: Lexicon words get example sentences, most common first, asked with a gap
 
 Dean (2026-12-05) asked to fix the gaps the German content audit found; only about 40 of the 10,562 lexicon words had an
 example. Feature `example-sentences-for-the-most-common-lexicon-words`, stories
