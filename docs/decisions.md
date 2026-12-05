@@ -4480,3 +4480,34 @@ of clothing, and 34 menu, map and key drawings. Task `every-bag-item-has-its-own
 
 **Why:** every net, food and scroll looked the same as the others in its pocket. Not reviewed by Dean: the map's mark
 sizes, the pin's place, and key caps mixing drawings with boxed names.
+
+## D-427: Lexicon words get example sentences, most common first, asked with a gap
+
+Dean (2026-12-05) asked to fix the gaps the German content audit found; only about 40 of the 10,562 lexicon words had an
+example. Feature `example-sentences-for-the-most-common-lexicon-words`, stories
+`example-sentences-reach-every-place-a-word-is-shown-or-asked` and `examples-for-the-most-common-words-ranks-1-to-1-500`.
+
+- Examples are written by hand in the generator's `lexicon/examples/band-NN.txt` (project files `collector/tools`),
+  one line per word: `id | German with the word's form in [brackets] = English`. They sit beside the topic files, so
+  threads adding words don't touch them. `german_lexicon.load()` merges them, so a full regeneration keeps them, and
+  `apply_lexicon_examples.py` writes them into the pack's lexicon files in place.
+- Words are taken in frequency order: the rank of the headword's most common single-word form (noun, plural, infinitive,
+  an unseparated verb's present forms, participle, adjective) in the hermitdave `de_50k` subtitle list
+  (`lexifera-examples/tools/rank_lexicon.py`). Band 1 is ranks 1 to 1,500 (607 words), band 2 1,501 to 3,000 (611),
+  band 3 3,001 to 5,000 (876). The 2026-12-05 frequency list's lemma ranks were not used: its lemmatiser folded
+  common forms into rare words (war into Ware, an into anhaben).
+- A sentence uses the word in the sense the lexicon glosses, at the band's level (band 1 A1 to A2), in a typical
+  context, with cases varied. `german_lexicon_examples.py` refuses an unknown or repeated id, a gap that isn't a form
+  of the word, a determiner that can't go with the noun's gender in any case, and a missing full stop. Verb forms it
+  can't derive (Präteritum, some imperatives) go in `checked-by-hand.list` after a look.
+- The example gets `gap` and `blanked`. `WordQuestions:::InSentence` asks the blanked sentence under its English, with
+  three other words' gaps of the same kind as wrong choices (capitalised to match when the gap starts the sentence), as
+  kind `example`, so it waits for the "words in sentences" introduction like the hand-written words' example questions.
+  The opponent's sentence-meaning defence already read `example`.
+- The word chooser shows the picked word's example above the list, the words book already showed it, and the vault
+  adds "In a sentence: ..." after a word is recalled or missed.
+
+**Why:** a word met only on its own is hard to keep; seeing it in a sentence, and having to pick it by meaning from a
+sentence, ties it to use. Not reviewed by Dean: the sentences themselves (a sample is in the PR), the frequency bands,
+and the wrong choices coming from other words' gaps, which don't always fit the sentence's grammar.
+
