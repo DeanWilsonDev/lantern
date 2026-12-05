@@ -5137,8 +5137,9 @@ is still open.
   order. A sign's new `dialogId` makes a tile usable (its `text` is then the hint), and the shelf's dialog runs the new
   `keepsakes` effect, which tells each keepsake owned on a page of its own.
 - **Resting restores Fassung.** The bed's dialog runs the new `rest` effect: `LexiferaGame.RestoreFassung`, then home
-  is where the player wakes after a lost fight. Fassung is the Schatten's health and doesn't exist yet, so today
-  `RestoreFassung` heals the team; it is the one seam the Schatten work changes.
+  is where the player wakes after a lost fight. Fassung is the Schatten's health (the pack's `healthName`, D-445), so
+  `RestoreFassung` heals the party, which in the German pack is the self alone; it is the one seam a later Fassung of
+  its own changes.
 - `LEXIFERA_COINS` gives coins for tests and screenshots.
 
 **Why:** the home makes the move real, and keepsakes from the whole journey give it a reason to come back to. Not
@@ -5307,6 +5308,52 @@ leads to. Only `quests-design.md` said otherwise, and it now says this. Feature 
 
 **Why:** every piece of content already agrees on Hilde, including regions 5 to 8; changing the doc is the smallest fix.
 
+## D-470: Sonder's week: day parts, weekdays and schedules
+
+Slice P3's core, with no game changes (the game's part waits for the save versions reserved before it). Story
+`p3-day-parts-and-schedules`, taking its question's recommendation provisionally: day parts advanced by activities,
+with weekdays; real days keep driving reviews.
+
+- **One counter.** The world's `dayPart` goes up by one per part of the day; the part, day and weekday are read off it
+  through `SonderCalendar` (four parts and seven weekdays by default, named by the game). `AdvanceDayParts` moves several
+  at once and `AdvanceTo` moves to the next morning (or any part), never zero.
+- **A week of tasks.** A `ScheduledTask` covers some weekdays and some parts of the day (empty lists mean all) and says
+  where (an area and a spot), what (`activityTag`) and how much it matters (`urgency` and `importance`, the design's two
+  axes). The first task covering a part of the week wins; no task means home. With the scheduler off everyone is home.
+- **Who is where is worked out once per person.** For every part of the week, `whereabouts` lists who is in each area,
+  so a new part of the day reads one list instead of walking schedules; a changed schedule redoes only that person
+  (`ScheduleChanged(id)`). The active people are whoever is in the player's area now, not whoever lives there.
+- **Interruptions.** `WillStopFor` compares the interruption's priority with the task's (the larger of urgency and
+  importance), the task's weighed by `0.5 + stabilityNeed`; a social interruption is weighed by
+  `0.5 + relationshipPriority` and by `1 + affinity` towards the one asking. Someone at home always stops, and nothing
+  holds against priority 1.
+- **Timing.** The budget test gives all 300 people a week (a third of them in classes, see D-471). On the four-core
+  cloud machine: a part of the day 1.9 ms (budget 4), arriving after a week 3.0 ms (6), 100 events 9.0 ms (16), one
+  schedule changing 0.7 ms (budget 2), everyone's week worked out from nothing 99 ms (budget 200; once, as a game
+  starts, and Lexifera's cast is tens of people, not hundreds).
+
+**Why:** schedules are what make people feel like they have lives, and reading them from a table keeps a part of the
+day as cheap as before. Not reviewed by Dean: the interruption weights and the default calendar names.
+
+## D-471: People learn languages on their own, and the first real conversation is marked
+
+Slice P4's core, with no game changes (the classmates and the classes the player attends come with the schools feature
+and P2). Story `p4-classmates-who-learn-alongside-you`. From Dean's Tokyo example: classmates who share only the
+language being learned can only get as close as the weaker speaker allows, and you may have to wait for them.
+
+- **Growth from classes.** A `ScheduledTask` can `teach` a language; each part of the week it covers is a session.
+  A person's `LanguageGrowth` raises that language one step every `sessionsPerStep` sessions, up to `cap`, keeping the
+  sessions left over. It happens whatever the player does.
+- **Caught up like everything else.** Sessions are counted when a person is caught up: whole weeks at once from where
+  their week was placed, then the leftover parts one by one, so a classmate followed every part of the day and one
+  caught up after weeks away end at the same level. `LanguagesNow` reads someone's languages caught up; `Fire` and
+  `EligibleKinds` catch both people up before comparing their languages.
+- **The first real conversation.** An edge records `firstRealConversationDayPart`, once: the first conversation at
+  intensity 0.5 or more when the shared level opens the world's `realConversationTier` (the second tier by default,
+  past small talk).
+
+**Why:** everyone having their own progress is what makes waiting for a classmate, and the first proper talk with
+them, a moment. Not reviewed by Dean: sessions per step, the intensity for a real conversation, and which tier counts.
 ## D-468: A self's form comes from how the player played
 
 A self has no evolution line. Its form (`game/self-form.nyx`) is worked out from play whenever the collection or the
