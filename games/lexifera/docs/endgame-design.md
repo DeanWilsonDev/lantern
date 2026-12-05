@@ -196,6 +196,11 @@ means" (four plain-German meanings). Wortbildung uses the existing kinds plus "w
 
 ### How field content is authored
 
+**As built (D-452):** the lists live in the project files' `collector/tools/lexicon/fields/<field>.txt` and
+`german_field_lexicons.py` writes them as `FieldLexicon` files in `content/packs/german/fields/` (the contract is in
+`content-contract.md`). Since 2026-12-05 people, close friends, a partner and archetypes teach them, not legendaries or
+mythics. The plan below is how it was first designed.
+
 The same way as every lexicon word, by hand (Dean's licence rule: word lists are reference only):
 
 - One file per field in the project files' `lexifera/tools/lexicon/fach/<field>.txt`, in the lexicon's line format,

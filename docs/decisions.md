@@ -4861,6 +4861,84 @@ a man, and both ("Liebe Freundin, lieber Freund") to a save from before the agen
 always said. Every pen pal's second letter opens this way.
 
 **Why:** the greeting is the first place German marks who the reader is, and it is a small, true lesson in itself.
+## D-452: Field lexicons are pack data the endgame's teachers will read
+
+Dean settled the endgame on 2026-12-05: specialist fields come from people through Sonder, the taboo fields from close
+friends and a romantic partner, and idioms and proverbs from archetypes in the vault's depths. Their word lists can be
+written before any of that is built. Stories `field-lexicons-that-never-repeat-a-lexicon-word` and
+`idiom-proverb-and-word-building-content-with-phrase-questions`.
+
+- **A new content type, `FieldLexicon`**, one file per field in `content/packs/german/fields/`. Its words are written
+  like lexicon words (gender, plural, present, Perfekt and Präteritum forms, comparison, an example sentence with its
+  gap), but they are not actions or pool words, so nothing collects or asks them until a person or an archetype teaches
+  them. The file says who teaches it (`teacher`: `person`, `close-friend`, `romantic-partner` or `archetype`) and
+  suggests who (`teachers`). The contract is in `games/lexifera/docs/content-contract.md`.
+- **The everyday fields**, all `person`: Erste Hilfe (Ida, the trainee nurse), Behörden und Amt (a Bürgeramt clerk or
+  Lena), Musiklehre (Pjotr or Geigerin Johanna), Erdgeschichte (a Silberstollen miner), Umwelt und Klima (the
+  Seenplatte research station), Licht und Farbe (Astronomin Vesper or a painter) and Chemie und Periodensystem (a
+  chemistry teacher), 426 words in bands 4 and 5, every one with an example. Chemie and the Periodensystem are one field,
+  since a chemistry teacher teaches both.
+- **No field word repeats the lexicon.** `german_field_lexicons.py` in the project files' `collector/tools` reads the
+  hand-written lists in `lexicon/fields/*.txt`, refuses any headword that is already a lexicon word, a pack action or in
+  another field, checks every example with the lexicon examples' checker, and writes the Calamus files. Many words from
+  the 2026-12-04 coverage count turned out to be in the lexicon now (Notarzt, Verbandskasten, Finanzamt, Mineral,
+  Klimawandel, Teleskop, Kupfer and more), so the lists hold only the holes.
+
+**Why:** the words are the slow part of every field, and writing them now lets E2 and E4 of the Schatten and Sonder plan
+use them as soon as people and archetypes can teach. Not reviewed by Dean: the field names, which words each field holds,
+the teacher suggestions, and the German of the example sentences.
+
+## D-445: The German pack plays one self, der Schatten
+
+Slice S1 of `games/lexifera/docs/technical-plan-schatten-and-sonder.md`. Story
+`s1-a-party-of-one-the-schatten-replaces-the-starter`.
+
+- **A pack can name a self** (`selfDefinitionId`) and how many travel with the player (`partySize`, default 6). The German
+  pack names `schatten` and a party of one, and starts every new game with it (`startingCollection`). The example pack is
+  still a collector on the same code.
+- **The Schatten is an ordinary owned instance** of a `schatten` definition: base numbers 60 / 6 / 6 (between a stage-1
+  and a stage-2 monster, with more health because it fights alone), type "Schatten" (no type chart entry, so every word
+  hits it normally), the "ghost" body in dark violet as a stand-in, and the four first words of the old starters
+  (Apfel, Hund, Baum, essen) at level 1 so the first practice has words to use.
+- **Frau Linde's lab explains it** instead of handing out one of three starters: the three starters and their dialogs are
+  gone, her talk introduces "Words are moves" and starts the practice, and the village gate asks for that talk
+  (`met-linde`) instead of a partner monster. The words-are-moves and choose-four-words introductions speak of the
+  Schatten.
+- **Health is called Fassung** (pack `healthName`) on the health cards, the battle lines, the team page and the bag.
+  Losing is the old wake-up at the last heal point, with the pack's `loseLine`: the Schatten loses its Fassung and falls
+  silent. No coins are lost.
+- **No Team in the battle menu** when nobody can be switched to, and no catch items in a self pack's battle bag.
+- **Saves are format 9 and nothing older loads**: an older save starts a new game (Dean, 2026-12-05). The test of the
+  wardrobe's migration of format 7 saves became the test that a format 8 save starts a new game.
+- The compendium leaves the self out, and the HUD's team chip and the pause list show "Schatten Lv 5".
+- Content comes from `collector/tools/german_schatten.py` in the project files, run after `german_english_road.py` by
+  `generate_german_pack.py`; it reads the teacher's name from the files, so it works before or after the English road.
+
+**Why:** Dean's item 4 of the story plan (2026-12-05): one Schatten replaces the party, health becomes Fassung, no
+catching, no save migration. Provisional, not reviewed by Dean: the Schatten's numbers, type and stand-in look, its four
+first words, the lab's lines, keeping the example pack a collector (plan question 1), a neutral defence type
+(question 3) and the losing line (question 5).
+
+## D-446: A self picks up a word from each opponent it beats
+
+Without catching, the 427 words that only monster learnsets taught (Apfel, laufen, Baum, most of the A1 core) had no way
+to reach the player. A self that beats an opponent now picks up the first word of the opponent's learnset, up to the
+opponent's level, that it doesn't know yet ("Schatten picked up a word from Hoppelhas: springen!"), with the move check's
+lesson for it. The words are kept on the instance (`learnedActionIds`, saved) and count wherever learned words count:
+the team page, the word chooser and the gates' `Knows`. One word an opponent, so wandering and fighting different
+Leerstellen is what grows the vocabulary, as catching different monsters did.
+
+**Why:** keeps every word in the pack reachable and the region gates' word counts fair the moment catching stops.
+Provisional, not reviewed by Dean: one word per opponent, and the first one in learnset order.
+
+## D-447: A self's band grows with its level until topic ranks take over
+
+A monster's lexicon band was one step per ten levels plus one per evolution stage. A self never evolves, so its band is
+one step per seven levels (`Growth:::SELF_BAND_LEVELS`), about as fast, and covers the collected words of every topic. A
+word scroll read by the Schatten collects one word from each topic in turn, the least collected topic first.
+
+**Why:** a stand-in so S1 plays fairly; slice S2 replaces it with a band per topic from the topic ranks (Dean,
+2026-12-05: ranks decide how hard the words of a topic can be).
 
 ## D-448: Three language schools, chosen by letter after the pen-pal agency
 
@@ -4898,4 +4976,3 @@ last bracketed English gloss once one badge is won (provisional: region 1 stays 
 Akademie keeps a word's tip until word level 4 instead of 2; the Volkshochschule's allies assist at 150% and its classes
 are in the evening, for when allies and day parts exist. The experience and tip effects are wired into battles after the
 Schatten's first slice lands, agreed with that thread, so the two don't edit the battle rules at once.
-

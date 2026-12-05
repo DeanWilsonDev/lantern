@@ -44,6 +44,7 @@ content/
     definitions/<id>.calamus  @type Definition
     actions/<id>.calamus      @type Action
     lexicon/<name>.calamus    @type Lexicon: many actions in one file
+    fields/<id>.calamus       @type FieldLexicon: a field's words, taught later by a person or an archetype (read by nothing yet)
     items/<id>.calamus        @type Item
     areas/<id>.calamus        @type Area
     maps/<id>.calamus         @type TileMap
@@ -141,6 +142,29 @@ in the order the lexicon lists them, and an instance uses every collected action
 `level` is at most 1 + its level / 10 + its evolution stage - 1 (at most 5). Mastery of a pool action is the player's,
 shared by every instance that can use it. The instance's usable pool actions are kept on it (`poolActionIds`), on top of
 what its learnset teaches.
+
+### FieldLexicon
+
+A field lexicon holds the words of one field that the ordinary lexicon leaves out: a specialist field a person teaches
+through Sonder, a close friend's or a partner's words, or the idioms and proverbs an archetype teaches in the vault's
+depths. Nothing reads it yet; the endgame's people and archetypes will. Its words are not actions or pool words, so
+they are never collected or asked until something teaches them.
+
+| Field | Kind | Meaning |
+| --- | --- | --- |
+| `displayName` | text | The field's name, which is also every word's `type` ("Erste Hilfe"). |
+| `teacher` | text | Who teaches it: `person` (a specialist field), `close-friend`, `romantic-partner` or `archetype`. |
+| `teachers` | text | Who could teach it, a suggestion until the people are settled. |
+| `about` | text | One line on what the field covers. |
+| `words` | list | Words written like a lexicon's, each with an `example`. |
+
+On top of a lexicon word's fields, a field word can carry:
+
+- `register`: how a close friend's or a partner's word sounds: `clinical`, `neutral`, `casual`, `rude` or `offensive`.
+- `phrase`: for an idiom or a proverb, the `gap` a complete-the-phrase question blanks and the phrase `blanked`.
+- `literal` (its word-for-word English) and `meaning` (what it means, in plain German), for an idiom or a proverb.
+
+No field word is a headword of the lexicon, the pack's actions or another field; the generator refuses one that is.
 
 ### WordForms
 
