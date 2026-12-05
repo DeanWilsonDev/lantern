@@ -59,6 +59,10 @@ Then, from the Lantern checkout, with Docker Desktop running and `gh` signed in:
 mist run deck
 ```
 
+If `ssh-copy-id` fails with "Undefined error: 0", macOS blocked the connection: turn on your terminal app in System
+Settings, Privacy & Security, Local Network, and reopen it. If `steamdeck.local` doesn't resolve, use the Deck's IP
+address (`ip -4 addr` in Konsole on the Deck) in place of the name.
+
 The Deck has to be awake and on the same network. Settings: `LANTERN_DECK_HOST` (default `deck@steamdeck.local`; use
 the Deck's IP address if the name doesn't resolve), `LANTERN_DECK_GAMES_DIRECTORY` (default `Games`, under the Deck's
 home), `LANTERN_DECK_SKIP_BUILD=1` (send the last build again) and `LANTERN_GITHUB_TOKEN` (default `gh auth token`).

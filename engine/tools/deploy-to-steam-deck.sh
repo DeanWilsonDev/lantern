@@ -35,5 +35,5 @@ fi
 [[ -f "$bundle_archive" ]] || { echo "deck: no bundle at $bundle_archive" >&2; exit 1; }
 
 echo "deck: sending $(du -h "$bundle_archive" | cut -f1) to $deck_host:~/$deck_games_directory"
-ssh "$deck_host" "mkdir -p ~/$deck_games_directory && rm -rf ~/.cache/lantern && tar -xzf - -C ~/$deck_games_directory" < "$bundle_archive"
+ssh "$deck_host" "mkdir -p \"\$HOME/$deck_games_directory\" && rm -rf \"\$HOME/.cache/lantern\" && tar -xzf - -C \"\$HOME/$deck_games_directory\"" < "$bundle_archive"
 echo "deck: done; start Collector from the Steam library (saves are kept)"
