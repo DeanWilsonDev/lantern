@@ -1,0 +1,136 @@
+ContentLibrary :: import ContentLibrary;
+FieldTeaching :: import FieldTeaching;
+JsonRead :: import JsonRead;
+Json :: import standard:::Json;
+Progress :: import Progress;
+Relationships :: import Relationships;
+
+// What one person says about the field they teach, for the field guide's People page and the tests.
+//
+// - `fieldName` is the field's name ("Erste Hilfe"), `taught` how many of its words the player has from anyone, and
+//   `total` how many it has.
+// - `holdsBack` says in plain words why they don't offer a lesson yet, or "" when they would.
+FieldTeachingStanding :: data {
+    fieldName: string = "";
+    taught: i32 = 0;
+    total: i32 = 0;
+    holdsBack: string = "";
+}
+
+// Specialist fields taught by people (the plan's E2): a person with `teaches` (contract/field-teaching.nyx) offers a
+// lesson at the end of a conversation once three things hold:
+//
+// 1. The German the two share has reached the field's conversation tier (game/relationships.nyx's Tiers): a field
+//    taught in "everyday life" German needs the player's German at B1, five badges.
+// 2. They know each other a little (familiarity) and like the player (affinity), as Sonder keeps them.
+// 3. The conversation counted: one a visit to an area, so a lesson follows a real talk and can't be farmed by talking
+//    over and over in one place.
+//
+// A lesson shows each new word on a page of its own (the word, its English, and its example sentence), and the words
+// are collected with the source "person:<personId>". They join no topic's pool, so the Schatten doesn't fight with
+// them; they are practised and reviewed in the memory vault like every other collected word.
+FieldLessons :: class {
+public:
+    static MINIMUM_FAMILIARITY :: 0.2f;
+    static MINIMUM_AFFINITY :: 0.15f;
+    static SOURCE_PREFIX :: "person:";
+    static DEFAULT_OFFER :: "Soll ich dir ein paar Wörter aus meinem Fach zeigen?";
+
+    // What `personId` teaches, or null when they teach nothing.
+    static TeachingOf :: (personId: string, library: ContentLibrary) -> FieldTeaching? {
+        found := library.FindSchoolPerson(personId);
+        guard person := found return null;
+        guard person.teaches.field != "" return null;
+        return person.teaches;
+    }
+
+    // The field's name, as the field lexicon calls it.
+    static FieldName :: (teaching: FieldTeaching, library: ContentLibrary) -> string {
+        guard value := library.Raw(ContentLibrary:::FIELD_LEXICON_TYPE, teaching.field) return teaching.field;
+        return JsonRead:::Text(value, "displayName", teaching.field);
+    }
+
+    // The next words of the field the player doesn't have yet, as many as a lesson gives, in the field's order.
+    static NextWords :: (teaching: FieldTeaching, progress: Progress, library: ContentLibrary) -> Array<string> {
+        next~ Array<string> = [];
+        for wordId in library.FieldWordIds(teaching.field) {
+            guard next.length() < teaching.wordsPerLesson break;
+            if !progress.HasCollected(wordId) {
+                next.add(wordId);
+            }
+        }
+        return next;
+    }
+
+    // Why `personId` doesn't offer a lesson now, in plain words, or "" when they would.
+    static HoldsBack :: (personId: string, teaching: FieldTeaching, relationships~ Relationships, progress: Progress, library: ContentLibrary) -> string {
+        guard NextWords(teaching, progress, library).length() > 0 return "They have taught you everything they know of it.";
+        tiers := Relationships:::Tiers();
+        tierIndex := teaching.tier - 1;
+        guard tierIndex >= 0 && tierIndex < tiers.length() return "";
+        tier := tiers[tierIndex];
+        guard relationships.world.SharedLevelWithPlayer(personId) >= tier.minimumSharedLevel return `They would teach it once you can talk about ${tier.name} together.`;
+        found := relationships.world.EdgeBetween(personId, Relationships:::PLAYER);
+        guard edge := found return "They would teach it once you know each other a little.";
+        guard edge.familiarity >= MINIMUM_FAMILIARITY return "They would teach it once you know each other a little.";
+        guard edge.affinity >= MINIMUM_AFFINITY return "They would teach it once they like you.";
+        return "";
+    }
+
+    // How `personId`'s teaching stands, or null when they teach nothing.
+    static Standing :: (personId: string, relationships~ Relationships, progress: Progress, library: ContentLibrary) -> FieldTeachingStanding? {
+        found := TeachingOf(personId, library);
+        guard teaching := found return null;
+        wordIds := library.FieldWordIds(teaching.field);
+        taught~ i32 = 0;
+        for wordId in wordIds {
+            if progress.HasCollected(wordId) {
+                taught++;
+            }
+        }
+        return FieldTeachingStanding {
+            fieldName: FieldName(teaching, library),
+            taught: taught,
+            total: wordIds.length(),
+            holdsBack: HoldsBack(personId, teaching, relationships, progress, library)
+        };
+    }
+
+    // The line a lesson is offered with.
+    static Offer :: (teaching: FieldTeaching, library: ContentLibrary) -> string {
+        guard teaching.offer == "" return teaching.offer;
+        return `${DEFAULT_OFFER} (${FieldName(teaching, library)})`;
+    }
+
+    // One page a word: "der Rettungsdienst: the ambulance service", then its example sentence and what it means.
+    static Pages :: (wordIds: Array<string>, library: ContentLibrary) -> Array<string> {
+        pages~ Array<string> = [];
+        for wordId in wordIds {
+            guard word := library.Raw("Action", wordId) continue;
+            displayName := JsonRead:::Text(word, "displayName", wordId);
+            article := JsonRead:::Text(word, "article", "");
+            written := JsonRead:::Text(word, "kind", "") == "noun" && article != "" ? `${article} ${displayName}` : displayName;
+            page~ string = `${written}: ${JsonRead:::Text(word, "english", "")}`;
+            if example := Json:::get(word, "example") {
+                sentence := JsonRead:::Text(example, "de", "");
+                meaning := JsonRead:::Text(example, "en", "");
+                if sentence != "" {
+                    page = meaning != "" ? `${page}. ${sentence} (${meaning})` : `${page}. ${sentence}`;
+                }
+            }
+            pages.add(page);
+        }
+        return pages;
+    }
+
+    // Collects `wordIds` as taught by `personId`. Returns how many were new.
+    static Collect :: (personId: string, wordIds: Array<string>, progress~ Progress) -> i32 {
+        collected~ i32 = 0;
+        for wordId in wordIds {
+            if progress.Collect(wordId, `${SOURCE_PREFIX}${personId}`) {
+                collected++;
+            }
+        }
+        return collected;
+    }
+}

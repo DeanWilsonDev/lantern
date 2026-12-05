@@ -32,8 +32,10 @@ WordColours :: import WordColours;
 //
 // A conversation (a dialog with `talkWith`) changes how that person feels about the player (game/relationships.nyx).
 // After the last page they ask their `reply` question, with its choices: the player picks one, checked like a move, and
-// understanding brings them closer than a wrong answer does. Without a reply, the talk is small talk. Then, when the
-// player carries the `gift` they would like, the dialog offers it by its German name.
+// understanding brings them closer than a wrong answer does. Without a reply, the talk is small talk. Someone who
+// teaches a specialist field (game/field-lessons.nyx) then offers a lesson once they are close enough: taking it shows
+// one page a new word, and the words join the player's collection. Then, when the player carries the `gift` they would
+// like, the dialog offers it by its German name.
 //
 // Each word of a page is coloured by how well the player's monsters know it (game/word-colours.nyx), worked out once
 // when the page opens; then its words count as seen.
@@ -50,8 +52,11 @@ public:
     question~ string = "";
     yesLabel~ string = "";
     asking~ bool = false;
-    // "" while the pages show, "reply" while the person's question waits for an answer, "gift" while the gift is offered.
+    // "" while the pages show, "reply" while the person's question waits for an answer, "lesson" while a lesson is
+    // offered, "lessonPages" while its words show, "gift" while the gift is offered.
     stage~ string = "";
+    // The line the person offers a lesson with, while it waits for an answer.
+    lessonOffer~ string = "";
 
     DialogMode~: (owner~ LexiferaGame, shown: Dialog, extraLines: Array<string>, extraEffects: Array<DialogEffect>) {
         game = owner;
@@ -108,6 +113,19 @@ public:
             }
             return;
         }
+        if stage == "lesson" {
+            picked := game.ui.TakePick();
+            if picked == 1 || lantern:::input:::IsPressed(InputSettings:::BACK) {
+                game.ui.SetDialogChoices([]);
+                OfferGift();
+                return;
+            }
+            if picked == 0 {
+                game.ui.SetDialogChoices([]);
+                StartLesson();
+            }
+            return;
+        }
         if stage == "gift" {
             picked := game.ui.TakePick();
             if picked == 1 || lantern:::input:::IsPressed(InputSettings:::BACK) {
@@ -138,6 +156,11 @@ public:
         if lantern:::input:::IsPressed(InputSettings:::CONTINUE) {
             game.ui.CountDialogPage();
             page++;
+            if page >= pages.length() && stage == "lessonPages" {
+                stage = "";
+                OfferGift();
+                return;
+            }
             if page >= pages.length() {
                 AfterPages();
                 return;
@@ -146,8 +169,25 @@ public:
         Show();
     }
 
+    // For screenshots (main.nyx's teach showcase): skips the pages and the reply, as if the player answered right, to the
+    // lesson's offer ("offer") or the lesson's first page ("lesson").
+    Rehearse~: (upTo: string) -> void {
+        page = pages.length();
+        game.TalkWith(dialog.talkWith, Relationships:::RIGHT_REPLY);
+        AfterTalk();
+        if upTo == "lesson" && stage == "lesson" {
+            StartLesson();
+        }
+    }
+
 private:
+    // Shows the page; a question waiting for its answer keeps its own text.
     Show~: () -> void {
+        if stage == "lesson" {
+            ShowLessonOffer();
+            return;
+        }
+        guard stage == "" || stage == "lessonPages";
         game.ui.Show(Screen:::Dialog);
         game.ui.SetControls([]);
         if shownPage != page {
@@ -223,8 +263,44 @@ private:
         AfterTalk();
     }
 
-    // After the talk, the gift they would like, when the player carries one.
+    // After the talk, a lesson of their field, when they offer one, and then the gift they would like.
     AfterTalk~: () -> void {
+        stage = "";
+        lessonOffer = game.LessonOffer(dialog.talkWith);
+        if lessonOffer == "" {
+            OfferGift();
+            return;
+        }
+        stage = "lesson";
+        pageWords = WordColours:::Words(lessonOffer, game.library, knownLevels, game.progress);
+        WordColours:::MarkSeen(pageWords, game.library, game.progress);
+        ShowLessonOffer();
+    }
+
+    ShowLessonOffer~: () -> void {
+        game.ui.Show(Screen:::Dialog);
+        game.ui.SetDialog(dialog.speaker, pageWords, 1, 1);
+        options: Array<ChoiceView> = [{ index: 0, label: "Yes, please" }, { index: 1, label: "Not now" }];
+        game.ui.SetDialogChoices(options);
+    }
+
+    // The lesson's words, one a page; the dialog goes on to the gift after the last.
+    StartLesson~: () -> void {
+        game.ui.SetDialogChoices([]);
+        lessonPages := game.TeachLesson(dialog.talkWith);
+        if lessonPages.length() == 0 {
+            OfferGift();
+            return;
+        }
+        stage = "lessonPages";
+        pages = lessonPages;
+        page = 0;
+        shownPage = -1;
+        Show();
+    }
+
+    // The gift they would like, when the player carries one.
+    OfferGift~: () -> void {
         stage = "";
         if dialog.gift == "" || game.progress.ItemCount(dialog.gift) == 0 {
             AfterGift();
