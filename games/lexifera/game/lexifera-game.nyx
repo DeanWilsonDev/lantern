@@ -18,6 +18,7 @@ FollowCamera :: import FollowCamera;
 GateCheck :: import GateCheck;
 GridWalker :: import GridWalker;
 Introduction :: import Introduction;
+Item :: import Item;
 Introductions :: import Introductions;
 Growth :: import Growth;
 HudChipView :: import HudChipView;
@@ -145,6 +146,7 @@ public:
     static RUN_STEP_SECONDS :: 0.12f;
     static RIDE_STEP_SECONDS :: 0.075f;
     static BIKE_NEED :: "bike";
+    static KEEPSAKE_KIND :: "keepsake";
     static WILD_PREFIX :: "wild:";
     static TRAINER_WORDS :: 2;
     // Set in every game that started with the onboarding schedule. A save without it is from before, and opens every
@@ -319,6 +321,7 @@ public:
         scene.hiddenPieces = HiddenPieces();
         terrain.Load(map);
         scene.Build(map, progress, shapes, atmosphere);
+        scene.BuildDisplays(map, OwnedKeepsakeIds(), shapes);
         people.Build(map, progress, library, shapes);
         walker.Place(startX, startZ);
         UpdateRide();
@@ -515,6 +518,7 @@ public:
         atmosphere.Apply(map.look);
         scene.hiddenPieces = HiddenPieces();
         scene.Build(map, progress, shapes, atmosphere);
+        scene.BuildDisplays(map, OwnedKeepsakeIds(), shapes);
     }
 
     // The tiles whose scenery piece isn't drawn: those that need a skill that removes its piece, once they can be passed
@@ -788,9 +792,10 @@ public:
         }
     }
 
-    // Takes away anyone whose `hideFlag` was just set, such as a monster the player took home.
+    // Takes away anyone whose `hideFlag` was just set, such as a monster the player took home, and brings anyone whose
+    // `showFlag` was.
     RefreshPeople~: () -> void {
-        guard people.HasHiddenSince(progress);
+        guard people.HasChangedSince(map, progress);
         people.Build(map, progress, library, shapes);
     }
 
@@ -821,6 +826,50 @@ public:
     DueIntroduction :: () -> Introduction? {
         guard !vault.IsVaultArea(area.id) return null;
         return Introductions:::Due(schedule, progress, library);
+    }
+
+    // Brings the player's Fassung back to full. Fassung is der Schatten's health; until the Schatten replaces the team,
+    // it is the team's health, so this heals the team. This is the one seam the Schatten work points at Fassung.
+    RestoreFassung~: () -> void {
+        progress.HealAll(library);
+    }
+
+    // Rests at home (the dialog effect `rest`): Fassung comes back, and home is where the player wakes after losing.
+    RestAtHome~: () -> void {
+        RestoreFassung();
+        progress.healAreaId = area.id;
+        progress.healX = walker.tileX;
+        progress.healZ = walker.tileZ;
+        ShowToast("You rest at home. Your Fassung is whole again.");
+    }
+
+    // The keepsakes the player owns (items of kind "keepsake"), in the pack's order.
+    OwnedKeepsakes :: () -> Array<Item> {
+        owned~ Array<Item> = [];
+        for itemId in library.IdsOf("Item") {
+            guard progress.ItemCount(itemId) > 0 continue;
+            guard item := library.FindItem(itemId) continue;
+            if item.kind == KEEPSAKE_KIND {
+                owned.add(item);
+            }
+        }
+        return owned;
+    }
+
+    OwnedKeepsakeIds :: () -> Array<string> {
+        return OwnedKeepsakes().map((item: Item) -> item.id);
+    }
+
+    // A page for each keepsake the player owns, as the dialog effect `keepsakes` tells them.
+    KeepsakeLines :: () -> Array<string> {
+        lines~ Array<string> = [];
+        for item in OwnedKeepsakes() {
+            lines.add(item.description == "" ? item.displayName : `${item.displayName}: ${item.description}`);
+        }
+        if lines.length() == 0 {
+            lines.add("The shelf is empty. Keepsakes from your journey will stand here.");
+        }
+        return lines;
     }
 
     // Heals the whole team and remembers this spot as the place to come back to after losing a battle.

@@ -5086,3 +5086,61 @@ tests, without the answer; the Volkshochschule's allies assist at 150% and its c
 are in the evening, for when allies and day parts exist. The experience and tip effects went into the battle rules once
 the Schatten's first slice had landed, as agreed with that thread, so the two didn't edit them at once: the session
 takes both from the school when a battle begins.
+## D-455: The residence permit is three notice-board jobs, all in flags
+
+The story direction (`games/lexifera/docs/story-and-world-design.md`, "The paperwork") puts the residence permit around
+the sixth milestone (B1). Feature `the-residence-permit-and-a-home-in-sternheim`. Every word of the lexicon was already
+in a job, so the paperwork brings fifteen new Behörden words (Ausländerbehörde, Aufenthaltstitel, Bürgeramt, Passfoto,
+Reisepass, Wartenummer, Sachbearbeiterin, Familienstand, Meldeadresse, stempeln, Bescheid, bewilligen,
+Meldebescheinigung, Kaufvertrag, Aufenthaltserlaubnis; Gesellschaft, bands 3 and 4) and teaches them through the jobs
+the game already has:
+
+- **A letter** (`amt-einladung`, Brief) from the Ausländerbehörde Sternheim, on Kelterburg's board once
+  `won:gym-amboss` (the sixth badge) is won: go to the Bürgeramt in Sternheim's Rathaus with a passport and a photo.
+- **The form** (`amt-antrag`, Formular) on the Bürgeramt's own board, which Frau Siegel opens from a new counter in
+  Sternheim's Rathaus once the letter is paid. Its reading is the form and its tasks are its fields (marital status,
+  registered address, reason for the stay, the signature).
+- **The Bescheid** (`amt-bescheid`, Brief) on Sternheim's board once the form is paid: "by post" to the city where the
+  player applied. Paying it gives the Aufenthaltstitel, a keepsake, and `job:paid:amt-bescheid` is the permit.
+
+No save-format change: jobs already keep their state in flags, so versions 9 to 13 stay free for the Schatten, Sonder
+and Leerstellen work. All the writing is placeholder for Dean to rewrite.
+
+**Why:** a paperwork beat in a language game should teach the language of paperwork, and the board's read-answer-learn
+loop is exactly the shape of a letter and a form. Rejected: a dialog-only beat (it teaches no words and can't ask the
+form's questions). Not reviewed by Dean: the trigger (the sixth badge, not a Shadow milestone yet), the boards, the
+words and all the German.
+
+## D-456: A house in the Brunnengasse, bought with the `buy` dialog effect
+
+Once the permit is through, Maklerin Frau Wohlfahrt sells the little house at Brunnengasse 2, beside the carpenter's
+workshop (Fabian's last letter offers the house next door to his), for 4000 coins.
+
+- **People who come and go by flag.** A map character's new `showFlag` puts them there only once the progress has it,
+  beside `hideFlag`. Two Maklerinnen stand on the house's doorstep: one, until the permit, says she may not sell
+  without it; the other, from the permit until `home:sternheim`, sells. Standing on the doorstep, she is the door's
+  lock, so the house needs no gate.
+- **`buy`** (a dialog effect) pays `count` coins for `label` and sets `flag`. The dialog asks first, as taking a monster
+  does; when the player can't pay, none of the dialog's effects run and its once flag isn't set, so they can come back.
+- 4000 coins is about what the jobs of one region pay (about 240 coins a job on average).
+
+**Why:** buying is a story beat, not a shop line, and a lock that is a person reads better than a gate bar on a front
+door. Not reviewed by Dean: the price, the street and the Maklerin.
+
+## D-457: Home is an area with keepsakes on show and a bed that restores Fassung
+
+`sternheim-zuhause` is a one-room haven. Started small, as the story doc's open question 7 (what owning it opens up)
+is still open.
+
+- **Keepsakes on show.** A map's new `displays` list tiles (here four tables along the back wall) that hold `room`
+  keepsakes each; the scene stands one small framed picture on them for each keepsake the player owns, in the pack's
+  order. A sign's new `dialogId` makes a tile usable (its `text` is then the hint), and the shelf's dialog runs the new
+  `keepsakes` effect, which tells each keepsake owned on a page of its own.
+- **Resting restores Fassung.** The bed's dialog runs the new `rest` effect: `LexiferaGame.RestoreFassung`, then home
+  is where the player wakes after a lost fight. Fassung is the Schatten's health and doesn't exist yet, so today
+  `RestoreFassung` heals the team; it is the one seam the Schatten work changes.
+- `LEXIFERA_COINS` gives coins for tests and screenshots.
+
+**Why:** the home makes the move real, and keepsakes from the whole journey give it a reason to come back to. Not
+reviewed by Dean: the room, the pictures standing in for each keepsake's look, and that resting heals the team until
+the Schatten lands.
