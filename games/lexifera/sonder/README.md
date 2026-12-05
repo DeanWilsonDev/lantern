@@ -56,12 +56,14 @@ wanted, a conversation when they read a letter from their pen pal, and a shared 
 player joins, and copies each changed edge into the progress for the save. The clock is saved too (save format 13): a
 class takes a part of the day and sleeping at home lasts until morning. People's weeks come from their files, and a map
 character named as a task's spot stands there only while that task is theirs. A loaded game replays the clock from the
-start before putting the edges back, so what classmates learned needs no save data. The field guide's People page reads
-it.
+start before putting the edges back, so what classmates learned needs no save data. An acquaintance who gets close
+enough becomes a friend, or a real rival when they are the player's rival, and a friend or rival who likes the player
+offers after a talk to help in fights: the one ally, saved as `sonder.ally`, helps by the kind of the relationship in
+every battle but a milestone. The field guide's People page reads it.
 
 ## What isn't here yet
 
-Shared English as a temptation the Schatten notices (S7), allies (P5), attraction and preferences (P6), the background
+Shared English as a temptation the Schatten notices (S7), attraction and preferences (P6), the background
 and warming-up tiers, and propagation between towns. The plan is
 `games/lexifera/docs/technical-plan-schatten-and-sonder.md`.
 

@@ -41,6 +41,7 @@ Screen :: import Screen;
 Relationships :: import Relationships;
 SelfForm :: import SelfForm;
 SelfForms :: import SelfForms;
+SelfPersonality :: import SelfPersonality;
 Shapes :: import Shapes;
 SoundDirector :: import SoundDirector;
 StudyTable :: import StudyTable;
@@ -640,6 +641,17 @@ public:
         for landed in outcome.landedWords {
             progress.LandWord(landed.wordId, landed.landings);
         }
+        if progress.selfDefinitionId != "" {
+            for wordId in outcome.usedWordIds {
+                topic := library.FindAction(wordId)?.type ?? "";
+                if topic != "" {
+                    SelfPersonality:::Note(progress, `${SelfPersonality:::TOPIC_PREFIX}${topic}`, 1.0f);
+                }
+            }
+            if outcome.finished {
+                SelfPersonality:::Note(progress, SelfPersonality:::FIGHT, 1.0f);
+            }
+        }
         for wordId in outcome.lentWordsLanded {
             wasDue := progress.IsDueForReview(wordId);
             progress.LandLentWord(wordId);
@@ -841,10 +853,19 @@ public:
 
     // The player talked with someone (game/relationships.nyx), understanding them as well as `intensity` says. A toast
     // says when it brought them closer, or when it was the first time the two really talked.
-    TalkWith~: (personId: string, intensity: f32) -> void {
+    TalkWith~: (personId: string, intensity: f32, inEnglish: bool = false) -> void {
         relationships.SetBadges(BadgesWon().length());
         guard relationships.Talk(progress, personId, intensity);
+        if progress.selfDefinitionId != "" {
+            SelfPersonality:::Note(progress, SelfPersonality:::TALK, 1.0f);
+            SelfPersonality:::Note(progress, `${SelfPersonality:::PERSON_PREFIX}${personId}`, 1.0f);
+            SelfPersonality:::Note(progress, inEnglish ? SelfPersonality:::ENGLISH : SelfPersonality:::GERMAN, 1.0f);
+            relationships.world.playerProfile = SelfPersonality:::Profile(progress);
+        }
         name := relationships.world.people[personId].displayName;
+        if ShowRelationshipNews() {
+            return;
+        }
         if relationships.FirstRealTalkJustNow(progress, personId) {
             ShowToast(`You and ${name} really talked for the first time.`);
             return;
@@ -889,6 +910,15 @@ public:
         progress.SetFlag(flag);
         relationships.SetBadges(BadgesWon().length());
         relationships.ReadLetter(progress, penPalId);
+        ShowRelationshipNews();
+    }
+
+    // Shows what just changed in a relationship ("You and Victoria are friends now."); false when nothing did.
+    ShowRelationshipNews~: () -> bool {
+        news := relationships.TakeNews();
+        guard news != "" return false;
+        ShowToast(news);
+        return true;
     }
 
     // The player gave someone something they wanted, which leaves the bag.
@@ -899,6 +929,7 @@ public:
         progress.ChangeItem(itemId, -1);
         name := library.FindItem(itemId)?.displayName ?? itemId;
         ShowToast(`You gave ${relationships.world.people[personId].displayName} ${name}.`);
+        ShowRelationshipNews();
     }
 
     // Takes away anyone whose `hideFlag` was just set, such as a monster the player took home, and brings anyone whose
@@ -1257,10 +1288,10 @@ public:
         guard selfInstance := progress.Self() return {};
         guard definition := library.FindDefinition(selfInstance.definitionId) return {};
         milestones := progress.MilestonesPassed();
-        key := `${progress.lexiconSerial:d}:${milestones:d}:${definition.id}`;
+        key := `${progress.lexiconSerial:d}:${milestones:d}:${definition.id}:${progress.digestSerial:d}`;
         guard key != selfFormKey return selfForm;
         mastered := progress.MasteredByTopic(library);
-        selfForm = SelfForms:::Of(definition, SelfForms:::Stage(milestones), mastered, MasteredEveryWord(mastered));
+        selfForm = { ...SelfForms:::Of(definition, SelfForms:::Stage(milestones), mastered, MasteredEveryWord(mastered)), temperament: SelfPersonality:::Temperament(SelfPersonality:::Profile(progress)) };
         selfFormKey = key;
         return selfForm;
     }

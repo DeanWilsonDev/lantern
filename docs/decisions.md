@@ -5544,6 +5544,65 @@ sleep move time, and the busy line. All the writing is placeholder.
 **Why:** the plan's S6: the code paths a self pack no longer reaches are fenced off and its German-only content is
 removed, while the example pack keeps its monster party. Not reviewed by Dean: keeping the example pack a collector.
 
+## D-477: The Schatten's personality grows from play, and shared English is a temptation it notices
+
+2026-12-05, slice S7 of the Schatten (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`).
+
+- **A digest of play.** The progress keeps a digest (`game/self-personality.nyx`), saved with Sonder (`sonder.digest`,
+  `sonder.digestDay`) without a new save version, since a save without it reads an empty one. It counts finished
+  battles, the topic of every word the Schatten lands in battle, conversations, who they were with, and whether the
+  player answered in German or in shared English. Every count fades by a tenth for each real day since it was last touched.
+- **Four dimensions move.** These are Sonder's own dimensions, each starting at 0.5 and moving at most 0.4 either way:
+  - socialDrive: talking against fighting.
+  - riskTolerance: answering in German against falling back on English.
+  - stabilityNeed: one topic against many.
+  - relationshipPriority: how much of the talking goes to one person.
+
+  The other five stay neutral. The profile is the player's in Sonder (`SonderWorld.playerProfile`), ready for
+  attraction (P6); nothing reads it yet.
+- **Temperament.** The form's third layer is the strongest one or two leanings in words ("cautious and devoted"), or
+  "still finding itself". The team screen's summary adds it to the form line. It doesn't change the look yet.
+- **Shared English as a temptation.** After a person's question, the Schatten may answer "(Just say it in English)"
+  when that person speaks English at B1.1 or better and isn't held to German (the immersion school's students are). It
+  always lands, but only as small talk, it says so, and it counts as English in the digest. Packs without a self are
+  unchanged.
+- **The dialog box shows a second row of answers.** It drew only the first two, so a question with three answers (Ida's)
+  hid its third, and the English answer would have been hidden too.
+
+**Why:** the plan's S7. Sonder's player has no profile, so the Schatten's stands in for it, built from what the player
+actually does in German, and the easy way out of English is there to be chosen or resisted. Not reviewed by Dean: the
+dimensions picked and how they are read, the daily fade, the B1.1 bar for offering English, the English reply's weight,
+and the temperament words. All the writing is placeholder.
+## D-478: One ally who helps in fights, by the kind of the relationship
+
+Slice P5 of the Schatten and Sonder plan, on P2 (D-472) and the schools (D-448..D-451). Story
+`p5-one-ally-slot-in-battle`. Two questions answered provisionally with the recommendation: help is offered after a talk
+and the ally comes to every fight but a milestone (q1); a teacher who is a friend is a mentor, and a friend still
+learning German takes a quarter off instead of half (q2).
+
+- **Relationships change kind.** An acquaintance whose relationship Sonder says could be a friendship now becomes a
+  friend ("You and Ida are friends now."), or a real rival when they are the player's rival at their school ("Victoria
+  sees you as a real rival now."). Sonder's own Rival kind needs low affinity, so the game sets these two itself.
+- **The offer.** After a conversation, someone who is a friend, rival or partner, likes the player at least 0.4, puts
+  people first at least 0.3, isn't the ally already and hasn't offered on this visit asks "Soll ich dir bei deinen
+  Kämpfen helfen?". Yes makes them the ally, replacing any other. There is one ally, saved as `sonder.ally` without a
+  new save format, since an older save simply has none.
+- **What an ally gives,** scaled by the school's `allyBonusPercent` (150 at the Volkshochschule):
+  - a rival pushes: 25% more experience from a win;
+  - a friend helps the player understand: the opponent's words do half their damage when the friend speaks German
+    natively, three quarters when they are learning it too;
+  - a teacher who is a friend hints: a word's tip stays a level longer;
+  - a partner takes the first hit.
+  Help follows the relationship as it is at the fight, so an ally who has drifted back to an acquaintance gives none,
+  and the People page says so.
+- **Never at a milestone.** The gyms (the challenges with a badge) are the player's own: the ally stays away.
+- **Everyone at the schools talks.** Every school person's dialog is now a conversation (`talkWith`), so small talk with
+  a classmate or teacher counts and any of them can become a friend and offer to help.
+
+**Why:** the plan's P5: a Persona-like reward for closeness that shows in the battles. Not reviewed by Dean: the
+numbers (0.4, 0.3, 25%, a half and a quarter, one tip level), which kinds give what, that the ally is offered rather
+than chosen from the People page, and the lines. All the writing is placeholder.
+
 ## D-479: People teach their specialist fields once the two are close enough
 
 2026-12-05, slice E2 of the endgame (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`, Track C). D-478 is

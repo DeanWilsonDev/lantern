@@ -1,4 +1,5 @@
 Action :: import Action;
+AllyAssist :: import AllyAssist;
 BattleChoice :: import BattleChoice;
 BattleOutcome :: import BattleOutcome;
 BattleSession :: import BattleSession;
@@ -56,6 +57,10 @@ WordEffects :: import WordEffects;
 // self's words, that it doesn't know yet. The pack names health (`healthName`) and says what losing means (`loseLine`). A self can't catch: a wild
 // opponent it beats is a Leerstelle overcome (`overcomeDefinitionIds`), which the game records in the `caught` list.
 //
+// The player's ally (progress/ally-assist.nyx, worked out by the game before the battle) comes along to every battle but
+// a milestone, which the player faces alone. An ally never uses words of their own: a friend makes the opponent's moves
+// do less damage, a rival adds experience, a mentor keeps word tips longer, and a partner takes the first hit.
+//
 // A catch item works more often the weaker the opponent is, and every failed throw makes the next one likelier.
 // Where the player is in a turn.
 BattleStage :: enum {
@@ -99,6 +104,8 @@ public:
     selfDefinitionId~ string = "";
     healthName~ string = "HP";
     loseLine~ string = "";
+    ally~ AllyAssist = {};
+    allyTookHit~ bool = false;
 }
 
 MonsterBattle :: class {
@@ -134,6 +141,11 @@ public:
         battle.collectedWordIds = progress.collectedWords;
         battle.experiencePercent = Schools:::ExperiencePercent(progress, library);
         battle.tipWordLevel = Schools:::TipWordLevel(progress, library);
+        if !progress.milestoneChallengeIds.contains(challenge.id) {
+            battle.ally = progress.allyAssist;
+        }
+        battle.experiencePercent = battle.experiencePercent * battle.ally.experiencePercent / 100;
+        battle.tipWordLevel += battle.ally.extraTipLevels;
         schedule := library.ReadIntroductions();
         battle.closedKinds = Introductions:::Closed(Introductions:::QUESTION_PREFIX, schedule, progress);
         battle.bonusWords = Introductions:::IsOpen(BONUS_WORD_FEATURE, schedule, progress);
@@ -171,7 +183,11 @@ public:
         battle.active = FirstStanding(battle);
         guard battle.active >= 0 return Unplayable(battle, "Your team needs a rest first.");
         opener := battle.wild ? `A wild ${battle.opponents[battle.opponentIndex].Name()} appears!` : `${battle.opponentName} wants to battle!`;
-        battle.introPages.add(opener);
+        if battle.ally.name != "" {
+            battle.introPages.add(`${opener} ${battle.ally.name} is with you: ${battle.ally.what}.`);
+        } else {
+            battle.introPages.add(opener);
+        }
         battle.introPages.add(`Go, ${battle.team[battle.active].Name()}!`);
         Describe(battle, library);
         return battle;
@@ -424,6 +440,7 @@ private:
             result.messages.add(`${player.Name()} used ${action.displayName}, but it missed.`);
             return result;
         }
+        result.usedWordIds.add(action.id);
         if battle.moveCheck != null {
             name := `${Growth:::MASTERY}:${action.id}`;
             before := Growth:::WordLevel(player.instance, action.id);
@@ -662,6 +679,13 @@ private:
         damage~ f32 = Damage(opponent, player, action, multiplier);
         if understood {
             damage = Math:::max(1.0f, Math:::round(damage * 0.5f));
+        }
+        if battle.ally.damageFactor < 1.0f {
+            damage = Math:::max(1.0f, Math:::round(damage * battle.ally.damageFactor));
+        }
+        if battle.ally.takesHit && !battle.allyTookHit {
+            battle.allyTookHit = true;
+            return WithLine(result, `${battle.ally.name} takes the hit for you.`);
         }
         player.instance.health = Math:::max(battle.practice ? 1.0f : 0.0f, player.instance.health - damage);
         heading := understood ? "You understood it, so it hurts less: " : `${opponent.Name()} used ${action.displayName}: `;
