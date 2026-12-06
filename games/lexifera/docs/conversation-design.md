@@ -201,6 +201,38 @@ screen, drawn over today's battle screen: the other person's line in a speech bu
 the four meanings, the player's lines as phrase cards, and Fassung and Understanding as two bars. A mockup, not a
 design.
 
+## Dynamic conversations: topics and building your own reply
+
+Dean (2026-12-06), after C2: "the person you are talking to might bring a topic to the table, and you have your pool of
+words to help you build a sentence, and then the person responds to it, and you have to understand it and then respond
+again." This replaces C2's fixed list of exchanges with a small engine. It is the recommendation on the question to Dean
+of where lines come from; until he answers, it is provisional.
+
+- **Topics.** A person has topics they like (from Sonder's personality and their job: the baker likes food, the
+  neighbour the weather), and a situation adds its own (meeting someone: names, where from). They open with a line on
+  one of them and may move to another when a topic runs dry.
+- **Moves.** A topic is a small map of moves, each with what it asks for: *ask* (Woher kommst du?), *tell* (Ich komme
+  aus ...), *opinion* (Das ist lecker), *agree* and *disagree*, *ask back* (Und du?), *change topic* and *goodbye*. Each
+  move names the moves that may follow it.
+- **Building the player's reply.** The player first picks what to do (one of the moves that may follow), then fills its
+  slots from their own collected words as tiles: `Ich mag [food]`, `Ich komme aus [place]`, `Das ist [adjective]`. A
+  slot names a kind and a topic, so only fitting words of the player's collection are offered, already in the right
+  form. The words the player knows decide what they can say.
+- **The other person reacts to what was said.** Their answer is chosen by the move the player made and the word in
+  its slot (its topic and tags: bread, cold, far away), from lines written per topic and move, with slots of their own.
+  Among the lines that fit, the one whose unknown words come closest to the speaker's N (C2) is said, so the
+  Leerstellen stay one or two a sentence. Working them out is C2's step, unchanged.
+- **The end.** A conversation ends with a goodbye from either side, when the person's topics run out, or when Fassung
+  does. Fassung, repair, understanding and what is kept stay as C2 has them. A long, varied talk counts for more in
+  Sonder (C7).
+- **Where the lines come from.** Written per topic and move, a few dozen each, in the content. A generator may use a
+  language model while writing them, and a content tool checks every line through the sentence index (C1): every word
+  known to the pack, grammar in the forms the pack has. The game picks among them at run time and needs no network. A
+  hook is left so a live model could be tried later as an option, with its replies filtered the same way.
+
+Slice C12 builds it, on top of C2 (whose fixed exchanges stay as the "script" mode for taught conversations). C3's
+screen needs the tiles for it.
+
 ## Slices
 
 | Slice | What | Size | Can start before approval? |
@@ -215,6 +247,7 @@ design.
 | C8 | Shadow milestones as inner conversations | M | After C6 and PR #407 |
 | C9 | Wild encounters and the Leerstellen page | S | After Dean's answer on C9 |
 | C10 | Retire what conversations leave behind in the German pack: levels, experience, stats but Fassung, word slots, bonus word and effects | M | Last, after Dean's answers on C10 |
+| C12 | Dynamic conversations: topics and moves as content, the player's reply built from word tiles, replies chosen by move and word, the conversation ending on a goodbye; Lena's test talk as a topic talk | L | After C2; the question on where lines come from |
 | C11 | Regions 2 to 12: written scripts per situation for region 2, then the sentence index from region 3, region by region | L | After C6 |
 
 C1 and C2 are safe to start straight away: neither changes how the game plays, and both are needed whatever Dean
