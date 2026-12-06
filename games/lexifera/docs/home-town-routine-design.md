@@ -118,6 +118,11 @@ The player's phone is how the pen pal reaches them, and the first screen of the 
     player with a lot due can do it whenever they like, and studying stays the thing time is spent on.
   - **Later**: a day planner (time to spend, the shift days), the needs at a glance, the phrasebook, a camera (the photo
     mode already exists), the map.
+- **Icons, then German names (Dean).** Every app has its own icon, so the player knows it by sight. At home the apps
+  have English names; once the player has moved to Deutschland they switch to their German names (Nachrichten,
+  Wiederholen, ...), all at once, not word by word as they are learned. Swapping the names on icons the player already
+  knows teaches those words without a lesson. The same goes for the needs' names, and for other labels the player has
+  learned by sight.
 - **Built as a game screen** (a Chaos UI in the field guide's look family, but a phone shape), not a field guide page,
   so it can open anywhere, including while walking.
 
@@ -180,8 +185,8 @@ reasons to go and do things, and to see people.
 | **Fun** | work, studying | the cinema or arcade, a walk in the woods, a game with a friend, a photo | at empty, the player won't study ("too bored") |
 | **Social** | each day without talking to someone | talks, going out, texting (a little) | at empty, fun fills slower |
 
-- **Shown simply**: four small meters on the HUD (and in a phone app later), named in English at home; German names can
-  come in Deutschland as the player learns them.
+- **Shown simply**: four small meters on the HUD (and in a phone app later), each with an icon, named in English at
+  home. Once the player has moved, the names switch to German (Schlaf, Hunger, Spaß, Kontakte), like the phone's apps.
 - **Gentle.** Needs nudge and never trap: nothing in the move needs a need to be full, and a need at empty has one mild
   effect, never a game over.
 - **Work and school.** Later, school in Deutschland is a second thing that takes time, so balancing work, school,
