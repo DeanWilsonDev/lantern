@@ -6582,3 +6582,20 @@ and the backquote stay. The phone also counts as input for the play clock, and E
 cursor row, which wraps, rather than the UI focus.
 
 **Why:** CodeRabbit's review of #446. The phone is a player control and the HUD is a debug one. Not reviewed by Dean.
+
+## D-532: Friends' photos are rendered by the engine and baked as pictures (H11)
+
+Dean chose (2026-12-06) to render the phone's photos in the engine rather than draw them. A photo is a **photo shoot**
+(contract/photo-shoot.nyx, the pack's `photos/` folder). A shoot names an area and a part of the day, optionally another
+area's look to light it, where the hidden player stands, the camera's eye and target, and the people posed in the
+frame, each with clothes colours. `LEXIFERA_SHOWCASE=photo:<id>` stages the shoot in PhotoStudioMode, which shows no UI.
+`engine/tools/render-lexifera-photos.sh` captures every shoot, or the ones named, into
+`pictures/generated/photos/<id>.png`. The game's picture bake then turns those into `photos/<id>`, which the phone's
+print draws with `<icon>`, as the monster pictures are drawn. In the cloud, run the script with
+`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json LANTERN_GPU_DRIVER=vulkan`. A `photo:` line must name a shoot
+that exists; the content check reports one that doesn't. Four shoots, all in Sternheim: Paulina at the fountain in the
+morning, Ruben off to the bakery at night, Selin's selfie by the fountain in the evening, and Fabian by the old houses.
+The daytime shoots borrow Maplebrook's look, since Sternheim has only its night look so far.
+
+**Why:** the photos match the world the player will arrive in, cost nothing at run time, and follow the asset rule: the
+game reads only the bake. Pets wait for animal models. Not reviewed by Dean.
