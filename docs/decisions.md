@@ -6817,3 +6817,17 @@ from the home hub the player has got to know (familiarity 0.15 or more), then sl
 **Why:** the station already in Maplebrook and the postman already there carry the chain without new places, and flags
 keep it out of the save format while other slices change it. The fee, the price, day 5, the three days and the
 goodbye threshold are first numbers to tune by playing. Not reviewed by Dean.
+
+## D-533: Replying to the first friend: learnt phrases or English, once a part of the day (H4)
+
+A conversation whose newest text is the friend's ends with a Reply button (a list at the end of a scroll can't be kept
+in view while the first button has focus). Reply opens the choices: a casual English line for the part of the day,
+then the last three phrases the player has collected, the newest last and picked first. No typing (Dean,
+2026-12-06). A `{word}` gap is filled with Maplebrook for "Ich komme aus", "einen Kaffee" for "Ich möchte" and "…"
+otherwise. A reply is the flag `phone:reply:<friend>:<dayPart>:<choice>`, so the conversation shows it in place, and
+a German reply also sets `phone:said:<phrase>:<dayPart>`, which the friend's later texts echo (D-531). The friend
+answers a German reply at once: warmly, or with a gentle correction for Guten Morgen after the morning or Gute Nacht
+in the day. One reply a part of the day.
+
+**Why:** the reply is the payoff of studying, and German is never wrong, only warmer. Raising closeness with the
+friend waits until pen pals are Sonder people. Not reviewed by Dean.
