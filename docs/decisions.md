@@ -6104,7 +6104,7 @@ Story C3 of the conversation design (D-486), region 1 first. Both conversation r
 
 **Why:** the first playable step towards the mockup, small enough to judge in play. Not reviewed by Dean.
 
-## D-506: Region 1 has no random encounters (provisional)
+## D-507: Region 1 has no random encounters (provisional)
 
 Dean (2026-12-06): no random encounters; the player talks to people they can see in the world (the follow camera and
 free movement are coming, D-501..D-503). Region 1 goes first, as with every large design change.
