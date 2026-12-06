@@ -7466,3 +7466,38 @@ does nothing at home until hunger gets another mild effect there.
 means nothing in an English talk, and Mia's talk already introduces the German mechanics, so English talks don't need
 to. Mr Maple's, Mrs Linden's and Mrs Penny's `ask` entries are left in their files for the thread rewriting the home
 talks to remove.
+
+
+## D-577: No team, monsters, badges or Schatten on screen while the self is hidden
+
+**Decision:** while the pack hides its self (`selfShown` off, D-526), nothing on screen speaks of the old collector
+design: Tab (North on a pad) opens the Journal's Words page instead of the team, and C opens the phrasebook instead of
+the monsters; the Journal has no Monsters page (Q and E flip past it, and the compendium shows no Monsters/Words switch);
+the HUD shows the coins (and the bike) but no team chip, caught count or badges; the pause list's "You" line drops the
+badge count; the title menu's save cards drop the team line and show the words met instead of badges and caught; and the
+rival's scenes wait for Sternheim's school. Packs that show their self, collector packs and old saves with a team of
+monsters keep everything. The code stays, as the Schatten's does.
+
+**Why:** Dean's playtest, 2026-12-06: Tab brought up the Schatten's page, which is outdated and should be hidden. The
+design audit (story R4) listed the other places the old design still shows. Not reviewed by Dean.
+
+## D-585: Walking freely is a light walk, running a jog
+
+**Decision:** in the follow view a tile (two metres to the figures) takes 1.0 s to walk (2 m/s), 0.5 s to run (4 m/s)
+and 0.25 s to ride. People walking in the follow view take 1.25 s a tile (1.6 m/s), a little slower than the player, so
+the player can catch them up. The overhead view's grid steps keep their old quick timing, and the test rig holds a
+step's key (keys, D-pad or stick) until the tile changes, for up to 72 frames, so a free step can cross a whole tile.
+
+**Why:** Dean's playtest, 2026-12-06: walking was far too fast in third person (10 m/s) and running "insanely fast"
+(17 m/s); they should feel like a light walk and a jog. Provisional: tune by playing. Not reviewed by Dean.
+
+## D-586: The mouse looks around while walking
+
+**Decision:** while the player walks in the follow view, the cursor is hidden and held in the window (SDL's relative
+mouse mode, through `lantern:::screen:::SetMouseCaptured`) and moving the mouse turns and tilts the camera, with no
+button held. Any screen on top of walking (a talk, the phone, the pause list, the field guide, a dialog) frees the
+cursor, and walking again takes it back. Q/R and the right stick still turn the camera; holding the right button still
+drags where the mouse isn't looking already (the overhead view).
+
+**Why:** Dean's playtest, 2026-12-06. On macOS, relative mouse mode needs the window to have focus; Cmd-Tab away
+frees the cursor, and SDL takes it again when the window has focus back.
