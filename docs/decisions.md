@@ -6889,7 +6889,7 @@ milestone awards in place of badges). The A1 term is eight units.
 **Why:** a fixed shape lets the player know where they are, follows input, noticing, practice and use, and reuses the
 rule sets the game has. Approved by Dean (2026-12-06).
 
-## D-550: One memory model on real days for words, phrases and grammar, with a daily cap on new cards
+## D-550: One memory model on real days for words, phrases and grammar that never blocks play
 
 **Context:** the Calendar already counts real days and mastered words come back after 1, 3, 7, 14 and 30 days. But a
 word is mastered after five landings, which can happen in one sitting, and phrases and grammar are not reviewed.
