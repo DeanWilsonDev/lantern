@@ -6384,23 +6384,13 @@ superseded and can "go in the bin", but not be scrapped completely, because it m
 coin rewards stay as they are for now.
 
 **Decision:** the pack's `selfShown` (default off) decides whether the player meets their self. Off, the German pack
-still plays with its self (the party of one, levels, Fassung, words, the form and personality worked out in the
-background, save format unchanged), but:
-
-- the self goes by the pack's `hiddenSelfName`, "You"; the team screen is titled "You" and has no form line; battle lines
-  speak to the player ("You are dazed", "What will you do?") and skip "Go, You!";
-- another speaker's self is named for them alone ("Sophie", not "Sophie's Schatten"), and the "Schatten" topic chip,
-  which every self shares, is left off cards;
-- a battle is drawn between people: the player in their outfit and a self opponent as the person it belongs to (a
-  Leerstelle is still drawn as it was);
-- every text the pack lists in `selfHiddenWording` (`shown` to `hidden`, whole texts only; an empty `hidden` drops a
-  line from a list) is read as its hidden line: dialog lines, introduction titles and pages, item and definition
-  descriptions, the pack's description and lose line, gate requirement lines, a conversation's answers, a Shadow
-  milestone's set-off lines, a challenge's `opener` and an opponent's `name`. Region 1, the items and the introductions
-  are listed; later regions keep their Schatten wording until a sweep (Dean's region 1 rule).
-
-Turning `selfShown` on brings everything back as it was. The Schatten's tests expect the hidden names; the new test
-`the-schatten-stays-hidden-while-its-switch-is-off` checks the team screen and a trainer battle.
+still plays with its self underneath (save format unchanged), but every text the pack lists in `selfHiddenWording`
+(`shown` to `hidden`, whole texts only; an empty `hidden` drops a line from a list) is read as its hidden line: dialog
+lines, introduction titles and pages, item descriptions, the pack's description and lose line, gate requirement lines,
+a conversation's answers and a Shadow milestone's set-off lines. Region 1, the items and the introductions are listed;
+later regions keep their Schatten wording until a sweep (Dean's region 1 rule). Battles and the team screen are left
+alone: talks in the overworld replace battles, and there is no team any more (Dean, 2026-12-06). Turning `selfShown`
+on brings every line back as it was. Test: `the-schatten-stays-hidden-while-its-switch-is-off`.
 
 **Why:** one switch keeps the whole Schatten (code, content, saves) ready to come back, and a wording table keeps the
 original lines in their files instead of rewriting them. Rejected: deleting the Schatten (Dean said not to), and a
