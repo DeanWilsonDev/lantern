@@ -6463,3 +6463,6 @@ nobody here to have it with still goes to the arena. Showcase `chat:<areaId>:x:z
 
 **Why:** the smallest change that gives the in-world talk Dean asked for, reusing the conversation screen as it is. The
 lead-in lines, endings that still say "battle" and the music come in the next slice.
+
+**Addendum (C14 slice 2):** an in-world talk keeps the area's music (no battle layers), and a conversation's end says
+"Good talk!" or "The talk is over." with how it went, and "walk on" instead of "back to the map".
