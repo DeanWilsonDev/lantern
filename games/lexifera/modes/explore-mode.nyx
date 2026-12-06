@@ -1,6 +1,9 @@
+Arrival :: import Arrival;
 CafeShift :: import CafeShift;
 CafeShiftMode :: import CafeShiftMode;
 CityWeek :: import CityWeek;
+CityTaskMode :: import CityTaskMode;
+Homework :: import Homework;
 BattleMode :: import BattleMode;
 LexiferaGame :: import LexiferaGame;
 Dialog :: import Dialog;
@@ -19,6 +22,7 @@ Introductions :: import Introductions;
 MapMode :: import MapMode;
 MemoryVault :: import MemoryVault;
 MovingChain :: import MovingChain;
+PersonTalks :: import PersonTalks;
 Milestones :: import Milestones;
 Math :: import standard:::Math;
 PauseMode :: import PauseMode;
@@ -49,7 +53,8 @@ TileStep :: data {
 //   requirement holds starts its challenge (a Shadow milestone's person sets it off first); one that doesn't says what
 //   is missing.
 // - Esc (Start on a pad) opens the pause list (modes/pause-mode.nyx), which opens the field guide and saves. Tab and C
-//   are quiet ways straight into the guide's team and monsters pages, and F into travel.
+//   are quiet ways straight into the guide's words and phrasebook (the team and the monsters in a pack that shows its
+//   self, D-577), and F into travel.
 // - Nothing lists the controls while you walk: the HUD shows what E does here, and a first-time tip explains each other
 //   control once (LexiferaGame.TickTips).
 ExploreMode :: class : lantern:::modes:::Mode {
@@ -64,6 +69,10 @@ public:
     static EDGE :: 0.45f;
     static PLAYER_RADIUS :: 0.15f;
     refusedTile~ string = "";
+    // Whether this mode is the one on top, so the mouse looks around: the cursor is hidden and held in the window, and
+    // moving the mouse turns the follow camera. Any screen on top (a talk, the phone, the pause list, the guide) frees it.
+    onTop~ bool = false;
+    mouseLooking~ bool = false;
 
     ExploreMode~: (owner~ LexiferaGame) {
         game = owner;
@@ -71,12 +80,29 @@ public:
     }
 
     OnEnter~: () -> void {
+        onTop = true;
         Show();
     }
 
+    OnExit~: () -> void {
+        onTop = false;
+        LookWithMouse(false);
+    }
+
     OnUncovered~: () -> void {
+        onTop = true;
         game.leaveGuide = false;
         game.checkIntroductions = true;
+        if game.chatAfterTask != "" {
+            characterId := game.chatAfterTask;
+            game.chatAfterTask = "";
+            for person in game.people.people {
+                if person.character.id == characterId {
+                    TalkOn(person.character);
+                    return;
+                }
+            }
+        }
         guard !guide.OpenRequested();
         Show();
     }
@@ -106,6 +132,8 @@ public:
     }
 
     OnCovered~: () -> void {
+        onTop = false;
+        LookWithMouse(false);
         game.ui.SetHint("", "");
     }
 
@@ -152,11 +180,11 @@ public:
             game.ToggleSound();
         }
         if lantern:::input:::IsPressed(InputSettings:::COLLECTION) {
-            guide.Open(GuideTab:::TEAM);
+            guide.Open(ShowsTeam() ? GuideTab:::TEAM : GuideTab:::WORDS);
             return;
         }
         if lantern:::input:::IsPressed(InputSettings:::COMPENDIUM) {
-            guide.Open(GuideTab:::MONSTERS);
+            guide.Open(game.library.HidesSelf() ? GuideTab:::PHRASES : GuideTab:::MONSTERS);
             return;
         }
         if lantern:::input:::IsPressed(InputSettings:::FIELD) && !game.walker.IsMoving() {
@@ -182,13 +210,27 @@ public:
 
     OnRender~: (alpha: f32, frameSeconds: f32) -> void {
         game.camera.Turn(lantern:::input:::Axis(InputSettings:::CAMERA_TURN), lantern:::input:::Axis(InputSettings:::CAMERA_TILT), frameSeconds);
-        if lantern:::input:::IsHeld(InputSettings:::CAMERA_GRAB) {
+        LookWithMouse(onTop && game.FollowsHere());
+        if mouseLooking || lantern:::input:::IsHeld(InputSettings:::CAMERA_GRAB) {
             drag := lantern:::input:::Vector(InputSettings:::CAMERA_DRAG);
             game.camera.Drag(drag.x, -drag.y);
         }
         centre := lantern:::world:::InterpolatedPosition(game.walker.root, alpha);
         game.camera.Place(centre, frameSeconds);
         game.atmosphere.Frame(centre, frameSeconds);
+    }
+
+    // Whether Tab has a team to open: not the hidden self alone (D-526, D-577), only a team of monsters in an old save or
+    // a collector pack. Otherwise Tab opens the Journal's words.
+    ShowsTeam :: () -> bool {
+        return !game.library.HidesSelf() || game.progress.Self() == null;
+    }
+
+    // Holds the mouse for looking around, or lets it go for a screen that wants a cursor. Asks the engine only on a change.
+    LookWithMouse~: (looking: bool) -> void {
+        guard looking != mouseLooking;
+        mouseLooking = looking;
+        lantern:::screen:::SetMouseCaptured(looking);
     }
 
     // Talks to the map character `characterId` here, as E in front of them does; false when nobody here has that id.
@@ -207,9 +249,14 @@ private:
         game.ui.Show(Screen:::Exploring);
     }
 
-    // An introduction whose time has come (game/introductions.nyx) shows its card, which opens it as it closes.
+    // An introduction whose time has come (game/introductions.nyx) shows its card, which opens it as it closes. One with
+    // no page left to read (all of them hidden with the self) opens without a card.
     ShowDueIntroduction~: () -> bool {
         guard introduction := game.DueIntroduction() return false;
+        if introduction.pages.length() == 0 {
+            game.progress.SetFlag(Introductions:::Flag(introduction.id));
+            return false;
+        }
         card: Dialog = { id: `${Introductions:::CARD_PREFIX}${introduction.id}`, speaker: introduction.speaker, lines: introduction.pages };
         opens: Array<DialogEffect> = [{ kind: "introduce", introductionId: introduction.id }];
         lantern:::modes:::Push(new DialogMode(game, card, [], opens));
@@ -232,7 +279,10 @@ private:
     }
 
     // The rival turns up (game/schools.nyx): on the road before Sternheim, then after the badges their scenes wait for.
+    // While the pack hides its self there are no badges to race for, so the rival's scenes wait for Sternheim's school
+    // (D-577).
     ShowRivalScene~: () -> bool {
+        guard !game.library.HidesSelf() || Arrival:::InSternheim(game.area.id) return false;
         guard scene := Schools:::DueScene(game.area.id, game.BadgesWon().length(), game.progress, game.library) return false;
         guard rival := Schools:::Rival(game.progress, game.library) return false;
         card: Dialog = { id: Schools:::SceneFlag(scene.id), speaker: rival.displayName, lines: scene.lines };
@@ -276,7 +326,7 @@ private:
         }
         direction := game.camera.WorldDirectionFor(stick.x, stick.y);
         game.walker.TurnTowards(direction.x, direction.z);
-        game.walker.stepSeconds = game.StepSeconds(lantern:::input:::IsHeld(InputSettings:::RUN));
+        game.walker.stepSeconds = game.FreeSecondsPerTile(lantern:::input:::IsHeld(InputSettings:::RUN));
         travel := strength * dt / game.walker.stepSeconds;
         guard WalkAlong(direction.x * travel, 0.0f);
         WalkAlong(0.0f, direction.z * travel);
@@ -426,8 +476,10 @@ private:
     // A trainer who hasn't been beaten and sees the player turns to them and starts their battle.
     CheckTrainers~: () -> bool {
         for index~ i32 = 0; index < game.people.people.length(); index++ {
-            character := game.people.people[index].character;
-            if character.challengeId == "" || game.progress.HasFlag(`won:${character.challengeId}`) {
+            person := game.people.people[index];
+            character := person.character;
+            if character.challengeId == "" || Math:::abs(person.tileX - game.walker.tileX) + Math:::abs(person.tileZ - game.walker.tileZ) > character.sightRange
+                || game.progress.HasFlag(`won:${character.challengeId}`) {
                 continue;
             }
             if game.people.Sees(index, game.map, game.walker.tileX, game.walker.tileZ) {
@@ -482,7 +534,7 @@ private:
                 OpenDialog(sign.dialogId, [], []);
                 return true;
             }
-            lantern:::modes:::Push(new DialogMode(game, { id: "sign", lines: [sign.text] }, [], []));
+            lantern:::modes:::Push(new DialogMode(game, { id: "sign", lines: [game.library.Worded(sign.text)] }, [], []));
             return true;
         }
         closed := game.ClosedSignAt(x, z);
@@ -495,6 +547,11 @@ private:
             return UseSkillOn(tile.needs, x, z);
         }
         guard tile.kind == TileKind:::Gate && !game.IsGateOpen(tile.gateId) return false;
+        parkedSign := game.library.ParkedGateSign(tile.gateId);
+        if parkedSign != "" {
+            lantern:::modes:::Push(new DialogMode(game, { id: "sign", lines: [parkedSign] }, [], []));
+            return true;
+        }
         guard gate := game.library.FindGate(tile.gateId) return false;
         if GateCheck:::Met(gate.requirement, game.progress, game.library) {
             SetOffOrStart(gate.challengeId);
@@ -524,9 +581,11 @@ private:
             game.ClearTile(skill, x, z);
             return true;
         }
-        lines~ Array<string> = [skill.blockedLine != "" ? skill.blockedLine : `You need ${skill.displayName} here.`];
+        lines~ Array<string> = [skill.blockedLine != "" ? game.library.Worded(skill.blockedLine) : `You need ${skill.displayName} here.`];
         for line in GateCheck:::Missing(skill.requirement, game.progress, game.library) {
-            lines.add(line);
+            if line != "" {
+                lines.add(line);
+            }
         }
         lantern:::modes:::Push(new DialogMode(game, { id: `skill:${skill.id}`, speaker: skill.displayName, lines: lines }, [], []));
         return true;
@@ -550,7 +609,7 @@ private:
         tile := game.map.TileAt(x, z);
         guard tile.needs != "" && !game.people.IsOccupied(x, z);
         guard skill := game.library.FindFieldSkill(tile.needs);
-        line := skill.blockedLine != "" ? skill.blockedLine : `You need ${skill.displayName} here.`;
+        line := skill.blockedLine != "" ? game.library.Worded(skill.blockedLine) : `You need ${skill.displayName} here.`;
         guard game.toast != line || game.toastSeconds <= 0.0f;
         game.ShowToast(line);
     }
@@ -602,8 +661,23 @@ private:
             lantern:::modes:::Push(new DialogMode(game, { id: `busy:${personId}`, speaker: character.displayName, lines: [busy] }, [], []));
             return;
         }
+        if CityWeek:::LivesIn(game.area.id, game.progress) {
+            if task := Homework:::TaskFor(game.progress, game.library, game.area.id, character.id) {
+                lantern:::modes:::Push(new CityTaskMode(game, task, character.id, character.displayName));
+                return;
+            }
+        }
+        TalkOn(character);
+    }
+
+    // The person's own talk: small talk with a Sonder person, then their dialog, or their challenge once.
+    TalkOn~: (character: MapCharacter) -> void {
+        personId := game.relationships.PersonAtSpot(character.id);
         if personId == "" {
             game.TalkWithCharacter(character.id);
+        }
+        if personId != "" && TalkFromTheirLife(personId, character.dialogId) {
+            return;
         }
         if character.challengeId == "" {
             OpenDialog(character.dialogId, [], []);
@@ -619,6 +693,27 @@ private:
             return;
         }
         StartChallenge(character.challengeId);
+    }
+
+    // Someone from the people files with talks of their own has the next one their life has opened, one a day at most,
+    // or says the line that goes with the last (game/person-talks.nyx). False for anyone without talks.
+    TalkFromTheirLife~: (personId: string, ownDialogId: string) -> bool {
+        guard person := game.library.FindSchoolPerson(personId) return false;
+        guard person.talks.length() > 0 return false;
+        today := MovingChain:::Today(game.relationships.world);
+        next := PersonTalks:::Next(game.progress, today, personId, person.talks, game.relationships.world.LanguagesNow(personId));
+        if next.challengeId == "" {
+            OpenDialog(next.dialogId != "" ? next.dialogId : ownDialogId, [], []);
+            return true;
+        }
+        PersonTalks:::Start(game.progress, today, personId, person.talks, next.challengeId);
+        talk: DialogEffect = { kind: "startChallenge", challengeId: next.challengeId };
+        if dialog := game.library.FindDialog(next.dialogId) {
+            lantern:::modes:::Push(new DialogMode(game, dialog, [], [talk]));
+            return true;
+        }
+        StartChallenge(next.challengeId);
+        return true;
     }
 
     StartChallenge~: (challengeId: string) -> void {
@@ -695,6 +790,7 @@ private:
             }
             if tile.kind == TileKind:::Gate && !game.IsGateOpen(tile.gateId) {
                 guard gate := game.library.FindGate(tile.gateId) continue;
+                guard game.library.ParkedGateSign(tile.gateId) == "" return `Look at ${gate.displayName}`;
                 ready := GateCheck:::Met(gate.requirement, game.progress, game.library);
                 milestone := game.MilestoneOf(gate.challengeId) != null;
                 guard !milestone return ready ? `Go in to ${gate.displayName}` : `Look at ${gate.displayName} (locked)`;

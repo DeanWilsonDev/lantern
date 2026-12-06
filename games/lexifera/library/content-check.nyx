@@ -70,7 +70,8 @@ ContentCheck :: namespace {
     SHADE_ALBEDO :: 0.4f;
 
     // The onboarding schedule (contract/introduction.nyx): every introduction opens something with a known prefix, one
-    // that opens on its own has a card to show, and no two share an order.
+    // that opens on its own has a card to show as written (its pages may all be hidden with the self), and no two share an
+    // order.
     IntroductionProblems :: (library: ContentLibrary) -> Array<string> {
         problems~ Array<string> = [];
         orders~ Array<i32> = [];
@@ -79,8 +80,12 @@ ContentCheck :: namespace {
             if introduction.title == "" {
                 problems.add(`${owner} has no title`);
             }
-            if introduction.automatic && introduction.pages.length() == 0 {
-                problems.add(`${owner} opens on its own but has no pages to show`);
+            if introduction.automatic {
+                if written := library.Raw("Introduction", introduction.id) {
+                    if JsonRead:::TextList(written, "pages").length() == 0 {
+                        problems.add(`${owner} opens on its own but has no pages to show`);
+                    }
+                }
             }
             if orders.contains(introduction.order) {
                 problems.add(`${owner} shares its order ${introduction.order:d} with another introduction`);
@@ -418,6 +423,106 @@ ContentCheck :: namespace {
         }
         for problem in VaultProblems(library) {
             problems.add(problem);
+        }
+        for problem in ParkedProblems(library) {
+            problems.add(problem);
+        }
+        for problem in OldDesignProblems(library) {
+            problems.add(problem);
+        }
+        return problems;
+    }
+
+    // While the self is hidden, region 1 and Sternheim hold only the current design (D-579): on every map the player can
+    // walk into, as they meet it (parked people left out or re-voiced, D-576), nobody battles or watches for the player
+    // with a sight range, no dialog starts a battle, and no gate that isn't parked opens one. Grass can't roll while the
+    // self is hidden (D-578), so zones aren't checked.
+    OldDesignProblems :: (library: ContentLibrary) -> Array<string> {
+        problems~ Array<string> = [];
+        guard library.HidesSelf() return problems;
+        pack := library.ReadPack();
+        for areaId in library.IdsOf("Area") {
+            guard pack.RegionOf(areaId) == 0 || areaId == "sternheim" || areaId.startsWith("sternheim-") continue;
+            guard library.ParkedSign(areaId) == "" continue;
+            guard area := library.FindArea(areaId) continue;
+            guard map := library.FindTileMap(area.mapPath) continue;
+            for character in map.characters {
+                owner := `old design in ${areaId}: ${character.id}`;
+                if StartsABattle(library, character.challengeId, pack.battleRuleSetId) {
+                    problems.add(`${owner} battles the player`);
+                }
+                if character.sightRange > 0 {
+                    problems.add(`${owner} watches for the player (sight range ${character.sightRange:d})`);
+                }
+                for dialogId in [character.dialogId, character.afterDialogId] {
+                    guard dialog := library.FindDialog(dialogId) continue;
+                    for effect in dialog.effects {
+                        if effect.kind == "startChallenge" && StartsABattle(library, effect.challengeId, pack.battleRuleSetId) {
+                            problems.add(`${owner}'s dialog ${dialogId} starts a battle`);
+                        }
+                    }
+                }
+            }
+            for entry in map.legend {
+                guard entry.kind == TileKind:::Gate && library.ParkedGateSign(entry.gateId) == "" continue;
+                guard gate := library.FindGate(entry.gateId) continue;
+                if StartsABattle(library, gate.challengeId, pack.battleRuleSetId) {
+                    problems.add(`old design in ${areaId}: gate ${entry.gateId} opens a battle`);
+                }
+            }
+        }
+        return problems;
+    }
+
+    StartsABattle :: (library: ContentLibrary, challengeId: string, battleRuleSetId: string) -> bool {
+        guard challengeId != "" return false;
+        guard challenge := library.FindChallenge(challengeId) return false;
+        return challenge.ruleSetId == battleRuleSetId;
+    }
+
+    // Everything the pack parks while the self is hidden (D-576, D-578) exists: each parked place is an area (or the
+    // memory vault, which is built at run time) and each parked gate a gate, both with a sign, and each parked person
+    // stands on their map as written, with a parked dialog that exists when they keep one.
+    ParkedProblems :: (library: ContentLibrary) -> Array<string> {
+        problems~ Array<string> = [];
+        pack := library.ReadPackAsWritten();
+        vaultAreaId := library.ReadMemoryVault()?.areaId ?? "";
+        for place in pack.parkedPlaces {
+            if !library.Has("Area", place.areaId) && place.areaId != vaultAreaId {
+                problems.add(`pack: parked place '${place.areaId}' isn't an area`);
+            }
+            if place.sign == "" {
+                problems.add(`pack: parked place '${place.areaId}' has no sign`);
+            }
+        }
+        for person in pack.parkedPeople {
+            owner := `pack: parked person ${person.mapId}/${person.characterId}`;
+            mapPath := `packs/${library.packId}/maps/${person.mapId}`;
+            if library.RawAtPath(mapPath) == null {
+                problems.add(`${owner}: there is no such map`);
+                continue;
+            }
+            guard map := library.RawAtPath(mapPath) continue;
+            standing~ bool = false;
+            for character in JsonRead:::Objects(map, "characters") {
+                if JsonRead:::Text(character, "id", "") == person.characterId {
+                    standing = true;
+                }
+            }
+            if !standing {
+                problems.add(`${owner}: nobody on the map has that id`);
+            }
+            if person.dialogId != "" && !library.Has("Dialog", person.dialogId) {
+                problems.add(`${owner}: dialog '${person.dialogId}' doesn't exist`);
+            }
+        }
+        for gate in pack.parkedGates {
+            if !library.Has("Gate", gate.gateId) {
+                problems.add(`pack: parked gate '${gate.gateId}' isn't a gate`);
+            }
+            if gate.sign == "" {
+                problems.add(`pack: parked gate '${gate.gateId}' has no sign`);
+            }
         }
         return problems;
     }
@@ -953,8 +1058,14 @@ ContentCheck :: namespace {
             if !["teacher", "rival", "classmate", "local"].contains(person.role) {
                 problems.add(`${owner}: role must be "teacher", "rival", "classmate" or "local"`);
             }
-            if person.sex != "woman" && person.sex != "man" {
-                problems.add(`${owner}: sex must be "woman" or "man"`);
+            if person.sex != "woman" && person.sex != "man" && person.sex != "child" {
+                problems.add(`${owner}: sex must be "woman", "man" or "child"`);
+            }
+            if person.sex == "child" && person.attraction.romanticInterest.length() > 0 {
+                problems.add(`${owner}: a child has no romantic interest`);
+            }
+            for problem in TalkProblems(library, person) {
+                problems.add(problem);
             }
             if library.FindArea(person.homeAreaId) == null {
                 problems.add(`${owner}: home area '${person.homeAreaId}' doesn't exist`);
@@ -1109,6 +1220,26 @@ ContentCheck :: namespace {
         for growth in person.languageGrowth {
             if growth.language == "" || growth.classesPerStep <= 0 {
                 problems.add(`${owner}: language growth needs a language and classesPerStep above 0`);
+            }
+        }
+        return problems;
+    }
+
+    // A person's talks (contract/person-talk.nyx) name conversations and dialogs that exist.
+    TalkProblems :: (library: ContentLibrary, person: SchoolPerson) -> Array<string> {
+        problems~ Array<string> = [];
+        owner := `person ${person.id}`;
+        for talk in person.talks {
+            if library.FindChallenge(talk.challengeId) == null {
+                problems.add(`${owner}: talk '${talk.challengeId}' isn't a challenge`);
+            }
+            for dialogId in [talk.leadInDialogId, talk.betweenDialogId] {
+                if dialogId != "" && library.FindDialog(dialogId) == null {
+                    problems.add(`${owner}: talk '${talk.challengeId}' names dialog '${dialogId}', which doesn't exist`);
+                }
+            }
+            if talk.level > 0 && talk.language == "" {
+                problems.add(`${owner}: talk '${talk.challengeId}' needs a language for its level`);
             }
         }
         return problems;

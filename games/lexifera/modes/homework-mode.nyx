@@ -1,0 +1,173 @@
+BattleMode :: import BattleMode;
+ChoiceView :: import ChoiceView;
+ClassNames :: import ClassNames;
+CourseClass :: import CourseClass;
+DeskStudy :: import DeskStudy;
+Homework :: import Homework;
+InputSettings :: import InputSettings;
+KeyHint :: import KeyHint;
+LexiferaGame :: import LexiferaGame;
+Needs :: import Needs;
+SchoolClass :: import SchoolClass;
+Screen :: import Screen;
+StudyMode :: import StudyMode;
+UiSound :: import UiSound;
+
+// The homework page at the desk (games/lexifera/docs/deutschland-loop-design.md, "Homework"): the drills the teacher set
+// in class, each on its rule set at the study table, for one part of the day. A drill that goes badly is remembered
+// for the teacher's one gentle correction when the homework is handed in at the next class (game/homework.nyx).
+HomeworkMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    courseClass~ CourseClass = {};
+    names~ ClassNames = {};
+    stage~ string = OFFER;
+    drillIndex~ i32 = 0;
+    slips~ i32 = 0;
+    waitingForGame~ bool = false;
+    actions~ Array<string> = [];
+
+    static OFFER :: "offer";
+    static PAGE :: "page";
+    static DONE :: "done";
+    static START :: "start";
+    static PLAY :: "play";
+    static OWN_STUDY :: "own-study";
+    static CLOSE :: "close";
+    static FINISH :: "finish";
+    static TITLE :: "Your desk";
+    static PAGE_FUN :: -0.125f;
+
+    HomeworkMode~: (owner~ LexiferaGame, page: CourseClass) {
+        game = owner;
+        courseClass = page;
+    }
+
+    OnEnter~: () -> void {
+        names = SchoolClass:::Names(game.progress, game.library);
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        if waitingForGame {
+            waitingForGame = false;
+            if game.lastFinishedChallengeId == Homework:::PageChallenge(courseClass, drillIndex, names).id && !game.lastFinishedChallengeWon {
+                game.progress.SetFlag(Homework:::SlipFlag(courseClass, drillIndex));
+                slips++;
+            }
+            drillIndex++;
+            if drillIndex >= courseClass.homework.length() {
+                stage = DONE;
+            }
+        }
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) && stage == OFFER {
+            UiSound:::Play(UiSound:::BACK);
+            lantern:::modes:::Pop();
+            return;
+        }
+        tapped := game.ui.TakePick();
+        index := tapped >= 0 ? tapped : InputSettings:::PressedChoice();
+        guard index >= 0 && index < actions.length();
+        UiSound:::Play(UiSound:::SELECT);
+        Act(actions[index]);
+    }
+
+    // For screenshots and tests: goes straight to `step` ("page" or "done"), with every drill done right.
+    Skip~: (step: string) -> void {
+        OnEnter();
+        guard CanWorkNow();
+        if step == PAGE || step == DONE {
+            stage = PAGE;
+            drillIndex = 0;
+        }
+        if step == DONE {
+            drillIndex = courseClass.homework.length();
+            stage = DONE;
+        }
+        Show();
+    }
+
+private:
+    CanWorkNow :: () -> bool {
+        return game.relationships.world.PartOfDay() != DeskStudy:::NIGHT && !game.TooBoredToStudy();
+    }
+
+    Act~: (action: string) -> void {
+        when action {
+            "close" -> lantern:::modes:::Pop(),
+            "own-study" -> {
+                lantern:::modes:::Pop();
+                lantern:::modes:::Push(new StudyMode(game));
+            },
+            "start" -> {
+                stage = PAGE;
+                drillIndex = 0;
+                Show();
+            },
+            "play" -> {
+                waitingForGame = true;
+                lantern:::modes:::Push(new BattleMode(game, Homework:::PageChallenge(courseClass, drillIndex, names)));
+            },
+            "finish" -> Finish(),
+            default -> {}
+        }
+    }
+
+    Finish~: () -> void {
+        game.progress.SetFlag(`${Homework:::DONE_PREFIX}${courseClass.id}`);
+        if courseClass.grammar != "" {
+            game.UseCard(SchoolClass:::GrammarCardId(courseClass.grammar), slips == 0);
+        }
+        lantern:::modes:::Pop();
+        game.ChangeNeed(Needs:::FUN, PAGE_FUN);
+        game.PassTime(1, "You did your homework at the desk. Hand it in at the next class.");
+        game.Save();
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Board);
+        game.ui.SetControls([]);
+        game.ui.SetBattleSides(TITLE, {}, {});
+        options~ Array<ChoiceView> = [];
+        actions = [];
+        prompt~ string = "";
+        detail~ string = "";
+        when stage {
+            "offer" -> {
+                prompt = `Homework for "${courseClass.title}"`;
+                if !CanWorkNow() {
+                    detail = game.TooBoredToStudy() ? "You're too bored to study. Go and do something fun first." : "It's too late for homework. Go to bed.";
+                } else {
+                    detail = `${SchoolClass:::Joined(SchoolClass:::HomeworkLines(courseClass), "  ")}  ${game.CostLine(1, 0)}`;
+                    options.add({ index: options.length(), label: "Do the homework" });
+                    actions.add(START);
+                }
+                options.add({ index: options.length(), label: "Study on your own" });
+                actions.add(OWN_STUDY);
+                options.add({ index: options.length(), label: "Get up" });
+                actions.add(CLOSE);
+            },
+            "page" -> {
+                drill := courseClass.homework[drillIndex];
+                prompt = drill.title;
+                detail = `Homework ${drillIndex + 1:d} of ${courseClass.homework.length():d}.`;
+                options.add({ index: 0, label: "Start" });
+                actions.add(PLAY);
+            },
+            default -> {
+                prompt = "Homework done.";
+                detail = slips == 0 ? "A clean page. Hand it in at the next class." : "Most of it went well. Hand it in at the next class; the teacher will look it over.";
+                options.add({ index: 0, label: "Close the notebook" });
+                actions.add(FINISH);
+            }
+        }
+        game.battleExpectedChoice = 0;
+        keys := options.length() == 1 ? "1" : `1-${options.length():d}`;
+        hints: Array<KeyHint> = [{ key: keys, action: "choose" }];
+        game.ui.SetBattleBody(prompt, detail, "", options, "", hints);
+    }
+}

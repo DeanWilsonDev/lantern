@@ -7392,20 +7392,276 @@ the map they were placed on (`MapPickup.mapName`), and cleared-square flags name
 **Why:** Dean's playtest (2026-12-06): "it should be 1 whole open world for the first area and a new map for
 deutschland which is a larger open world". The exit pairs already agree (D-500), and keeping each area's file and
 squares means authoring, saves, Sonder schedules, showcases and tests keep their names. Not reviewed by Dean.
-## D-581: A world's scenery streams by distance with a per-frame budget
+## D-581: A world's scenery, ground and people stream by distance with a per-frame budget
 
-**Decision:** once region 1 is whole, the area the player stands in is built at once and its neighbours' scenery
-(pieces, people, ground chunks) is built when the player comes near and cleared when far, spending a budget of squares
-per frame. The first slice builds Maplebrook and the Field Lane at once, which is small enough not to need it.
+**Decision:** an open world's scenery is built in chunks of 4 by 4 squares (`AreaScene.StreamNear`): the chunks within
+24 squares of the player as the world is entered, then the nearest missing chunk once a frame while exploring, and a
+chunk past 32 squares is cleared. The work is redone only when the player's chunk changes. The ground terrain is made in
+bands of 32 rows of cells (`GroundTerrain`): the bands within 10 rows of tiles of the player as the world is entered,
+then those within 40 rows a few columns at a time, about 3 ms a frame; made bands are kept for the session. People more
+than 40 squares from the player stand still instead of walking their routes, and trainers are checked by distance before
+anything else. A world map finds a square's legend entry with one search (`TileMap.legendSymbols`) instead of a walk
+through its legend, which holds every area's entries.
 
-**Why:** region 1's six outdoor maps hold about 15,400 entities (the true-3D assessment); building them all at once
-would stall and draw far more than the camera sees. Provisional, not reviewed by Dean.
+**Why:** region 1's six outdoor maps hold about 15,400 entities (the true-3D assessment) and 85,000 ground vertices;
+building them all at once took 22 s and made every frame pay for people and trainers across the whole world. With the
+budget, entering region 1 costs about 2.4 s more than Maplebrook alone did and a frame about 2 ms more on lavapipe.
+Provisional, not reviewed by Dean.
+
 ## D-582: The gaps between a world's maps are woods at the nearest map's ground level
 
-**Decision:** the world is a rectangle and its maps aren't one, so squares no map covers are woods: walls with a tree,
-at the ground level of the nearest map square in their row, so no cliff opens beside a path. Lindentown, the Meadow
-Path, Darkwood and Steinburg join the home world in the next slice, with woods drawn sparse or merged so they don't
-cost a piece per square.
+**Decision:** the world is a rectangle and its maps aren't one, so squares no map covers are woods, at the ground level
+of the nearest map square in their row, so no cliff opens beside a path. Every woods square is a wall. Those beside a map
+(any of the eight around it covered) have a tree, so a path's edge reads as a wall of trees; deeper in, a scatter of
+squares has a tree (1 in 4) or undergrowth (1 in 6) and the rest are bare forest floor. All six region 1 outdoor areas
+are in the home world: Steinburg in the north, then Darkwood, the Meadow Path, Lindentown, the Field Lane and Maplebrook
+in the south, 53 by 252 squares.
 
-**Why:** the edges of each map are already lines of trees, so the woods read as the same forest carrying on. Not
+**Why:** the edges of each map are already lines of trees, so the woods read as the same forest carrying on, and a
+sparse inside keeps about 4,600 woods squares from each costing a tree. Not reviewed by Dean.
+
+## D-583: People have talks that open as their lives move on in Sonder; Mia is the first
+
+**Decision:** someone from the people files can carry `talks` (contract/person-talk.nyx): conversations in order, each
+opened by what has happened in their own life in Sonder, never by who they are in code. A talk can need their German
+(or any language) to have grown to a level, which their schedule's classes do on their own whatever the player does,
+and a story flag (matched by its start, so `move:decided:` matches the day-stamped flag). At most one new talk a day
+per person; the day it started is kept in a flag (`talks:<personId>:<n>:<day>`), and between talks they say the
+dialog that goes with the last one. game/person-talks.nyx works it out and ExploreMode.TalkTo asks it for anyone
+standing at their spot. A people file's `sex` may now be "child", which has no romantic interest, as world people
+already could.
+
+Mia is the first. She is a person file now (child, Maplebrook, German class on weekday mornings, out on the lane the
+rest of the day, German from A1.1 growing a step every two classes, cap A2.2). Her four talks open with it: her first
+lesson (Hallo, ich heiße Mia, Tschüss) from A1.1, questions and Wie bitte? from A1.2, where people live and Ich
+verstehe nicht from A2.1, and telling her about the move from A2.1 once the player has told Mum. The player says
+English and only echoes a phrase Mia has just shown them; the German is hers. Telling her is a step of the move: the
+pinboard lists it, and Mrs Signal sells the ticket only after it, sending the player to Mia first
+(`moving-halt-tell-mia`, MovingChain.MIA_TOLD_FLAG).
+
+**Why:** Dean's playtest (2026-12-06): the first Mia talk had the player saying more German than they could know, and
+put all of hers in one talk; he asked for her talks to come over several days as her German improves, and for her to
+be part of the main story before the player leaves. He then asked that this not be Mia-only: every NPC should have
+more to share each day from going about their routine, which is how Sonder feeds back into everything. Language
+growth is the first thing a talk can wait on; other things a life produces (what they did yesterday, a new job, a
+partner) can be added as further needs on the same contract. Writing is placeholder. Not reviewed by Dean.
+
+
+## D-584: Conversations move along on their own, with a slimmer screen
+
+**Decision:** a conversation no longer stops for "Go on". What the other person says goes straight into the speech
+bubble and stays there, and the player's next lines come up under it at once; when they talk on over several exchanges
+with nothing for the player to say, their lines run together in the bubble. A choice's messages that only repeat a line
+(the line the player picked, or the other person's line now in the bubble) aren't shown as pages, so a talk is mostly
+picking lines; feedback such as "Richtig!" or "looks puzzled" still is. The choice screen is the bubble and the lines
+to pick, across the whole panel: no "Your turn", "What do you say?" or "You are talking with ..." beside them. A turn
+that asks something the bubble doesn't (what a word means, which word fills a gap) keeps its question on the left. In a
+taught talk the English of a German line sits under it in the bubble, where the "Go on" page used to show it. English
+talks never ask "What does this mean?": an `ask` on an English answer is ignored. The Fassung card shows only in a talk
+with German in it, from either side. The intro page about how someone takes the talk (patience, closeness, hunger) shows only then
+too, since all it changes is Fassung and repairs; an English talk can't be lost, so the hungry player's lower Fassung
+does nothing at home until hunger gets another mild effect there.
+
+**Why:** Dean's playtest, 2026-12-06: the "Go on" prompts were redundant, the choice screen had too much on it, Fassung
+means nothing in an English talk, and Mia's talk already introduces the German mechanics, so English talks don't need
+to. Mr Maple's, Mrs Linden's and Mrs Penny's `ask` entries are left in their files for the thread rewriting the home
+talks to remove.
+
+
+## D-577: No team, monsters, badges or Schatten on screen while the self is hidden
+
+**Decision:** while the pack hides its self (`selfShown` off, D-526), nothing on screen speaks of the old collector
+design: Tab (North on a pad) opens the Journal's Words page instead of the team, and C opens the phrasebook instead of
+the monsters; the Journal has no Monsters page (Q and E flip past it, and the compendium shows no Monsters/Words switch);
+the HUD shows the coins (and the bike) but no team chip, caught count or badges; the pause list's "You" line drops the
+badge count; the title menu's save cards drop the team line and show the words met instead of badges and caught; and the
+rival's scenes wait for Sternheim's school. Packs that show their self, collector packs and old saves with a team of
+monsters keep everything. The code stays, as the Schatten's does.
+
+**Why:** Dean's playtest, 2026-12-06: Tab brought up the Schatten's page, which is outdated and should be hidden. The
+design audit (story R4) listed the other places the old design still shows. Not reviewed by Dean.
+
+## D-585: Walking freely is a light walk, running a jog
+
+**Decision:** in the follow view a tile (two metres to the figures) takes 1.0 s to walk (2 m/s), 0.5 s to run (4 m/s)
+and 0.25 s to ride. People walking in the follow view take 1.25 s a tile (1.6 m/s), a little slower than the player, so
+the player can catch them up. The overhead view's grid steps keep their old quick timing, and the test rig holds a
+step's key (keys, D-pad or stick) until the tile changes, for up to 72 frames, so a free step can cross a whole tile.
+
+**Why:** Dean's playtest, 2026-12-06: walking was far too fast in third person (10 m/s) and running "insanely fast"
+(17 m/s); they should feel like a light walk and a jog. Provisional: tune by playing. Not reviewed by Dean.
+
+## D-586: The mouse looks around while walking
+
+**Decision:** while the player walks in the follow view, the cursor is hidden and held in the window (SDL's relative
+mouse mode, through `lantern:::screen:::SetMouseCaptured`) and moving the mouse turns and tilts the camera, with no
+button held. Any screen on top of walking (a talk, the phone, the pause list, the field guide, a dialog) frees the
+cursor, and walking again takes it back. Q/R and the right stick still turn the camera; holding the right button still
+drags where the mouse isn't looking already (the overhead view).
+
+**Why:** Dean's playtest, 2026-12-06. On macOS, relative mouse mode needs the window to have focus; Cmd-Tab away
+frees the cursor, and SDL takes it again when the window has focus back.
+
+
+## D-574: The people on the Meadow Path and in Darkwood talk instead of battling (provisional)
+
+**Context:** Story R1 of the design audit (D-573). D-507 stopped random encounters in region 1, but the 28 people on the
+Meadow Path and in Darkwood still held monster battles and spotted the player from up to four tiles away, so walking
+either route still opened the old battle screen.
+
+**Decision:** Twelve of them (Marty, Emma, Jakob, Leon, Gesa and Sophie on the Meadow Path; Lukas, Hanna, Ole, Nina,
+Jannik and Lea in Darkwood) have short English talks on the conversation rule set, as the Field Lane's do (D-513, H9b),
+with no words to work out, since English talks ask about none (D-584). The other sixteen say a plain English line or two. Nobody on
+either map has a sight range: the player walks up and presses E. Names that clashed with someone the player already
+meets in region 1 changed: the Meadow Path's Max is Marty and its second Emma is Elsie; in Darkwood the second Hanna is
+Hattie, Felix is Finn, Mia is Milla and Jonas is Joe. The monster battles and after-lines nobody uses any more are
+deleted. Sophie on the Meadow Path has her own talk (`wiesenpfad-sophie`); `lindenstadt-sophie` stays as an unplaced
+monster battle because six battle tests use it. Winning a talk pays its old reward in coins, as on the Field Lane. The
+content comes from the generator pass `german_route_talks.py` in project files `collector/tools`.
+
+**Why:** region 1 is the home hub, where talks are in English and teach how talking works; nothing there should start a
+fight on sight. Sixteen plain lines keep the routes lively without asking the player to sit through 28 talks. All
+writing is placeholder. Not reviewed by Dean.
+
+## D-575: Nobody at home starts a fight: Mrs Linden says a plain line, inn guests talk, innkeepers sell a drink (provisional)
+
+**Context:** Story R2 of the design audit (D-573). After her phrase talk, Mrs Linden's after-talk was still the old
+welcome: five pretzels, the `words-are-moves` introduction and the practice battle `ahornbach-uebung`, and nothing else
+set its once flag, so every player who spoke to her again got the battle. The Lindentown and Steinburg inns each had two
+guests whose dialogs started sparring battles, and innkeepers who healed a team.
+
+**Decision:** Mrs Linden's after-talk is a plain English line (`ahornbach-lab-linde-after`). The old welcome stays in the
+pack, unplaced, because the tests of the choice question and of the hidden Schatten lines read it. In each inn one guest
+has a short English talk (Rosie in Lindentown, Ivy in Steinburg) and the other says a plain line (Tom, Sam). The old
+names (Mia, Paul, Emma, Leon) clashed with people on the routes, so they changed. The sparring battles that became plain
+lines are deleted. The innkeepers, Mrs Bell and Mrs Stone, offer a drink by the fire (a `spend`: one part of the day,
+3 coins, some fun and social) in place of `heal`, and the guests no longer talk about losing Fassung. Content comes
+from the generator pass `german_home_no_sparring.py` in project files `collector/tools`.
+
+**Why:** region 1 is the home hub; nothing there should open the old battle screen, and with battles gone an inn is a
+place to spend time, not to heal. All writing is placeholder. Not reviewed by Dean.
+
+## D-576: The gym, the school's lessons and the area word games are parked in region 1 while the Schatten is hidden (provisional)
+
+**Context:** Story R3 of the design audit (D-573), audit findings O4 to O6. Steinburg's gym (Frau Steiner's gate, the
+trainers Jan and Klara with sight 5, the Shadow milestone) was reachable in region 1, and the Lindentown school's three
+gap-fill lessons were its requirement. Every region 1 outdoor map also had a word quiz, a sort and a Satzbau host
+(D-314), and some villagers (Farmer Klaus, Marta, Opa Willi, Otto the watchman, the museum visitor, the shops' second
+cashier) ran a word game too. None of it fits the home town routine (D-520): the desk teaches at home and the class
+drills in Sternheim (D-558).
+
+**Decision:** park, don't delete. The pack lists what the player can't reach while `selfShown` is false:
+`parkedPlaces` (an area and the sign on its door) and `parkedPeople` (a map, a character on it, and an optional dialog).
+The content library reads them only while the self is hidden, so a pack played as a collector, or with `selfShown` on,
+parks nothing. A parked place's door works like a closed shop in the city week: E reads its sign and walking in keeps the
+player outside. A parked person without a dialog isn't on the map; one with a dialog stays and says only that, with no
+challenge, sight range or after-dialog. Parked now: the Steinburg gym and the Lindentown school; the word game hosts on
+the Field Lane, Meadow Path, Darkwood, Lindentown and Steinburg, the Satzbau cashiers in both shops, the school's
+teachers and pupils, and Jan, Klara and Rosa in the gym. Farmer Klaus, Marta, Opa Willi, Otto and the museum visitor stay
+with a plain English line. The content check reports a parked place that isn't an area or has no sign, and a parked
+person who isn't on their map or whose dialog doesn't exist. Content comes from the generator pass
+`german_parked_old_design.py` in project files `collector/tools`.
+
+**Why:** players in region 1 should meet only the current design, and parking keeps everything for Dean to bring back:
+he may want some word games back as activities that cost a part of the day (question on R3). The thorn bushes on the
+Meadow Path and in Darkwood still need schneiden, which the gym teaches; their locked line is left for R5. All writing is
+placeholder. Not reviewed by Dean.
+
+## D-578: No battles or random encounters after the move while the Schatten is hidden: Sternheim's gym, region gates and vault door are parked (provisional)
+
+**Context:** Story R6 of the design audit (D-573), audit findings O16 to O19. Grass outside region 1 still rolled
+encounters (84 zones), Sternheim's gym had three `monster-battle` trainers behind an ordinary door, the inn had two
+practice fighters, the six region gates said "Look at … (locked)" and listed other regions' Prüfung battles, and the
+library led into the memory vault dungeon, which the Deutschland plan parks for the endgame.
+
+**Decision:** `RandomEncountersHere()` is false whenever the self is hidden, so no grass rolls anywhere in the German
+pack (D-502); the example pack and collector-mode tests keep their grass. R3's parking (D-576) grows a third list,
+`parkedGates` (a gate and its sign): while the self is hidden a parked gate stays shut and E reads its sign instead of
+its locked dialog and missing requirements, and its prompt is "Look at <gate>" without "(locked)". Sternheim's six gates
+read "Baustelle! Die Straße … ist gesperrt. (Roadworks: this road is closed for now.)". Parked places: `sternheim-gym`
+("Die Turnhalle ist geschlossen.") and `gedaechtnisgewoelbe`, the library's door to the vault ("Nur für Personal.").
+Parked people: the gym's three trainers and the inn's practice fighters Leni and Ole. The `door:` showcase still opens a
+gate's challenge directly, for the tests of the parked content.
+
+**Why:** after the move the player lives in the city and talks to people; nothing there should open the old battle
+screen. All writing is placeholder. Not reviewed by Dean.
+
+## D-579: A content check keeps the old design out of region 1 and Sternheim while the Schatten is hidden (provisional)
+
+**Context:** Story R7 of the design audit (D-573). R1 to R3 and R6 took the battles, sight ranges, gyms and grass out of
+what a player reaches, but the German pack is written by generator passes, and a rerun or a new pass could put any of it
+back without anyone noticing until Dean played.
+
+**Decision:** `ContentCheck.OldDesignProblems`, part of the content check, runs only while the self is hidden. For every
+area of region 1 and Sternheim that isn't a parked place, on its map as the player meets it (parked people left out or
+re-voiced), it reports a person whose challenge uses the pack's battle rule set, a person with a sight range, a dialog or
+after-dialog that starts such a challenge, and a gate that isn't parked and opens one. It checks placed people only:
+battles left unplaced for tests (`lindenstadt-sophie`, `ahornbach-lab-frau-linde`, `ahornbach-uebung`) aren't
+reachable. Zones aren't checked, because no grass rolls while the self is hidden (D-578). There is no allow-list: R1 to
+R3 and R6 land together. Every German test that expects no content problems is now the guard, and
+`Lexifera/OldDesignReachable` lists what the check found, for the test
+`region-1-and-sternheim-keep-the-old-design-out-of-reach`.
+
+**Why:** the audit found the old battle screen because Dean played into it; the check finds it before he does. Not
 reviewed by Dean.
+
+
+## D-587: Homework is a page at the WG desk, due at the next class, where the teacher praises it or corrects one slip
+
+**Decision:** while a class's homework is set (`homework:<class>`, D-565) and not yet done or handed in, sitting at the
+WG desk opens the page (`HomeworkMode`, `modes/homework-mode.nyx`, logic in `game/homework.nyx`) instead of desk study,
+which stays a button away ("Study on your own"). The page is the class's homework drills, each on its rule set at the
+study table; it takes one part of the day and a little fun, not at night or when too bored, and uses the class's grammar
+card (right when no drill was lost). A lost drill is a slip (`homework-slip:<class>:<drill>`). Sitting down in the next
+class hands in every set homework not yet handed in (`handed-in:<class>`): the class's opening says "Sehr gut!" for a
+clean page, or one gentle correction naming the slipped drill and its first `why`, and a word for a done city task.
+Undone homework isn't mentioned, and once handed in it is no longer offered: the next class sets new homework. The
+week's plan on the fridge lists the open page and tasks. All of it is flags, so the save format doesn't change. Done
+pages and tasks are counted per unit (`Homework:::DoneInUnit`) for the Friday test (DL9). Typed answers from unit 2
+wait for unit 2.
+
+**Why:** the plan's "Homework" section with the smallest new state. The rule sets report a drill won or lost, not single
+mistakes, so a slip is a lost drill for now. Provisional, not reviewed by Dean.
+
+## D-588: A city task is said in place of a talk: pick the task's line, the person answers and counts once
+
+**Decision:** in Sternheim, once the player lives there, talking to someone who has time while a task is open (and not
+yet said to them) offers the task first (`CityTaskMode`, `modes/city-task-mode.nyx`): the teacher's goal and how many
+have heard it, four German lines (the task's own `said`, the others from the course's other tasks) and "Just chat", which
+goes on to the person's usual talk. The right line gets the person's `reply` (with its English), uses the task phrase's
+memory card, and counts the person once (`task:<class>:<person>`); the task is checked off when `count` people have
+heard it (`task-done:<class>`), with a toast either way. A wrong line uses the card as a miss and counts nothing. It
+takes no time. `CityTask` gains `said`, `reply` and `replyEnglish`, which the course check holds to the German taught by
+then, with `{person}` as a placeholder for who hears it.
+
+**Why:** the city's people don't have talks the task phrases fit yet (DL8), and a task should be doable this week. A
+short, in-place exchange keeps it to real people in the world without a new conversation per person. Provisional, not
+reviewed by Dean.
+
+## D-589: The Friday test is ten questions from the unit's cards after the last class's talk, marked with homework counted
+
+**Decision:** the last class of a unit (by its `number`) goes from the Use step to the test (`game/friday-test.nyx`,
+`FridayTest`, played in `ClassMode`) before the homework is set: ten questions, one card each, every grammar point of
+the unit among them and the rest spread evenly over its words and phrases, asked as the warm-up asks them (German to
+English, or a grammar card's gap) but with no feedback until the end. Every answer is a use of its card. The percent is
+the right answers plus one point for each page and city task of the unit's homework done (D-587), at most 100. The mark:
+sehr gut from 90, gut from 75, befriedigend from 60, ausreichend from 50, else nicht bestanden. The teacher and the
+classmate react, and the result is kept as `test:<unit>:<percent>` (the latest replaces an earlier one). The friend's
+reaction waits for the phone's texts to have a hook for it.
+
+**Why:** the plan's "The Friday test" with what the class already has: the warm-up's questions and the memory cards.
+A point per piece of homework is small enough that the test still measures the German. Provisional, not reviewed by
+Dean.
+
+## D-590: Testing out of a unit: its test in place of its first class on Monday, 90% marks it had and its cards learnt
+
+**Decision:** the first class of a unit, on a Monday, before any class of that unit has been had, offers "Take this
+unit's test now" beside "Sit down". The same ten questions, with no homework points. 90% or more: every class of the unit
+is marked had (and its homework handed in), its words and phrases collected and every card of the unit learnt
+(`Progress.MarkCardLearnt`: taught if it wasn't, and moved up to step 2, so it comes back for review in a week), the
+flag `tested-out:<unit>` is set, and the morning is over. Less: nothing is skipped, the answers still count as uses of
+their cards, and the class goes on as usual from its warm-up.
+
+**Why:** Dean's answer on DL9 q1 ("No skipping, but a unit's test can be taken on Monday; 90%+ marks its cards learnt
+and moves on"). Step 2 is the plan's "they still come back for review". Provisional in its details, not reviewed by
+Dean.

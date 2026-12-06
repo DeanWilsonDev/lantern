@@ -117,6 +117,7 @@ public:
     map~ TileMap = {};
     sceneArea~ Area = {};
     sceneMap~ TileMap = {};
+    groundSceneMap~ TileMap = {};
     placeMap~ TileMap = {};
     placeOriginX~ i32 = 0;
     placeOriginZ~ i32 = 0;
@@ -124,6 +125,8 @@ public:
     interiorsIndexed~ bool = false;
     // The open world the scene is, or "" when the scene is one area's map (D-580): its areas by world, found once.
     sceneWorldId~ string = "";
+    // The row of tiles the ground is made near when the scene is built: where the player arrives.
+    groundNearZ~ i32 = 0;
     areasByWorld~ Dictionary<string, Array<string>> = {};
     worldsIndexed~ bool = false;
     // The upper storeys laid into the scene: the one the player is on, if any (D-572).
@@ -167,6 +170,9 @@ public:
     tipSeconds~ f32 = 0.0f;
     loadNote~ string = "";
     lastEncounter~ string = "";
+    lastFinishedChallengeId~ string = "";
+    lastFinishedChallengeWon~ bool = false;
+    chatAfterTask~ string = "";
     battlesWon~ i32 = 0;
     battlesLost~ i32 = 0;
     // The battle on screen, for the debug window and the tests: its phase ("" with no battle) and the choice the rule
@@ -220,6 +226,12 @@ public:
     static WALK_STEP_SECONDS :: 0.2f;
     static RUN_STEP_SECONDS :: 0.12f;
     static RIDE_STEP_SECONDS :: 0.075f;
+    // Walking freely in the follow view (D-508), seconds a tile takes. A tile is two metres to the figures, so walking is
+    // a light walk of 2 m/s, running a jog of 4 m/s and riding 8 m/s. The grid's steps above stay quick: the overhead
+    // view reads like a board game.
+    static FREE_WALK_SECONDS_PER_TILE :: 1.0f;
+    static FREE_RUN_SECONDS_PER_TILE :: 0.5f;
+    static FREE_RIDE_SECONDS_PER_TILE :: 0.25f;
     static BIKE_NEED :: "bike";
     static KEEPSAKE_KIND :: "keepsake";
     static WILD_PREFIX :: "wild:";
@@ -410,6 +422,7 @@ public:
         sceneWorldId = hostArea.worldId;
         sceneArea = sceneWorldId == "" ? hostArea : WorldArea(sceneWorldId, hostArea);
         sceneMap = SceneMapNow();
+        groundSceneMap = GroundFloors();
         area = nextArea;
         placeMap = nextMap;
         SetPlace();
@@ -429,6 +442,7 @@ public:
         atmosphere.Apply(LookNow());
         scene.hiddenPieces = HiddenPieces();
         terrain.Load(sceneMap);
+        groundNearZ = startZ;
         ScaleFigures(FollowsHere() ? 1.0f / followWorldScale : 1.0f);
         BuildScenery();
         ApplyLifts();
@@ -441,7 +455,7 @@ public:
             bike.Mount(shapes, walker.root);
         }
         camera.Snap(terrain.Centre(startX, startZ), FollowsHere(), map.indoors);
-        scene.StreamNear(sceneMap, walker.tileX, walker.tileZ, -1, progress, shapes, atmosphere);
+        scene.StreamNear(groundSceneMap, walker.tileX, walker.tileZ, -1, progress, shapes, atmosphere);
         scene.ShowBuildings(sceneMap, area.id);
         scene.LoadInteriorsNear(sceneMap, walker.tileX, walker.tileZ, progress, shapes, atmosphere);
         if enteringVault {
@@ -550,6 +564,17 @@ public:
         return InteriorLayout:::Laid(hostMap, hostId, floors, groundMaps, groundPlacements);
     }
 
+    // `hostMap` with only the ground floors laid in: the ground and the buildings are built from it, so they look the same
+    // whichever storey the player is on.
+    GroundFloors~: () -> TileMap {
+        guard upstairsShown.length() > 0 return sceneMap;
+        shown := upstairsShown;
+        upstairsShown = [];
+        ground := SceneMapNow();
+        upstairsShown = shown;
+        return ground;
+    }
+
     // Raises the upper storey the player is on to its floor's height, after the ground terrain is baked.
     ApplyLifts~: () -> void {
         terrain.ClearLifts();
@@ -633,7 +658,7 @@ public:
             maps.add(WithInteriors(id, worldMap));
         }
         placements := WorldLayout:::Placements(ids, maps);
-        for problem in WorldLayout:::Overlaps(placements) {
+        for problem in WorldLayout:::Problems(ids, maps, placements) {
             if !contentProblems.contains(problem) {
                 contentProblems.add(problem);
             }
@@ -694,6 +719,9 @@ public:
     CrossInto~: (areaId: string) -> void {
         guard nextArea := library.FindArea(areaId);
         guard nextMap := library.FindTileMap(nextArea.mapPath);
+        if area.id != areaId {
+            ShadowMilestones:::MovedOn(progress, badgeChallenges);
+        }
         area = nextArea;
         placeMap = nextMap;
         SetPlace();
@@ -703,6 +731,11 @@ public:
         relationships.Arrived(progress, areaId);
         if riding && map.indoors {
             GetOffBike();
+        }
+        if !riding && ridesOutdoors && !map.indoors && HasGear("ride") {
+            riding = true;
+            bike.Mount(shapes, walker.root);
+            UpdateRide();
         }
         atmosphere.Apply(LookNow());
         camera.SetIndoors(map.indoors);
@@ -757,6 +790,13 @@ public:
         return WALK_STEP_SECONDS;
     }
 
+    // How long crossing a tile takes when walking freely, the same choice StepSeconds makes on the grid.
+    FreeSecondsPerTile :: (runHeld: bool) -> f32 {
+        guard !riding return FREE_RIDE_SECONDS_PER_TILE;
+        guard !(runHeld && HasGear("run")) return FREE_RUN_SECONDS_PER_TILE;
+        return FREE_WALK_SECONDS_PER_TILE;
+    }
+
     // Draws the player (and the camera's distances) at `scale` of their size; BuildPeople does the same for people.
     ScaleFigures~: (scale: f32) -> void {
         figureScale = scale;
@@ -809,17 +849,21 @@ public:
         guard !progress.HasFlag(map.PickedFlag(pickup)) return false;
         progress.SetFlag(map.PickedFlag(pickup));
         progress.ChangeItem(pickup.itemId, pickup.count);
-        scene.TakePickup(pickup.id);
+        scene.TakePickup(map.PickedFlag(pickup));
         name := library.FindItem(pickup.itemId)?.displayName ?? pickup.itemId;
         ShowToast(pickup.count > 1 ? `Found ${pickup.count:d} × ${name}!` : `Found a ${name}!`);
         return true;
     }
 
-    // The sign on the door at (x, z) when it is an exit into one of Sternheim's places that is shut now (the city week's
-    // opening hours, game/city-week.nyx); "" for any other tile, and anywhere the player doesn't live in Sternheim.
+    // The sign on the door at (x, z) when it is an exit into a place the pack parks while the self is hidden (D-576), or
+    // into one of Sternheim's places that is shut now (the city week's opening hours, game/city-week.nyx); "" for any
+    // other tile, and for Sternheim's hours anywhere the player doesn't live in Sternheim.
     ClosedSignAt :: (x: i32, z: i32) -> string {
         tile := map.TileAt(x, z);
-        guard tile.kind == TileKind:::Exit && CityWeek:::LivesIn(area.id, progress) return "";
+        guard tile.kind == TileKind:::Exit return "";
+        parked := library.ParkedSign(tile.toAreaId);
+        guard parked == "" return parked;
+        guard CityWeek:::LivesIn(area.id, progress) return "";
         fullName := library.FindArea(tile.toAreaId)?.displayName ?? tile.toAreaId;
         placeName := fullName.startsWith("Sternheim: ") ? fullName.substring(11, fullName.length() - 11) : fullName;
         return CityWeek:::ClosedSign(tile.toAreaId, placeName, relationships.world.Weekday(), relationships.world.PartOfDay());
@@ -900,8 +944,9 @@ public:
     RebuildScene~: () -> void {
         atmosphere.Apply(LookNow());
         scene.hiddenPieces = HiddenPieces();
+        groundNearZ = walker.tileZ;
         BuildScenery();
-        scene.StreamNear(sceneMap, walker.tileX, walker.tileZ, -1, progress, shapes, atmosphere);
+        scene.StreamNear(groundSceneMap, walker.tileX, walker.tileZ, -1, progress, shapes, atmosphere);
         scene.ShowBuildings(sceneMap, area.id);
         scene.LoadInteriorsNear(sceneMap, walker.tileX, walker.tileZ, progress, shapes, atmosphere);
     }
@@ -913,9 +958,9 @@ public:
         scene.drawsGroundPieces = !terrainGround;
         scene.buildingHeightScale = terrainGround ? BUILDING_HEIGHT_SCALE : 1.0f;
         scene.lowWalls = terrainGround && sceneMap.indoors;
-        scene.Build(sceneMap, progress, shapes, atmosphere);
+        scene.Build(groundSceneMap, progress, shapes, atmosphere);
         if terrainGround {
-            groundTerrain.Build(sceneArea.id, sceneMap, terrain, shapes);
+            groundTerrain.Build(sceneArea.id, groundSceneMap, terrain, shapes, groundNearZ);
         }
         scene.BuildDisplays(sceneMap, OwnedKeepsakeIds(), shapes);
     }
@@ -1060,6 +1105,8 @@ public:
         }
         progress.RecordWhatIsOwned(library);
         guard outcome.finished return notes;
+        lastFinishedChallengeId = challengeId;
+        lastFinishedChallengeWon = outcome.won;
         if outcome.understanding >= 0.0f {
             told := ConversedWith(challengeId, outcome.understanding, outcome.won);
             if told != "" {
@@ -1438,9 +1485,11 @@ public:
         }
     }
 
-    // Whether a step into a grass zone here can roll its encounter table. Not in region 1: there the player meets only
-    // people they can see (D-507), while regions 2 to 12, and packs without regions, keep their grass until they move.
+    // Whether a step into a grass zone here can roll its encounter table. Never while the self is hidden: the player
+    // meets only people they can see (D-502, D-578). Otherwise not in region 1 either (D-507), while regions 2 to 12,
+    // and packs without regions, keep their grass.
     RandomEncountersHere :: () -> bool {
+        guard !library.HidesSelf() return false;
         return pack.RegionOf(area.id) != 0;
     }
 
@@ -1607,8 +1656,8 @@ public:
     RestAtHome~: () -> void {
         RestoreFassung();
         progress.healAreaId = area.id;
-        progress.healX = walker.tileX;
-        progress.healZ = walker.tileZ;
+        progress.healX = walker.tileX - placeOriginX;
+        progress.healZ = walker.tileZ - placeOriginZ;
         textsBefore := FriendTextsArrived();
         SleepUntilMorning();
         ShowToast(`You sleep at home until ${relationships.Now()}. Your ${pack.healthName} is whole again.${TextNews(textsBefore)}`);
@@ -1668,8 +1717,8 @@ public:
     Heal~: () -> void {
         progress.HealAll(library);
         progress.healAreaId = area.id;
-        progress.healX = walker.tileX;
-        progress.healZ = walker.tileZ;
+        progress.healX = walker.tileX - placeOriginX;
+        progress.healZ = walker.tileZ - placeOriginZ;
     }
 
     // After the whole team was knocked out: back to the last place the player healed, rested.
@@ -1809,7 +1858,10 @@ public:
         shownSeconds := Math:::min(frameSeconds, LONGEST_SHOWN_FRAME_SECONDS);
         TickLocation(exploring, shownSeconds);
         if exploring {
-            scene.StreamNear(sceneMap, walker.tileX, walker.tileZ, CHUNKS_PER_FRAME, progress, shapes, atmosphere);
+            scene.StreamNear(groundSceneMap, walker.tileX, walker.tileZ, CHUNKS_PER_FRAME, progress, shapes, atmosphere);
+            if FollowsHere() {
+                groundTerrain.StreamNear(sceneArea.id, groundSceneMap, terrain, shapes, walker.tileZ);
+            }
         }
         ui.SetClock(exploring || ui.screen == Screen:::Phone ? ClockLine() : "");
         ui.SetNeeds(exploring && LivesHere() ? Needs:::HudViews(progress.needs, progress.HasFlag(Needs:::MOVED_FLAG)) : []);
@@ -1882,16 +1934,22 @@ public:
         return tips;
     }
 
+    // The HUD's chips. While the pack hides its self (D-526) there is no team, nothing caught and no badges to count
+    // (D-577), so only the coins and the bike show.
     StatusChips :: () -> Array<HudChipView> {
-        chips~ Array<HudChipView> = [
-            { text: TeamChipText() },
-            { icon: "coin", text: `${progress.coins:d}` },
-            { icon: "hud-nets", text: `${CollectedCount(progress):d}` }
-        ];
+        hidesTeam := library.HidesSelf();
+        chips~ Array<HudChipView> = [];
+        if !hidesTeam {
+            chips.add({ text: TeamChipText() });
+        }
+        chips.add({ icon: "coin", text: `${progress.coins:d}` });
+        if !hidesTeam {
+            chips.add({ icon: "hud-nets", text: `${CollectedCount(progress):d}` });
+        }
         if riding {
             chips.add({ icon: "hud-bike", text: "Bike" });
         }
-        if badgeChallenges.length() > 0 {
+        if badgeChallenges.length() > 0 && !hidesTeam {
             chips.add({ icon: "badge", text: `${BadgesWon().length():d}` });
         }
         return chips;
@@ -1929,9 +1987,9 @@ public:
     TrainerNearby :: (tiles: i32) -> bool {
         for person in people.people {
             challengeId := person.character.challengeId;
-            guard challengeId != "" && !progress.HasFlag(`won:${challengeId}`) continue;
-            guard (library.FindChallenge(challengeId)?.ruleSetId ?? "") != "conversation" continue;
-            if Math:::abs(person.tileX - walker.tileX) + Math:::abs(person.tileZ - walker.tileZ) <= tiles {
+            guard challengeId != "" && Math:::abs(person.tileX - walker.tileX) + Math:::abs(person.tileZ - walker.tileZ) <= tiles continue;
+            guard !progress.HasFlag(`won:${challengeId}`) continue;
+            if (library.FindChallenge(challengeId)?.ruleSetId ?? "") != "conversation" {
                 return true;
             }
         }

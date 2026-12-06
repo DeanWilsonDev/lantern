@@ -1,0 +1,83 @@
+LanguageLevel :: import LanguageLevel;
+MovingChain :: import MovingChain;
+PersonTalk :: import PersonTalk;
+Progress :: import Progress;
+SonderLanguages :: import SonderLanguages;
+
+// What someone has for the player when they talk to them: the next of their talks, or the line they say between them.
+NextTalk :: data {
+    challengeId: string = "";
+    dialogId: string = "";
+}
+
+// The talks people have for the player as their own lives move on (contract/person-talk.nyx). Nothing here knows who
+// anyone is: a person's talks are content, and what opens each is their life in Sonder. Someone learning German in
+// classes on their schedule gets better at it day by day whatever the player does, and each step opens a talk where
+// they show what they have learned; a story flag can open one too. One new talk a day at most, so a person has a
+// little more to share each day rather than everything at once.
+//
+// Each talk keeps the day it started in a flag (`talks:<personId>:<n>:<day>`), so the next waits for the day after.
+PersonTalks :: namespace {
+    STARTED_PREFIX :: "talks:";
+
+    // How many of `talks` the player has had to the end, from the first.
+    Done :: (progress: Progress, talks: Array<PersonTalk>) -> i32 {
+        done~ i32 = 0;
+        for talk in talks {
+            guard progress.HasFlag(`won:${talk.challengeId}`) break;
+            done += 1;
+        }
+        return done;
+    }
+
+    // The flag prefix of the talk at `index` (from 0) of `personId`.
+    StartedPrefix :: (personId: string, index: i32) -> string {
+        number := index + 1;
+        return `${STARTED_PREFIX}${personId}:${number:d}:`;
+    }
+
+    // The day the talk at `index` started, or -1 when it hasn't.
+    StartedOn :: (progress: Progress, personId: string, index: i32) -> i64 {
+        return MovingChain:::DayOf(progress, StartedPrefix(personId, index));
+    }
+
+    // Whether the player has a flag that starts with `prefix`.
+    HasFlagStarting :: (progress: Progress, prefix: string) -> bool {
+        for flag in progress.flags {
+            if flag.startsWith(prefix) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether the talk at `index` can start today: no other talk of theirs started today, their languages `now` are good
+    // enough for it, and the story has reached its flag.
+    Ready :: (progress: Progress, today: i64, personId: string, talk: PersonTalk, index: i32, now: Array<LanguageLevel>) -> bool {
+        guard index == 0 || today > StartedOn(progress, personId, index - 1) return false;
+        guard talk.level <= 0 || SonderLanguages:::LevelIn(now, talk.language) >= talk.level return false;
+        return talk.flagPrefix == "" || HasFlagStarting(progress, talk.flagPrefix);
+    }
+
+    // What `personId` has for the player today: a talk to start, a line between talks, or nothing ("" in both) when
+    // they have no talks at all or none yet to say anything about.
+    Next :: (progress: Progress, today: i64, personId: string, talks: Array<PersonTalk>, now: Array<LanguageLevel>) -> NextTalk {
+        guard talks.length() > 0 return {};
+        done := Done(progress, talks);
+        if done < talks.length() && Ready(progress, today, personId, talks[done], done, now) {
+            return { challengeId: talks[done].challengeId, dialogId: talks[done].leadInDialogId };
+        }
+        guard done > 0 return {};
+        return { dialogId: talks[done - 1].betweenDialogId };
+    }
+
+    // The talk `challengeId` of `personId` starts today.
+    Start :: (progress~ Progress, today: i64, personId: string, talks: Array<PersonTalk>, challengeId: string) -> void {
+        for index~ i32 = 0; index < talks.length(); index++ {
+            guard talks[index].challengeId == challengeId continue;
+            guard StartedOn(progress, personId, index) < 0 return;
+            progress.SetFlag(`${StartedPrefix(personId, index)}${today:d}`);
+            return;
+        }
+    }
+}
