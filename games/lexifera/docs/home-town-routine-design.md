@@ -305,7 +305,8 @@ Still open, each on its story with a recommendation:
    cinema, talking to people). (H7)
 2. **How fast do needs run down?** Answered (Dean): start with hunger and sleep emptying in about a day, fun and
    social in about two, and tune by playing. (H7)
-3. **How finely is time spent?** Recommended: whole parts of the day first, hours on a day planner later. (H7)
+3. **How finely is time spent?** Answered (Dean): whole parts of the day to start; Deutschland may change the
+   schedule (hours on a day planner, or other parts). (H7)
 4. **Replies.** Recommended: lines from learnt phrases or English, no free typing. (H4)
 5. **Which one or two people know German?** Recommended: Mrs Summer and Mia. (H9)
 6. **How soon the idea of moving comes.** Recommended: day 4 or 5; a three-day wait for the acceptance. (H8, H10)
