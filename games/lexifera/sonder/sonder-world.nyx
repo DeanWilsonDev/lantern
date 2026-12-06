@@ -48,8 +48,8 @@ SonderTime :: import SonderTime;
 //   player learns. `playerProfile`, `playerTraits` and `playerSex` are what others' attraction reads of the player;
 //   left alone, the player is a neutral presence whose sex is open.
 // - With social attraction on (`flags.enableSocialAttractionSystem`): `romanceAttraction`, how drawn someone must be to
-//   a person to fall for them; `firstContactIntensity`, how much a first meeting between strangers counts; and
-//   `preferenceShiftRate`, how far a person's taste moves toward their partner with each good moment together.
+//   a person to fall for them; `firstContactIntensity`, how much a first meeting between strangers counts;
+//   `strangersPerPart`, how many strangers each person weighs meeting at a move of the clock; and `preferenceShiftRate`, how far a person's taste moves toward their partner with each good moment together.
 //   `firstContacts` lists the strangers who started talking at the last move of the clock ("ana>ben": Ana spoke first).
 // - With lives of their own on (`flags.enableLivesOfTheirOwn`, see SonderLives): people in the player's area who know
 //   each other keep company, friends become couples, and someone with a partner may stray. `lifeEvents` lists what
@@ -69,6 +69,7 @@ public:
     playerSex~ string = "";
     romanceAttraction~ f32 = 0.2f;
     firstContactIntensity~ f32 = 0.1f;
+    strangersPerPart~ i32 = 2;
     preferenceShiftRate~ f32 = 0.02f;
     firstContacts~ Array<string> = [];
     lifeEvents~ Array<SonderLifeEvent> = [];
@@ -77,10 +78,18 @@ public:
     placedAreas~ Dictionary<string, Array<string>> = {};
     placedTeaching~ Dictionary<string, Array<string>> = {};
     placedTasks~ Dictionary<string, Array<string>> = {};
+    // People with nothing on their schedule are always at home: they are listed once by home area rather than placed
+    // for every part of the week, so a world of a thousand townsfolk costs no more to place than its few with a week.
+    residents~ Dictionary<string, Array<string>> = {};
+    residentHome~ Dictionary<string, string> = {};
     whereaboutsSlots~ i32 = 0;
     // The people in the player's area, by id.
     activeIds~ Array<string> = [];
     playerAreaId~ string = "";
+    // The part of the day the player last left each area they have been in.
+    lastSeen~ Dictionary<string, i64> = {};
+    // Everyone with feelings about the player, by id in order, so a game can list them without going through everyone.
+    knowPlayer~ Array<string> = [];
     dayPart~ i64 = 0;
 
     // Why the world's switches can't run as set. While anything is listed, events are refused.
@@ -112,10 +121,18 @@ public:
     }
 
     // The player has moved to another area: whoever is there now wakes up and catches up, and whoever was active falls
-    // dormant where they are.
+    // dormant where they are. When the player was last here a day or more ago, the area has lived a
+    // little without them: one round of people's own lives (LiveTheirLives) is caught up at once, so a town the player
+    // comes back to has moved on. Only one round, however long the player was away, so arriving stays cheap.
     EnterArea~: (areaId: string) -> void {
+        if playerAreaId != "" {
+            lastSeen[playerAreaId] = dayPart;
+        }
         playerAreaId = areaId;
         RefreshActive();
+        lifeEvents = [];
+        guard lastSeen.containsKey(areaId) && dayPart - lastSeen[areaId] >= i64(SonderTime:::PartsPerDay(calendar)) return;
+        LiveTheirLives();
     }
 
     // Moves the clock on one part of the day.
@@ -173,8 +190,13 @@ public:
         guard areaId != "" return [];
         WorkOutWhereabouts();
         key := WhereaboutsKey(SonderTime:::SlotOfWeek(dayPart, calendar), areaId);
-        guard whereabouts.containsKey(key) return [];
-        return whereabouts[key];
+        present~ Array<string> = whereabouts.containsKey(key) ? whereabouts[key] : [];
+        if residents.containsKey(areaId) {
+            for id in residents[areaId] {
+                present.add(id);
+            }
+        }
+        return present;
     }
 
     // Whether someone doing their task now would stop for an interruption (the player wanting to talk, someone in
@@ -276,6 +298,7 @@ public:
         guard people.containsKey(edge.fromId) return false;
         person ~= people[edge.fromId];
         person.outgoing[edge.toId] = edge;
+        EdgeMade(edge.fromId, edge.toId);
         KindChanged(person, edge.toId, edge.kind);
         return true;
     }
@@ -371,12 +394,17 @@ public:
     ContactLikelihood :: (fromId: string, toId: string) -> f32 {
         guard flags.enableSocialAttractionSystem && people.containsKey(fromId) && people.containsKey(toId) return 0.0f;
         initiator := people[fromId];
-        subject := people[toId];
-        physical := SonderAttraction:::Attraction(initiator.attraction, subject.attraction.traits, ProfileOf(subject));
-        context := SonderAttraction:::SharedContext(SameTask(fromId, toId));
-        need := SonderAttraction:::NeedState(initiator.outgoing.length(), ProfileOf(initiator));
-        compatibility := SonderAttraction:::Compatibility(ProfileOf(initiator), ProfileOf(subject));
-        return SonderAttraction:::ContactLikelihood(physical, context, need, compatibility, ProfileOf(initiator));
+        return Contact(initiator, ProfileOf(initiator), people[toId], SameTask(fromId, toId));
+    }
+
+    // ContactLikelihood with the initiator's profile and whether the two are there for the same thing already known.
+    Contact :: (initiator: SonderPerson, initiatorProfile: PersonalityProfile, subject: SonderPerson, sameTask: bool) -> f32 {
+        subjectProfile := ProfileOf(subject);
+        physical := SonderAttraction:::Attraction(initiator.attraction, subject.attraction.traits, subjectProfile);
+        context := SonderAttraction:::SharedContext(sameTask);
+        need := SonderAttraction:::NeedState(initiator.outgoing.length(), initiatorProfile);
+        compatibility := SonderAttraction:::Compatibility(initiatorProfile, subjectProfile);
+        return SonderAttraction:::ContactLikelihood(physical, context, need, compatibility, initiatorProfile);
     }
 
     static UNKNOWN_TASK :: "?";
@@ -406,25 +434,44 @@ public:
         return firstTask.areaId == secondTask.areaId && firstTask.activityTag == secondTask.activityTag;
     }
 
-    // Strangers in the player's area may start talking: each pair who don't know each other at all is weighed once a
-    // part of the day, in both directions, and the more likely side speaks first when a roll fixed by the two and the
-    // clock comes in under its likelihood. That is one quiet conversation, and the rest is up to the relationship.
-    // Areas away from the player meet nobody new yet.
+    // Strangers in the player's area may start talking: pairs who don't know each other at all are weighed once a part
+    // of the day, in both directions, and the more likely side speaks first when a roll fixed by the two and the clock
+    // comes in under its likelihood. That is one quiet conversation, and the rest is up to the relationship. Each person
+    // weighs at most `strangersPerPart` of the strangers after them, starting further along each part of the day, so a
+    // crowded town costs no more than a small one and every pair still gets its turn. Areas away from the player meet
+    // nobody new yet.
     MeetStrangers~: () -> void {
         firstContacts = [];
         guard flags.enableSocialAttractionSystem && Problems().length() == 0 return;
         here := activeIds;
         present := PeopleHere();
+        profiles~ Array<PersonalityProfile> = [];
+        doing~ Array<string> = [];
+        for person in present {
+            profiles.add(ProfileOf(person));
+            doing.add(UNKNOWN_TASK);
+        }
         for firstIndex~ i32 = 0; firstIndex < here.length(); firstIndex++ {
             first := here[firstIndex];
             person := present[firstIndex];
-            for secondIndex~ i32 = firstIndex + 1; secondIndex < here.length(); secondIndex++ {
+            after := here.length() - firstIndex - 1;
+            weighed~ i32 = 0;
+            for step~ i32 = 0; step < after && weighed < strangersPerPart; step++ {
+                secondIndex := firstIndex + 1 + i32((i64(step) + dayPart) % i64(after));
                 second := here[secondIndex];
                 if person.outgoing.containsKey(second) || present[secondIndex].outgoing.containsKey(first) {
                     continue;
                 }
-                forward := ContactLikelihood(first, second);
-                backward := ContactLikelihood(second, first);
+                weighed++;
+                if doing[firstIndex] == UNKNOWN_TASK {
+                    doing[firstIndex] = TaskKeyNow(first);
+                }
+                if doing[secondIndex] == UNKNOWN_TASK {
+                    doing[secondIndex] = TaskKeyNow(second);
+                }
+                sameTask := doing[firstIndex] != "" && doing[firstIndex] == doing[secondIndex];
+                forward := Contact(person, profiles[firstIndex], present[secondIndex], sameTask);
+                backward := Contact(present[secondIndex], profiles[secondIndex], person, sameTask);
                 roll := SonderAttraction:::Roll(i64(firstIndex), i64(secondIndex), dayPart);
                 if forward >= backward && roll < forward {
                     Meet(first, second);
@@ -676,6 +723,13 @@ public:
         lifeEvents.add({ kind: SonderLifeEventKind:::Together, personId: first, otherId: second });
     }
 
+    // Notes that `fromId` has feelings about `toId` now, for knowPlayer.
+    EdgeMade~: (fromId: string, toId: string) -> void {
+        guard toId == playerId && !knowPlayer.contains(fromId);
+        knowPlayer.add(fromId);
+        knowPlayer = knowPlayer.sort((first: string, second: string) -> first < second);
+    }
+
     // How `fromId` feels about `toId`, whom they know: the world's own edge.
     Known~: (fromId: string, toId: string) -> RelationshipEdge {
         person ~= people[fromId];
@@ -734,6 +788,7 @@ public:
             created.fromId = receiverId;
             created.toId = otherId;
             receiver.outgoing[otherId] = created;
+            EdgeMade(receiverId, otherId);
         }
         edge ~= receiver.outgoing[otherId];
         shared := SharedLevelBetween(receiverId, otherId);
@@ -806,6 +861,8 @@ public:
         placedAreas = {};
         placedTeaching = {};
         placedTasks = {};
+        residents = {};
+        residentHome = {};
         whereaboutsSlots = SonderTime:::SlotsPerWeek(calendar);
         for person in people.values() {
             Place(person);
@@ -814,6 +871,13 @@ public:
 
     // Puts one person into `whereabouts` for every part of the week, remembering where, so Unplace can take them out.
     Place~: (person: SonderPerson) -> void {
+        if person.schedule.length() == 0 || !flags.enableSchedulerSystem {
+            home~ Array<string> = residents.containsKey(person.homeAreaId) ? residents[person.homeAreaId] : [];
+            home.add(person.id);
+            residents[person.homeAreaId] = home;
+            residentHome[person.id] = person.homeAreaId;
+            return;
+        }
         parts := SonderTime:::PartsPerDay(calendar);
         areas~ Array<string> = [];
         teaching~ Array<string> = [];
@@ -845,6 +909,12 @@ public:
     }
 
     Unplace~: (id: string) -> void {
+        if residentHome.containsKey(id) {
+            home~ Array<string> = residents[residentHome[id]];
+            home.remove(id);
+            residents[residentHome[id]] = home;
+            residentHome.remove(id);
+        }
         guard placedAreas.containsKey(id) return;
         areas := placedAreas[id];
         for slot~ i32 = 0; slot < areas.length(); slot++ {
