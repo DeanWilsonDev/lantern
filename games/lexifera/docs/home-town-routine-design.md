@@ -310,7 +310,9 @@ Still open, each on its story with a recommendation:
 4. **Replies.** Answered (Dean): lines from learnt phrases or English, no free typing. (H4)
 5. **Which one or two people know German?** Answered (Dean): Mrs Summer and Mia. Idea for later: a scripted
    event where Mia eventually moves to the city too, so a friend from home turns up in Deutschland. (H9)
-6. **How soon the idea of moving comes.** Recommended: day 4 or 5; a three-day wait for the acceptance. (H8, H10)
+6. **How soon the idea of moving comes.** Answered (Dean): start with day 4 or 5 and a three-day wait for the
+   acceptance, then tune by playtesting. It can be very slow: with enough content the prologue in the home town could
+   run a whole in-game month, and how fast it goes may depend on the player's choices. (H8, H10)
 7. **Saying "Not yet".** Recommended: allowed; asked again at dinner every other day. (H8)
 8. **Does Mum know German?** Recommended: no. (H6)
 9. **The acceptance: email or letter?** Recommended: a paper letter by post (a keepsake), announced by a text from the
