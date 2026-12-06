@@ -2,7 +2,7 @@
 
 Dean asked (2026-12-06) whether Lexifera can move from its top-down 2.5D tile world to true 3D, swapping tiles for
 Lantern's terrain, and whether that breaks more than he expects. This is a feasibility and impact assessment. Nothing in
-the game changes with it. The provisional decisions it proposes are D-493 to D-498 in `docs/decisions.md`, and the epic
+the game changes with it. The provisional decisions it proposes are D-495 to D-500 in `docs/decisions.md`, and the epic
 is `lexifera-true-3d-world` on the lantern board.
 
 ## The short answer
@@ -145,7 +145,7 @@ the other map) and heights already agree across an exit, so each pair fixes wher
 Region 1's six outdoor maps (Ahornbach, Feldweg, Lindenstadt, Wiesenpfad, Dunkelwald, Steinburg) form one chain, and
 their exit pairs agree to within the one tile an exit steps you in, so they can be placed in one coordinate frame.
 
-What an open region 1 needs (D-498):
+What an open region 1 needs (D-500):
 
 - **A world frame.** A bake step places each outdoor map at an offset worked out from its exit pairs and checks that
   no two overlap. Maps are rectangles, so the gaps between them get generated border ground (woods, hills, fields) so
@@ -167,11 +167,11 @@ start. That is for after region 1, region by region.
 
 ## A way there
 
-Recommended shape (D-493): the tile map stays the game's map. A generator turns each map into its 3D form at bake time:
+Recommended shape (D-495): the tile map stays the game's map. A generator turns each map into its 3D form at bake time:
 a terrain from the heights, pieces for cliffs, stairs, water and buildings, and colliders for what blocks. The logic
 keeps asking the tile map.
 
-Region 1 first (D-494). Each area says which view it uses (a `view` on its look, or a list of 3D areas), and only
+Region 1 first (D-496). Each area says which view it uses (a `view` on its look, or a list of 3D areas), and only
 region 1's 18 maps are switched. Regions 2 to 12 keep the tile view as it is today. They are allowed to break while
 region 1 settles: where a slice breaks them, the breakage is written on the card that will move them, and a later-region
 test that breaks is skipped with that card's key rather than patched. Once Dean is happy with region 1, the same steps
@@ -225,7 +225,7 @@ V1 alone could be in Dean's hands quickly. V0 and V1 together answer most of the
    in the world editor with sculpted terrain?
 4. Scale: grow the generated world (1.5 to 2 m a tile), redraw the maps bigger, or keep the camera high enough that
    1 m works?
-5. Open world: should region 1's outdoor areas become one continuous world (recommended, D-498), and should interiors and caves stay behind doors?
+5. Open world: should region 1's outdoor areas become one continuous world (recommended, D-500), and should interiors and caves stay behind doors?
 6. Interiors: keep them overhead, or make them true 3D too?
 7. How far should the art go: keep primitives with the ink look, or modelled pieces (who makes them)?
 8. Is there a hard floor for the Steam Deck (60 fps at 1280 by 800)?
