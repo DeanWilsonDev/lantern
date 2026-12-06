@@ -7,7 +7,7 @@ This plan is the main loop of the game: life in Sternheim after the train. The h
 `home-town-routine-design.md`) teaches how the game is played in English; Deutschland is where the player lives in
 German, goes to school, works, meets people and keeps what they learn. It covers the city's day, how a class is built,
 how classes feed conversations, the phrasebook and the words, how spaced repetition makes the German stick, the
-difficulty ramp from zero German, and the first slice to build. Decisions D-544 to D-551 record it; all are provisional
+difficulty ramp from zero German, and the first slice to build. Decisions D-547 to D-554 record it; all are provisional
 until Dean has played it.
 
 Scope: Sternheim and one small day-trip area beside it, A1 German, region-1 style (small, fast slices; later regions
@@ -41,13 +41,13 @@ a certificate.
    Leerstellen). Using it with people in the city is the practice. The Review app and the class warm-up bring it back
    on real days, so it stays.
 2. **Everything the player learns is one kind of thing to remember.** Words, phrases and grammar points are all
-   **memory cards** with one schedule on real days (D-547).
+   **memory cards** with one schedule on real days (D-550).
 3. **The world speaks your due German.** When a person picks what to say, they prefer words and phrases the player is
-   due to review, and the next unit's words for the Leerstelle (D-548). A conversation is a review.
+   due to review, and the next unit's words for the Leerstelle (D-551). A conversation is a review.
 4. **Nothing is gated by grinding.** Skipping class, homework or reviews makes life harder (more unknown words, a
    cooler teacher, a worse test) and never locks the story.
 5. **Binge-safe.** A player can play many in-game days in one sitting, but memory works on real days, so the game
-   caps how much new German one real day teaches (D-547).
+   caps how much new German one real day teaches (D-550).
 6. **Time is still the currency** (D-521): the day has four parts to spend, and class, work and homework all want them.
 7. **Same systems as home.** The phone, needs, the desk, conversations, the phrasebook and Sonder all carry over. What
    changes is the language: German takes over the conversation mechanic, the app and need names switch to German
@@ -100,7 +100,7 @@ A class is one part of the day at the school, a few minutes of play. It is built
 one week, five classes) and follows the same six steps every time, so the player knows where they are.
 
 1. **Warm-up (about a minute).** The teacher asks the class something from earlier units, and the player answers a few
-   of their **due cards** (D-547), in the room, as quick exchanges with the teacher or a classmate. This is the
+   of their **due cards** (D-550), in the room, as quick exchanges with the teacher or a classmate. This is the
    Review app's queue, done in the fiction.
 2. **Input.** A short scene: a dialogue or a text (a menu, a message, a sign, a form), heard and read, at i+1: every
    word is known or new in this class. New words are highlighted, and the English is there on demand.
@@ -139,7 +139,7 @@ the lexicon's topic (the frequency list from the 2026-12-05 audit), so the most 
   by post a few days later, a keepsake. This is the "milestone awards from the school" Dean asked for in place of
   badges, and what the old badge-tied things (the pen pal's letters, later regions' requirements) hang on.
 
-### One curriculum, three schools (D-545)
+### One curriculum, three schools (D-548)
 
 The three schools teach **the same course units**: one curriculum to write, test and tune. They differ in what the
 story doc already gives them:
@@ -158,13 +158,13 @@ story doc already gives them:
 | Words | The player's words (source `class:<unit>`), the tiles of topic talks, the reply bar's gaps |
 | Grammar points | The move check's question kinds open in order (the introductions schedule): once the class has taught the accusative, conversations ask the player to choose the article in their own line |
 | The unit's topic | People in the city start talking about it: each unit opens topics (herkunft, essen, wohnen, ...) that city people bring up (D-494) |
-| The next unit's words | The Leerstellen people use: the unknown word in a sentence is preferably one the next class teaches, so the player meets it in the world first and class confirms it (D-548) |
+| The next unit's words | The Leerstellen people use: the unknown word in a sentence is preferably one the next class teaches, so the player meets it in the world first and class confirms it (D-551) |
 | Homework tasks | Conversation goals with the city's people |
 
 The desk keeps its home role too: **self-study** at the desk teaches extra units outside class (the class notes of a
 missed class, or the next home-style lesson), for a player who wants more.
 
-## Remembering: one memory model on real days (D-547)
+## Remembering: one memory model on real days (D-550)
 
 The game already has the parts: the Calendar counts **real days** (`progress/calendar.nyx`), a mastered word comes back
 after 1, 3, 7, 14 and then every 30 days (`Growth:::ReviewGapDays`), a missed review drops a step, and the vault and the
@@ -204,7 +204,7 @@ go on; only new German waits for tomorrow. A player who plays one in-game day pe
 and grammar cards too, and adds one line of truth for
 Dean's test: **"This week you remembered 87% of what came back."**
 
-## The world speaks your German (D-548)
+## The world speaks your German (D-551)
 
 Conversations in the city use the topic-talk engine (D-494) and the conversation rules (D-491), with German taking
 over the mechanic. When a person picks a line from the ones that fit the move and topic:
@@ -220,7 +220,7 @@ This is where Sternheim's conversations lean on the sentence index (D-492) as th
 region 3: written lines per topic and move, checked against the pack, and picked at run time by these rules. No
 language model, offline, as before.
 
-## The ramp from zero German (D-549)
+## The ramp from zero German (D-552)
 
 A player arrives with between zero and about 15 phrases and 35 words, depending on how much they studied at home.
 Sternheim has to work from zero.
@@ -260,7 +260,7 @@ for Lexifera's own people and city.
 Units 2 to 8 are written after the slice has been played, with a content tool (templates per class step, hand-tuned
 per unit, as the quest spine does), and checked by the sentence index.
 
-## The first playable slice (D-550)
+## The first playable slice (D-553)
 
 **The arrival and the first school week: unit 1, days 0 to 7, in Sternheim only.** It is done when Dean can play a
 real week of it, an in-game day a real day, and the Review app on the eighth day shows how much of unit 1 he kept.
@@ -297,7 +297,7 @@ the topic-talk and conversation rule sets, phrases and the phrasebook; the move 
 introductions schedule; the sentence index; gap-fill, sequence and sort rule sets for drills; the Calendar, review gaps
 and the vault's typing; the phone, needs, the desk and the reply bar; Sonder's people and schedules; the four friends.
 
-**Changes:** mastery no longer decides the review schedule (D-547); the desk's lessons (D-543) become the first cards;
+**Changes:** mastery no longer decides the review schedule (D-550); the desk's lessons (D-543) become the first cards;
 the move to Deutschland's end card becomes the arrival; the school's `classTime` (waiting for P3) is the class's part
 of the day; the old field lessons and Sternheim's trainers are not used in the city (they stay in the pack for later
 regions).
@@ -312,7 +312,7 @@ branches from `nox-proto`, each running only its affected tests (the reviewer ru
 
 | Story | Slice | Size |
 | --- | --- | --- |
-| DL0 | This plan, the cards, D-544 to D-551 | S |
+| DL0 | This plan, the cards, D-547 to D-554 | S |
 | DL1 | Memory cards on real days: words, phrases and grammar points, learning steps, reviews counted once a day, the new-card cap, save format bump | M |
 | DL2 | The Review app grows: phrases and grammar cards, the three review kinds (recognise, recall, typed) in place of self-grading, the retention line | M |
 | DL3 | Course units as content (`CourseUnit`, `CourseClass`, `GrammarPoint`), the content check, unit 1 written | M |
@@ -331,7 +331,7 @@ verdict on the slice.
 
 ## Questions only Dean can settle
 
-Everything else above is decided provisionally (D-544 to D-551) and can change from playing it.
+Everything else above is decided provisionally (D-547 to D-554) and can change from playing it.
 
 1. **How do you plan to play it?** Recommended: about one in-game day per real day (20 to 30 minutes), so a unit is a
    real week and the new-card cap of about 25 a day is never felt. If you'd rather play long sessions, the cap holds
