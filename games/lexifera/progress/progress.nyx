@@ -5,6 +5,8 @@ Definition :: import Definition;
 Growth :: import Growth;
 ItemStack :: import ItemStack;
 Math :: import standard:::Math;
+MemoryCard :: import MemoryCard;
+MemoryLadder :: import MemoryLadder;
 NeedLevels :: import NeedLevels;
 OwnedInstance :: import OwnedInstance;
 RelationshipRecord :: import RelationshipRecord;
@@ -28,10 +30,10 @@ TalkTemper :: import TalkTemper;
 //   from ("conversation:<challengeId>").
 // - `wordLandings` is how many times the player has landed each lexicon word, whichever monster used it: a lexicon word
 //   is mastered once, for every monster.
-// - `wordReviewDue` is the day (Calendar) a mastered lexicon word comes back for review, and `wordReviewStep` how many
-//   reviews it has passed. A word due for review doesn't count as mastered until it is landed again, which sends it
-//   further out (Growth:::ReviewGapDays). A due word missed in the memory vault drops one step and stays due
-//   (`wordReviewLapsed`), and landing it then sends it out by its dropped step's gap.
+// - `memoryCards` is everything learnt on its review schedule (progress/memory-card.nyx, D-550), keyed "word:<id>",
+//   "phrase:<id>" or "grammar:<id>". A collected phrase is taught at once; a lexicon word still once it is mastered by
+//   landings. A word due for review doesn't count as mastered until it is landed again, which passes its review. A due
+//   card missed drops one step and waits to be relearnt; a right use the same day relearns it for tomorrow.
 // - `memoryStamps` counts the days every due word was passed in the vault (`lastStampDay` the last one), `vaultVisits`
 //   how often the vault was entered, and `practiceFloorsPaid` how many practice floors paid on `practiceDay`.
 //   `keepsakes` is the vault's own currency, earned from its memories and spent at its shop.
@@ -68,9 +70,7 @@ public:
     collectedPhrases~ Array<string> = [];
     phraseSources~ Dictionary<string, string> = {};
     wordLandings~ Dictionary<string, f32> = {};
-    wordReviewDue~ Dictionary<string, f32> = {};
-    wordReviewStep~ Dictionary<string, f32> = {};
-    wordReviewLapsed~ Array<string> = [];
+    memoryCards~ Dictionary<string, MemoryCard> = {};
     memoryStamps~ i32 = 0;
     lastStampDay~ i32 = -1;
     vaultVisits~ i32 = 0;
@@ -321,6 +321,7 @@ public:
         guard phraseId != "" && !phraseSources.containsKey(phraseId) return false;
         collectedPhrases.add(phraseId);
         phraseSources[phraseId] = source;
+        TeachCard(`${MemoryLadder:::PHRASE}${phraseId}`);
         return true;
     }
 
@@ -376,8 +377,7 @@ public:
 
     // Whether a mastered lexicon word has come back for review.
     IsDueForReview :: (wordId: string) -> bool {
-        guard wordReviewDue.containsKey(wordId) return false;
-        return f32(today) >= wordReviewDue[wordId];
+        return IsCardDue(WordCardId(wordId));
     }
 
     // The mastered lexicon words due for review today, in the order they were collected.
@@ -393,36 +393,51 @@ public:
 
     // Days until a mastered word's next review, 0 when it is due, -1 when it has none.
     DaysToReview :: (wordId: string) -> i32 {
-        guard wordReviewDue.containsKey(wordId) return -1;
-        return Math:::max(0, i32(wordReviewDue[wordId]) - today);
+        guard card := Card(WordCardId(wordId)) return -1;
+        return MemoryLadder:::DaysToReview(card, RealDay());
     }
 
-    // A lexicon word was landed: once it is mastered, its first review is set; when it was due, it is reviewed and
-    // comes back after a longer gap.
+    // How many reviews a mastered word has passed, 0 when it has none.
+    ReviewStep :: (wordId: string) -> i32 {
+        return Card(WordCardId(wordId))?.step ?? 0;
+    }
+
+    // The real day a mastered word comes back, or -1.
+    ReviewDueDay :: (wordId: string) -> i32 {
+        return Card(WordCardId(wordId))?.dueDay ?? -1;
+    }
+
+    // Whether a word was missed and waits to be relearnt.
+    IsLapsedWord :: (wordId: string) -> bool {
+        return Card(WordCardId(wordId))?.lapsed ?? false;
+    }
+
+    // The collected words waiting to be relearnt, in the order they were collected.
+    LapsedWords :: () -> Array<string> {
+        lapsed~ Array<string> = [];
+        for wordId in collectedWords {
+            if IsLapsedWord(wordId) {
+                lapsed.add(wordId);
+            }
+        }
+        return lapsed;
+    }
+
+    // A lexicon word was landed: once it is mastered, its card is taught; when it was due, it is reviewed and comes
+    // back after a longer gap.
     ReviewLanded~: (wordId: string, landed: f32) -> void {
         guard landed >= MasteryLandings();
-        if !wordReviewDue.containsKey(wordId) {
-            wordReviewStep[wordId] = 0.0f;
-            wordReviewDue[wordId] = f32(today + Growth:::ReviewGapDays(0));
+        cardId := WordCardId(wordId);
+        if !memoryCards.containsKey(cardId) {
+            TeachCard(cardId);
             return;
         }
-        guard IsDueForReview(wordId);
-        if wordReviewLapsed.contains(wordId) {
-            wordReviewLapsed.remove(wordId);
-            wordReviewDue[wordId] = f32(today + Growth:::ReviewGapDays(i32(wordReviewStep[wordId])));
-            return;
-        }
-        step := Math:::min(i32(wordReviewStep[wordId]) + 1, Growth:::LAST_REVIEW_STEP);
-        wordReviewStep[wordId] = f32(step);
-        wordReviewDue[wordId] = f32(today + Growth:::ReviewGapDays(step));
+        PassCard(cardId);
     }
 
-    // A due word was missed: it drops one review step and stays due, to be relearned. A word missed again before it is
-    // relearned drops no further.
+    // A due word was missed: it drops one review step and stays due, to be relearnt.
     ReviewMissed~: (wordId: string) -> void {
-        guard IsDueForReview(wordId) && !wordReviewLapsed.contains(wordId);
-        wordReviewStep[wordId] = f32(Math:::max(0, i32(wordReviewStep[wordId]) - 1));
-        wordReviewLapsed.add(wordId);
+        MissCard(WordCardId(wordId));
     }
 
     // A word lent in battle was landed: it counts as a landing of the word, and passes its review when it is due.
@@ -466,11 +481,82 @@ public:
     DueTomorrowCount :: () -> i32 {
         count~ i32 = 0;
         for wordId in collectedWords {
-            if wordReviewDue.containsKey(wordId) && i32(wordReviewDue[wordId]) <= today + 1 {
+            dueDay := ReviewDueDay(wordId);
+            if dueDay >= 0 && dueDay <= RealDay() + 1 {
                 count++;
             }
         }
         return count;
+    }
+
+    WordCardId :: (wordId: string) -> string {
+        return `${MemoryLadder:::WORD}${wordId}`;
+    }
+
+    // The real day the schedule counts from: the Calendar's, as last shared (ShareLexicon), or today's before that.
+    RealDay :: () -> i32 {
+        return today > 0 ? today : Calendar:::Today();
+    }
+
+    Card :: (cardId: string) -> MemoryCard? {
+        guard memoryCards.containsKey(cardId) return null;
+        return memoryCards[cardId];
+    }
+
+    // Puts a card on the schedule, its first real-day review tomorrow. A card already taught keeps its schedule.
+    TeachCard~: (cardId: string) -> void {
+        guard cardId != "" && !memoryCards.containsKey(cardId);
+        memoryCards[cardId] = MemoryLadder:::Taught(cardId, RealDay(), dayPart);
+    }
+
+    IsCardDue :: (cardId: string) -> bool {
+        guard card := Card(cardId) return false;
+        return MemoryLadder:::IsDue(card, RealDay());
+    }
+
+    // A due card was used right: its review for the day passes, or a lapsed one is relearnt (MemoryLadder:::Passed).
+    PassCard~: (cardId: string) -> void {
+        guard card := Card(cardId);
+        memoryCards[cardId] = MemoryLadder:::Passed(card, RealDay());
+    }
+
+    // A due card was missed (MemoryLadder:::Missed).
+    MissCard~: (cardId: string) -> void {
+        guard card := Card(cardId);
+        memoryCards[cardId] = MemoryLadder:::Missed(card, RealDay());
+    }
+
+    // Every card due today, of every kind, oldest due first.
+    DueCards :: () -> Array<string> {
+        due~ Array<string> = [];
+        for cardId in memoryCards.keys() {
+            if IsCardDue(cardId) {
+                due.add(cardId);
+            }
+        }
+        return SortedByDueDay(due);
+    }
+
+    // Cards oldest due first, and by id where they are due the same day.
+    SortedByDueDay :: (cardIds: Array<string>) -> Array<string> {
+        cards := memoryCards;
+        return cardIds.sort((first: string, second: string) -> cards[first].dueDay < cards[second].dueDay || (cards[first].dueDay == cards[second].dueDay && first < second));
+    }
+
+    // Puts a card on the schedule as due today after `step` reviews passed, for tests and the debug settings. `lapsed`
+    // makes it a card missed today, waiting to be relearnt.
+    SetDueCard~: (cardId: string, step: i32, lapsed: bool) -> void {
+        day := RealDay();
+        memoryCards[cardId] = {
+            id: cardId,
+            step: step,
+            dueDay: day,
+            taughtDay: -1,
+            lastReviewDay: lapsed ? day : -1,
+            lapsed: lapsed,
+            inGameStep: 0,
+            inGameDuePart: -1
+        };
     }
 
     // Takes away every flag that starts with `prefix`.

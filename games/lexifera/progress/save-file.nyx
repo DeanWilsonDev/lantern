@@ -1,5 +1,6 @@
 Json :: import standard:::Json;
 JsonRead :: import JsonRead;
+MemoryCard :: import MemoryCard;
 OwnedInstance :: import OwnedInstance;
 NeedLevels :: import NeedLevels;
 Progress :: import Progress;
@@ -35,9 +36,11 @@ RelationshipRecord :: import RelationshipRecord;
 // the people files give it; and `consciences` (guilt, loosened or firmed faithfulness and secrets from straying), where a
 // save without it has nobody's conscience touched. Version 14 added the phrasebook (`collectedPhrases`, each phrase with
 // where it came from); an older save reads none. `needs` came later without a new version: a save without it has every
-// need full.
+// need full. Version 15 put everything learnt on one review schedule (`memoryCards`, D-550): an older save's word reviews
+// (`wordReviewDue`, `wordReviewStep`, `wordReviewLapsed`) become word cards, and its phrases are taught on the day it
+// loads.
 SaveFile :: namespace {
-    SAVE_FORMAT_VERSION :: 14;
+    SAVE_FORMAT_VERSION :: 15;
     OLDEST_LOADABLE_VERSION :: 9;
     SAVE_TYPE_NAME :: "LexiferaProgress";
 
@@ -80,9 +83,21 @@ SaveFile :: namespace {
         }
         Json:::insert(document, "collectedPhrases", phrases);
         Json:::insert(document, "wordLandings", NumberObject(progress.wordLandings));
-        Json:::insert(document, "wordReviewDue", NumberObject(progress.wordReviewDue));
-        Json:::insert(document, "wordReviewStep", NumberObject(progress.wordReviewStep));
-        Json:::insert(document, "wordReviewLapsed", TextArray(progress.wordReviewLapsed));
+        cards~ Json:::Value = Json:::parseString("[]");
+        for cardId in progress.memoryCards.keys() {
+            card := progress.memoryCards[cardId];
+            item~ Json:::Value = Json:::parseString("{}");
+            Json:::insert(item, "id", Text(card.id));
+            Json:::insert(item, "step", Whole(card.step));
+            Json:::insert(item, "due", Whole(card.dueDay));
+            Json:::insert(item, "taught", Whole(card.taughtDay));
+            Json:::insert(item, "reviewed", Whole(card.lastReviewDay));
+            Json:::insert(item, "lapsed", Json:::parseString(card.lapsed ? "true" : "false"));
+            Json:::insert(item, "inGameStep", Whole(card.inGameStep));
+            Json:::insert(item, "inGameDue", Whole(card.inGameDuePart));
+            Json:::pushBack(cards, item);
+        }
+        Json:::insert(document, "memoryCards", cards);
         Json:::insert(document, "memoryStamps", Whole(progress.memoryStamps));
         Json:::insert(document, "keepsakes", Whole(progress.keepsakes));
         wardrobe~ Json:::Value = Json:::parseString("[]");
@@ -238,9 +253,26 @@ SaveFile :: namespace {
             progress.CollectPhrase(JsonRead:::Text(phrase, "id", ""), JsonRead:::Text(phrase, "from", ""));
         }
         progress.wordLandings = JsonRead:::Numbers(document, "wordLandings");
-        progress.wordReviewDue = JsonRead:::Numbers(document, "wordReviewDue");
-        progress.wordReviewStep = JsonRead:::Numbers(document, "wordReviewStep");
-        progress.wordReviewLapsed = JsonRead:::TextList(document, "wordReviewLapsed");
+        if Json:::get(document, "memoryCards") != null {
+            progress.memoryCards = {};
+            for item in JsonRead:::Objects(document, "memoryCards") {
+                card: MemoryCard = {
+                    id: JsonRead:::Text(item, "id", ""),
+                    step: JsonRead:::Whole(item, "step", 0),
+                    dueDay: JsonRead:::Whole(item, "due", 0),
+                    taughtDay: JsonRead:::Whole(item, "taught", -1),
+                    lastReviewDay: JsonRead:::Whole(item, "reviewed", -1),
+                    lapsed: JsonRead:::Flag(item, "lapsed", false),
+                    inGameStep: JsonRead:::Whole(item, "inGameStep", 0),
+                    inGameDuePart: JsonRead:::Whole(item, "inGameDue", -1)
+                };
+                if card.id != "" {
+                    progress.memoryCards[card.id] = card;
+                }
+            }
+        } else {
+            WordCardsFromOlderSave(progress, document);
+        }
         progress.memoryStamps = JsonRead:::Whole(document, "memoryStamps", 0);
         progress.keepsakes = JsonRead:::Whole(document, "keepsakes", 0);
         for piece in JsonRead:::Objects(document, "wardrobe") {
@@ -331,6 +363,27 @@ SaveFile :: namespace {
             }
         }
         return progress;
+    }
+
+    // A save from before version 15 kept only word reviews: each becomes a word card at the same step and due day. A
+    // word missed and not relearnt yet stays lapsed.
+    WordCardsFromOlderSave :: (progress~ Progress, document: Json:::Value) -> void {
+        dueDays := JsonRead:::Numbers(document, "wordReviewDue");
+        steps := JsonRead:::Numbers(document, "wordReviewStep");
+        lapsedWords := JsonRead:::TextList(document, "wordReviewLapsed");
+        for wordId in dueDays.keys() {
+            cardId := progress.WordCardId(wordId);
+            progress.memoryCards[cardId] = {
+                id: cardId,
+                step: steps.containsKey(wordId) ? i32(steps[wordId]) : 0,
+                dueDay: i32(dueDays[wordId]),
+                taughtDay: -1,
+                lastReviewDay: -1,
+                lapsed: lapsedWords.contains(wordId),
+                inGameStep: 0,
+                inGameDuePart: -1
+            };
+        }
     }
 
     // Writes the progress to a slot.

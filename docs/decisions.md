@@ -6950,3 +6950,22 @@ flatmate talks happen. The house in the Brunnengasse (D-456) stays for later.
 
 **Why:** daily German at home with patient speakers, and a cheap, believable first home for a language student. Not
 reviewed by Dean.
+
+## D-555: One card store keyed by kind, and a missed card relearnt the same day comes back tomorrow (DL1a)
+
+**Context:** D-550 puts words, phrases and grammar on one schedule. The game kept word reviews in three maps
+(`wordReviewDue`, `wordReviewStep`, `wordReviewLapsed`) and phrases had none. A word relearnt after a miss came back after
+its dropped step's gap (three days for a word dropped to step 1).
+
+**Decision:** `Progress.memoryCards` holds one `MemoryCard` (progress/memory-card.nyx) per thing learnt, keyed
+`word:<id>`, `phrase:<id>` or `grammar:<id>`, with its step, real due day, taught day, last review day, whether it is
+lapsed, and its in-game step for DL1b. `MemoryLadder` holds the rules: gaps 1, 3, 7, 14, 30, 60, then every 120 days;
+known from step 5 (past the 30-day review); a pass moves up one step; a miss drops one, keeps the card due and marks it
+lapsed; a right use the same day relearns it for tomorrow without a step; only the first review of a card on a real day
+counts. The word review calls the vault, the Review app and the team screen use read word cards, so they kept working.
+A collected phrase is taught at once. Words are still taught when landings master them, until DL1c. Save format 15
+writes the cards; a format 14 save's word reviews become cards at the same step and due day, and its phrases are taught
+the day it loads.
+
+**Why:** one schedule for everything learnt, as D-550 asks, without a second source of truth for words; "due again
+tomorrow" is D-550's rule for a miss. Old saves keep their reviews. Not reviewed by Dean.
