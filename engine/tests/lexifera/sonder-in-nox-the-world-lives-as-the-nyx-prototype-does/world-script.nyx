@@ -1,0 +1,168 @@
+InteractionKind :: import InteractionKind;
+LanguageLevel :: import LanguageLevel;
+PersonalityProfile :: import PersonalityProfile;
+RelationshipKind :: import RelationshipKind;
+ScheduledTask :: import ScheduledTask;
+SonderTestCast :: import SonderTestCast;
+SonderWorld :: import SonderWorld;
+
+// The Nyx half of a side-by-side run: a made-up town of sixty people in six areas, built and lived through on the Nyx
+// prototype of Sonder, step by step. main.nox builds the same town on the Nox port and compares what each step leaves.
+WorldScript :: class : Application {
+public:
+    world~ SonderWorld = new SonderWorld();
+    step~ i32 = 0;
+
+    static PEOPLE :: 60;
+    static AREAS :: 6;
+
+    Run :: () -> void { }
+
+    Id :: (index: i32) -> string {
+        return `person-${index % PEOPLE}`;
+    }
+
+    Area :: (index: i32) -> string {
+        return `area-${index % AREAS}`;
+    }
+
+    Languages :: (index: i32) -> Array<LanguageLevel> {
+        if index % 4 == 0 {
+            return [{ language: "de", level: 12 }, { language: "en", level: index % 13 }];
+        }
+        return [{ language: "en", level: 12 }];
+    }
+
+    Week :: (index: i32) -> Array<ScheduledTask> {
+        return [
+            { weekdays: [0, 1, 2, 3, 4], dayParts: [0, 1], areaId: `work-${index % 9}`, activityTag: "work", teaches: index % 3 == 0 ? "de" : "", urgency: 0.8f },
+            { weekdays: [4, 5], dayParts: [2], areaId: `square-${index % 4}`, activityTag: "out", importance: 0.4f }
+        ];
+    }
+
+    Setup~: () -> void {
+        world.playerLanguages = SonderTestCast:::Speaks("en", 12);
+        world.flags.enableRomanticRelationships = true;
+        world.flags.enableSocialAttractionSystem = true;
+        world.flags.enableLivesOfTheirOwn = true;
+        tags := ["memorable-voice", "well-groomed", "high-energy", "still-presence"];
+        for index~ i32 = 0; index < PEOPLE; index++ {
+            wiring: PersonalityProfile = { socialDrive: f32(index % 7) / 6.0f, stabilityNeed: f32(index % 5) / 4.0f, attachmentStyle: f32(index % 3) / 2.0f, partnerExclusivity: f32(index % 4) / 6.0f, riskTolerance: f32(index % 6) / 5.0f, selfishness: f32(index % 8) / 7.0f };
+            person ~= SonderTestCast:::MakePerson(Id(index), Area(index), wiring, Languages(index));
+            if index % 5 != 4 {
+                person.schedule = Week(index);
+            }
+            person.sex = (index / 2) % 2 == 0 ? "woman" : "man";
+            person.attraction = {
+                traits: [tags[index % 4], tags[(index * 3 + 1) % 4]],
+                preferences: [{ tag: tags[(index * 7) % 4], weight: 0.9f }, { tag: tags[(index + 2) % 4], weight: 0.6f }],
+                generalReceptivity: 0.5f + f32(index % 5) / 10.0f,
+                romanticInterest: [(index / 2) % 2 == 0 ? "man" : "woman"]
+            };
+            if index % 3 == 0 {
+                person.languageGrowth = [{ language: "de", sessionsPerStep: 3, cap: 10 }];
+            }
+            world.AddPerson(person);
+        }
+        for index~ i32 = 0; index < PEOPLE; index++ {
+            for other~ i32 = index + AREAS; other < PEOPLE; other += AREAS * 2 {
+                world.Fire({ instigator: Id(index), target: Id(other), kind: InteractionKind:::SharedExperience, intensity: 0.8f });
+            }
+            world.Fire({ instigator: Id(index), target: Id(index + 7), kind: InteractionKind:::Gift, intensity: 0.6f });
+            if index % 2 == 0 {
+                world.Fire({ instigator: "player", target: Id(index), kind: InteractionKind:::Conversation, intensity: 0.5f });
+            }
+        }
+        for index~ i32 = 0; index + AREAS < PEOPLE; index += AREAS * 2 {
+            Couple(Id(index), Id(index + AREAS));
+            Couple(Id(index + AREAS), Id(index));
+        }
+        world.AdvanceTo(2);
+        world.EnterArea(Area(0));
+    }
+
+    Couple~: (fromId: string, toId: string) -> void {
+        person ~= world.people[fromId];
+        edge ~= person.outgoing[toId];
+        edge.kind = RelationshipKind:::Romantic;
+        edge.affinity = 0.5f;
+        world.RestoreEdge(edge);
+    }
+
+    // One move of the clock, sometimes with the player moving on, a quarrel, a new job or a long absence, and what it
+    // left: the time, who is here, who started talking and what happened in people's lives.
+    Step~: () -> string {
+        if step == 16 {
+            world.AdvanceDayParts(9);
+        } else {
+            world.AdvanceDayPart();
+        }
+        if step % 8 == 7 {
+            world.EnterArea(Area(step / 8 + 1));
+        }
+        if step % 5 == 2 && world.activeIds.length() > 1 {
+            world.Fire({ instigator: world.activeIds[0], target: world.activeIds[world.activeIds.length() - 1], kind: InteractionKind:::Conflict, intensity: 0.9f });
+        }
+        if step == 10 && world.activeIds.length() > 0 {
+            id := world.activeIds[0];
+            person ~= world.people[id];
+            person.schedule = [{ weekdays: [6], dayParts: [0], areaId: "market", activityTag: "work" }, ...person.schedule];
+            world.ScheduleChanged(id);
+        }
+        step += 1;
+        return `${world.Now()}|${Joined(world.activeIds)}|${Joined(world.firstContacts)}|${world.DescribeLifeEvents()}`;
+    }
+
+    Joined :: (texts: Array<string>) -> string {
+        joined~ string = "";
+        for text in texts {
+            joined = joined == "" ? text : `${joined},${text}`;
+        }
+        return joined;
+    }
+
+    KindName :: (kind: RelationshipKind) -> string {
+        return when kind {
+            RelationshipKind:::Acquaintance -> "acquaintance",
+            RelationshipKind:::Friend -> "friend",
+            RelationshipKind:::Rival -> "rival",
+            RelationshipKind:::Romantic -> "romantic"
+        };
+    }
+
+    // Every relationship, and every person's partner, secrets and German, as text.
+    Texts~: () -> Array<string> {
+        texts~ Array<string> = [];
+        for edge in world.AllEdges() {
+            texts.add(`${edge.fromId}>${edge.toId}:${KindName(edge.kind)}:${edge.firstRealConversationDayPart}:${edge.significantEventLog.length()}`);
+        }
+        ids := world.people.keys().sort((first: string, second: string) -> first < second);
+        for id in ids {
+            person := world.people[id];
+            german~ i32 = 0;
+            for spoken in world.LanguagesNow(id) {
+                if spoken.language == "de" {
+                    german = spoken.level;
+                }
+            }
+            texts.add(`${id}:${world.PartnerOf(id)}:${Joined(person.secrets)}:${german}:${world.AreaNow(id)}`);
+        }
+        return texts;
+    }
+
+    // Every relationship's numbers, then everyone's guilt.
+    Numbers~: () -> Array<f32> {
+        numbers~ Array<f32> = [];
+        for edge in world.AllEdges() {
+            numbers.add(edge.affinity);
+            numbers.add(edge.trust);
+            numbers.add(edge.familiarity);
+            numbers.add(edge.exclusivity);
+        }
+        ids := world.people.keys().sort((first: string, second: string) -> first < second);
+        for id in ids {
+            numbers.add(world.people[id].guilt);
+        }
+        return numbers;
+    }
+}
