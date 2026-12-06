@@ -1,4 +1,5 @@
 Math :: import standard:::Math;
+Terrain :: import Terrain;
 
 // The camera out in the world. It has two views:
 //
@@ -12,6 +13,9 @@ Math :: import standard:::Math;
 // Both follow a smoothed point rather than the player's exact position, so a step doesn't jolt the view. Smoothing by
 // half-life: each frame the point closes 1 - 0.5^(seconds / halfLife) of the gap, which eases the same at 30 or 144
 // frames per second. A change of view eases the same way, so walking through a door glides rather than cuts.
+//
+// On hilly ground the follow view's eye never sinks into a hill behind the player: it stays EYE_CLEARANCE above the
+// highest ground round the point it sits over.
 //
 // It also keeps the player in view when something stands between them and the camera: each frame it tells the renderer
 // where the player is, and the renderer cuts a hole through any piece marked for the cutaway in front of them (the area marks all its
@@ -30,6 +34,8 @@ public:
     pitch~ f32 = DEFAULT_PITCH;
     // For previewing a bigger world (LEXIFERA_PREVIEW_WORLD_SCALE): the follow view's distances shrink with the figures.
     figureScale~ f32 = 1.0f;
+    // The area's heights, for keeping the follow view's eye above the ground.
+    terrain~ Terrain = new Terrain();
 
     static FOLLOW_HALF_LIFE :: 0.12f;
     static VIEW_HALF_LIFE :: 0.18f;
@@ -47,6 +53,8 @@ public:
     static LOWEST_PITCH :: 0.08f;
     static HIGHEST_PITCH :: 1.2f;
     static TILT_SPEED :: 1.4f;
+    // How far above the ground under it the follow view's eye always stays.
+    static EYE_CLEARANCE :: 0.5f;
     // Radians of turn or tilt for each pixel the mouse is dragged.
     static DRAG_RADIANS_PER_PIXEL :: 0.006f;
     // The cutaway hole: its radius in metres at the player (the same at any figure scale, so a tree between the camera and
@@ -85,7 +93,7 @@ public:
         followAmount = followAmount + (goal - followAmount) * (1.0f - Math:::pow(0.5f, frameSeconds / VIEW_HALF_LIFE));
         overheadEye := focus + lantern:::math:::Vec3 { y: HEIGHT, z: BACK };
         followTarget := focus + lantern:::math:::Vec3 { y: FOLLOW_LOOK_HEIGHT * figureScale };
-        followEye := followTarget + Behind(FOLLOW_DISTANCE * figureScale);
+        followEye := AboveGround(followTarget + Behind(FOLLOW_DISTANCE * figureScale));
         lantern:::camera:::SetFieldOfView(FIELD_OF_VIEW + (FOLLOW_FIELD_OF_VIEW - FIELD_OF_VIEW) * followAmount);
         lantern:::camera:::LookAt(overheadEye.Lerp(followEye, followAmount), focus.Lerp(followTarget, followAmount));
         // Placing the camera clears the cut, so it is set again every frame, after LookAt.
@@ -99,6 +107,20 @@ public:
     Behind :: (distance: f32) -> lantern:::math:::Vec3 {
         across := Math:::cos(pitch) * distance;
         return { x: Math:::sin(yaw) * across, y: Math:::sin(pitch) * distance, z: Math:::cos(yaw) * across };
+    }
+
+    // `eye`, lifted if needed to stay EYE_CLEARANCE above the highest of the four tiles round it, since the ground's
+    // corners stand at the highest of the tiles that meet there.
+    AboveGround :: (eye: lantern:::math:::Vec3) -> lantern:::math:::Vec3 {
+        westX := i32(Math:::floor(eye.x));
+        northZ := i32(Math:::floor(eye.z));
+        highest~ f32 = terrain.GroundY(westX, northZ);
+        highest = Math:::max(highest, terrain.GroundY(westX + 1, northZ));
+        highest = Math:::max(highest, terrain.GroundY(westX, northZ + 1));
+        highest = Math:::max(highest, terrain.GroundY(westX + 1, northZ + 1));
+        floor := highest + Terrain:::LEVEL_HEIGHT + EYE_CLEARANCE;
+        guard eye.y < floor return eye;
+        return { x: eye.x, y: floor, z: eye.z };
     }
 
     // Jumps straight to the target, for entering an area, in the view `followsHere` asks for.
