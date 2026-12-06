@@ -1,0 +1,167 @@
+Challenge :: import Challenge;
+ContentLibrary :: import ContentLibrary;
+Course :: import Course;
+CourseUnit :: import CourseUnit;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+LanguageLevel :: import LanguageLevel;
+Progress :: import Progress;
+SchoolClass :: import SchoolClass;
+SonderLanguages :: import SonderLanguages;
+
+// Who someone is, as far as a chat in the street needs: their name, where they're from, and their German now (Sonder).
+StreetSpeaker :: data {
+    personId: string = "";
+    displayName: string = "";
+    home: string = "";
+    germanLevel: i32 = 0;
+}
+
+// Chats in the street (games/lexifera/docs/deutschland-loop-design.md, D-551 and D-552; D-594): anyone in Sternheim who
+// speaks some German and has nothing of their own to say to the player starts a topic talk on what the course has
+// reached, pitched at the player's cards by rules/talk-level.nyx. Nothing here knows who anyone is. What they can talk
+// about is their own German now, as Sonder grows it: a learner at A1.1 only has the first units' topics, and gets more as
+// their classes go on. They bring up the topics they haven't had with the player first, one chat a day each.
+//
+// Flags: `street:<personId>:<day>` for the day's chat, `street-topic:<personId>:<topicId>` for every topic they've had.
+StreetTalk :: namespace {
+    PREFIX :: "street:";
+    TOPIC_PREFIX :: "street-topic:";
+    TOPICS_PER_TALK :: 2;
+    GERMAN :: "de";
+    NATIVE_LEVEL :: 12;
+    UNITS_PER_LEVEL :: 4;
+    HOME_TOWN :: "Sternheim";
+
+    ChallengeId :: (personId: string) -> string {
+        return `${PREFIX}${personId}`;
+    }
+
+    // The person a street talk's challenge is with, or "" for any other challenge.
+    PersonOf :: (challengeId: string) -> string {
+        guard challengeId.startsWith(PREFIX) return "";
+        return challengeId.substring(PREFIX.length(), challengeId.length() - PREFIX.length());
+    }
+
+    DayFlag :: (personId: string, today: i64) -> string {
+        return `${PREFIX}${personId}:${today:d}`;
+    }
+
+    TopicFlag :: (personId: string, topicId: string) -> string {
+        return `${TOPIC_PREFIX}${personId}:${topicId}`;
+    }
+
+    Speaker :: (personId: string, displayName: string, languages: Array<LanguageLevel>, library: ContentLibrary) -> StreetSpeaker {
+        headline := library.FindSchoolPerson(personId)?.headline ?? "";
+        return {
+            personId: personId,
+            displayName: displayName,
+            home: headline.indexOf(" from ", 0) >= 0 ? SchoolClass:::HomeOf(headline) : HOME_TOWN,
+            germanLevel: SonderLanguages:::LevelIn(languages, GERMAN)
+        };
+    }
+
+    // The order of the furthest unit the player has reached: the unit of their next class, or the last once the course
+    // is done.
+    PlayerUnitOrder :: (progress: Progress, library: ContentLibrary) -> i32 {
+        units := Course:::Units(library);
+        guard units.length() > 0 return 0;
+        guard next := SchoolClass:::Next(progress, library) return units[units.length() - 1].order;
+        return Course:::FindUnit(library, next.unit)?.order ?? 1;
+    }
+
+    // The furthest unit a speaker's own German reaches: four units a half-level, everything for someone native.
+    SpeakerUnitOrder :: (germanLevel: i32) -> i32 {
+        guard germanLevel < NATIVE_LEVEL return 1000;
+        return germanLevel * UNITS_PER_LEVEL;
+    }
+
+    // The street topics the speaker can bring up: those of every unit up to where both the player and the speaker are.
+    TopicsWithin :: (units: Array<CourseUnit>, lastOrder: i32) -> Array<string> {
+        topics~ Array<string> = [];
+        for unit in units {
+            guard unit.order <= lastOrder continue;
+            for topicId in unit.streetTopics {
+                if !topics.contains(topicId) {
+                    topics.add(topicId);
+                }
+            }
+        }
+        return topics;
+    }
+
+    // The topics of a chat: the ones not yet had with this speaker first, in the course's order, then the rest from a
+    // place that moves on with the day.
+    Chosen :: (topics: Array<string>, had: Array<string>, today: i64) -> Array<string> {
+        fresh~ Array<string> = [];
+        old~ Array<string> = [];
+        for topicId in topics {
+            if had.contains(topicId) {
+                old.add(topicId);
+            } else {
+                fresh.add(topicId);
+            }
+        }
+        chosen~ Array<string> = [];
+        for topicId in fresh {
+            guard chosen.length() < TOPICS_PER_TALK break;
+            chosen.add(topicId);
+        }
+        guard old.length() > 0 return chosen;
+        start := i32(today % i64(old.length()));
+        for step~ i32 = 0; step < old.length() && chosen.length() < TOPICS_PER_TALK; step++ {
+            chosen.add(old[(start + step) % old.length()]);
+        }
+        return chosen;
+    }
+
+    // How many unknown words a sentence of theirs may have (D-552): one in the first unit, then one for a learner and
+    // two for someone native.
+    UnknownWords :: (germanLevel: i32, unitOrder: i32) -> i32 {
+        guard unitOrder > 1 return 1;
+        return germanLevel >= NATIVE_LEVEL ? 2 : 1;
+    }
+
+    // The chat `speaker` would start today in `areaId`, or null: the player must live in Sternheim, the speaker must
+    // speak some German, and they haven't chatted today.
+    Offer :: (progress: Progress, library: ContentLibrary, speaker: StreetSpeaker, livesHere: bool, today: i64) -> Challenge? {
+        guard livesHere && speaker.germanLevel > 0 return null;
+        guard !progress.HasFlag(DayFlag(speaker.personId, today)) return null;
+        playerUnit := PlayerUnitOrder(progress, library);
+        units := Course:::Units(library);
+        topics := TopicsWithin(units, playerUnit < SpeakerUnitOrder(speaker.germanLevel) ? playerUnit : SpeakerUnitOrder(speaker.germanLevel));
+        guard topics.length() > 0 return null;
+        had~ Array<string> = [];
+        for topicId in topics {
+            if progress.HasFlag(TopicFlag(speaker.personId, topicId)) {
+                had.add(topicId);
+            }
+        }
+        chosen := Chosen(topics, had, today);
+        listed~ string = "";
+        for topicId in chosen {
+            listed = listed == "" ? Quoted(topicId) : `${listed}, ${Quoted(topicId)}`;
+        }
+        names := `{"playerHome": ${Quoted(SchoolClass:::HOME_COUNTRY)}, "speakerHome": ${Quoted(speaker.home)}}`;
+        return Challenge {
+            id: ChallengeId(speaker.personId),
+            displayName: `A chat with ${speaker.displayName}`,
+            opponentName: speaker.displayName,
+            ruleSetId: "topic-talk",
+            parameters: Json:::parseString(`{"speaker": "${speaker.germanLevel >= NATIVE_LEVEL ? "native" : "learner"}", "unknownWords": ${UnknownWords(speaker.germanLevel, playerUnit):d}, "topics": [${listed}], "names": ${names}, "fassung": 3, "repairs": 2, "turns": 8}`)
+        };
+    }
+
+    // The chat with `personId` starts today: it's had for the day, and so are its topics.
+    Start :: (progress~ Progress, personId: string, challenge: Challenge, today: i64) -> void {
+        progress.SetFlag(DayFlag(personId, today));
+        guard parameters := challenge.parameters;
+        for topicId in JsonRead:::TextList(parameters, "topics") {
+            progress.SetFlag(TopicFlag(personId, topicId));
+        }
+    }
+
+    Quoted :: (text: string) -> string {
+        return Json:::toString(Json:::fromString(text));
+    }
+}

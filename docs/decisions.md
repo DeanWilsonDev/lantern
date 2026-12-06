@@ -7464,3 +7464,19 @@ was English, else as a talk at home. A class talk at a school whose classes are 
 
 **Why:** D-552, "English is a fallback, never a wall". Provisional, not reviewed by Dean.
 
+## D-594: Anyone in Sternheim who speaks German starts a chat on what the course has reached
+
+**Decision:** once the player lives in Sternheim, talking to a Sonder person who has no talk of their own left (no
+challenge, or theirs is won) starts a chat in German (`game/street-talk.nyx`), when they speak any German and haven't
+chatted with the player today. It is a topic talk on the `streetTopics` of the course units the player has reached
+(their next class's unit and those before), at most two topics, the ones not yet had with this person first. What the
+speaker can talk about is their own German now, from Sonder: a learner covers four units per half-level they have
+(A1.1 is units 1 to 4), so a classmate has more to talk about as their classes go on; someone native has every topic. A
+native speaker leaves two unknown words a sentence from unit 2, a learner one; in unit 1 everyone leaves one. Where
+they're from comes from their people file's headline, else Sternheim. Flags `street:<personId>:<day>` and
+`street-topic:<personId>:<topicId>`. Nothing is written per person.
+
+**Why:** Dean (2026-12-06): every NPC lives their routine, their German changes, and what they talk about is the content
+the player learns from; build the system, not per-person content. D-551/D-552 give the line choice. Provisional, not
+reviewed by Dean.
+
