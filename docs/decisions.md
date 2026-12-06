@@ -7078,3 +7078,16 @@ an after-line once won. Their later talks belong to DL8 (Sternheim people talk G
 
 **Why:** D-554's two flatmates, one to hear German from every day and one to share being new with. Names and writing
 are placeholder. Not reviewed by Dean.
+
+## D-563: Every interior is seen in the third-person follow view, with low capped walls
+
+**Decision:** every interior is walked in the follow view, Maplebrook's included, not only Sternheim's (Dean,
+2026-12-06: "Yes all interiors are 3rd person"). Outdoors, region 1 and Sternheim follow as before and other regions
+keep the overhead view. Indoors in the follow view, walls are drawn 1.1 m high instead of 2 m, with a dark cap on top
+like the cut edge in a cutaway drawing, so the camera behind the player sees over them into the room and a wall a tile
+thick reads as a cut wall rather than a block. The camera starts tilted higher indoors (0.7 rad, outdoors 0.33) and
+goes back to the usual tilt outside; the player can still tilt it. The talk close-up indoors is pulled toward the
+player until its eye stands over open floor, so it never sits inside a wall or a piece of furniture.
+
+**Why:** Dean's answer to the question after D-561. Full-height, tile-thick walls boxed the camera in small rooms and
+the talk camera clipped into them. Not reviewed by Dean.
