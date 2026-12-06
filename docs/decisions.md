@@ -6165,6 +6165,90 @@ left for a later pass.
 **Why:** the smallest change that lets Dean walk freely in region 1 while every rule, piece of content and save still works
 by tile (D-497, D-499).
 
+## D-507: Region 1 has no random encounters (provisional)
+
+Dean (2026-12-06): no random encounters; the player talks to people they can see in the world (the follow camera and
+free movement are coming, D-501..D-503). Region 1 goes first, as with every large design change.
+
+- A step into a grass zone in region 1 (Ahornbach, Feldweg, Lindenstadt, Wiesenpfad, Dunkelwald, Steinburg and their
+  interiors) no longer rolls the zone's table: `LexiferaGame.RandomEncountersHere` is false when `Pack.RegionOf` is 0.
+- The zone data stays, so the map generators, the grass's look and regions 2 to 12 are unchanged; packs without regions
+  (the example pack) keep their grass too. The zones go once every region has moved.
+- What region 1 loses: wild Leerstellen to overcome and their experience. Words still come from visible people
+  (trainers' first wins, lessons, minigames) and bags. People who start conversations in region 1 are the
+  conversation slices' work (C3, C5), not this one.
+- Jonas on Field Lane and the Leerstellen introduction no longer send the player into the tall grass
+  (`german_no_monster_talk.py` in the collector tools carries the new lines).
+- Provisional, not reviewed by Dean: dropping the tables' Leerstellen in region 1 for now rather than placing them as
+  people (card retire-random-grass-encounters-in-region-1, q1).
+
+## D-512: Phrases as content and the phrasebook, collected when said (provisional)
+
+Story C4 of the conversation design (D-486), region 1 first:
+
+- `Phrase` is a content type (`contract/phrase.nyx`; the German pack keeps them in `phrases/`): its German and English,
+  with `{word}` for a gap, the situations it fits (greet, introduce, ask-how, ask-where, ask-back, like, thank, repair,
+  farewell, ...) and the lexicon words in it. Ten for region 1: Hallo, Tschüss, Danke, Wie bitte?, Wie geht's?, Mir
+  geht's gut, Woher kommst du?, Ich komme aus ..., Ich esse gern ... and Und du?. The content check refuses a phrase
+  without German, English or a situation, a `{word}` gap in only one language, or a word the lexicon doesn't have.
+- A topic move names the phrase it says (`phrase`). Saying it in a talk, and asking "Wie bitte?" in either conversation
+  rule set, puts the phrase in the player's phrasebook (`Progress.collectedPhrases`, with the talk it came from) when the
+  talk ends, won or lost: the player used it.
+- The save keeps the phrasebook (`collectedPhrases`, format 14); an older save loads with an empty one.
+- The field guide has a Phrases tab, last after People (`modes/phrasebook-mode.nyx`, on the notes' screen): the phrases said,
+  grouped by when they are said in a conversation's order from hello to goodbye, each with its English, its words and
+  the talk it came from. A gap shows as `___`.
+- The phrasebook doesn't yet change what the player may say: moves are still offered by the topic. Phrases taught by
+  people come with C5.
+
+**Why:** phrases need to exist and be kept before the screen and the quests can use them; collecting on use matches
+"understood in a conversation and then used" in the design. Not reviewed by Dean.
+
+## D-510: Maplebrook's phrase quests are taught conversations, and the gate asks for all of them (provisional)
+
+Story C5 of the conversation design (D-490), region 1 first, slice C5a:
+
+- A conversation can be **taught** (`taught` in its parameters, `rules/conversation.nyx`): every answer is shown with its
+  English and no Leerstelle is asked, so it can't be lost. Won, it collects the lexicon words in `teaches` and the
+  phrases in `teachesPhrases` (source `conversation:<id>`), as well as the phrases the player said. A conversation line
+  may name its phrase (`phrase`), and saying it puts the phrase in the phrasebook, in any conversation.
+- Five of Maplebrook's people each teach about four phrases this way, as a quest: a few pages of lesson in English, then
+  the taught talk. Mum: Hallo, Tschüss, Guten Morgen, Gute Nacht. Mrs Linden: Ich heiße ..., Wie heißt du?, Ja, Nein,
+  before her talk about the Schatten. Mrs Summer: Wie geht's?, Gut, danke!, Und dir?, Mir geht's gut. Mr Maple: Wo ist
+  ...?, Hier!, Da, links, Da, rechts. Mia: Wie bitte?, Ich verstehe nicht, Noch einmal, bitte, Bitte. Each is a
+  character with the taught talk as its `challengeId`, the lesson as `dialogId` and what they said before as
+  `afterDialogId`, so a won quest leaves them saying their old lines. Sixteen new phrases; 26 in all.
+- The village gate asks for every quest (`won:ahornbach-phrases-<person>`) and the Schatten talk, and the locked gate
+  names the quests still to do. Mr Maple's greetings, the gate's challenge, become a conversation with nothing glossed
+  built only from the chapter's phrases (slice C5c). The baker's quest comes with the bigger map (C5b).
+- Someone waiting with a conversation doesn't count as a trainer for the music's alert layer.
+- Field Lane's talks with Lena use what Maplebrook taught: every player line in her conversation names its phrase, she
+  asks "Wie geht's?" and the player answers "Gut, danke! Und dir?", and agreeing or disagreeing in the origin topic says
+  the Ja and Nein phrases. So the phrasebook fills from talks out in the world too.
+- The German lives in the generator (project files, `collector/tools/german_maplebrook_phrases.py`), run after the
+  other Maplebrook passes. All writing is placeholder.
+
+**Why:** the design's six small quests, built from what exists (dialogs, challenges, flags, the gate's requirement)
+without a quest system; a taught talk can't be lost, so the first town teaches without testing. Not reviewed by Dean.
+
+## D-511: Maplebrook grows south by half, with a bakery, a square and a train halt (provisional)
+
+Story C5 of the conversation design (D-490), slice C5b, region 1 only:
+
+- Maplebrook's map grows from 20 rows to 30, and only to the south, so nothing that was there moves and the exit north to
+  Field Lane stays where it was. The new part has a bakery on the west side, a small square with a fountain and lamps, a
+  bench, and a train halt: a platform along a fence that stands in for the tracks, with a sign. Placeholder art.
+- Mr Becker the baker, who baked in the German land for twenty years, stands in front of his bakery. His phrase quest
+  teaches ordering: Ich möchte ..., Bitte, Danke, and the words Brot and Brötchen. Mia no longer teaches Bitte. The gate
+  asks for his quest too, which makes six quests and 26 phrases.
+- The bike-ramp prize that sat in the old southern tree line lost its hiding place, so the ramp and ledge are gone and
+  its pickup lies by the halt.
+- The rows come from the same generator pass as D-506 (`german_maplebrook_phrases.py`), added below row 18.
+
+**Why:** the design's "about half as big again", done without moving anything that tests, exits or the open-world frame
+(D-500) depend on. The true-3D terrain bakes from the map's heights, so the new rows are flat ground. Not reviewed by
+Dean.
+
 ## D-509 (number to be confirmed by the reviewer): Round pieces block only their middle when walking freely
 
 **Context:** with free walking (D-508) every wall tile stopped the player at its square edge, so a lamp post or a tree
