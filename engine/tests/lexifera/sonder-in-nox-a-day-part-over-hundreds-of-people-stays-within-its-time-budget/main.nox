@@ -1,0 +1,449 @@
+// The Nox port of Sonder (engine/src/sonder) timed on the same made-up towns as the Nyx prototype's timing test
+// (sonder-a-day-part-over-hundreds-of-people-stays-within-its-time-budget), with the same steps and the same budgets, so
+// the two can be read side by side. The first town has 300 people in ten areas, each knowing the thirty people of their
+// area and a few more elsewhere, with a week of work and evenings out, attraction and people's own lives switched on.
+// The second has a thousand townsfolk who keep no week, twenty to an area, as a game builds them from its maps. Each step
+// is timed on its own, best of at least five rounds and up to forty while a step is still over its budget. The Nyx
+// version took about 4.4 ms for a part of the day in the first town and 4.5 ms in the second on a four-core cloud
+// machine (2026-12-06). Run with SONDER_PRINT_TIMINGS=1 to print the times.
+NyxC :: import NyxC;
+lantern :: import lantern;
+
+PEOPLE: i32 : 300;
+AREAS: i32 : 10;
+PENFRIENDS: i32 : 3;
+BURST: i32 : 100;
+TOWNSFOLK: i32 : 1000;
+TOWNS: i32 : 50;
+ROUNDS: i32 : 5;
+MAXIMUM_ROUNDS: i32 : 40;
+DAY_PART_BUDGET_MILLISECONDS: f64 : 8.0f;
+ARRIVAL_BUDGET_MILLISECONDS: f64 : 6.0f;
+BURST_BUDGET_MILLISECONDS: f64 : 16.0f;
+SCHEDULE_CHANGE_BUDGET_MILLISECONDS: f64 : 2.0f;
+WHOLE_WEEK_BUDGET_MILLISECONDS: f64 : 200.0f;
+TOWN_DAY_PART_BUDGET_MILLISECONDS: f64 : 8.0f;
+TOWN_ARRIVAL_BUDGET_MILLISECONDS: f64 : 8.0f;
+
+Named :: (world: lantern:::sonder:::SonderWorld~*, prefix: string, index: i32) -> u32 {
+    text := `${prefix}${index}`;
+    defer delete text;
+    return world->Name(text);
+}
+
+Id :: (world: lantern:::sonder:::SonderWorld~*, index: i32) -> u32 {
+    return Named(world, "person-", index % PEOPLE);
+}
+
+Area :: (world: lantern:::sonder:::SonderWorld~*, index: i32) -> u32 {
+    return Named(world, "area-", index % AREAS);
+}
+
+TownsfolkId :: (world: lantern:::sonder:::SonderWorld~*, index: i32) -> u32 {
+    text := `town-${index / (TOWNSFOLK / TOWNS)}/folk-${index}`;
+    defer delete text;
+    return world->Name(text);
+}
+
+Bits :: (first: i32, last: i32) -> u32 {
+    bits~ u32 = 0;
+    for index~ i32 = first; index <= last; index++ {
+        bits = bits | lantern:::sonder:::SonderSchedules:::Bit(index);
+    }
+    return bits;
+}
+
+Week :: (
+    world: lantern:::sonder:::SonderWorld~*,
+    index: i32
+) -> Array<lantern:::sonder:::ScheduledTask>! {
+    week~ Array<lantern:::sonder:::ScheduledTask>! = [];
+    week.push(lantern:::sonder:::ScheduledTask {
+        weekdays: Bits(0, 4),
+        dayParts: Bits(0, 1),
+        areaId: Named(world, "work-", index % 15),
+        activityTag: world->Name("work"),
+        teaches: index % 3 == 0 ? world->Name("de") : u32(0),
+        urgency: 0.8f
+    });
+    week.push(lantern:::sonder:::ScheduledTask {
+        weekdays: Bits(4, 5),
+        dayParts: Bits(2, 2),
+        areaId: Named(world, "square-", index % 5),
+        activityTag: world->Name("out"),
+        importance: 0.4f
+    });
+    return week!;
+}
+
+Speaks :: (
+    world: lantern:::sonder:::SonderWorld~*,
+    language: string
+) -> Array<lantern:::sonder:::LanguageLevel>! {
+    languages~ Array<lantern:::sonder:::LanguageLevel>! = [];
+    languages.push(lantern:::sonder:::LanguageLevel { language: world->Name(language), level: 12 });
+    return languages!;
+}
+
+NewPerson :: (
+    world: lantern:::sonder:::SonderWorld~*,
+    id: u32,
+    areaId: u32,
+    language: string
+) -> lantern:::sonder:::SonderPerson*! {
+    person := new lantern:::sonder:::SonderPerson();
+    person->id = id;
+    delete person->displayName;
+    person->displayName = world->TextOf(id).copy();
+    person->homeAreaId = areaId;
+    delete person->languages;
+    person->languages = Speaks(world, language);
+    return person!;
+}
+
+Fire :: (
+    world: lantern:::sonder:::SonderWorld~*,
+    instigator: u32,
+    target: u32,
+    kind: lantern:::sonder:::InteractionKind,
+    intensity: f32
+) -> void {
+    world->Fire(lantern:::sonder:::InteractionEvent {
+        instigator: instigator,
+        target: target,
+        kind: kind,
+        intensity: intensity
+    });
+}
+
+SwitchEverythingOn :: (world: lantern:::sonder:::SonderWorld~*) -> void {
+    english := world->Name("en");
+    world->playerLanguages.push(lantern:::sonder:::LanguageLevel { language: english, level: 12 });
+    world->flags.enableRomanticRelationships = true;
+    world->flags.enableSocialAttractionSystem = true;
+    world->flags.enableLivesOfTheirOwn = true;
+}
+
+Couple :: (world: lantern:::sonder:::SonderWorld~*, fromId: u32, toId: u32) -> void {
+    guard found := world->EdgeBetween(fromId, toId) return;
+    edge~ lantern:::sonder:::RelationshipEdge = found;
+    edge.kind = lantern:::sonder:::RelationshipKind:::Romantic;
+    edge.affinity = 0.5f;
+    world->RestoreEdge(edge);
+}
+
+Setup :: (world: lantern:::sonder:::SonderWorld~*) -> void {
+    SwitchEverythingOn(world);
+    voice := world->Name("memorable-voice");
+    woman := world->Name("woman");
+    man := world->Name("man");
+    for index~ i32 = 0; index < PEOPLE; index++ {
+        person := NewPerson(world, Id(world, index), Area(world, index), "en");
+        person->personality = lantern:::sonder:::PersonalityProfile {
+            socialDrive: f32(index % 7) / 6.0f,
+            stabilityNeed: f32(index % 5) / 4.0f,
+            attachmentStyle: f32(index % 3) / 2.0f,
+            partnerExclusivity: f32(index % 4) / 3.0f,
+            riskTolerance: f32(index % 6) / 5.0f
+        };
+        delete person->schedule;
+        person->schedule = Week(world, index);
+        person->sex = index % 2 == 0 ? woman : man;
+        if index % 3 == 0 {
+            person->attraction->traits.push(voice);
+        }
+        person->attraction->preferences.push(lantern:::sonder:::TraitPreference {
+            tag: voice,
+            weight: 1.0f
+        });
+        person->attraction->generalReceptivity = 0.8f;
+        person->attraction->romanticInterest.push(index % 2 == 0 ? man : woman);
+        if index % 3 == 0 {
+            person->languageGrowth.push(lantern:::sonder:::LanguageGrowth {
+                language: world->Name("de"),
+                sessionsPerStep: 6,
+                cap: 10
+            });
+        }
+        world->AddPerson(person!);
+    }
+    for index~ i32 = 0; index < PEOPLE; index++ {
+        for other~ i32 = index + AREAS; other < PEOPLE; other += AREAS {
+            Fire(
+                world,
+                Id(world, index),
+                Id(world, other),
+                lantern:::sonder:::InteractionKind:::SharedExperience,
+                0.8f
+            );
+        }
+        for friend~ i32 = 1; friend <= PENFRIENDS; friend++ {
+            Fire(
+                world,
+                Id(world, index),
+                Id(world, index + friend * 7),
+                lantern:::sonder:::InteractionKind:::Gift,
+                0.6f
+            );
+        }
+        Fire(
+            world,
+            world->playerId,
+            Id(world, index),
+            lantern:::sonder:::InteractionKind:::Conversation,
+            0.5f
+        );
+    }
+    for index~ i32 = 0; index + AREAS < PEOPLE; index += 6 {
+        Couple(world, Id(world, index), Id(world, index + AREAS));
+        Couple(world, Id(world, index + AREAS), Id(world, index));
+    }
+    world->AdvanceTo(2);
+    world->EnterArea(Area(world, 0));
+}
+
+TownEdge :: (
+    world: lantern:::sonder:::SonderWorld~*,
+    fromId: u32,
+    toId: u32,
+    kind: lantern:::sonder:::RelationshipKind
+) -> void {
+    edge~ lantern:::sonder:::RelationshipEdge = lantern:::sonder:::RelationshipEdge { };
+    edge.fromId = fromId;
+    edge.toId = toId;
+    edge.kind = kind;
+    edge.affinity = kind == lantern:::sonder:::RelationshipKind:::Acquaintance ? 0.2f : 0.6f;
+    edge.trust = 0.4f;
+    edge.familiarity = 0.5f;
+    edge.exclusivity = kind == lantern:::sonder:::RelationshipKind:::Romantic ? 0.6f : 0.0f;
+    world->RestoreEdge(edge);
+}
+
+Tag :: (world: lantern:::sonder:::SonderWorld~*, index: i32) -> u32 {
+    return when index % 5 {
+        0 -> world->Name("memorable-voice"),
+        1 -> world->Name("well-groomed"),
+        2 -> world->Name("high-energy"),
+        3 -> world->Name("still-presence"),
+        default -> world->Name("wiry")
+    };
+}
+
+TownSetup :: (town: lantern:::sonder:::SonderWorld~*) -> void {
+    SwitchEverythingOn(town);
+    perTown := TOWNSFOLK / TOWNS;
+    woman := town->Name("woman");
+    man := town->Name("man");
+    for index~ i32 = 0; index < TOWNSFOLK; index++ {
+        person := NewPerson(
+            town,
+            TownsfolkId(town, index),
+            Named(town, "town-", index / perTown),
+            "de"
+        );
+        person->personality = lantern:::sonder:::PersonalityProfile {
+            socialDrive: f32(index % 7) / 6.0f,
+            stabilityNeed: f32(index % 5) / 4.0f,
+            attachmentStyle: f32(index % 3) / 2.0f,
+            partnerExclusivity: 0.35f + f32(index % 4) / 5.0f,
+            riskTolerance: f32(index % 6) / 5.0f
+        };
+        person->sex = index % 2 == 0 ? woman : man;
+        person->attraction->traits.push(Tag(town, index));
+        person->attraction->traits.push(Tag(town, index * 3 + 1));
+        person->attraction->preferences.push(lantern:::sonder:::TraitPreference {
+            tag: Tag(town, index * 7),
+            weight: 0.8f
+        });
+        person->attraction->preferences.push(lantern:::sonder:::TraitPreference {
+            tag: Tag(town, index * 2 + 3),
+            weight: 0.6f
+        });
+        person->attraction->generalReceptivity = 0.6f;
+        person->attraction->romanticInterest.push(index % 2 == 0 ? man : woman);
+        town->AddPerson(person!);
+    }
+    for index~ i32 = 0; index < TOWNSFOLK; index++ {
+        first := index - index % perTown;
+        for step~ i32 = 1; step <= 2; step++ {
+            other := first + (index - first + step) % perTown;
+            kind := index % 5 ==
+                0 ? lantern:::sonder:::RelationshipKind:::Friend : lantern:::sonder:::RelationshipKind:::Acquaintance;
+            TownEdge(town, TownsfolkId(town, index), TownsfolkId(town, other), kind);
+            TownEdge(town, TownsfolkId(town, other), TownsfolkId(town, index), kind);
+        }
+    }
+    for index~ i32 = 0; index + 1 < TOWNSFOLK; index += 10 {
+        TownEdge(
+            town,
+            TownsfolkId(town, index),
+            TownsfolkId(town, index + 1),
+            lantern:::sonder:::RelationshipKind:::Romantic
+        );
+        TownEdge(
+            town,
+            TownsfolkId(town, index + 1),
+            TownsfolkId(town, index),
+            lantern:::sonder:::RelationshipKind:::Romantic
+        );
+    }
+    town->AdvanceTo(2);
+    town->EnterArea(Named(town, "town-", 0));
+}
+
+EdgeCount :: (world: lantern:::sonder:::SonderWorld~*) -> usize {
+    return world->edges.length();
+}
+
+ElapsedMilliseconds :: (started: u64) -> f64 {
+    return f64(monotonicNanoseconds() - started) / 1000000.0f;
+}
+
+Fastest :: (best: f64, measured: f64) -> f64 {
+    guard measured < best return best;
+    return measured;
+}
+
+TimeDayPart :: (world: lantern:::sonder:::SonderWorld~*) -> f64 {
+    started := monotonicNanoseconds();
+    world->AdvanceDayPart();
+    return ElapsedMilliseconds(started);
+}
+
+TimeArrival :: (world: lantern:::sonder:::SonderWorld~*, nextArea: i32) -> f64 {
+    area := Area(world, nextArea);
+    started := monotonicNanoseconds();
+    world->EnterArea(area);
+    return ElapsedMilliseconds(started);
+}
+
+TimeBurst :: (world: lantern:::sonder:::SonderWorld~*) -> f64 {
+    started := monotonicNanoseconds();
+    for event~ i32 = 0; event < BURST; event++ {
+        count := world->activeIds.length();
+        from := world->activeIds[usize(event) % count];
+        to := world->activeIds[usize(event * 7 + 3) % count];
+        Fire(world, from, to, lantern:::sonder:::InteractionKind:::Conversation, 0.7f);
+    }
+    return ElapsedMilliseconds(started);
+}
+
+TimeScheduleChange :: (world: lantern:::sonder:::SonderWorld~*, nextArea: i32) -> f64 {
+    started := monotonicNanoseconds();
+    id := world->activeIds[0];
+    week~ Array<lantern:::sonder:::ScheduledTask>! = Week(world, nextArea);
+    week.push(lantern:::sonder:::ScheduledTask {
+        weekdays: Bits(6, 6),
+        dayParts: Bits(0, 0),
+        areaId: world->Name("market"),
+        activityTag: world->Name("work")
+    });
+    person := world->MutablePersonOf(id);
+    delete person->schedule;
+    person->schedule = week!;
+    world->ScheduleChanged(id);
+    return ElapsedMilliseconds(started);
+}
+
+TimeWholeWeek :: (world: lantern:::sonder:::SonderWorld~*) -> f64 {
+    started := monotonicNanoseconds();
+    world->whereaboutsSlots = 0;
+    world->WorkOutWhereabouts();
+    return ElapsedMilliseconds(started);
+}
+
+TimeTownArrival :: (town: lantern:::sonder:::SonderWorld~*, nextTown: i32) -> f64 {
+    area := Named(town, "town-", nextTown % TOWNS);
+    started := monotonicNanoseconds();
+    town->dayPart += 5;
+    town->EnterArea(area);
+    return ElapsedMilliseconds(started);
+}
+
+ExpectWithinBudget :: (step: string, bestMilliseconds: f64, budgetMilliseconds: f64) -> void {
+    if bestMilliseconds > budgetMilliseconds {
+        print(`${step} took ${bestMilliseconds} ms, over its budget of ${budgetMilliseconds} ms`);
+    }
+    printTimings := environmentVariable("SONDER_PRINT_TIMINGS");
+    if printTimings != null {
+        print(`${step}: ${bestMilliseconds} ms (budget ${budgetMilliseconds} ms)`);
+    }
+    delete printTimings;
+    assert(bestMilliseconds <= budgetMilliseconds, "each Sonder step finishes inside its budget");
+}
+
+main :: () -> i32 {
+    world := new lantern:::sonder:::SonderWorld();
+    Setup(world);
+    assert(EdgeCount(world) > 9000, "the made-up town has about ten thousand relationships");
+    assert(world->activeIds.length() == 30, "thirty people are where the player is");
+    town := new lantern:::sonder:::SonderWorld();
+    TownSetup(town);
+    assert(
+        EdgeCount(town) >= 4000,
+        "the thousand townsfolk start with a web of about four thousand relationships"
+    );
+    assert(town->activeIds.length() == 20, "twenty townsfolk are where the player is");
+
+    nextArea~ i32 = 1;
+    nextTown~ i32 = 1;
+    bestDayPart~ f64 = 1000000.0f;
+    bestArrival~ f64 = 1000000.0f;
+    bestBurst~ f64 = 1000000.0f;
+    bestScheduleChange~ f64 = 1000000.0f;
+    bestWholeWeek~ f64 = 1000000.0f;
+    bestTownDayPart~ f64 = 1000000.0f;
+    bestTownArrival~ f64 = 1000000.0f;
+    for round~ i32 = 0; round < MAXIMUM_ROUNDS; round++ {
+        if round >= ROUNDS && bestDayPart <= DAY_PART_BUDGET_MILLISECONDS && bestArrival <=
+            ARRIVAL_BUDGET_MILLISECONDS && bestBurst <= BURST_BUDGET_MILLISECONDS &&
+            bestScheduleChange <= SCHEDULE_CHANGE_BUDGET_MILLISECONDS && bestWholeWeek <=
+            WHOLE_WEEK_BUDGET_MILLISECONDS && bestTownDayPart <=
+            TOWN_DAY_PART_BUDGET_MILLISECONDS && bestTownArrival <=
+            TOWN_ARRIVAL_BUDGET_MILLISECONDS {
+            break;
+        }
+        bestDayPart = Fastest(bestDayPart, TimeDayPart(world));
+        world->AdvanceDayParts(27);
+        bestArrival = Fastest(bestArrival, TimeArrival(world, nextArea));
+        nextArea += 1;
+        bestBurst = Fastest(bestBurst, TimeBurst(world));
+        bestScheduleChange = Fastest(bestScheduleChange, TimeScheduleChange(world, nextArea));
+        bestWholeWeek = Fastest(bestWholeWeek, TimeWholeWeek(world));
+        bestTownDayPart = Fastest(bestTownDayPart, TimeDayPart(town));
+        bestTownArrival = Fastest(bestTownArrival, TimeTownArrival(town, nextTown));
+        nextTown += 1;
+    }
+    ExpectWithinBudget("a new part of the day", bestDayPart, DAY_PART_BUDGET_MILLISECONDS);
+    ExpectWithinBudget(
+        "arriving in an area after a week away",
+        bestArrival,
+        ARRIVAL_BUDGET_MILLISECONDS
+    );
+    ExpectWithinBudget("a burst of a hundred events", bestBurst, BURST_BUDGET_MILLISECONDS);
+    ExpectWithinBudget(
+        "one person's schedule changing",
+        bestScheduleChange,
+        SCHEDULE_CHANGE_BUDGET_MILLISECONDS
+    );
+    ExpectWithinBudget(
+        "everyone's week worked out from nothing",
+        bestWholeWeek,
+        WHOLE_WEEK_BUDGET_MILLISECONDS
+    );
+    ExpectWithinBudget(
+        "a new part of the day among a thousand townsfolk",
+        bestTownDayPart,
+        TOWN_DAY_PART_BUDGET_MILLISECONDS
+    );
+    ExpectWithinBudget(
+        "coming back to a town a day later",
+        bestTownArrival,
+        TOWN_ARRIVAL_BUDGET_MILLISECONDS
+    );
+
+    delete town;
+    delete world;
+    print("sonder in nox: a day part over hundreds of people stays within its time budget");
+    return 0;
+}
