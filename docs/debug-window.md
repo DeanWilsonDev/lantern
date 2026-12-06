@@ -7,7 +7,7 @@ replaces the single panel the HUD used to be, which ran off the bottom of the sc
 
 | Input | Effect |
 | --- | --- |
-| F1, Backquote, gamepad Back | Show or hide the window. `LANTERN_DEBUG_HUD=1` starts with it showing. |
+| F1, Backquote, gamepad left stick click | Show or hide the window. `LANTERN_DEBUG_HUD=1` starts with it showing. |
 | F3 | Focus the window (or give focus back). Focused, the game gets no input and the mouse is free. |
 | Click on the window | Focus it. A click on a tab picks that page. |
 | Tab, Right / Shift+Tab, Left | Next page / previous page, wrapping round. |
