@@ -7190,3 +7190,23 @@ player until its eye stands over open floor, so it never sits inside a wall or a
 
 **Why:** Dean's answer to the question after D-561. Full-height, tile-thick walls boxed the camera in small rooms and
 the talk camera clipped into them. Not reviewed by Dean.
+
+## D-573: Conversations move along on their own, with a slimmer screen
+
+**Decision:** a conversation no longer stops for "Go on". What the other person says goes straight into the speech
+bubble and stays there, and the player's next lines come up under it at once; when they talk on over several exchanges
+with nothing for the player to say, their lines run together in the bubble. A choice's messages that only repeat a line
+(the line the player picked, or the other person's line now in the bubble) aren't shown as pages, so a talk is mostly
+picking lines; feedback such as "Richtig!" or "looks puzzled" still is. The choice screen is the bubble and the lines
+to pick, across the whole panel: no "Your turn", "What do you say?" or "You are talking with ..." beside them. A turn
+that asks something the bubble doesn't (what a word means, which word fills a gap) keeps its question on the left. In a
+taught talk the English of a German line sits under it in the bubble, where the "Go on" page used to show it. English
+talks never ask "What does this mean?": an `ask` on an English answer is ignored. The Fassung card shows only in a talk
+with German in it, from either side. The intro page about how someone takes the talk (patience, closeness, hunger) shows only then
+too, since all it changes is Fassung and repairs; an English talk can't be lost, so the hungry player's lower Fassung
+does nothing at home until hunger gets another mild effect there.
+
+**Why:** Dean's playtest, 2026-12-06: the "Go on" prompts were redundant, the choice screen had too much on it, Fassung
+means nothing in an English talk, and Mia's talk already introduces the German mechanics, so English talks don't need
+to. Mr Maple's, Mrs Linden's and Mrs Penny's `ask` entries are left in their files for the thread rewriting the home
+talks to remove.
