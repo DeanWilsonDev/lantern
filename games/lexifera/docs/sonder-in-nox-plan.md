@@ -107,11 +107,14 @@ Once rounds are small and owed per area, the away areas move off the main thread
   be larger (it runs while the frame renders).
 - `LANTERN_SONDER_THREADS=0` runs the same work inline, for tests and for comparing.
 
-Status (2026-12-06): waiting on Nox. Moving the world into a job for a frame and taking it back needs a job to give back
-an owner moved into it (NOX0453 today) and an optional `Job<R>` (NOX0200); both are on the Nox board as "[proto] A job
-hands back an owner it was given". Lantern won't work round it with raw pointers, so until then away areas run on the
-main thread under `Step`'s budget. Because every call settles owed rounds first (N4), the job can slot in behind `Step`
-without changing what happens.
+Status (2026-12-06, N5): built. Nox proto 034b59c lets a job hand back an owner moved into it and allows
+`Job<R>?`. `ScriptSonderWorld` (engine/src/host/SonderApi.nox) holds the world as `SonderWorld*!?` and the running job
+as `Job<SonderWorld*!>?`. `Step` moves the world into a job that lives owed rounds under the budget and returns it;
+every other member reaches the world through `World()`, which waits for the job and takes the world back first, so
+what happens is the same as on the main thread (the away-areas test checks this). Lexifera calls `Step` last in
+`OnUpdate` (`LiveAwayAtFrameEnd`), so the job runs while the engine draws the frame. `SetBackground(false)` or
+`LANTERN_SONDER_THREADS=0` runs it inline; the debug value `Lexifera/SonderBackground` shows jobs started and time
+waited. Building it needs a nox from proto at or after 034b59c; the `proto-latest` release is older.
 
 ## Determinism
 

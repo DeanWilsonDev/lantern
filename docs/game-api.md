@@ -484,6 +484,11 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   game calls it once a frame; `OwedRoundCount` says how many are left. Every member that reads or changes people lives
   whatever is still owed first, so the world reads the same whatever the budget. What happens in those rounds is listed
   apart from the player's own (`AwayLifeEventCount`, `AwayLifeEventKind`, `AwayLifeEventIds`, `ClearAwayLifeEvents`).
+- `Step` runs on a background job by default: it hands the world to a job, which lives owed rounds while the frame
+  goes on, and returns how many rounds the previous step lived. The next call to any member waits for the job and takes
+  the world back first, so a game calls `Step` last in its frame to give the job the most time. `SetBackground(false)`,
+  or `LANTERN_SONDER_THREADS=0`, runs it inline instead; `DescribeBackground` says how many jobs ran and how long
+  members waited for them.
 
 The full list of members is in the signature index below.
 
@@ -1090,6 +1095,9 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `FirstContacts` | `() -> Array<string>` |
 | method `Step`~ | `(budgetMilliseconds: f32) -> i32` |
 | method `OwedRoundCount` | `() -> i32` |
+| method `SetBackground`~ | `(on: bool) -> void` |
+| method `Background` | `() -> bool` |
+| method `DescribeBackground` | `() -> string` |
 | method `SettleOwedRounds`~ | `() -> void` |
 | method `AwayLifeEventCount` | `() -> i32` |
 | method `AwayLifeEventKind` | `(index: i32) -> i32` |
