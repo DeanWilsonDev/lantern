@@ -50,6 +50,8 @@ public:
     static HOME :: "home";
     static MESSAGES :: "messages";
     static CONVERSATION :: "conversation";
+    static REPLY :: "reply";
+    static COMPOSE :: "compose";
     static SIGN_UP :: "sign-up";
     static SUGGESTED :: "suggested";
     static PERSON :: "person";
@@ -144,6 +146,10 @@ public:
             default -> {
                 conversation = app;
                 page = CONVERSATION;
+                cursor = LAST_ROW;
+                if chosenSex == REPLY {
+                    page = REPLY;
+                }
             }
         }
     }
@@ -157,7 +163,7 @@ public:
 
     static Unread :: (game: LexiferaGame) -> i32 {
         guard friend := PenPals:::Find(game.progress, game.library) return 0;
-        return PhoneTexts:::Unread(friend, game.progress, PartsPerDay(game));
+        return PhoneTexts:::Unread(friend, game.progress, game.library, PartsPerDay(game));
     }
 
     static PartsPerDay :: (game: LexiferaGame) -> i32 {
@@ -166,11 +172,14 @@ public:
 
     static FriendTexts :: (game: LexiferaGame, friend: PenPal) -> Array<string> {
         texts~ Array<string> = [];
-        for bubble in PhoneTexts:::Bubbles(friend, game.progress, PartsPerDay(game)) {
+        for bubble in PhoneTexts:::Bubbles(friend, game.progress, game.library, PartsPerDay(game)) {
             texts.add(bubble.text);
         }
         return texts;
     }
+
+    static REPLY_PREFIX :: "reply:";
+    static LAST_ROW :: 999;
 
     // Whether the player has moved to Deutschland: the moving chain sets the flag as they board the train.
     static HasMoved :: (game: LexiferaGame) -> bool {
@@ -186,6 +195,16 @@ private:
     Act~: (index: i32) -> void {
         action := actions[index];
         cursor = 0;
+        if action == COMPOSE {
+            page = REPLY;
+            cursor = LAST_ROW;
+            Show();
+            return;
+        }
+        if action.startsWith(REPLY_PREFIX) {
+            SendReply(action.substring(REPLY_PREFIX.length(), action.length() - REPLY_PREFIX.length()));
+            return;
+        }
         if action == BACK || page == CONVERSATION || page == FRIEND {
             Back();
             return;
@@ -212,6 +231,7 @@ private:
             "messages" -> {
                 conversation = action;
                 page = CONVERSATION;
+                cursor = LAST_ROW;
             },
             "sign-up" -> {
                 sex = action;
@@ -234,11 +254,24 @@ private:
         }
         page = when page {
             "conversation" -> MESSAGES,
+            "reply" -> CONVERSATION,
             "person" -> SUGGESTED,
             "suggested" -> SIGN_UP,
             default -> HOME
         };
         Show();
+    }
+
+    SendReply~: (choice: string) -> void {
+        PhoneTexts:::Reply(game.progress, conversation, choice);
+        game.Save();
+        page = CONVERSATION;
+        Show();
+    }
+
+    ReplyNote :: (choice: string) -> string {
+        guard phrase := game.library.FindPhrase(choice) return "in English";
+        return phrase.english.replace("{word}", "…");
     }
 
     OpenSocial~: () -> void {
@@ -356,10 +389,24 @@ private:
                 } else if friend := game.library.FindPenPal(conversation) {
                     title = friend.displayName;
                     text = `${friend.age:d}, ${friend.headline}, in Sternheim`;
-                    for line in FriendTexts(game, friend) {
-                        bubbles.add(Bubble(line, ""));
+                    for bubble in PhoneTexts:::Bubbles(friend, game.progress, game.library, PartsPerDay(game)) {
+                        bubbles.add({ ...Bubble(bubble.text, ""), fromMe: bubble.fromPlayer });
                     }
-                    PhoneTexts:::MarkSeen(game.progress, friend, PartsPerDay(game));
+                    PhoneTexts:::MarkSeen(game.progress, friend, game.library, PartsPerDay(game));
+                    if PhoneTexts:::CanReply(friend, game.progress, game.library, PartsPerDay(game)) {
+                        rows.add({ label: "Reply", note: `Write back to ${friend.displayName}` });
+                        actions.add(COMPOSE);
+                    }
+                }
+            },
+            "reply" -> {
+                if friend := game.library.FindPenPal(conversation) {
+                    title = `Reply to ${friend.displayName}`;
+                    text = "Pick what to send.";
+                    for choice in PhoneTexts:::ReplyChoices(game.progress, game.relationships.world.PartOfDay()) {
+                        rows.add({ label: PhoneTexts:::ReplyText(choice, game.library), note: ReplyNote(choice) });
+                        actions.add(`${REPLY_PREFIX}${choice}`);
+                    }
                 }
             },
             "sign-up" -> {
@@ -409,9 +456,9 @@ private:
             shown.add({ ...rows[index], index: index, selected: index == cursor });
         }
         hints: Array<KeyHint> = rows.length() > 0
-            ? [{ key: "Enter", action: page == REVIEW ? "pick" : "open" }, { key: "Esc", action: page == HOME ? "put away" : "back" }]
+            ? [{ key: "Enter", action: page == REVIEW ? "pick" : (page == REPLY ? "send" : "open") }, { key: "Esc", action: page == HOME ? "put away" : "back" }]
             : [{ key: "Esc", action: "back" }];
-        inView := page == CONVERSATION ? bubbles.length() - 1 + (shown.length() > 0 ? cursor + 1 : 0) : cursor;
+        inView := page == CONVERSATION ? bubbles.length() + shown.length() - 1 : cursor;
         game.ui.SetPhone(title, text, shown, inView, bubbles, hints);
     }
 
