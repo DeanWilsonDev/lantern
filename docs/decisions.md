@@ -7222,3 +7222,31 @@ then, with `{person}` as a placeholder for who hears it.
 **Why:** the city's people don't have talks the task phrases fit yet (DL8), and a task should be doable this week. A
 short, in-place exchange keeps it to real people in the world without a new conversation per person. Provisional, not
 reviewed by Dean.
+
+## D-589: The Friday test is ten questions from the unit's cards after the last class's talk, marked with homework counted
+
+**Decision:** the last class of a unit (by its `number`) goes from the Use step to the test (`game/friday-test.nyx`,
+`FridayTest`, played in `ClassMode`) before the homework is set: ten questions, one card each, every grammar point of
+the unit among them and the rest spread evenly over its words and phrases, asked as the warm-up asks them (German to
+English, or a grammar card's gap) but with no feedback until the end. Every answer is a use of its card. The percent is
+the right answers plus one point for each page and city task of the unit's homework done (D-587), at most 100. The mark:
+sehr gut from 90, gut from 75, befriedigend from 60, ausreichend from 50, else nicht bestanden. The teacher and the
+classmate react, and the result is kept as `test:<unit>:<percent>` (the latest replaces an earlier one). The friend's
+reaction waits for the phone's texts to have a hook for it.
+
+**Why:** the plan's "The Friday test" with what the class already has: the warm-up's questions and the memory cards.
+A point per piece of homework is small enough that the test still measures the German. Provisional, not reviewed by
+Dean.
+
+## D-590: Testing out of a unit: its test in place of its first class on Monday, 90% marks it had and its cards learnt
+
+**Decision:** the first class of a unit, on a Monday, before any class of that unit has been had, offers "Take this
+unit's test now" beside "Sit down". The same ten questions, with no homework points. 90% or more: every class of the unit
+is marked had (and its homework handed in), its words and phrases collected and every card of the unit learnt
+(`Progress.MarkCardLearnt`: taught if it wasn't, and moved up to step 2, so it comes back for review in a week), the
+flag `tested-out:<unit>` is set, and the morning is over. Less: nothing is skipped, the answers still count as uses of
+their cards, and the class goes on as usual from its warm-up.
+
+**Why:** Dean's answer on DL9 q1 ("No skipping, but a unit's test can be taken on Monday; 90%+ marks its cards learnt
+and moves on"). Step 2 is the plan's "they still come back for review". Provisional in its details, not reviewed by
+Dean.

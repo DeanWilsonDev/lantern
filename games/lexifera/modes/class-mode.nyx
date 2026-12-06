@@ -3,6 +3,7 @@ ChoiceView :: import ChoiceView;
 ClassNames :: import ClassNames;
 ClassQuestion :: import ClassQuestion;
 Course :: import Course;
+FridayTest :: import FridayTest;
 CourseClass :: import CourseClass;
 CourseUnit :: import CourseUnit;
 GrammarPoint :: import GrammarPoint;
@@ -47,6 +48,11 @@ public:
     actions~ Array<string> = [];
     options~ Array<ChoiceView> = [];
     handInLines~ Array<string> = [];
+    testQuestions~ Array<ClassQuestion> = [];
+    testAsked~ i32 = 0;
+    testRight~ i32 = 0;
+    testPercent~ i32 = 0;
+    testingOut~ bool = false;
 
     static OPEN :: "open";
     static WARM_UP :: "warm-up";
@@ -55,6 +61,10 @@ public:
     static PRACTICE :: "practice";
     static USE :: "use";
     static HOMEWORK :: "homework";
+    static TEST :: "test";
+    static RESULT :: "result";
+    static TEST_OUT :: "test-out";
+    static AFTER_TEST :: "after-test";
     static NEXT :: "next";
     static ENGLISH :: "english";
     static PLAY :: "play";
@@ -83,7 +93,7 @@ public:
                 }
             } else if stage == USE {
                 talked = true;
-                stage = HOMEWORK;
+                AfterUse();
             }
         }
         Show();
@@ -125,6 +135,16 @@ public:
             Show();
             return;
         }
+        if step == TEST || step == RESULT {
+            StartTest(false);
+            if step == RESULT {
+                for question in testQuestions {
+                    AnswerTest(question.right);
+                }
+            }
+            Show();
+            return;
+        }
         stage = step == HOMEWORK ? HOMEWORK : (step == USE || step == TALK ? USE : PRACTICE);
         drillIndex = stage == PRACTICE ? 0 : courseClass.drills.length();
         Show();
@@ -154,10 +174,21 @@ private:
             Play();
             return;
         }
+        if action == TEST_OUT {
+            StartTest(true);
+            Show();
+            return;
+        }
+        if action == AFTER_TEST {
+            AfterTest();
+            return;
+        }
         if action == ENGLISH {
             showingEnglish = !showingEnglish;
         } else if action == NEXT {
             Next();
+        } else if stage == TEST {
+            AnswerTest(index);
         } else {
             Answer(index);
         }
@@ -196,7 +227,7 @@ private:
                 drillIndex = 0;
             },
             "use" -> {
-                stage = HOMEWORK;
+                AfterUse();
             },
             default -> {}
         }
@@ -245,7 +276,7 @@ private:
                 lantern:::modes:::Push(new BattleMode(game, talk));
                 return;
             }
-            stage = HOMEWORK;
+            AfterUse();
             Show();
         }
     }
@@ -256,6 +287,72 @@ private:
         lantern:::modes:::Pop();
         game.classStep = "";
         game.FinishClass(courseClass.title);
+    }
+
+    // After the talk: the last class of a unit has the Friday test, any other goes on to the homework.
+    AfterUse~: () -> void {
+        if FridayTest:::IsLastClassOfUnit(courseClass, game.library) {
+            StartTest(false);
+        } else {
+            stage = HOMEWORK;
+        }
+    }
+
+    CanTestOut :: () -> bool {
+        return FridayTest:::CanTestOut(game.progress, game.library, courseClass, game.relationships.world.Weekday());
+    }
+
+    StartTest~: (out: bool) -> void {
+        if out {
+            Homework:::HandIn(game.progress, game.library);
+        }
+        testingOut = out;
+        testQuestions = FridayTest:::Questions(game.progress, game.library, courseClass.unit, names);
+        testAsked = 0;
+        testRight = 0;
+        stage = testQuestions.length() > 0 ? TEST : HOMEWORK;
+    }
+
+    AnswerTest~: (choice: i32) -> void {
+        guard testAsked < testQuestions.length();
+        question := testQuestions[testAsked];
+        right := choice == question.right;
+        game.UseCard(question.cardId, right);
+        if right {
+            testRight++;
+        }
+        testAsked++;
+        if testAsked >= testQuestions.length() {
+            homeworkDone := testingOut ? 0 : Homework:::DoneInUnit(game.progress, game.library, courseClass.unit);
+            testPercent = FridayTest:::Percent(testRight, testQuestions.length(), homeworkDone);
+            FridayTest:::Record(game.progress, courseClass.unit, testPercent);
+            if testingOut && testPercent >= FridayTest:::TEST_OUT_PERCENT {
+                FridayTest:::TestOut(game.progress, game.library, courseClass.unit);
+            }
+            stage = RESULT;
+        }
+    }
+
+    // After the result: a Friday test goes on to the homework; a test out that passed ends the morning, one that
+    // didn't goes on with the class as usual.
+    AfterTest~: () -> void {
+        if !testingOut {
+            stage = HOMEWORK;
+            Show();
+            return;
+        }
+        if testPercent >= FridayTest:::TEST_OUT_PERCENT {
+            lantern:::modes:::Pop();
+            game.classStep = "";
+            game.FinishClass("The unit's test");
+            return;
+        }
+        testingOut = false;
+        Begin();
+        if warmUp.length() == 0 {
+            StartInput();
+        }
+        Show();
     }
 
     Grammar :: () -> GrammarPoint? {
@@ -284,6 +381,10 @@ private:
                 handedIn := handInLines.length() > 0 ? `${SchoolClass:::Joined(handInLines, "  ")}  ` : "";
                 detail = `${handedIn}${courseClass.setting} Warm-up, a scene, a bit of grammar, practice, a chat, then homework.`;
                 Option("Sit down", NEXT);
+                if CanTestOut() {
+                    Option("Take this unit's test now", TEST_OUT);
+                    detail = `${detail} It's Monday: you can take this unit's test instead, and with 90% or more skip to the next.`;
+                }
                 Option("Not now", LEAVE);
             },
             "warm-up" -> {
@@ -341,6 +442,34 @@ private:
                 detail = `${names.teacher} hands out a worksheet. Practice ${drillIndex + 1:d} of ${courseClass.drills.length():d}. Mistakes are fine here.`;
                 Option("Start", PLAY);
             },
+            "test" -> {
+                question := testQuestions[testAsked];
+                prompt = question.asked.contains("___") ? question.asked : `What does "${question.asked}" mean?`;
+                first := testingOut ? `${names.teacher}: Der Test für die ganze Woche. Viel Glück!` : `${names.teacher}: Zeit für den Test. Heute ohne Hilfe.`;
+                detail = testAsked == 0 ? `${first}  Question 1 of ${testQuestions.length():d}.` : `Question ${testAsked + 1:d} of ${testQuestions.length():d}.`;
+                for index~ i32 = 0; index < question.choices.length(); index++ {
+                    Option(question.choices[index], `answer:${index:d}`);
+                }
+                game.battleExpectedChoice = question.right;
+            },
+            "result" -> {
+                prompt = `${FridayTest:::Mark(testPercent)}! (${FridayTest:::MarkEnglish(testPercent)}, ${testPercent:d}%)`;
+                parts~ Array<string> = [`${testRight:d} of ${testQuestions.length():d} right.`];
+                if !testingOut {
+                    done := Homework:::DoneInUnit(game.progress, game.library, courseClass.unit);
+                    if done > 0 {
+                        parts.add(`Your homework added ${done:d}.`);
+                    }
+                }
+                parts.add(FridayTest:::TeacherLine(testPercent, names));
+                if testingOut {
+                    parts.add(testPercent >= FridayTest:::TEST_OUT_PERCENT ? "You know this unit already. Its German is in your phrasebook, and it will come back for review." : "Not quite 90%. No problem: the class goes on as usual.");
+                } else {
+                    parts.add(FridayTest:::ClassmateLine(testPercent, names));
+                }
+                detail = SchoolClass:::Joined(parts, "  ");
+                Option(testingOut && testPercent >= FridayTest:::TEST_OUT_PERCENT ? "Done" : "Weiter", AFTER_TEST);
+            },
             "use" -> {
                 prompt = `Talk with ${names.classmate}`;
                 detail = `${names.teacher}: Jetzt zu zweit! Talk with your neighbour, ${names.classmate}, using today's German.`;
@@ -354,7 +483,7 @@ private:
                 Option("Pack up", FINISH);
             }
         }
-        if stage != WARM_UP || asked >= warmUp.length() {
+        if stage != TEST && (stage != WARM_UP || asked >= warmUp.length()) {
             game.battleExpectedChoice = 0;
         }
         keys := options.length() == 1 ? "1" : `1-${options.length():d}`;
