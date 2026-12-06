@@ -52,8 +52,9 @@ A conversation has:
 - **A number of exchanges**, each one the player's line and the other person's answer. Three to five in region 1.
 - **Fassung**, the player's composure, which misunderstanding costs. At zero the player freezes and the conversation
   is lost (as the story already defines Fassung: "losing it means freezing and falling silent").
-- **Understanding** (Verstehen), a second bar that fills as the conversation goes well. A conversation is won when its last
-  exchange is reached with Fassung left.
+- **Understanding** (Verstehen), a second bar that fills as the conversation goes well. A conversation is won when the last
+  exchange's answer has been worked out (right or wrong) with Fassung still above zero; a wrong last answer that takes
+  Fassung to zero loses it.
 
 ### One exchange
 
@@ -75,7 +76,7 @@ A conversation has:
 
 ### Winning, losing and what is kept
 
-- **Won** (the last exchange is reached with Fassung left): every understood word is collected (it joins the
+- **Won** (the last exchange's answer worked out with Fassung left): every understood word is collected (it joins the
   collection if new, and counts one landing towards mastering it); every word the player said counts a landing too.
   With a named person, the talk is a Sonder interaction event: they like the player more, more the more was understood.
 - **Lost** (Fassung reaches zero): the player falls silent and the talk ends politely ("Kein Problem. Tschüss!"). The
@@ -175,7 +176,7 @@ gate. The new version is a little bigger and is the phrasebook's first chapter (
   6. Mia: Wie bitte?, Noch einmal, bitte, Ich verstehe nicht (repair).
 - **About 20 phrases and 30 words** by the gate, which asks for the phrasebook's first chapter instead of the greetings
   gap-fill. Mr Maple's greetings become the last taught conversation: a whole talk with nothing glossed.
-- **The first conversation outside** (Field Lane's first walker) uses only those, with one Leerstelle a sentence, a
+- **The first conversation outside** (Field Lane's first walker) uses only those words and phrases plus one new word a sentence, the Leerstelle: a
   word guessable from the situation (a cognate first: Haus, Hund, Name).
 
 A sample from Field Lane, Lena, a learner (placeholder writing):
@@ -212,7 +213,7 @@ design.
 | C8 | Shadow milestones as inner conversations | M | After C6 and PR #407 |
 | C9 | Wild encounters and the Leerstellen page | S | After Dean's answer on C9 |
 | C10 | Retire what conversations leave behind in the German pack: levels, experience, stats but Fassung, word slots, bonus word and effects | M | Last, after Dean's answers on C10 |
-| C11 | Regions 2 to 12: the index takes over from written scripts, region by region | L | After C6 |
+| C11 | Regions 2 to 12: written scripts per situation for region 2, then the sentence index from region 3, region by region | L | After C6 |
 
 C1 and C2 are safe to start straight away: neither changes how the game plays, and both are needed whatever Dean
 decides about the questions. C3 follows C2. Everything that changes what the player meets waits for approval.
@@ -222,7 +223,7 @@ battle mode; don't run them together.
 
 ## Questions for Dean
 
-Each is also on its story, with the recommendation taken provisionally.
+Each is also on its story. Questions 1 to 6 and 10 are answered provisionally with the recommendation (D-486 to D-489); questions 7, 8, 9, 11 and 12 (on C10, C9, C6 and C8) stay open with no provisional answer, because they retire or reshape things already built.
 
 1. **Do players pick their line, or is it picked for them?** Recommended: the game offers two or three lines that fit,
    and the player picks one (D-486). Picking keeps the player speaking and lets later regions test grammar on their own
