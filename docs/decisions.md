@@ -7190,3 +7190,35 @@ player until its eye stands over open floor, so it never sits inside a wall or a
 
 **Why:** Dean's answer to the question after D-561. Full-height, tile-thick walls boxed the camera in small rooms and
 the talk camera clipped into them. Not reviewed by Dean.
+
+## D-587: Homework is a page at the WG desk, due at the next class, where the teacher praises it or corrects one slip
+
+**Decision:** while a class's homework is set (`homework:<class>`, D-565) and not yet done or handed in, sitting at the
+WG desk opens the page (`HomeworkMode`, `modes/homework-mode.nyx`, logic in `game/homework.nyx`) instead of desk study,
+which stays a button away ("Study on your own"). The page is the class's homework drills, each on its rule set at the
+study table; it takes one part of the day and a little fun, not at night or when too bored, and uses the class's grammar
+card (right when no drill was lost). A lost drill is a slip (`homework-slip:<class>:<drill>`). Sitting down in the next
+class hands in every set homework not yet handed in (`handed-in:<class>`): the class's opening says "Sehr gut!" for a
+clean page, or one gentle correction naming the slipped drill and its first `why`, and a word for a done city task.
+Undone homework isn't mentioned, and once handed in it is no longer offered: the next class sets new homework. The
+week's plan on the fridge lists the open page and tasks. All of it is flags, so the save format doesn't change. Done
+pages and tasks are counted per unit (`Homework:::DoneInUnit`) for the Friday test (DL9). Typed answers from unit 2
+wait for unit 2.
+
+**Why:** the plan's "Homework" section with the smallest new state. The rule sets report a drill won or lost, not single
+mistakes, so a slip is a lost drill for now. Provisional, not reviewed by Dean.
+
+## D-588: A city task is said in place of a talk: pick the task's line, the person answers and counts once
+
+**Decision:** in Sternheim, once the player lives there, talking to someone who has time while a task is open (and not
+yet said to them) offers the task first (`CityTaskMode`, `modes/city-task-mode.nyx`): the teacher's goal and how many
+have heard it, four German lines (the task's own `said`, the others from the course's other tasks) and "Just chat", which
+goes on to the person's usual talk. The right line gets the person's `reply` (with its English), uses the task phrase's
+memory card, and counts the person once (`task:<class>:<person>`); the task is checked off when `count` people have
+heard it (`task-done:<class>`), with a toast either way. A wrong line uses the card as a miss and counts nothing. It
+takes no time. `CityTask` gains `said`, `reply` and `replyEnglish`, which the course check holds to the German taught by
+then, with `{person}` as a placeholder for who hears it.
+
+**Why:** the city's people don't have talks the task phrases fit yet (DL8), and a task should be doable this week. A
+short, in-place exchange keeps it to real people in the world without a new conversation per person. Provisional, not
+reviewed by Dean.

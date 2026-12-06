@@ -1,0 +1,111 @@
+ChoiceView :: import ChoiceView;
+ClassNames :: import ClassNames;
+CourseClass :: import CourseClass;
+Homework :: import Homework;
+InputSettings :: import InputSettings;
+KeyHint :: import KeyHint;
+LexiferaGame :: import LexiferaGame;
+SchoolClass :: import SchoolClass;
+Screen :: import Screen;
+UiSound :: import UiSound;
+
+// A homework task said to someone in the city (games/lexifera/docs/deutschland-loop-design.md, "Homework"): talking to
+// a person while a task is open and not yet said to them offers it first. The player picks the German line the task
+// asks for; said right, the person answers, the phrase's memory card is used and the person counts towards the task.
+// It takes no time. "Just chat" goes on to the person's usual talk (LexiferaGame.chatAfterTask, which ExploreMode
+// picks up when this closes).
+CityTaskMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    courseClass~ CourseClass = {};
+    personKey~ string = "";
+    personName~ string = "";
+    names~ ClassNames = {};
+    choices~ Array<string> = [];
+    right~ i32 = 0;
+    answered~ bool = false;
+    wasRight~ bool = false;
+    news~ string = "";
+
+    CityTaskMode~: (owner~ LexiferaGame, task: CourseClass, key: string, name: string) {
+        game = owner;
+        courseClass = task;
+        personKey = key;
+        personName = name;
+    }
+
+    OnEnter~: () -> void {
+        names = SchoolClass:::Names(game.progress, game.library);
+        choices = Homework:::SayingChoices(courseClass, game.library, names, personName);
+        right = Homework:::RightPlace(courseClass, choices.length());
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            UiSound:::Play(UiSound:::BACK);
+            lantern:::modes:::Pop();
+            return;
+        }
+        tapped := game.ui.TakePick();
+        index := tapped >= 0 ? tapped : InputSettings:::PressedChoice();
+        guard index >= 0;
+        if answered {
+            guard index == 0;
+            UiSound:::Play(UiSound:::SELECT);
+            lantern:::modes:::Pop();
+            return;
+        }
+        guard index <= choices.length();
+        UiSound:::Play(UiSound:::SELECT);
+        if index == choices.length() {
+            game.chatAfterTask = personKey;
+            lantern:::modes:::Pop();
+            return;
+        }
+        Answer(index);
+    }
+
+private:
+    Answer~: (index: i32) -> void {
+        answered = true;
+        wasRight = index == right;
+        game.UseCard(game.progress.PhraseCardId(courseClass.task.phrase), wasRight);
+        if wasRight {
+            news = Homework:::Said(game.progress, courseClass, personKey);
+            game.ShowToast(news);
+        }
+        Show();
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Board);
+        game.ui.SetControls([]);
+        game.ui.SetBattleSides(personName, {}, {});
+        options~ Array<ChoiceView> = [];
+        prompt~ string = "";
+        detail~ string = "";
+        if !answered {
+            prompt = `${courseClass.task.goal} (${Homework:::SaidToCount(game.progress, courseClass):d} of ${courseClass.task.count:d})`;
+            detail = `Your homework from "${courseClass.title}". What do you say to ${personName}?`;
+            for index~ i32 = 0; index < choices.length(); index++ {
+                options.add({ index: index, label: choices[index] });
+            }
+            options.add({ index: choices.length(), label: "Just chat" });
+            game.battleExpectedChoice = right;
+        } else if wasRight {
+            prompt = `${personName}: ${Homework:::FillFor(courseClass.task.reply, names, personName)}`;
+            detail = `(${Homework:::FillFor(courseClass.task.replyEnglish, names, personName)})  ${news}`;
+            options.add({ index: 0, label: "Weiter" });
+            game.battleExpectedChoice = 0;
+        } else {
+            prompt = `${personName} looks puzzled.`;
+            detail = `That wasn't it. The task wants: ${Homework:::FillFor(courseClass.task.said, names, personName)} Try again with someone else, or later.`;
+            options.add({ index: 0, label: "Weiter" });
+            game.battleExpectedChoice = 0;
+        }
+        keys := options.length() == 1 ? "1" : `1-${options.length():d}`;
+        hints: Array<KeyHint> = [{ key: keys, action: "choose" }];
+        game.ui.SetBattleBody(prompt, detail, "", options, "", hints);
+    }
+}
