@@ -105,7 +105,7 @@ Away areas living on a background job (they live a little each frame on the main
 from the player, the background and warming-up tiers, saving who met whom among the
 people of the world, a sex or traits for the player, pen pals who could fall for the player, and propagation between
 towns. The plan is
-`games/lexifera/docs/technical-plan-schatten-and-sonder.md`.
+`games/lexifera/docs/archive/technical-plan-schatten-and-sonder.md`.
 
 ## Tests
 

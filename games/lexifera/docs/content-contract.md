@@ -720,7 +720,7 @@ Content never writes a save. A save whose `packId` isn't the pack being played i
 
 Any file may carry fields the contract doesn't name. They are baked with the rest, and the game keeps each file's whole
 value (`Definition.source`, `ContentLibrary.Raw`) so a rule set can read them. A pack's added fields, and what reads
-them, belong in the pack's own notes; the German pack's are in `german-pack-extensions.md`.
+them, belong in the pack's own notes; the German pack's are in `archive/german-pack-extensions.md`.
 
 When a field turns out to be needed by more than one pack, it moves into this contract. `description` on definitions and
 requirements, `expectedChoice` on sessions, the `library` argument to `Begin` and `Apply`, and later levels, learnsets,
