@@ -5992,7 +5992,7 @@ Story C3 of the conversation design (D-486), region 1 first. Both conversation r
 
 ## D-502: Phrases as content and the phrasebook, collected when said (provisional)
 
-Story C4 of the conversation design (D-486), region 1 first, its first two steps:
+Story C4 of the conversation design (D-486), region 1 first:
 
 - `Phrase` is a content type (`contract/phrase.nyx`; the German pack keeps them in `phrases/`): its German and English,
   with `{word}` for a gap, the situations it fits (greet, introduce, ask-how, ask-where, ask-back, like, thank, repair,
@@ -6003,8 +6003,11 @@ Story C4 of the conversation design (D-486), region 1 first, its first two steps
   rule set, puts the phrase in the player's phrasebook (`Progress.collectedPhrases`, with the talk it came from) when the
   talk ends, won or lost: the player used it.
 - The save keeps the phrasebook (`collectedPhrases`, format 14); an older save loads with an empty one.
-- The phrasebook doesn't yet change what the player may say: moves are still offered by the topic. A field guide page
-  grouped by situation comes next (C4c), then phrases taught by people (C5).
+- The field guide has a Phrases tab after Words (`modes/phrasebook-mode.nyx`, on the notes' screen): the phrases said,
+  grouped by when they are said in a conversation's order from hello to goodbye, each with its English, its words and
+  the talk it came from. A gap shows as `___`.
+- The phrasebook doesn't yet change what the player may say: moves are still offered by the topic. Phrases taught by
+  people come with C5.
 
 **Why:** phrases need to exist and be kept before the screen and the quests can use them; collecting on use matches
 "understood in a conversation and then used" in the design. Not reviewed by Dean.
