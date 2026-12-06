@@ -295,7 +295,7 @@ MapExtras file), so the player can meet the other schools' people too.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `displayName`, `sex`, `age`, `headline` | text, `woman` or `man`, whole number, text | Who they are. |
+| `displayName`, `sex`, `age`, `headline` | text, `woman`, `man` or `child` (no romance), whole number, text | Who they are. |
 | `role` | `teacher`, `rival`, `classmate` or `local` | What they are at their school, or `local` for someone of the world. |
 | `school` | School id | Their school; "" for someone local. |
 | `languages` | object of whole numbers | Each language they know ("de", "en" …) at a half-CEFR level, 0 to 12; natives 12. |
@@ -307,6 +307,7 @@ MapExtras file), so the player can meet the other schools' people too.
 | `schedule` | list of tasks [none] | Their week; the first task that covers now is what they are doing (below). |
 | `languageGrowth` | list | How they learn from classes: `language`, `classesPerStep` [8] (classes for each half-CEFR step), `cap` [12]. |
 | `teaches` | object [none] | The specialist field they teach: `field` (a FieldLexicon whose `teacher` is `person`), `tier` [3] (the conversation tier it opens at, 1 "a few words" to 4 "anything"), `wordsPerLesson` [4] and `offer` (the German line they offer a lesson with; "" for the game's own). |
+| `talks` | list [none] | Talks they have for the player as their own life moves on, in order, one new one a day at most (game/person-talks.nyx): `challengeId` (a conversation), `leadInDialogId` (said first), `betweenDialogId` (what they say until the next is ready), `language` and `level` (how well they must speak it now, grown by their classes) and `flagPrefix` (a progress flag the player must have, matched by its start). |
 
 A task has `weekdays` (`monday` … `sunday`; none for every day), `dayParts` (`morning`, `afternoon`, `evening`,
 `night`; none for all), `areaId`, `spot` (the id of a map character in that area's map), `activity` (`class`, `work`,

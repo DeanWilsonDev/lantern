@@ -7190,3 +7190,28 @@ player until its eye stands over open floor, so it never sits inside a wall or a
 
 **Why:** Dean's answer to the question after D-561. Full-height, tile-thick walls boxed the camera in small rooms and
 the talk camera clipped into them. Not reviewed by Dean.
+## D-583: People have talks that open as their lives move on in Sonder; Mia is the first
+
+**Decision:** someone from the people files can carry `talks` (contract/person-talk.nyx): conversations in order, each
+opened by what has happened in their own life in Sonder, never by who they are in code. A talk can need their German
+(or any language) to have grown to a level, which their schedule's classes do on their own whatever the player does,
+and a story flag (matched by its start, so `move:decided:` matches the day-stamped flag). At most one new talk a day
+per person; the day it started is kept in a flag (`talks:<personId>:<n>:<day>`), and between talks they say the
+dialog that goes with the last one. game/person-talks.nyx works it out and ExploreMode.TalkTo asks it for anyone
+standing at their spot. A people file's `sex` may now be "child", which has no romantic interest, as world people
+already could.
+
+Mia is the first. She is a person file now (child, Maplebrook, German class on weekday mornings, out on the lane the
+rest of the day, German from A1.1 growing a step every two classes, cap A2.2). Her four talks open with it: her first
+lesson (Hallo, ich heiße Mia, Tschüss) from A1.1, questions and Wie bitte? from A1.2, where people live and Ich
+verstehe nicht from A2.1, and telling her about the move from A2.1 once the player has told Mum. The player says
+English and only echoes a phrase Mia has just shown them; the German is hers. Telling her is a step of the move: the
+pinboard lists it, and Mrs Signal sells the ticket only after it, sending the player to Mia first
+(`moving-halt-tell-mia`, MovingChain.MIA_TOLD_FLAG).
+
+**Why:** Dean's playtest (2026-12-06): the first Mia talk had the player saying more German than they could know, and
+put all of hers in one talk; he asked for her talks to come over several days as her German improves, and for her to
+be part of the main story before the player leaves. He then asked that this not be Mia-only: every NPC should have
+more to share each day from going about their routine, which is how Sonder feeds back into everything. Language
+growth is the first thing a talk can wait on; other things a life produces (what they did yesterday, a new job, a
+partner) can be added as further needs on the same contract. Writing is placeholder. Not reviewed by Dean.
