@@ -7433,3 +7433,15 @@ taught-German check holds without teaching every number as a word. The class tal
 **Why:** numbers, times and days are what the city week already asks for (opening hours, the shift, the Sunday train),
 and a German phone number is the first thing a newcomer needs. Writing is placeholder until Dean reads
 lexifera-deutschland/unit-2.md. Not reviewed by Dean.
+
+## D-593: Unit 3 is Essen und Einkaufen
+
+**Decision:** unit 3 (a1-03) teaches ordering and shopping: möchte (Monday, a café order), the accusative after haben,
+möchte and brauchen (Tuesday, the bakery), plurals (Wednesday, the WG shopping list), the e-to-i verbs essen, nehmen
+and sprechen (Thursday, the Wochenmarkt as a role play) and a Friday talk about food with no new grammar. It reuses the
+existing phrases ich-moechte, ich-nehme-das, das-ist-teuer and ich-esse-gern and adds was-moechtest-du, das-ist-alles,
+wir-brauchen and haben-sie. The class talk is the existing essen topic.
+
+**Why:** food and shops are the next things a newcomer does every day, and the city week already sends the player to
+the café, the bakery and the Wochenmarkt. Writing is placeholder until Dean reads lexifera-deutschland/unit-3.md. Not
+reviewed by Dean.
