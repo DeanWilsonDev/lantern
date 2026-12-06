@@ -85,6 +85,9 @@ public:
     streamedX~ i32 = -1;
     streamedZ~ i32 = -1;
     chunksPending~ bool = false;
+    loadedChunkKeys~ Dictionary<string, bool> = {};
+    pendingChunks~ Array<i32> = [];
+    nextPendingChunk~ i32 = 0;
     static LOW_WALL_HEIGHT :: 1.1f;
     static WALL_CAP_HEIGHT :: 0.04f;
     static WALL_CAP_COLOR :: "3A3430";
@@ -147,6 +150,9 @@ public:
         }
         loadedInteriors = [];
         loadedChunks = [];
+        loadedChunkKeys = {};
+        pendingChunks = [];
+        nextPendingChunk = 0;
         chunksPending = false;
         streamedX = -1;
         streamedZ = -1;
@@ -262,43 +268,61 @@ public:
     // Returns how many it built.
     StreamNear~: (map: TileMap, x: i32, z: i32, budget: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> i32 {
         guard streaming return 0;
-        guard budget < 0 || chunksPending || x != streamedX || z != streamedZ return 0;
-        streamedX = x;
-        streamedZ = z;
+        chunkX := x / CHUNK_SQUARES;
+        chunkZ := z / CHUNK_SQUARES;
+        if budget < 0 || chunkX != streamedX || chunkZ != streamedZ {
+            streamedX = chunkX;
+            streamedZ = chunkZ;
+            ForgetFarChunks(map, x, z, shapes);
+            pendingChunks = WantedChunks(map, x, z);
+            nextPendingChunk = 0;
+        }
+        built~ i32 = 0;
+        while nextPendingChunk < pendingChunks.length() && (budget < 0 || built < budget) {
+            chunk := pendingChunks[nextPendingChunk];
+            nextPendingChunk++;
+            guard !loadedChunkKeys.containsKey(`${chunk:d}`) continue;
+            BuildChunk(map, chunk, progress, shapes, atmosphere);
+            loadedChunks.add(chunk);
+            loadedChunkKeys[`${chunk:d}`] = true;
+            built++;
+        }
+        chunksPending = nextPendingChunk < pendingChunks.length();
+        return built;
+    }
+
+    ForgetFarChunks~: (map: TileMap, x: i32, z: i32, shapes~ Shapes) -> void {
         kept~ Array<i32> = [];
         for chunk in loadedChunks {
             if ChunkSquaresAway(chunk, x, z) > FAR_CHUNK_SQUARES {
                 shapes.Clear(ChunkGroup(chunk));
                 ForgetChunk(map, chunk);
+                loadedChunkKeys.remove(`${chunk:d}`);
             } else {
                 kept.add(chunk);
             }
         }
         loadedChunks = kept;
-        wanted~ Array<i32> = [];
+    }
+
+    // The chunks within NEAR_CHUNK_SQUARES of (x, z) not built yet, nearest first.
+    WantedChunks :: (map: TileMap, x: i32, z: i32) -> Array<i32> {
         columns := (map.Width() + CHUNK_SQUARES - 1) / CHUNK_SQUARES;
         rows := (map.Height() + CHUNK_SQUARES - 1) / CHUNK_SQUARES;
-        for row~ i32 = 0; row < rows; row++ {
-            for column~ i32 = 0; column < columns; column++ {
+        fromColumn := (x - NEAR_CHUNK_SQUARES) / CHUNK_SQUARES - 1;
+        fromRow := (z - NEAR_CHUNK_SQUARES) / CHUNK_SQUARES - 1;
+        toColumn := (x + NEAR_CHUNK_SQUARES) / CHUNK_SQUARES + 1;
+        toRow := (z + NEAR_CHUNK_SQUARES) / CHUNK_SQUARES + 1;
+        wanted~ Array<i32> = [];
+        for row~ i32 = fromRow < 0 ? 0 : fromRow; row <= toRow && row < rows; row++ {
+            for column~ i32 = fromColumn < 0 ? 0 : fromColumn; column <= toColumn && column < columns; column++ {
                 chunk := column + row * CHUNK_KEY_ROW;
-                guard !loadedChunks.contains(chunk) continue;
+                guard !loadedChunkKeys.containsKey(`${chunk:d}`) continue;
                 guard ChunkSquaresAway(chunk, x, z) <= NEAR_CHUNK_SQUARES continue;
                 wanted.add(chunk);
             }
         }
-        nearest := wanted.sort((first: i32, second: i32) -> ChunkSquaresAway(first, x, z) < ChunkSquaresAway(second, x, z));
-        built~ i32 = 0;
-        chunksPending = false;
-        for chunk in nearest {
-            if budget >= 0 && built >= budget {
-                chunksPending = true;
-                return built;
-            }
-            BuildChunk(map, chunk, progress, shapes, atmosphere);
-            loadedChunks.add(chunk);
-            built++;
-        }
-        return built;
+        return wanted.sort((first: i32, second: i32) -> ChunkSquaresAway(first, x, z) < ChunkSquaresAway(second, x, z));
     }
 
     // The rows of chunks built, "first-last" ("" when none, or the scene isn't streamed), for tests.
@@ -317,7 +341,7 @@ public:
     // Whether the chunk holding square (x, z) is built, for tests: an open world's far chunks aren't.
     IsSquareBuilt :: (x: i32, z: i32) -> bool {
         guard streaming return true;
-        return loadedChunks.contains(x / CHUNK_SQUARES + (z / CHUNK_SQUARES) * CHUNK_KEY_ROW);
+        return loadedChunkKeys.containsKey(`${x / CHUNK_SQUARES + (z / CHUNK_SQUARES) * CHUNK_KEY_ROW:d}`);
     }
 
     // Hides a pickup's bag, for the moment it is taken.
@@ -520,9 +544,10 @@ private:
 
     // One row: its ground runs, its merged runs (hedges, walls, water) and every tile's own piece.
     BuildRow~: (map: TileMap, z: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
-        width := map.Width();
-        runStart~ i32 = 0;
-        for x~ i32 = 1; x <= width; x++ {
+        fromX := buildingChunk ? chunkFromX : 0;
+        width := buildingChunk && chunkToX < map.Width() ? chunkToX : map.Width();
+        runStart~ i32 = fromX;
+        for x~ i32 = fromX + 1; x <= width; x++ {
             ending := x == width || GroundColor(map, map.TileAt(x, z)) != GroundColor(map, map.TileAt(runStart, z))
                 || DrawnLevel(x, z) != DrawnLevel(runStart, z) || InPass(map, x, z) != InPass(map, runStart, z);
             if ending {
@@ -532,8 +557,8 @@ private:
                 runStart = x;
             }
         }
-        pieceStart~ i32 = 0;
-        for x~ i32 = 1; x <= width; x++ {
+        pieceStart~ i32 = fromX;
+        for x~ i32 = fromX + 1; x <= width; x++ {
             first := map.TileAt(pieceStart, z);
             ending := x == width || !SameRun(map.TileAt(x, z), first) || terrain.LevelAt(x, z) != terrain.LevelAt(pieceStart, z)
                 || InPass(map, x, z) != InPass(map, pieceStart, z);
@@ -544,7 +569,7 @@ private:
                 pieceStart = x;
             }
         }
-        for x~ i32 = 0; x < width; x++ {
+        for x~ i32 = fromX; x < width; x++ {
             guard InPass(map, x, z) continue;
             BuildPiece(map.TileAt(x, z), x, z, progress, shapes, atmosphere);
             if terrain.IsStairs(x, z) {

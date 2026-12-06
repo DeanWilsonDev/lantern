@@ -17,8 +17,10 @@ TileMap :: import TileMap;
 //   world, and the exit in that area that leads back, are laid side by side, so stepping off one map's edge puts the
 //   player on the other's. The first area (by id) sits at the start and the rest are placed from it, one exit at a time.
 // - Those exits become plain floor: the path just carries on.
-// - The squares no area's map covers (the world is a rectangle, the maps aren't one) are woods: walls with a tree on them,
-//   at the ground level of the nearest map square in their row, so no cliff opens up beside a path.
+// - The squares no area's map covers (the world is a rectangle, the maps aren't one) are woods, at the ground level of the
+//   nearest map square in their row, so no cliff opens up beside a path. Every woods square is a wall. Those next to a map
+//   all have a tree, so the woods read as a wall of trees from a path; deeper in, only some have a tree or a bush and the
+//   rest are bare forest floor, which keeps a world of thousands of woods squares light to build (D-582).
 // - Legend entries that are the same in two maps are shared; one that clashes gets a symbol nobody uses.
 // - People, signs, shelves, pickups, buildings and the interiors already laid into each map move with it, and each person
 //   remembers the area they stand in (MapCharacter.areaId), which is how Sonder knows them.
@@ -26,6 +28,10 @@ WorldLayout :: namespace {
     SYMBOLS :: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!$%&()+,-/;<=>@[]^_{|}*#.:?~";
 
     WOODS_PIECE :: "tree";
+
+    UNDERGROWTH_PIECE :: "bush";
+
+    FOREST_FLOOR_COLOR :: "4E7A3C";
 
     // Where each area's map sits in the world, its north-west square, worked out from the exits that join them. `ids` and
     // `maps` go together; the result has a placement for every area that could be reached from the first one by an exit
@@ -128,7 +134,26 @@ WorldLayout :: namespace {
             }
             laid = WithThingsOf(laid, map, placement);
         }
-        return { ...laid, legend: legend, rows: rows, heights: WoodsLevels(heights, placements), parts: placements };
+        cover := CoverRows(placements, width, depth);
+        undergrowth: LegendEntry = { symbol: "u", kind: TileKind:::Wall, piece: UNDERGROWTH_PIECE, color: FOREST_FLOOR_COLOR };
+        floor: LegendEntry = { symbol: "_", kind: TileKind:::Wall, color: FOREST_FLOOR_COLOR };
+        undergrowthSymbol := SymbolFor(legend, undergrowth);
+        legend.add({ ...undergrowth, symbol: undergrowthSymbol });
+        floorSymbol := SymbolFor(legend, floor);
+        legend.add({ ...floor, symbol: floorSymbol });
+        thinned := ThinnedWoods(rows, cover, woods.symbol, undergrowthSymbol, floorSymbol);
+        world: TileMap = { ...laid, legend: legend, rows: thinned, heights: WoodsLevels(heights, cover), parts: placements };
+        return Indexed(world);
+    }
+
+    // `map` with `legendSymbols` filled in, when every legend symbol is one character.
+    Indexed :: (map: TileMap) -> TileMap {
+        symbols~ string = "";
+        for entry in map.legend {
+            guard entry.symbol.length() == 1 return map;
+            symbols = `${symbols}${entry.symbol}`;
+        }
+        return { ...map, legendSymbols: symbols };
     }
 
     // `laid` with `map`'s people, signs, shelves, pickups, buildings and interiors moved to its place in the world.
@@ -265,37 +290,83 @@ WorldLayout :: namespace {
     }
 
     // `heights` with every woods square (one no map covers) at the level of the nearest map square in its row, 0 in a row
-    // no map reaches.
-    WoodsLevels :: (heights: Array<string>, placements: Array<MapInterior>) -> Array<string> {
+    // no map reaches. `cover` is CoverRows'.
+    WoodsLevels :: (heights: Array<string>, cover: Array<string>) -> Array<string> {
         levelled~ Array<string> = [];
         for z~ i32 = 0; z < heights.length(); z++ {
-            levels~ string = heights[z];
-            for x~ i32 = 0; x < levels.length(); x++ {
-                guard !Covered(placements, x, z) continue;
-                levels = Replaced(levels, x, NearestLevel(heights[z], placements, x, z));
+            if !cover[z].contains("0") {
+                levelled.add(heights[z]);
+                continue;
+            }
+            levels~ string = "";
+            for x~ i32 = 0; x < heights[z].length(); x++ {
+                level := cover[z].substring(x, 1) == "1" ? heights[z].substring(x, 1) : NearestLevel(heights[z], cover[z], x);
+                levels = `${levels}${level}`;
             }
             levelled.add(levels);
         }
         return levelled;
     }
 
-    Covered :: (placements: Array<MapInterior>, x: i32, z: i32) -> bool {
-        for placement in placements {
-            if placement.Holds(x, z) {
+    // One string per row of the world, "1" on each square an area's map covers and "0" on each woods square.
+    CoverRows :: (placements: Array<MapInterior>, width: i32, depth: i32) -> Array<string> {
+        open := Repeated("0", width);
+        covered := Repeated("1", width);
+        cover~ Array<string> = [];
+        for z~ i32 = 0; z < depth; z++ {
+            row~ string = open;
+            for placement in placements {
+                guard z >= placement.z && z < placement.z + placement.depth continue;
+                row = `${row.substring(0, placement.x)}${covered.substring(0, placement.width)}${row.substring(placement.x + placement.width, width - placement.x - placement.width)}`;
+            }
+            cover.add(row);
+        }
+        return cover;
+    }
+
+    // `rows` with the woods thinned out: a woods square beside a map (any of the eight around it covered) keeps its tree,
+    // and deeper in a scatter of squares has a tree or undergrowth and the rest are forest floor.
+    ThinnedWoods :: (rows: Array<string>, cover: Array<string>, woodsSymbol: string, undergrowthSymbol: string, floorSymbol: string) -> Array<string> {
+        thinned~ Array<string> = [];
+        for z~ i32 = 0; z < rows.length(); z++ {
+            if !cover[z].contains("0") {
+                thinned.add(rows[z]);
+                continue;
+            }
+            row~ string = "";
+            for x~ i32 = 0; x < rows[z].length(); x++ {
+                symbol~ string = rows[z].substring(x, 1);
+                if cover[z].substring(x, 1) == "0" && !NearCover(cover, x, z) {
+                    scatter := (x * 73 + z * 151 + x * z * 7) % 12;
+                    symbol = scatter < 3 ? woodsSymbol : scatter < 5 ? undergrowthSymbol : floorSymbol;
+                }
+                row = `${row}${symbol}`;
+            }
+            thinned.add(row);
+        }
+        return thinned;
+    }
+
+    NearCover :: (cover: Array<string>, x: i32, z: i32) -> bool {
+        for nearZ~ i32 = z - 1; nearZ <= z + 1; nearZ++ {
+            guard nearZ >= 0 && nearZ < cover.length() continue;
+            fromX := x > 0 ? x - 1 : 0;
+            toX := x + 1 < cover[nearZ].length() ? x + 1 : x;
+            if cover[nearZ].substring(fromX, toX - fromX + 1).contains("1") {
                 return true;
             }
         }
         return false;
     }
 
-    NearestLevel :: (levels: string, placements: Array<MapInterior>, x: i32, z: i32) -> string {
+    NearestLevel :: (levels: string, coverRow: string, x: i32) -> string {
         for distance~ i32 = 1; distance < levels.length(); distance++ {
             left := x - distance;
             right := x + distance;
-            if left >= 0 && Covered(placements, left, z) {
+            if left >= 0 && coverRow.substring(left, 1) == "1" {
                 return levels.substring(left, 1);
             }
-            if right < levels.length() && Covered(placements, right, z) {
+            if right < levels.length() && coverRow.substring(right, 1) == "1" {
                 return levels.substring(right, 1);
             }
         }
