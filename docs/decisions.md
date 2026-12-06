@@ -6834,3 +6834,22 @@ in the day. One reply a part of the day.
 
 **Why:** the reply is the payoff of studying, and German is never wrong, only warmer. Raising closeness with the
 friend waits until pen pals are Sonder people. Not reviewed by Dean.
+
+## D-543: Social shows the people the player has met at home, each posting in their own language (H2, provisional)
+
+**Context:** Dean (2026-12-06): a person's Social handle unlocks as soon as the player meets them, even when they don't
+get on, and their posts are in English or German depending on who they are and, for a learner, how far along they are.
+
+**Decision:** talking to someone (`ExploreMode.TalkTo`) sets `social:met:<areaId>:<characterId>`. The people at home
+who have a handle have a `SocialProfile` (contract/social-profile.nyx, the pack's `social/` folder): Mum, Mr Maple, Mia,
+Mr Becker, Mrs Penny, Mr Fern, Mrs Signal, Mrs Summer and Mrs Linden, with a handle, a line about them, how they post
+("english", "german" or "learning") and posts dated by the day of the game. Mrs Summer posts in German with its English
+in brackets; Mia, learning German at school, takes in more of it from day 3. The Social app opens on the people the
+player follows: "Your feed" (the six newest posts of everyone met, then the first friend's posts), the first friend,
+and a row per handle, which opens that person's posts so far, newest first (game/social-feed.nyx). The feed is a page of
+its own because a list of rows after a long run of posts scrolls the posts out of view.
+The content check makes sure each profile's person stands on its map.
+Sternheim's people, whose lives Sonder changes, get handles from their Sonder story after the move, in a later slice.
+
+**Why:** the feed is how the player keeps up with people, and home is where it starts. Dated posts make Maplebrook
+change over the week without Sonder, which doesn't run the home villagers. Not reviewed by Dean.
