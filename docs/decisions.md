@@ -6619,7 +6619,9 @@ The texts are casual English. Every day one of them shows a German phrase, gloss
 (H4): Ich heiße, Tschüss, Guten Morgen and Gute Nacht, Wie geht's, Ich komme aus, Danke and Bitte, Ich möchte, Ich
 verstehe nicht. A text can name a phrase (`echoPhrase`): if the player texted it before the text arrives, the pen pal
 sends `echoText` instead, which answers in that German. All four pen pals have their own run in their own voice, with
-the same German, and a photo of Sternheim on day 4. The explicit invitation to move is left to the moving chain (H8).
+the same German, and a photo of Sternheim on day 4, rendered by the engine from a photo shoot (D-542): the market
+square, the old-town bakery, the station or the old town's roofs, one per pen pal. The content check covers photo lines
+in home texts too. The explicit invitation to move is left to the moving chain (H8).
 
 **Why:** the pen pal is the reason to learn, so their texts are the hook and the echo is the reward, while keeping the
 German at the player's own pace. Not reviewed by Dean.
