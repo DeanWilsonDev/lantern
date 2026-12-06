@@ -85,6 +85,9 @@ public:
     streamedX~ i32 = -1;
     streamedZ~ i32 = -1;
     chunksPending~ bool = false;
+    loadedChunkKeys~ Dictionary<string, bool> = {};
+    pendingChunks~ Array<i32> = [];
+    nextPendingChunk~ i32 = 0;
     static LOW_WALL_HEIGHT :: 1.1f;
     static WALL_CAP_HEIGHT :: 0.04f;
     static WALL_CAP_COLOR :: "3A3430";
@@ -139,6 +142,7 @@ public:
     // Spawns the area. A gate the player has opened (`opened:<gateId>` in the progress) isn't built.
     Build~: (map: TileMap, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         shapes.Clear(GROUP);
+        atmosphere.ForgetGlows();
         for loaded in loadedInteriors {
             shapes.Clear(InteriorGroup(loaded));
         }
@@ -147,6 +151,9 @@ public:
         }
         loadedInteriors = [];
         loadedChunks = [];
+        loadedChunkKeys = {};
+        pendingChunks = [];
+        nextPendingChunk = 0;
         chunksPending = false;
         streamedX = -1;
         streamedZ = -1;
@@ -174,7 +181,7 @@ public:
         }
         for pickup in map.pickups {
             if !progress.HasFlag(map.PickedFlag(pickup)) {
-                BuildPickup(pickup.id, pickup.x, pickup.z, shapes);
+                BuildPickup(map.PickedFlag(pickup), pickup.x, pickup.z, shapes);
             }
         }
         // Everything in the area may be cut away where it hides the player, the ground included: the cut never reaches
@@ -196,6 +203,7 @@ public:
                 loadedInteriors.add(interior.areaId);
             } else if loaded && distance > FAR_SQUARES {
                 shapes.Clear(InteriorGroup(interior.areaId));
+                atmosphere.ForgetGlowGroup(InteriorGroup(interior.areaId));
                 kept~ Array<string> = [];
                 for loadedId in loadedInteriors {
                     if loadedId != interior.areaId {
@@ -216,6 +224,7 @@ public:
     ReloadInteriors~: (map: TileMap, x: i32, z: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         for loaded in loadedInteriors {
             shapes.Clear(InteriorGroup(loaded));
+            atmosphere.ForgetGlowGroup(InteriorGroup(loaded));
         }
         loadedInteriors = [];
         LoadInteriorsNear(map, x, z, progress, shapes, atmosphere);
@@ -262,43 +271,62 @@ public:
     // Returns how many it built.
     StreamNear~: (map: TileMap, x: i32, z: i32, budget: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> i32 {
         guard streaming return 0;
-        guard budget < 0 || chunksPending || x != streamedX || z != streamedZ return 0;
-        streamedX = x;
-        streamedZ = z;
+        chunkX := x / CHUNK_SQUARES;
+        chunkZ := z / CHUNK_SQUARES;
+        if budget < 0 || chunkX != streamedX || chunkZ != streamedZ {
+            streamedX = chunkX;
+            streamedZ = chunkZ;
+            ForgetFarChunks(map, x, z, shapes, atmosphere);
+            pendingChunks = WantedChunks(map, x, z);
+            nextPendingChunk = 0;
+        }
+        built~ i32 = 0;
+        while nextPendingChunk < pendingChunks.length() && (budget < 0 || built < budget) {
+            chunk := pendingChunks[nextPendingChunk];
+            nextPendingChunk++;
+            guard !loadedChunkKeys.containsKey(`${chunk:d}`) continue;
+            BuildChunk(map, chunk, progress, shapes, atmosphere);
+            loadedChunks.add(chunk);
+            loadedChunkKeys[`${chunk:d}`] = true;
+            built++;
+        }
+        chunksPending = nextPendingChunk < pendingChunks.length();
+        return built;
+    }
+
+    ForgetFarChunks~: (map: TileMap, x: i32, z: i32, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         kept~ Array<i32> = [];
         for chunk in loadedChunks {
             if ChunkSquaresAway(chunk, x, z) > FAR_CHUNK_SQUARES {
                 shapes.Clear(ChunkGroup(chunk));
+                atmosphere.ForgetGlowGroup(ChunkGroup(chunk));
                 ForgetChunk(map, chunk);
+                loadedChunkKeys.remove(`${chunk:d}`);
             } else {
                 kept.add(chunk);
             }
         }
         loadedChunks = kept;
-        wanted~ Array<i32> = [];
+    }
+
+    // The chunks within NEAR_CHUNK_SQUARES of (x, z) not built yet, nearest first.
+    WantedChunks :: (map: TileMap, x: i32, z: i32) -> Array<i32> {
         columns := (map.Width() + CHUNK_SQUARES - 1) / CHUNK_SQUARES;
         rows := (map.Height() + CHUNK_SQUARES - 1) / CHUNK_SQUARES;
-        for row~ i32 = 0; row < rows; row++ {
-            for column~ i32 = 0; column < columns; column++ {
+        fromColumn := (x - NEAR_CHUNK_SQUARES) / CHUNK_SQUARES - 1;
+        fromRow := (z - NEAR_CHUNK_SQUARES) / CHUNK_SQUARES - 1;
+        toColumn := (x + NEAR_CHUNK_SQUARES) / CHUNK_SQUARES + 1;
+        toRow := (z + NEAR_CHUNK_SQUARES) / CHUNK_SQUARES + 1;
+        wanted~ Array<i32> = [];
+        for row~ i32 = fromRow < 0 ? 0 : fromRow; row <= toRow && row < rows; row++ {
+            for column~ i32 = fromColumn < 0 ? 0 : fromColumn; column <= toColumn && column < columns; column++ {
                 chunk := column + row * CHUNK_KEY_ROW;
-                guard !loadedChunks.contains(chunk) continue;
+                guard !loadedChunkKeys.containsKey(`${chunk:d}`) continue;
                 guard ChunkSquaresAway(chunk, x, z) <= NEAR_CHUNK_SQUARES continue;
                 wanted.add(chunk);
             }
         }
-        nearest := wanted.sort((first: i32, second: i32) -> ChunkSquaresAway(first, x, z) < ChunkSquaresAway(second, x, z));
-        built~ i32 = 0;
-        chunksPending = false;
-        for chunk in nearest {
-            if budget >= 0 && built >= budget {
-                chunksPending = true;
-                return built;
-            }
-            BuildChunk(map, chunk, progress, shapes, atmosphere);
-            loadedChunks.add(chunk);
-            built++;
-        }
-        return built;
+        return wanted.sort((first: i32, second: i32) -> ChunkSquaresAway(first, x, z) < ChunkSquaresAway(second, x, z));
     }
 
     // The rows of chunks built, "first-last" ("" when none, or the scene isn't streamed), for tests.
@@ -317,13 +345,13 @@ public:
     // Whether the chunk holding square (x, z) is built, for tests: an open world's far chunks aren't.
     IsSquareBuilt :: (x: i32, z: i32) -> bool {
         guard streaming return true;
-        return loadedChunks.contains(x / CHUNK_SQUARES + (z / CHUNK_SQUARES) * CHUNK_KEY_ROW);
+        return loadedChunkKeys.containsKey(`${x / CHUNK_SQUARES + (z / CHUNK_SQUARES) * CHUNK_KEY_ROW:d}`);
     }
 
-    // Hides a pickup's bag, for the moment it is taken.
-    TakePickup~: (pickupId: string) -> void {
-        guard pickupEntities.containsKey(pickupId);
-        for entity in pickupEntities[pickupId] {
+    // Hides a pickup's bag, for the moment it is taken: `pickupFlag` is the flag taking it sets (TileMap.PickedFlag).
+    TakePickup~: (pickupFlag: string) -> void {
+        guard pickupEntities.containsKey(pickupFlag);
+        for entity in pickupEntities[pickupFlag] {
             lantern:::world:::SetVisible(entity, false);
         }
     }
@@ -417,6 +445,7 @@ private:
         chunkToZ = chunkFromZ + CHUNK_SQUARES;
         buildingChunk = true;
         buildGroup = group;
+        atmosphere.glowGroup = group;
         for z~ i32 = chunkFromZ; z < chunkToZ && z < map.Height(); z++ {
             BuildRow(map, z, progress, shapes, atmosphere);
         }
@@ -437,12 +466,13 @@ private:
         }
         for pickup in map.pickups {
             if InChunk(pickup.x, pickup.z) && !progress.HasFlag(map.PickedFlag(pickup)) {
-                BuildPickup(pickup.id, pickup.x, pickup.z, shapes);
+                BuildPickup(map.PickedFlag(pickup), pickup.x, pickup.z, shapes);
             }
         }
         shapes.Cutaway(group);
         buildingChunk = false;
         buildGroup = GROUP;
+        atmosphere.glowGroup = "";
     }
 
     // A cleared chunk's buildings have no entities left to show or hide.
@@ -474,6 +504,7 @@ private:
         wasLow := lowWalls;
         lowWalls = true;
         buildGroup = InteriorGroup(interior.areaId);
+        atmosphere.glowGroup = buildGroup;
         builtInterior = interior.areaId;
         for z~ i32 = interior.z; z < interior.z + interior.depth; z++ {
             BuildRow(map, z, progress, shapes, atmosphere);
@@ -483,6 +514,7 @@ private:
         }
         shapes.Cutaway(buildGroup);
         buildGroup = GROUP;
+        atmosphere.glowGroup = "";
         builtInterior = "";
         lowWalls = wasLow;
     }
@@ -520,9 +552,10 @@ private:
 
     // One row: its ground runs, its merged runs (hedges, walls, water) and every tile's own piece.
     BuildRow~: (map: TileMap, z: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
-        width := map.Width();
-        runStart~ i32 = 0;
-        for x~ i32 = 1; x <= width; x++ {
+        fromX := buildingChunk ? chunkFromX : 0;
+        width := buildingChunk && chunkToX < map.Width() ? chunkToX : map.Width();
+        runStart~ i32 = fromX;
+        for x~ i32 = fromX + 1; x <= width; x++ {
             ending := x == width || GroundColor(map, map.TileAt(x, z)) != GroundColor(map, map.TileAt(runStart, z))
                 || DrawnLevel(x, z) != DrawnLevel(runStart, z) || InPass(map, x, z) != InPass(map, runStart, z);
             if ending {
@@ -532,8 +565,8 @@ private:
                 runStart = x;
             }
         }
-        pieceStart~ i32 = 0;
-        for x~ i32 = 1; x <= width; x++ {
+        pieceStart~ i32 = fromX;
+        for x~ i32 = fromX + 1; x <= width; x++ {
             first := map.TileAt(pieceStart, z);
             ending := x == width || !SameRun(map.TileAt(x, z), first) || terrain.LevelAt(x, z) != terrain.LevelAt(pieceStart, z)
                 || InPass(map, x, z) != InPass(map, pieceStart, z);
@@ -544,7 +577,7 @@ private:
                 pieceStart = x;
             }
         }
-        for x~ i32 = 0; x < width; x++ {
+        for x~ i32 = fromX; x < width; x++ {
             guard InPass(map, x, z) continue;
             BuildPiece(map.TileAt(x, z), x, z, progress, shapes, atmosphere);
             if terrain.IsStairs(x, z) {
@@ -967,7 +1000,7 @@ private:
     // exit tile is the doorstep just south of it, and a row of windows on every floor. It stands on the ground of its
     // north-west tile.
     BuildBuilding~: (map: TileMap, building: MapBuilding, shapes~ Shapes) -> void {
-        base := terrain.GroundY(building.x, building.z);
+        base := terrain.GroundY(building.x, building.z) - terrain.LiftAt(building.x, building.z);
         floors := building.floors < 1 ? 1 : building.floors;
         firstStorey := FIRST_STOREY * buildingHeightScale;
         upperStorey := UPPER_STOREY * buildingHeightScale;
@@ -1021,15 +1054,15 @@ private:
         lantern:::world:::SetGlow(inner, picture, 0.4f);
     }
 
-    BuildPickup~: (pickupId: string, x: i32, z: i32, shapes~ Shapes) -> void {
+    BuildPickup~: (pickupFlag: string, x: i32, z: i32, shapes~ Shapes) -> void {
         centre := terrain.Centre(x, z);
-        name := `pickup ${pickupId}`;
+        name := `pickup ${pickupFlag}`;
         bag := shapes.Part(buildGroup, name, -1, shapes.sphere, At(centre, 0.0f, 0.28f, 0.0f), { x: 0.6f, y: 0.54f, z: 0.6f }, BAG_COLOR);
         band := shapes.Part(buildGroup, name, -1, shapes.sphere, At(centre, 0.0f, 0.36f, 0.0f), { x: 0.62f, y: 0.1f, z: 0.62f }, BAND_COLOR);
         tie := shapes.Part(buildGroup, name, -1, shapes.cone, At(centre, 0.0f, 0.5f, 0.0f), { x: 0.24f, y: 0.26f, z: 0.24f }, BAG_TIE_COLOR);
         glint := shapes.Part(buildGroup, name, -1, shapes.sphere, At(centre, 0.0f, 1.0f, 0.0f), { x: 0.2f, y: 0.2f, z: 0.2f }, GLINT_COLOR);
         lantern:::world:::SetGlow(glint, GLINT_COLOR, 3.0f);
-        pickupEntities[pickupId] = [bag, band, tie, glint];
+        pickupEntities[pickupFlag] = [bag, band, tie, glint];
     }
 
     Window~: (shapes~ Shapes, name: string, x: f32, y: f32, front: f32) -> void {
