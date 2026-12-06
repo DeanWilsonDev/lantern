@@ -7665,3 +7665,16 @@ their cards, and the class goes on as usual from its warm-up.
 **Why:** Dean's answer on DL9 q1 ("No skipping, but a unit's test can be taken on Monday; 90%+ marks its cards learnt
 and moves on"). Step 2 is the plan's "they still come back for review". Provisional in its details, not reviewed by
 Dean.
+
+## D-601: A room's walls are thin: its wall squares become its floor, with the wall on their outer edge
+
+**Decision:** when an interior is laid into its host (D-569), each plain wall square round its edge (kind wall, piece
+`wall`) becomes floor of the room's ground colour. Furniture on the edge, such as a shelf in the back wall, stays as it
+is. The scene draws the wall as a thin panel (0.12 of a square, low-wall height with its cap) on the outer edge of every
+edge square, leaving a gap at each doorway. A step in or out of the room crosses the wall (`TileMap.WallBetween`)
+unless the inside square is one of its doorways (`MapInterior.doors`, counted from its corner). Rooms are still
+authored with a `#` ring, so content and its checks don't change.
+
+**Why:** story I5. With whole 2 m wall squares, a 7 by 5 building held a 5 by 3 room, and the front wall hid the room's
+front row. Thin walls give the room the building's whole footprint, with no change to the area files. Doors that swing
+open wait. Provisional, not reviewed by Dean.

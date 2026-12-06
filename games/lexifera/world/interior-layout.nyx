@@ -21,6 +21,9 @@ TileMap :: import TileMap;
 // - An upper storey (Area.hostFloor) is laid over the ground floor's squares only while the player is up there, and
 //   takes the place of the ground floor's people, signs, displays and pickups; an exit between storeys becomes a staircase.
 // - The map keeps a MapInterior per interior, so the game can tell which area a square is in (TileMap.InteriorAt).
+// - Walls are thin (D-601): the plain wall squares round the edge become floor, the room's own, and the MapInterior
+//   keeps the walls' colour and the doorways in them; a step in or out anywhere else crosses a wall
+//   (TileMap.WallBetween), and the scene draws the wall on the squares' outer edge.
 InteriorLayout :: namespace {
     SYMBOLS :: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!$%&()+,-/;<=>@[]^_{|}*#.:?~";
 
@@ -40,12 +43,28 @@ InteriorLayout :: namespace {
     LaidOne :: (host: TileMap, hostAreaId: string, floors: Dictionary<string, i32>, interior: TileMap, placement: MapInterior) -> TileMap {
         legend~ Array<LegendEntry> = host.legend;
         renamed~ Dictionary<string, string> = {};
+        doorways~ Array<string> = [];
+        walls~ Array<string> = [];
+        wallColor~ string = "";
         for entry in interior.legend {
             symbol := FreeSymbol(legend, host.rows);
             guard symbol != "" continue;
             renamed[entry.symbol] = symbol;
-            legend.add({ ...Doorway(entry, hostAreaId, floors, placement.floor, interior.groundColor), symbol: symbol });
+            laidEntry := Doorway(entry, hostAreaId, floors, placement.floor, interior.groundColor);
+            legend.add({ ...laidEntry, symbol: symbol });
+            if entry.kind == TileKind:::Exit && laidEntry.kind == TileKind:::Floor && laidEntry.piece == "" {
+                doorways.add(entry.symbol);
+            }
+            if entry.kind == TileKind:::Wall && entry.piece == "wall" {
+                walls.add(entry.symbol);
+                wallColor = wallColor == "" ? entry.color : wallColor;
+            }
         }
+        edgeFloor := FreeSymbol(legend, host.rows);
+        if edgeFloor != "" {
+            legend.add({ symbol: edgeFloor, kind: TileKind:::Floor, color: interior.groundColor });
+        }
+        doors~ Array<RoutePoint> = [];
         rows~ Array<string> = host.rows;
         heights~ Array<string> = host.heights;
         level := host.heights.length() > 0 ? LevelDigit(host, placement.x, placement.z + placement.depth) : "";
@@ -56,7 +75,12 @@ InteriorLayout :: namespace {
                 hostX := placement.x + x;
                 symbol := interior.rows[z].substring(x, 1);
                 guard renamed.containsKey(symbol) continue;
-                rows[hostZ] = Replaced(rows[hostZ], hostX, renamed[symbol]);
+                onEdge := x == 0 || z == 0 || x == interior.Width() - 1 || z == interior.Height() - 1;
+                if onEdge && doorways.contains(symbol) {
+                    doors.add({ x: x, z: z });
+                }
+                laidSymbol := onEdge && edgeFloor != "" && walls.contains(symbol) ? edgeFloor : renamed[symbol];
+                rows[hostZ] = Replaced(rows[hostZ], hostX, laidSymbol);
                 if level != "" && hostZ < heights.length() {
                     heights[hostZ] = Replaced(heights[hostZ], hostX, level);
                 }
@@ -104,7 +128,7 @@ InteriorLayout :: namespace {
             pickups.add({ ...pickup, x: pickup.x + placement.x, z: pickup.z + placement.z, mapName: MapName(interior, pickup) });
         }
         interiors~ Array<MapInterior> = host.interiors;
-        interiors.add({ ...placement, width: interior.Width(), depth: interior.Height() });
+        interiors.add({ ...placement, width: interior.Width(), depth: interior.Height(), doors: doors, wallColor: wallColor });
         return { ...host, legend: legend, rows: rows, heights: heights, characters: characters, signs: signs, displays: displays, pickups: pickups, interiors: interiors };
     }
 
