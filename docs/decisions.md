@@ -7061,6 +7061,8 @@ flatmates and leaves. Every step is a progress flag (`arrived:sternheim:<day>`, 
 `arrival:settled`), as in the moving chain, so saves hold nothing new. Code: `game/arrival.nyx`; content tool
 `german_arrival.py` in the project files.
 
+Sternheim is walked in the follow view, as the home hub is, and so are its interiors (the platform, the WG and the rest), not only its outdoor areas (Dean, 2026-12-06: "we appear to have gone top down again instead of third person"); `Arrival:::InSternheim` decides it in `LexiferaGame.FollowsHere`.
+
 **Why:** Dean asked for the friend on the platform and a WG (DL6, questions 3 and 4). A separate platform area keeps
 the arrival out of the station hall's existing people, and a separate WG area keeps the house for later. Arriving on a
 Sunday, as the slice's table says, needs the city week's calendar and is left to DL7. Not reviewed by Dean.
