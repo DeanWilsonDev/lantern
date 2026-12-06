@@ -1,4 +1,6 @@
 InputSettings :: import InputSettings;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
 KeyHint :: import KeyHint;
 LexiferaGame :: import LexiferaGame;
 Math :: import standard:::Math;
@@ -7,15 +9,20 @@ PenPal :: import PenPal;
 PenPals :: import PenPals;
 PhoneBubbleView :: import PhoneBubbleView;
 PhoneRowView :: import PhoneRowView;
+PhoneTexts :: import PhoneTexts;
+SonderTime :: import SonderTime;
 Screen :: import Screen;
 UiSound :: import UiSound;
 
 // The player's phone (D-521), taken out with P (View on a pad) over the world and put away with P or Esc from its home
-// screen. It has two apps for now:
+// screen. It has three apps for now:
 // - Messages: a conversation with Mum, and one with the first friend once there is one. Their texts are in English.
 // - Social, a social media app (working name). A new game signs up here: the player says who they are (a woman or a
 //   man), the app suggests four people in Sternheim as a first friend, and adding one opens your conversation with them
 //   in Messages. After that the app shows the friend's profile and their feed of posts.
+// - Review: the words due for review today (the memory vault's spaced repetition), one card at a time. The player
+//   says whether they knew each one: knowing it passes its review, as landing it in the vault does, and missing it
+//   drops it a step and asks it again at the end. Reviewing is free: it takes no part of the day (D-521).
 //
 // From day 5 the friend's conversation also has their texts about moving to Sternheim (game/moving-chain.nyx), unread
 // until the conversation is opened.
@@ -24,7 +31,8 @@ UiSound :: import UiSound;
 // (game/pen-pals.nyx), so a save holds nothing new. Unlike the agency, the phone can be put away before signing up;
 // the Social app keeps a badge until then.
 //
-// Up and down move the cursor, Enter or a number picks a row, a click on a row picks it, and Esc goes back a page.
+// Up and down move the cursor, Enter or a number picks a row, a click on a row picks it, and Esc goes back a page. Enter
+// always picks the cursor's row, which wraps, even where the UI's own focus (which doesn't wrap) is on another.
 PhoneMode :: class : lantern:::modes:::Mode {
 public:
     game~ LexiferaGame;
@@ -36,6 +44,13 @@ public:
     conversation~ string = "";
     penPals~ Array<PenPal> = [];
     actions~ Array<string> = [];
+    // The review under way: the words in the order they are asked, the one shown, whether its answer shows, and how
+    // the player did. A missed word is asked once more at the end.
+    reviewWords~ Array<string> = [];
+    reviewIndex~ i32 = 0;
+    revealed~ bool = false;
+    remembered~ i32 = 0;
+    forgotten~ i32 = 0;
 
     static HOME :: "home";
     static MESSAGES :: "messages";
@@ -44,10 +59,16 @@ public:
     static SUGGESTED :: "suggested";
     static PERSON :: "person";
     static FRIEND :: "friend";
+    static REVIEW :: "review";
+    static REVEAL :: "reveal";
+    static KNEW :: "knew";
+    static FORGOT :: "forgot";
     static ADD :: "add";
     static BACK :: "back";
     static MUM :: "mum";
     static APP_NAME :: "Social";
+    static MOVED_FLAG :: "moved:deutschland";
+    static PHOTO_PREFIX :: "photo:";
 
     PhoneMode~: (owner~ LexiferaGame) {
         game = owner;
@@ -74,6 +95,11 @@ public:
             return;
         }
         tapped := game.ui.TakePick();
+        if actions.length() > 0 && lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
+            UiSound:::Play(UiSound:::SELECT);
+            Act(Math:::clamp(cursor, 0, actions.length() - 1));
+            return;
+        }
         if tapped >= 0 && tapped < actions.length() {
             Act(tapped);
             return;
@@ -95,20 +121,19 @@ public:
                 cursor = (cursor + 1) % actions.length();
                 Show();
             }
-            if lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
-                UiSound:::Play(UiSound:::SELECT);
-                Act(Math:::clamp(cursor, 0, actions.length() - 1));
-            }
         }
     }
 
-    // For screenshots and tests: opens `app` ("messages", "social", or a conversation's id: "mum" or the friend's id).
+    // For screenshots and tests: opens `app` ("messages", "social", "review", or a conversation's id: "mum" or the friend's id).
     // For "social" before signing up, `chosenSex` skips the first question and `suggested` (from 0) opens that person.
     Open~: (app: string, chosenSex: string, suggested: i32) -> void {
         penPals = game.library.ReadPenPals();
         when app {
             "messages" -> {
                 page = MESSAGES;
+            },
+            "review" -> {
+                StartReview();
             },
             "social" -> {
                 OpenSocial();
@@ -136,19 +161,41 @@ public:
         return phone;
     }
 
-    // How many texts wait unread: the friend's first texts until their conversation is opened once, and then their
-    // texts about moving until it is opened again.
     static Unread :: (game: LexiferaGame) -> i32 {
         guard friend := PenPals:::Find(game.progress, game.library) return 0;
         moving := MovingChain:::IdeaUnread(game.progress, MovingChain:::Today(game.relationships.world)) ? MovingTexts(game).length() : 0;
-        guard !game.progress.HasFlag(ReadFlag(friend.id)) return moving;
-        return friend.firstTexts.length() + moving;
+        return PhoneTexts:::Unread(friend, game.progress, PartsPerDay(game)) + moving;
     }
 
-    // The friend's texts about moving to Sternheim, once the idea has come.
+    // The friend's texts about moving to Sternheim, once the idea has come (game/moving-chain.nyx).
     static MovingTexts :: (game: LexiferaGame) -> Array<string> {
         guard MovingChain:::IdeaHasCome(game.progress, MovingChain:::Today(game.relationships.world)) return [];
         return game.library.FindDialog(MovingChain:::IDEA_TEXTS)?.lines ?? [];
+    }
+
+    static PartsPerDay :: (game: LexiferaGame) -> i32 {
+        return SonderTime:::PartsPerDay(game.relationships.world.calendar);
+    }
+
+    static FriendTexts :: (game: LexiferaGame, friend: PenPal) -> Array<string> {
+        texts~ Array<string> = [];
+        for bubble in PhoneTexts:::Bubbles(friend, game.progress, PartsPerDay(game)) {
+            texts.add(bubble.text);
+        }
+        for line in MovingTexts(game) {
+            texts.add(line);
+        }
+        return texts;
+    }
+
+    // Whether the player has moved to Deutschland: the moving chain sets the flag as they board the train.
+    static HasMoved :: (game: LexiferaGame) -> bool {
+        return game.progress.HasFlag(MOVED_FLAG);
+    }
+
+    // How many words are due for review today.
+    static DueCount :: (game: LexiferaGame) -> i32 {
+        return game.progress.DueReviews().length();
     }
 
 private:
@@ -163,10 +210,17 @@ private:
             Add();
             return;
         }
+        if page == REVIEW {
+            Review(action);
+            Show();
+            return;
+        }
         when page {
             "home" -> {
                 if action == MESSAGES {
                     page = MESSAGES;
+                } else if action == REVIEW {
+                    StartReview();
                 } else {
                     OpenSocial();
                 }
@@ -207,10 +261,45 @@ private:
         page = PenPals:::IsWaiting(game.progress) ? SIGN_UP : FRIEND;
     }
 
+    StartReview~: () -> void {
+        game.progress.RefreshDay(game.library);
+        reviewWords = game.progress.DueReviews();
+        reviewIndex = 0;
+        revealed = false;
+        remembered = 0;
+        forgotten = 0;
+        page = REVIEW;
+    }
+
+    // Shows the answer, or takes whether the player knew the word and moves to the next. Nothing here spends time.
+    Review~: (action: string) -> void {
+        guard reviewIndex < reviewWords.length();
+        if action == REVEAL {
+            revealed = true;
+            return;
+        }
+        wordId := reviewWords[reviewIndex];
+        if action == KNEW {
+            game.progress.LandWord(wordId, 1.0f);
+            remembered++;
+        } else {
+            alreadyMissed := game.progress.wordReviewLapsed.contains(wordId);
+            game.progress.ReviewMissed(wordId);
+            forgotten++;
+            if !alreadyMissed {
+                reviewWords.add(wordId);
+            }
+        }
+        reviewIndex++;
+        revealed = false;
+        game.Save();
+    }
+
     // Adds the suggested person as the first friend and opens your conversation with them.
     Add~: () -> void {
         penPal := penPals[opened];
         PenPals:::Choose(game.progress, sex, penPal.id);
+        PhoneTexts:::MarkFriendDay(game.progress, PartsPerDay(game));
         game.Save();
         game.ShowToast(`You and ${penPal.displayName} are friends now.`);
         conversation = penPal.id;
@@ -228,19 +317,47 @@ private:
         text~ string = "";
         when page {
             "home" -> {
-                title = "Your phone";
+                title = HasMoved(game) ? "Dein Handy" : "Your phone";
                 unread := Unread(game);
-                rows.add({ icon: "M", tone: "messages", label: "Messages", note: unread > 0 ? `${unread:d} new` : "Mum", badge: unread > 0 ? `${unread:d}` : "" });
+                rows.add({ icon: "M", tone: "messages", label: Name(MESSAGES), note: unread > 0 ? `${unread:d} new` : "Mum", badge: unread > 0 ? `${unread:d}` : "" });
                 actions.add(MESSAGES);
                 waiting := PenPals:::IsWaiting(game.progress);
-                rows.add({ icon: "S", tone: "social", label: APP_NAME, note: waiting ? "Finish signing up" : "Your friends and their posts", badge: waiting ? "1" : "" });
+                rows.add({ icon: "S", tone: "social", label: Name(FRIEND), note: waiting ? "Finish signing up" : "Your friends and their posts", badge: waiting ? "1" : "" });
                 actions.add(FRIEND);
+                due := DueCount(game);
+                rows.add({ icon: "R", tone: "review", label: Name(REVIEW), note: due > 0 ? `${due:d} words to review` : "Nothing due today", badge: due > 0 ? `${due:d}` : "" });
+                actions.add(REVIEW);
+            },
+            "review" -> {
+                title = Name(REVIEW);
+                if reviewIndex >= reviewWords.length() {
+                    text = reviewWords.length() == 0
+                        ? "Nothing due today. Words you have learned come back here when it is time to practise them."
+                        : `All done for today: ${remembered:d} remembered, ${forgotten:d} to practise again soon.`;
+                } else {
+                    wordId := reviewWords[reviewIndex];
+                    left := reviewWords.length() - reviewIndex;
+                    text = `${left:d} to go. Do you know what this means?`;
+                    bubbles.add({ text: Written(wordId) });
+                    if revealed {
+                        for line in Answer(wordId) {
+                            bubbles.add({ text: line, fromMe: true });
+                        }
+                        rows.add({ label: "I knew it" });
+                        actions.add(KNEW);
+                        rows.add({ label: "I didn't know it" });
+                        actions.add(FORGOT);
+                    } else {
+                        rows.add({ label: "Show the answer" });
+                        actions.add(REVEAL);
+                    }
+                }
             },
             "messages" -> {
-                title = "Messages";
+                title = Name(MESSAGES);
                 if friend := PenPals:::Find(game.progress, game.library) {
                     unread := Unread(game);
-                    rows.add({ icon: Initial(friend.displayName), tone: "person", label: friend.displayName, note: MovingTexts(game).length() > 0 ? Last(MovingTexts(game)) : Last(friend.firstTexts), badge: unread > 0 ? `${unread:d}` : "" });
+                    rows.add({ icon: Initial(friend.displayName), tone: "person", label: friend.displayName, note: Last(FriendTexts(game, friend)), badge: unread > 0 ? `${unread:d}` : "" });
                     actions.add(friend.id);
                 }
                 rows.add({ icon: "M", tone: "person", label: "Mum", note: Last(MumTexts()) });
@@ -255,20 +372,17 @@ private:
                 } else if friend := game.library.FindPenPal(conversation) {
                     title = friend.displayName;
                     text = `${friend.age:d}, ${friend.headline}, in Sternheim`;
-                    for line in friend.firstTexts {
-                        bubbles.add({ text: line });
+                    for line in FriendTexts(game, friend) {
+                        bubbles.add(Bubble(line, ""));
                     }
-                    for line in MovingTexts(game) {
-                        bubbles.add({ text: line });
-                    }
-                    game.progress.SetFlag(ReadFlag(friend.id));
+                    PhoneTexts:::MarkSeen(game.progress, friend, PartsPerDay(game));
                     if MovingTexts(game).length() > 0 {
                         game.progress.SetFlag(MovingChain:::IDEA_READ_FLAG);
                     }
                 }
             },
             "sign-up" -> {
-                title = APP_NAME;
+                title = Name(FRIEND);
                 text = "Welcome! Tell us a little about yourself, and we'll suggest some people to follow.";
                 rows.add({ label: "I'm a woman" });
                 actions.add(PenPals:::WOMAN);
@@ -299,11 +413,11 @@ private:
                 actions.add(BACK);
             },
             default -> {
-                title = APP_NAME;
+                title = Name(FRIEND);
                 if friend := PenPals:::Find(game.progress, game.library) {
                     text = `${friend.displayName}'s posts`;
                     for post in friend.posts {
-                        bubbles.add({ who: friend.displayName, text: post });
+                        bubbles.add(Bubble(post, friend.displayName));
                     }
                 }
             }
@@ -314,9 +428,51 @@ private:
             shown.add({ ...rows[index], index: index, selected: index == cursor });
         }
         hints: Array<KeyHint> = rows.length() > 0
-            ? [{ key: "Enter", action: "open" }, { key: "Esc", action: page == HOME ? "put away" : "back" }]
+            ? [{ key: "Enter", action: page == REVIEW ? "pick" : "open" }, { key: "Esc", action: page == HOME ? "put away" : "back" }]
             : [{ key: "Esc", action: "back" }];
-        game.ui.SetPhone(title, text, shown, cursor, bubbles, hints);
+        inView := page == CONVERSATION ? bubbles.length() - 1 + (shown.length() > 0 ? cursor + 1 : 0) : cursor;
+        game.ui.SetPhone(title, text, shown, inView, bubbles, hints);
+    }
+
+    // A text or a post as a bubble. A line written "photo: picture | caption" is a photo: the picture's name in the
+    // pictures atlas, then the words under it.
+    static Bubble :: (line: string, who: string) -> PhoneBubbleView {
+        guard line.startsWith(PHOTO_PREFIX) return { who: who, text: line };
+        parts := line.substring(PHOTO_PREFIX.length(), line.length() - PHOTO_PREFIX.length()).split("|");
+        caption := parts.length() > 1 ? parts[1].trim() : "";
+        return { who: who, picture: parts[0].trim(), photo: caption == "" ? " " : caption };
+    }
+
+    // A word as the card shows it: a noun with its article ("der Reis").
+    Written :: (wordId: string) -> string {
+        guard word := game.library.Raw("Action", wordId) return wordId;
+        displayName := JsonRead:::Text(word, "displayName", wordId);
+        article := JsonRead:::Text(word, "article", "");
+        return JsonRead:::Text(word, "kind", "") == "noun" && article != "" ? `${article} ${displayName}` : displayName;
+    }
+
+    // The back of a word's card: what it means, then its example sentence with the English.
+    Answer :: (wordId: string) -> Array<string> {
+        guard word := game.library.Raw("Action", wordId) return [];
+        lines~ Array<string> = [JsonRead:::Text(word, "english", "")];
+        if example := Json:::get(word, "example") {
+            sentence := JsonRead:::Text(example, "de", "");
+            if sentence != "" {
+                lines.add(`${sentence} (${JsonRead:::Text(example, "en", "")})`);
+            }
+        }
+        return lines;
+    }
+
+    // An app's name: English at home, German once the player has moved, all at once and under the same icon, so the
+    // icons the player knows by sight teach the German names (Dean, 2026-12-06). Social is a brand and keeps its name.
+    Name :: (app: string) -> string {
+        moved := HasMoved(game);
+        return when app {
+            "messages" -> moved ? "Nachrichten" : "Messages",
+            "review" -> moved ? "Wiederholen" : "Review",
+            default -> APP_NAME
+        };
     }
 
     static MumTexts :: () -> Array<string> {
@@ -329,10 +485,7 @@ private:
 
     static Last :: (texts: Array<string>) -> string {
         guard texts.length() > 0 return "";
-        return texts[texts.length() - 1];
-    }
-
-    static ReadFlag :: (penPalId: string) -> string {
-        return `phone:read:${penPalId}`;
+        last := texts[texts.length() - 1];
+        return last.startsWith(PHOTO_PREFIX) ? "Sent a photo" : last;
     }
 }
