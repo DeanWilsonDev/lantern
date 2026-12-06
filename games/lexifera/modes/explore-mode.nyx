@@ -237,9 +237,14 @@ private:
         game.ui.Show(Screen:::Exploring);
     }
 
-    // An introduction whose time has come (game/introductions.nyx) shows its card, which opens it as it closes.
+    // An introduction whose time has come (game/introductions.nyx) shows its card, which opens it as it closes. One with
+    // no page left to read (all of them hidden with the self) opens without a card.
     ShowDueIntroduction~: () -> bool {
         guard introduction := game.DueIntroduction() return false;
+        if introduction.pages.length() == 0 {
+            game.progress.SetFlag(Introductions:::Flag(introduction.id));
+            return false;
+        }
         card: Dialog = { id: `${Introductions:::CARD_PREFIX}${introduction.id}`, speaker: introduction.speaker, lines: introduction.pages };
         opens: Array<DialogEffect> = [{ kind: "introduce", introductionId: introduction.id }];
         lantern:::modes:::Push(new DialogMode(game, card, [], opens));
@@ -517,7 +522,7 @@ private:
                 OpenDialog(sign.dialogId, [], []);
                 return true;
             }
-            lantern:::modes:::Push(new DialogMode(game, { id: "sign", lines: [sign.text] }, [], []));
+            lantern:::modes:::Push(new DialogMode(game, { id: "sign", lines: [game.library.Worded(sign.text)] }, [], []));
             return true;
         }
         closed := game.ClosedSignAt(x, z);
@@ -530,6 +535,11 @@ private:
             return UseSkillOn(tile.needs, x, z);
         }
         guard tile.kind == TileKind:::Gate && !game.IsGateOpen(tile.gateId) return false;
+        parkedSign := game.library.ParkedGateSign(tile.gateId);
+        if parkedSign != "" {
+            lantern:::modes:::Push(new DialogMode(game, { id: "sign", lines: [parkedSign] }, [], []));
+            return true;
+        }
         guard gate := game.library.FindGate(tile.gateId) return false;
         if GateCheck:::Met(gate.requirement, game.progress, game.library) {
             SetOffOrStart(gate.challengeId);
@@ -559,9 +569,11 @@ private:
             game.ClearTile(skill, x, z);
             return true;
         }
-        lines~ Array<string> = [skill.blockedLine != "" ? skill.blockedLine : `You need ${skill.displayName} here.`];
+        lines~ Array<string> = [skill.blockedLine != "" ? game.library.Worded(skill.blockedLine) : `You need ${skill.displayName} here.`];
         for line in GateCheck:::Missing(skill.requirement, game.progress, game.library) {
-            lines.add(line);
+            if line != "" {
+                lines.add(line);
+            }
         }
         lantern:::modes:::Push(new DialogMode(game, { id: `skill:${skill.id}`, speaker: skill.displayName, lines: lines }, [], []));
         return true;
@@ -585,7 +597,7 @@ private:
         tile := game.map.TileAt(x, z);
         guard tile.needs != "" && !game.people.IsOccupied(x, z);
         guard skill := game.library.FindFieldSkill(tile.needs);
-        line := skill.blockedLine != "" ? skill.blockedLine : `You need ${skill.displayName} here.`;
+        line := skill.blockedLine != "" ? game.library.Worded(skill.blockedLine) : `You need ${skill.displayName} here.`;
         guard game.toast != line || game.toastSeconds <= 0.0f;
         game.ShowToast(line);
     }
@@ -754,6 +766,7 @@ private:
             }
             if tile.kind == TileKind:::Gate && !game.IsGateOpen(tile.gateId) {
                 guard gate := game.library.FindGate(tile.gateId) continue;
+                guard game.library.ParkedGateSign(tile.gateId) == "" return `Look at ${gate.displayName}`;
                 ready := GateCheck:::Met(gate.requirement, game.progress, game.library);
                 milestone := game.MilestoneOf(gate.challengeId) != null;
                 guard !milestone return ready ? `Go in to ${gate.displayName}` : `Look at ${gate.displayName} (locked)`;

@@ -7540,3 +7540,67 @@ from the generator pass `german_home_no_sparring.py` in project files `collector
 
 **Why:** region 1 is the home hub; nothing there should open the old battle screen, and with battles gone an inn is a
 place to spend time, not to heal. All writing is placeholder. Not reviewed by Dean.
+
+## D-576: The gym, the school's lessons and the area word games are parked in region 1 while the Schatten is hidden (provisional)
+
+**Context:** Story R3 of the design audit (D-573), audit findings O4 to O6. Steinburg's gym (Frau Steiner's gate, the
+trainers Jan and Klara with sight 5, the Shadow milestone) was reachable in region 1, and the Lindentown school's three
+gap-fill lessons were its requirement. Every region 1 outdoor map also had a word quiz, a sort and a Satzbau host
+(D-314), and some villagers (Farmer Klaus, Marta, Opa Willi, Otto the watchman, the museum visitor, the shops' second
+cashier) ran a word game too. None of it fits the home town routine (D-520): the desk teaches at home and the class
+drills in Sternheim (D-558).
+
+**Decision:** park, don't delete. The pack lists what the player can't reach while `selfShown` is false:
+`parkedPlaces` (an area and the sign on its door) and `parkedPeople` (a map, a character on it, and an optional dialog).
+The content library reads them only while the self is hidden, so a pack played as a collector, or with `selfShown` on,
+parks nothing. A parked place's door works like a closed shop in the city week: E reads its sign and walking in keeps the
+player outside. A parked person without a dialog isn't on the map; one with a dialog stays and says only that, with no
+challenge, sight range or after-dialog. Parked now: the Steinburg gym and the Lindentown school; the word game hosts on
+the Field Lane, Meadow Path, Darkwood, Lindentown and Steinburg, the Satzbau cashiers in both shops, the school's
+teachers and pupils, and Jan, Klara and Rosa in the gym. Farmer Klaus, Marta, Opa Willi, Otto and the museum visitor stay
+with a plain English line. The content check reports a parked place that isn't an area or has no sign, and a parked
+person who isn't on their map or whose dialog doesn't exist. Content comes from the generator pass
+`german_parked_old_design.py` in project files `collector/tools`.
+
+**Why:** players in region 1 should meet only the current design, and parking keeps everything for Dean to bring back:
+he may want some word games back as activities that cost a part of the day (question on R3). The thorn bushes on the
+Meadow Path and in Darkwood still need schneiden, which the gym teaches; their locked line is left for R5. All writing is
+placeholder. Not reviewed by Dean.
+
+## D-578: No battles or random encounters after the move while the Schatten is hidden: Sternheim's gym, region gates and vault door are parked (provisional)
+
+**Context:** Story R6 of the design audit (D-573), audit findings O16 to O19. Grass outside region 1 still rolled
+encounters (84 zones), Sternheim's gym had three `monster-battle` trainers behind an ordinary door, the inn had two
+practice fighters, the six region gates said "Look at … (locked)" and listed other regions' Prüfung battles, and the
+library led into the memory vault dungeon, which the Deutschland plan parks for the endgame.
+
+**Decision:** `RandomEncountersHere()` is false whenever the self is hidden, so no grass rolls anywhere in the German
+pack (D-502); the example pack and collector-mode tests keep their grass. R3's parking (D-576) grows a third list,
+`parkedGates` (a gate and its sign): while the self is hidden a parked gate stays shut and E reads its sign instead of
+its locked dialog and missing requirements, and its prompt is "Look at <gate>" without "(locked)". Sternheim's six gates
+read "Baustelle! Die Straße … ist gesperrt. (Roadworks: this road is closed for now.)". Parked places: `sternheim-gym`
+("Die Turnhalle ist geschlossen.") and `gedaechtnisgewoelbe`, the library's door to the vault ("Nur für Personal.").
+Parked people: the gym's three trainers and the inn's practice fighters Leni and Ole. The `door:` showcase still opens a
+gate's challenge directly, for the tests of the parked content.
+
+**Why:** after the move the player lives in the city and talks to people; nothing there should open the old battle
+screen. All writing is placeholder. Not reviewed by Dean.
+
+## D-579: A content check keeps the old design out of region 1 and Sternheim while the Schatten is hidden (provisional)
+
+**Context:** Story R7 of the design audit (D-573). R1 to R3 and R6 took the battles, sight ranges, gyms and grass out of
+what a player reaches, but the German pack is written by generator passes, and a rerun or a new pass could put any of it
+back without anyone noticing until Dean played.
+
+**Decision:** `ContentCheck.OldDesignProblems`, part of the content check, runs only while the self is hidden. For every
+area of region 1 and Sternheim that isn't a parked place, on its map as the player meets it (parked people left out or
+re-voiced), it reports a person whose challenge uses the pack's battle rule set, a person with a sight range, a dialog or
+after-dialog that starts such a challenge, and a gate that isn't parked and opens one. It checks placed people only:
+battles left unplaced for tests (`lindenstadt-sophie`, `ahornbach-lab-frau-linde`, `ahornbach-uebung`) aren't
+reachable. Zones aren't checked, because no grass rolls while the self is hidden (D-578). There is no allow-list: R1 to
+R3 and R6 land together. Every German test that expects no content problems is now the guard, and
+`Lexifera/OldDesignReachable` lists what the check found, for the test
+`region-1-and-sternheim-keep-the-old-design-out-of-reach`.
+
+**Why:** the audit found the old battle screen because Dean played into it; the check finds it before he does. Not
+reviewed by Dean.
