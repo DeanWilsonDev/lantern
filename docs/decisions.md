@@ -5820,3 +5820,23 @@ parts and their order, who sets off which, that the confrontation is the word ba
 **Why:** the story doc says the certificate follows the person: the paperwork catches up with the change, so it comes
 after, and moving on is the simplest "after" the game has without making the day parts drive it. Not reviewed by Dean:
 the trigger (next area entered), the letter's sender and wording, and that the certificate is only a record for now.
+## D-493: Lexifera's sound can be turned off, and the choice lasts
+
+Dean (2026-12-06) asked for a mute button so he doesn't have to listen to the music all the time, then asked for it to
+turn off all sound for now, with a settings menu for single sounds later. M out in the world or on the notepad turns
+all sound off or back on, and the notepad has a Sound line (after Mastery) that does the same and says "on (M)" or
+"off (M)". A toast says what happened out in the world.
+
+- **What is muted.** The engine's `master` bus, so music, stingers, ambience, effects and menu sounds all go quiet. The
+  music stems keep running and easing underneath, so turning the sound back on comes in where the music has got to.
+  Volumes per bus are left for a settings menu later.
+- **Saved on its own.** `settings/sound-settings.nyx` writes `{"soundMuted": …}` to the save `<prefix>-settings`
+  (`lexifera-settings` when playing, `test-settings` in the tests), type `LexiferaSettings`, format 1. It isn't part of a
+  save slot's progress, so it holds for every slot and the title menu, and the save format stays at its version.
+- **Where M works.** Only out in the world and on the notepad, because a typed answer and the compendium's search read
+  every letter key, M included.
+- **The icons.** `icons/menu-sound.png` and `icons/menu-sound-off.png` are stand-ins drawn by script for Dean to
+  redraw.
+
+**Why:** Dean's request. Not reviewed by Dean: M as the key, the line's place in the notepad, and the stand-in icons.
+Card: `lexifera-music-mute` story on the `collector-layered-audio-field-guide-sounds-and-area-ambience` epic.
