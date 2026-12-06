@@ -114,8 +114,8 @@ The player's phone is how the pen pal reaches them, and the first screen of the 
     posts (text first, photo posts later); other people's handles come with friendship in later slices.
   - **Review** (a flashcard app over the memory vault's spaced repetition, which already exists): what is due today,
     reviewed in a minute or two anywhere, on the bus or waiting for a shift. It only brings back what the player has
-    already learned; new German still comes from the desk. A quick review takes no part of the day (recommended), so
-    keeping up is easy and studying stays the thing time is spent on.
+    already learned; new German still comes from the desk. Reviewing is free (Dean): it takes no part of the day, so a
+    player with a lot due can do it whenever they like, and studying stays the thing time is spent on.
   - **Later**: a day planner (time to spend, the shift days), the needs at a glance, the phrasebook, a camera (the photo
     mode already exists), the map.
 - **Built as a game screen** (a Chaos UI in the field guide's look family, but a phone shape), not a field guide page,
@@ -310,5 +310,5 @@ Still open, each on its story with a recommendation:
 11. **The social app's name, and what unlocks a handle.** Recommended: a working name for now ("Social"), and a
     person's handle unlocks at friend in Sonder's relationship scale; their posts follow Sonder's life changes. (H2,
     later slices)
-12. **The Review app's cost.** Recommended: a phone review takes no part of the day and only covers what is due; new
-    German comes only from the desk. (H4)
+12. **The Review app's cost.** Answered (Dean): free. Reviews take no part of the day, whenever the player likes,
+    however many are due; new German comes only from the desk. (H4)
