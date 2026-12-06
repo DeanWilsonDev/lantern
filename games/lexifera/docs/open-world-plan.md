@@ -6,7 +6,7 @@ Deutschland a new, larger open world of its own.
 Why it still loads: the true-3D work (V0 to V4) made each area 3D, with terrain, the orbit camera and free walking, but
 the open-world story (V5, D-500) was never built. Stepping on an exit still clears the scene and builds the next map.
 
-Decisions: D-573 to D-575 in `docs/decisions.md`. Board: story V5 under `lexifera-true-3d-world/region-1-in-true-3d`,
+Decisions: D-580 to D-582 in `docs/decisions.md`. Board: story V5 under `lexifera-true-3d-world/region-1-in-true-3d`,
 tasks V5a to V5e. Interiors are a separate feature (`interiors-in-the-open-world`, D-568 to D-571); this plan owns the
 outdoors and builds on it.
 
@@ -30,8 +30,8 @@ each joined by one exit pair whose ground levels agree. Laid out, the world is a
 | Task | What | State |
 | --- | --- | --- |
 | V5a | Maplebrook and the Field Lane in one world, built at once | This PR |
-| V5c | Stream scenery by distance with a per-frame budget (D-574) | Next |
-| V5b | Lindentown, the Meadow Path, Darkwood and Steinburg join, sparse woods between (D-575) | After V5c |
+| V5c | Stream scenery by distance with a per-frame budget (D-581) | Next |
+| V5b | Lindentown, the Meadow Path, Darkwood and Steinburg join, sparse woods between (D-582) | After V5c |
 | V5d | Gentle crossings: look and music blend, the area's name shows | Later |
 | V5e | Deutschland as its own, larger world | After Dean signs off region 1 |
 

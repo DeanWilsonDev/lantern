@@ -7190,7 +7190,7 @@ player until its eye stands over open floor, so it never sits inside a wall or a
 
 **Why:** Dean's answer to the question after D-561. Full-height, tile-thick walls boxed the camera in small rooms and
 the talk camera clipped into them. Not reviewed by Dean.
-## D-573: Region 1's outdoor areas are laid into one open-world map; areas stay logical zones
+## D-580: Region 1's outdoor areas are laid into one open-world map; areas stay logical zones
 
 **Decision:** an outdoor area with a `worldId` belongs to that open world. When the game builds an area of a world, it
 builds the whole world as one map (`world/world-layout.nyx`): each area's map, with its interiors already laid in
@@ -7201,12 +7201,12 @@ square (`TileMap.parts`, `PlaceAt`), and crossing into another changes it withou
 interiors). Saves keep the area and the square in that area's own map, so no save format change. Pickup flags keep
 the map they were placed on (`MapPickup.mapName`), and cleared-square flags name the area and its own square. Debug
 `Lexifera/Tile` is now the square in the area's own map and `Lexifera/SceneTile` the square in the scene. The world is
-"home"; the first slice puts Maplebrook and the Field Lane in it, the rest of region 1 follows (D-575).
+"home"; the first slice puts Maplebrook and the Field Lane in it, the rest of region 1 follows (D-582).
 
 **Why:** Dean's playtest (2026-12-06): "it should be 1 whole open world for the first area and a new map for
 deutschland which is a larger open world". The exit pairs already agree (D-500), and keeping each area's file and
 squares means authoring, saves, Sonder schedules, showcases and tests keep their names. Not reviewed by Dean.
-## D-574: A world's scenery streams by distance with a per-frame budget
+## D-581: A world's scenery streams by distance with a per-frame budget
 
 **Decision:** once region 1 is whole, the area the player stands in is built at once and its neighbours' scenery
 (pieces, people, ground chunks) is built when the player comes near and cleared when far, spending a budget of squares
@@ -7214,7 +7214,7 @@ per frame. The first slice builds Maplebrook and the Field Lane at once, which i
 
 **Why:** region 1's six outdoor maps hold about 15,400 entities (the true-3D assessment); building them all at once
 would stall and draw far more than the camera sees. Provisional, not reviewed by Dean.
-## D-575: The gaps between a world's maps are woods at the nearest map's ground level
+## D-582: The gaps between a world's maps are woods at the nearest map's ground level
 
 **Decision:** the world is a rectangle and its maps aren't one, so squares no map covers are woods: walls with a tree,
 at the ground level of the nearest map square in their row, so no cliff opens beside a path. Lindentown, the Meadow
