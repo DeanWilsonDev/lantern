@@ -10,6 +10,9 @@ Math :: import standard:::Math;
 //   dust, drifting mist and glowing motes, each a particle the engine moves and fades. The amount is per second, so the
 //   weather looks the same at any frame rate. Rate times lifetime stays under the engine's 256 particles at a full
 //   weatherAmount of 1, so heavier weather means more particles rather than hitting the cap.
+// - BlendTo eases from the look shown to the next one over a few seconds, every colour and amount in step, as when the
+//   player walks from one area of an open world into the next (D-589). A change into or out of the dark, or indoors,
+//   takes Apply at once.
 // - Visit lights a place away from the area, the study table, with a look of its own and no weather; Return brings
 //   the area's look back.
 // - The scene asks for a point light at every glowing piece (AddGlowLight) and the atmosphere remembers each one with the
@@ -31,6 +34,10 @@ public:
     lightingBattle~ bool = false;
     battleLights~ Array<i64> = [];
     glowGroup~ string = "";
+    shown~ AreaLook = {};
+    blendFrom~ AreaLook = {};
+    blendSeconds~ f32 = 0.0f;
+    blendLeft~ f32 = 0.0f;
     glowGroups~ Array<string> = [];
     glowPositions~ Array<lantern:::math:::Vec3> = [];
     glowColors~ Array<string> = [];
@@ -40,9 +47,12 @@ public:
     static MAX_LIGHTS :: 20;
     static MAX_BATTLE_LIGHTS :: 6;
     static RADIUS :: 14.0f;
+    static HEX :: "0123456789ABCDEF";
 
     Apply~: (next: AreaLook) -> void {
         look = next;
+        shown = next;
+        blendLeft = 0.0f;
         owed = 0.0f;
         visiting = false;
         ClearLights();
@@ -160,7 +170,30 @@ public:
         lights.add(lantern:::lights:::AddPoint(glowPositions[index], glowColors[index], glowStrengths[index], glowRanges[index]));
     }
 
+    // Eases the shown look towards `next` over `seconds`, keeping the glow lights. A look whose darkness differs from the
+    // one shown is applied at once instead.
+    BlendTo~: (next: AreaLook, seconds: f32) -> void {
+        if seconds <= 0.0f || next.dark != shown.dark || visiting {
+            Apply(next);
+            return;
+        }
+        blendFrom = shown;
+        look = next;
+        blendSeconds = seconds;
+        blendLeft = seconds;
+    }
+
+    // Whether a blend is still under way, for tests.
+    IsBlending :: () -> bool {
+        return blendLeft > 0.0f;
+    }
+
     Frame~: (centre: lantern:::math:::Vec3, frameSeconds: f32) -> void {
+        if blendLeft > 0.0f && !visiting {
+            blendLeft = Math:::max(blendLeft - frameSeconds, 0.0f);
+            shown = Mixed(blendFrom, look, 1.0f - blendLeft / blendSeconds);
+            Light(shown);
+        }
         guard !visiting && look.weather != "" && look.weatherAmount > 0.0f;
         owed += frameSeconds * PerSecond() * look.weatherAmount;
         count := i32(owed);
@@ -169,6 +202,50 @@ public:
         for index~ i32 = 0; index < count; index++ {
             EmitOne(centre);
         }
+    }
+
+    // `from` moved `amount` of the way (0 to 1) to `to`: colours and amounts in step; the weather, the darkness and the
+    // plant colours are `to`'s.
+    static Mixed :: (from: AreaLook, to: AreaLook, amount: f32) -> AreaLook {
+        return {
+            ...to,
+            sky: MixColor(from.sky, to.sky, amount),
+            fogStart: Between(from.fogStart, to.fogStart, amount),
+            fogEnd: Between(from.fogEnd, to.fogEnd, amount),
+            fogColor: from.fogColor == "" || to.fogColor == "" ? to.fogColor : MixColor(from.fogColor, to.fogColor, amount),
+            heightFog: Between(from.heightFog, to.heightFog, amount),
+            sunColor: MixColor(from.sunColor, to.sunColor, amount),
+            sunHeight: Between(from.sunHeight, to.sunHeight, amount),
+            skyAmbient: MixColor(from.skyAmbient, to.skyAmbient, amount),
+            groundAmbient: MixColor(from.groundAmbient, to.groundAmbient, amount),
+            exposure: Between(from.exposure, to.exposure, amount),
+            saturation: Between(from.saturation, to.saturation, amount),
+            contrast: Between(from.contrast, to.contrast, amount),
+            tint: MixColor(from.tint, to.tint, amount),
+            vignette: Between(from.vignette, to.vignette, amount),
+            wetness: Between(from.wetness, to.wetness, amount)
+        };
+    }
+
+    static Between :: (from: f32, to: f32, amount: f32) -> f32 {
+        return from + (to - from) * amount;
+    }
+
+    static MixColor :: (from: string, to: string, amount: f32) -> string {
+        guard from.length() == 6 && to.length() == 6 return to;
+        mixed~ string = "";
+        for channel~ i32 = 0; channel < 3; channel++ {
+            value := i32(Between(f32(ChannelOf(from, channel)), f32(ChannelOf(to, channel)), amount) + 0.5f);
+            clamped := value < 0 ? 0 : (value > 255 ? 255 : value);
+            mixed = `${mixed}${HEX.substring(clamped / 16, 1)}${HEX.substring(clamped % 16, 1)}`;
+        }
+        return mixed;
+    }
+
+    static ChannelOf :: (color: string, channel: i32) -> i32 {
+        high := HEX.indexOf(color.substring(channel * 2, 1).toUpper(), 0);
+        low := HEX.indexOf(color.substring(channel * 2 + 1, 1).toUpper(), 0);
+        return (high < 0 ? 0 : high) * 16 + (low < 0 ? 0 : low);
     }
 
     PerSecond :: () -> f32 {

@@ -32,12 +32,12 @@ each joined by one exit pair whose ground levels agree. Laid out, the world is a
 | V5a | Maplebrook and the Field Lane in one world, built at once | PR #490 |
 | V5c | Stream scenery by distance with a per-frame budget (D-581) | PR #490 |
 | V5b | Lindentown, the Meadow Path, Darkwood and Steinburg join, sparse woods between; ground and people stream too (D-581, D-582) | Built, after #490 |
-| V5d | Gentle crossings: look and music blend, the area's name shows | Later |
+| V5d | Gentle crossings: the look blends over 2.5 s (D-589); music already crossfades, the area's name already shows | PR #490 |
 | V5e | Deutschland as its own, larger world | After Dean signs off region 1 |
 
 ## Known limits
 
-- Crossing switches the sky, fog and music at once (V5d).
+- A crossing between two areas now costs about 3 ms in CrossInto and about one frame (16 ms) over the whole step on lavapipe, measured after the streaming changes; the 60 to 90 ms seen in V5a is gone.
 - Entering region 1 from elsewhere (a new game, a load, a building door that still loads) lays the whole world out again,
   about 0.5 s, and loads its heights, about 1 s; the ground terrain is made once a session.
 - While the ground streams in after arriving, a frame costs about 5 ms more on lavapipe, for a few seconds.
