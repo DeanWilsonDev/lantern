@@ -52,8 +52,8 @@ skips any the class doesn't define.
 
 `alpha` blends the last two fixed steps (0..1): use `lantern:::world:::InterpolatedPosition` with it.
 
-The engine keeps two keys for itself: **F5** reloads the game from disk, and **F1** (gamepad
-Back) toggles the debug HUD.
+The engine keeps two keys for itself: **F5** reloads the game from disk, and **F1** (a click of the gamepad's
+left stick) toggles the debug HUD.
 
 ## Engine
 
