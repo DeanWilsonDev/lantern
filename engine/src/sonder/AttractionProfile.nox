@@ -1,0 +1,206 @@
+lantern:::sonder :: namespace {
+    /**
+     * How much someone likes one trait tag in another person, from -1 (puts them off) to 1. `tag` is interned.
+     */
+    TraitPreference :: struct {
+        tag~ u32 = 0;
+        weight~ f32 = 0.0f;
+    }
+
+    /**
+     * The kind of personality someone is drawn to: on one dimension, how near `value` they like the other person to be,
+     * and how much it matters to them (`weight`, 0 to 1).
+     */
+    PersonalityPreference :: struct {
+        dimension~ PersonalityDimension = PersonalityDimension:::None;
+        value~ f32 = 0.5f;
+        weight~ f32 = 0.0f;
+    }
+
+    /**
+     * What draws a person to others, and what they bring themselves.
+     *
+     * - `traits`: their own trait tags, which others' `preferences` read.
+     * - `preferences`: the trait tags they like or dislike in others.
+     * - `personalityPreferences`: the personality they are drawn to.
+     * - `generalReceptivity`: how easily they find people attractive at all, 0 to 1.
+     * - `romanticInterest`: the sexes they could fall for. Empty: they aren't looking for romance with anyone.
+     */
+    AttractionProfile :: class {
+    public:
+        traits~ Array<u32>! = [];
+        preferences~ Array<TraitPreference>! = [];
+        personalityPreferences~ Array<PersonalityPreference>! = [];
+        generalReceptivity~ f32 = 0.5f;
+        romanticInterest~ Array<u32>! = [];
+
+        AttractionProfile~: () { }
+
+        !AttractionProfile~: () {
+            delete traits;
+            delete preferences;
+            delete personalityPreferences;
+            delete romanticInterest;
+        }
+
+        /**
+         * A copy that owns its own lists.
+         */
+        Copy :: () -> AttractionProfile*! {
+            copied := new AttractionProfile();
+            copied->traits = [...traits];
+            copied->preferences = [...preferences];
+            copied->personalityPreferences = [...personalityPreferences];
+            copied->generalReceptivity = generalReceptivity;
+            copied->romanticInterest = [...romanticInterest];
+            return copied!;
+        }
+    }
+
+    /**
+     * The arithmetic of attraction. Attraction is a reason to talk, not a reason to like: it decides who starts talking
+     * to a stranger, and whether someone could fall for a person.
+     */
+    SonderAttraction :: namespace {
+        PHYSICAL_WEIGHT: f32 : 0.35f;
+        CONTEXT_WEIGHT: f32 : 0.30f;
+        NEED_WEIGHT: f32 : 0.25f;
+        COMPATIBILITY_WEIGHT: f32 : 0.10f;
+        PROXIMITY_BASELINE: f32 : 0.2f;
+        SAME_TASK_BONUS: f32 : 0.3f;
+        LONELY_UNDER: f32 : 5.0f;
+
+        /**
+         * How strongly `observer` is drawn to someone with these traits and this personality, from -1 (put off) to 1:
+         * the liked and disliked tags the other has against everything the observer could like, and each dimension by
+         * how near the other is to what the observer likes, averaged by how much the observer weighs each, then scaled by
+         * their receptivity.
+         */
+        Attraction :: (
+            observer: AttractionProfile*,
+            traits: Array<u32>,
+            personality: PersonalityProfile
+        ) -> f32 {
+            traitWeight~ f32 = 0.0f;
+            traitScore~ f32 = 0.0f;
+            for preference in observer->preferences {
+                if preference.weight > 0.0f {
+                    traitWeight += preference.weight;
+                }
+                if SonderNamesIn:::Holds(traits, preference.tag) {
+                    traitScore += preference.weight;
+                }
+            }
+            personalityWeight~ f32 = 0.0f;
+            personalityScore~ f32 = 0.0f;
+            for preference in observer->personalityPreferences {
+                personalityWeight += Math:::max(preference.weight, 0.0f);
+                distance := Math:::abs(SonderPersonality:::Dimension(
+                    personality,
+                    preference.dimension
+                ) - preference.value);
+                personalityScore += preference.weight * (1.0f - 2.0f * Math:::min(
+                    distance * 2.0f,
+                    1.0f
+                ));
+            }
+            guard traitWeight + personalityWeight > 0.0f return 0.0f;
+            traitPart := traitWeight > 0.0f ? Math:::clamp(
+                traitScore / traitWeight,
+                -1.0f,
+                1.0f
+            ) : 0.0f;
+            personalityPart := personalityWeight > 0.0f ? Math:::clamp(
+                personalityScore / personalityWeight,
+                -1.0f,
+                1.0f
+            ) : 0.0f;
+            blended := (traitPart * traitWeight + personalityPart * personalityWeight) /
+                (traitWeight + personalityWeight);
+            return Math:::clamp(blended, -1.0f, 1.0f) * observer->generalReceptivity;
+        }
+
+        /**
+         * Whether someone could fall for a person of this sex: they are looking at all, and the sex is one they could
+         * fall for, or isn't set (0).
+         */
+        InterestedIn :: (observer: AttractionProfile*, sex: u32) -> bool {
+            guard observer->romanticInterest.length() > 0 return false;
+            return sex == 0 || SonderNamesIn:::Holds(observer->romanticInterest, sex);
+        }
+
+        /**
+         * The first impression a stranger can read across a room: how outgoing they are and how they carry stress.
+         */
+        Compatibility :: (initiator: PersonalityProfile, subject: PersonalityProfile) -> f32 {
+            energy := 1.0f - Math:::abs(initiator.socialDrive - subject.socialDrive);
+            tone := 1.0f - Math:::abs(initiator.stressResponse - subject.stressResponse);
+            return Math:::clamp(energy * 0.6f + tone * 0.4f, 0.0f, 1.0f);
+        }
+
+        /**
+         * How much someone wants company right now: lonelier with fewer relationships, scaled by how much people matter
+         * to them.
+         */
+        NeedState :: (relationships: i32, profile: PersonalityProfile) -> f32 {
+            lonely := Math:::clamp(1.0f - f32(relationships) / LONELY_UNDER, 0.0f, 1.0f);
+            return Math:::clamp(lonely * profile.relationshipPriority, 0.0f, 1.0f);
+        }
+
+        /**
+         * What makes this a natural moment to speak: being in the same place, more when both are there for the same
+         * thing.
+         */
+        SharedContext :: (sameTask: bool) -> f32 {
+            return Math:::clamp(
+                PROXIMITY_BASELINE + (sameTask ? SAME_TASK_BONUS : 0.0f),
+                0.0f,
+                1.0f
+            );
+        }
+
+        /**
+         * How likely the initiator is to start talking, from 0 to 1.
+         */
+        ContactLikelihood :: (
+            physical: f32,
+            context: f32,
+            need: f32,
+            compatibility: f32,
+            initiator: PersonalityProfile
+        ) -> f32 {
+            drive := 0.5f + initiator.socialDrive * 0.5f;
+            weighted := physical * PHYSICAL_WEIGHT + context * CONTEXT_WEIGHT + need * NEED_WEIGHT +
+                compatibility * COMPATIBILITY_WEIGHT;
+            return Math:::clamp(weighted * drive, 0.0f, 1.0f);
+        }
+
+        /**
+         * Preferences that shift with experience: every dimension someone cares about moves `rate` of the way toward
+         * the partner they are with.
+         */
+        Shift :: (observer: AttractionProfile~*, partner: PersonalityProfile, rate: f32) -> void {
+            for index~ usize = 0; index < observer->personalityPreferences.length(); index++ {
+                preference := observer->personalityPreferences[index];
+                target := SonderPersonality:::Dimension(partner, preference.dimension);
+                observer->personalityPreferences[index].value = preference.value +
+                    (target - preference.value) * rate;
+            }
+        }
+
+        /**
+         * A roll from 0 to 1 that is always the same for the same numbers, so first meetings don't depend on when the
+         * game asks.
+         */
+        Roll :: (first: i64, second: i64, third: i64) -> f32 {
+            state~ i64 = (first * 7919 + second * 104729 + third * 1299709 + 12345) % 2147483647;
+            if state < 0 {
+                state = -state;
+            }
+            for step~ i32 = 0; step < 3; step++ {
+                state = (state * 48271) % 2147483647;
+            }
+            return f32(state) / 2147483647.0f;
+        }
+    }
+}

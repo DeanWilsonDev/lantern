@@ -6248,3 +6248,88 @@ Story C5 of the conversation design (D-490), slice C5b, region 1 only:
 **Why:** the design's "about half as big again", done without moving anything that tests, exits or the open-world frame
 (D-500) depend on. The true-3D terrain bakes from the map's heights, so the new rows are flat ground. Not reviewed by
 Dean.
+
+## D-509: Sonder moves to Nox as an engine system, with a background job (provisional)
+
+Sonder's simulation (`games/lexifera/sonder/`, Nyx) is ported to Nox as `lantern:::sonder` in `engine/src/sonder/`, file by
+file and name by name, since Nyx and Nox share their syntax. The game's Nyx reaches it through a host object type,
+`lantern:::sonder:::World` (`engine/src/host/SonderApi.nox`), behind a thin Nyx facade that keeps today's names. Areas owe
+rounds of their own lives for every part of the day the player is away (capped at a week); the player's area lives its
+round at once on the main thread, and away areas are worked a little each frame under a time budget, then on a Nox job
+whose changes merge at the frame boundary in a fixed order, so the same start always gives the same world. The plan and
+its slices are `games/lexifera/docs/sonder-in-nox-plan.md`.
+
+**Why:** the move to true 3D leaves less of each frame for the interpreter, and Dean wants towns to keep living while
+the player is away. Not reviewed by Dean.
+
+## D-515: Round pieces block only their middle when walking freely
+
+**Context:** with free walking (D-508) every wall tile stopped the player at its square edge, so a lamp post or a tree
+blocked as much as a wall did.
+
+**Decision:** in the follow view a lamp, sign, tree, pine, dead tree, barrel, statue, bush, rock, boulder or well blocks
+a circle round its tile's middle (0.1 to 0.4 of a tile, plus the player's 0.15). The player may walk through the corners
+of its tile without crossing into it, so the tile they stand on stays the last one they entered. Walls, fences, hedges,
+water, benches and stalls still fill their tile, and so does someone standing there. Test:
+`the-player-walks-round-a-lamp-post-in-region-one`.
+
+**Why:** the cheapest "bump into things" that feels right, with the tile rules unchanged. Real colliders baked from the
+pieces can replace the table later.
+
+## D-516: Region 1's hills are placed by hand, and the follow camera stays above them
+
+**Context:** region 1's heights came from the pack generator's gentle noise, a level or two across a whole map, so in
+the true 3D view the ground read as flat. Dean wants hills and valleys, authored and the same every play (D-505).
+
+**Decision:** each hill is written by hand in `collector/tools/region_one_hills.py` (project files): its top tile, how
+many levels it adds and how far it reaches. The tool adds them to a map's heights, keeps the exits, the water, the
+buildings and the bike ramps at their levels, smooths so no walkable step climbs more than a level, and lifts the trees
+along the map's sides into wooded banks (two levels a tile away from the walkable ground). It rewrites only the map's
+`heights` rows; the Calamus file stays the source. Feldweg is first: five hills up to seven levels and banks up to ten.
+In the follow view the camera's eye stays at least half a unit above the highest ground round it, and the ground is no
+longer cut away round the player, so a hill behind the player never opens a hole in the world. Walking round a round
+piece (D-515) also needs its tile to be within a step of the player's.
+
+**Why:** hand-placed hills are authored, need no new format, and keep every walking rule and test as it was. A level per
+tile keeps slopes under about 14 degrees; steeper hills would need the walking rule changed, which is left for Dean.
+
+## D-513: The people on the Field Lane talk instead of battling (provisional)
+
+Story C6 of the conversation design (D-486), region 1 only. With grass encounters gone from region 1, a conversation
+starts by walking up to someone you can see:
+
+- Lena, Lisa, Felix, Anja, Benno, Carla and Max on the Field Lane run the `topic-talk` rule set (D-494) instead of a monster
+  battle. They no longer spot the player from a distance (no `sightRange`); the player walks up and talks to them. What
+  they say before and after is rewritten for talking, not fighting.
+- Three new hand-written topics carry their words: `tiere` (a dog that jumps, cats that sleep, a horse that is too big),
+  `picknick` (a warm day, the river, apples and cheese) and `zuhause` (a house by the hill, a green tree, a clean little
+  house), beside Lena's `herkunft` and `essen`. Each person brings one or two.
+- Each talk names its own distractors for the words it may ask about, so the wrong meanings are plain words of the
+  same kind ("the pear", "the bread") rather than whatever the lexicon has.
+- Winning still pays the old reward as coins, for now (the question on C6 stays open).
+- The six tests that fought Lisa as a monster battle now fight Sophie in Lindenstadt (level 6, one Schatten), whose
+  region still battles.
+
+**Why:** region 1 needs a way into conversations now that nothing jumps out of the grass, and the Field Lane's people
+are the first the player meets after Maplebrook. Not reviewed by Dean.
+
+## D-514: A talk with someone on the map moves how they feel (provisional)
+
+Story C7 of the conversation design (D-486), region 1 only. A conversation with someone the player walked up to is now a
+Sonder event between them, on top of the small talk that starting it already counts:
+
+- A finished talk tells the game how much was understood: `BattleOutcome.understanding`, right answers over questions
+  asked (0 to 1), from both the `conversation` and the `topic-talk` rule sets; -1 for anything that isn't a talk.
+- A talk kept to the end is a Conversation with that person, its intensity from a wrong reply's 0.35 to a right reply's
+  1.0 by how much was understood (`Relationships.Conversed`).
+- A talk that falls apart (Fassung ran out) is an awkward moment: a Conflict at 0.3. Sonder already makes an impatient
+  person (a high stress response) take it harder, so nothing extra is needed for that. The person can be talked to again.
+- The person is found from the challenge: the map character holding it, as their scheduled person or as the map's own
+  Sonder person. A taught or test talk with nobody on the map holding it moves nobody.
+- The talk's last page says how it went ("You understood each other. Lena feels closer.", "That was awkward. Lena seems a
+  little cooler towards you."), or the relationship news when the talk changed what the two are.
+
+Patience for repair and tiers deciding situations, the rest of C7, are left for later slices.
+
+**Why:** Sonder and the word collection replace the RPG elements (D-486), so a talk has to count with the person it was
+with. Not reviewed by Dean.
