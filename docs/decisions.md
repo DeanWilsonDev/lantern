@@ -6513,3 +6513,15 @@ on brings every line back as it was. Test: `the-schatten-stays-hidden-while-its-
 **Why:** one switch keeps the whole Schatten (code, content, saves) ready to come back, and a wording table keeps the
 original lines in their files instead of rewriting them. Rejected: deleting the Schatten (Dean said not to), and a
 second set of hidden lines in every content file (more to maintain than one list in the pack). Not reviewed by Dean.
+
+## D-527: The book and the pause list have no Team
+
+**Context:** there is no team any more, since there is no combat (Dean, 2026-12-06), but the book's top row (D-525) and
+the pause list still opened with Team.
+
+**Decision:** the sections are Bag, Journal, World, You and Settings, and the pause list's lines follow them (the bag is
+its first line). Q and E wrap from the settings round to the bag. The team page is left in the code: Tab and the inn still
+open it, without the book's tabs, until the team is retired for good.
+
+**Why:** the smallest change that takes Team out of what the player sees in the book. Removing the team page, Tab and the
+inn's team screen is its own piece of work. Not reviewed by Dean.
