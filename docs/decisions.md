@@ -7328,3 +7328,23 @@ their open cards. The cleanup of what players can still reach is epic
 
 **Why:** a second board keeps every card and its history while taking it out of what threads pick up, with no Cairn
 change. Not reviewed by Dean.
+
+## D-574: The people on the Meadow Path and in Darkwood talk instead of battling (provisional)
+
+**Context:** Story R1 of the design audit (D-573). D-507 stopped random encounters in region 1, but the 28 people on the
+Meadow Path and in Darkwood still held monster battles and spotted the player from up to four tiles away, so walking
+either route still opened the old battle screen.
+
+**Decision:** Twelve of them (Marty, Emma, Jakob, Leon, Gesa and Sophie on the Meadow Path; Lukas, Hanna, Ole, Nina,
+Jannik and Lea in Darkwood) have short English talks on the conversation rule set, as the Field Lane's do (D-513, H9b),
+seven of them with a local word to work out from context. The other sixteen say a plain English line or two. Nobody on
+either map has a sight range: the player walks up and presses E. Names that clashed with someone the player already
+meets in region 1 changed: the Meadow Path's Max is Marty and its second Emma is Elsie; in Darkwood the second Hanna is
+Hattie, Felix is Finn, Mia is Milla and Jonas is Joe. The monster battles and after-lines nobody uses any more are
+deleted. Sophie on the Meadow Path has her own talk (`wiesenpfad-sophie`); `lindenstadt-sophie` stays as an unplaced
+monster battle because six battle tests use it. Winning a talk pays its old reward in coins, as on the Field Lane. The
+content comes from the generator pass `german_route_talks.py` in project files `collector/tools`.
+
+**Why:** region 1 is the home hub, where talks are in English and teach how talking works; nothing there should start a
+fight on sight. Sixteen plain lines keep the routes lively without asking the player to sit through 28 talks. All
+writing is placeholder. Not reviewed by Dean.
