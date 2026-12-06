@@ -64,6 +64,7 @@ Back) toggles the debug HUD.
 | `lantern:::engine:::Quit() -> void` | quit after this frame |
 | `lantern:::engine:::Flag(name: string) -> bool` | an environment variable that is set, not empty and not `"0"` (tests override it) |
 | `lantern:::engine:::Setting(name: string) -> string` | an environment variable's text, `""` when unset (`LANTERN_LEVEL` is the level the world editor's Play button launched) |
+| `lantern:::time:::Milliseconds() -> f64` | milliseconds on the engine's monotonic clock, for timing work; only differences between two readings mean anything |
 
 ## Input
 
@@ -578,6 +579,12 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `Quit` | `() -> void` |
 | `Flag` | `(name: string) -> bool` |
 | `Setting` | `(name: string) -> string` |
+
+### `lantern:::time`
+
+| Function | Signature |
+| --- | --- |
+| `Milliseconds` | `() -> f64` |
 
 ### `lantern:::input`
 

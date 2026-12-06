@@ -6248,3 +6248,16 @@ Story C5 of the conversation design (D-490), slice C5b, region 1 only:
 **Why:** the design's "about half as big again", done without moving anything that tests, exits or the open-world frame
 (D-500) depend on. The true-3D terrain bakes from the map's heights, so the new rows are flat ground. Not reviewed by
 Dean.
+
+## D-509: Sonder moves to Nox as an engine system, with a background job (provisional)
+
+Sonder's simulation (`games/lexifera/sonder/`, Nyx) is ported to Nox as `lantern:::sonder` in `engine/src/sonder/`, file by
+file and name by name, since Nyx and Nox share their syntax. The game's Nyx reaches it through a host object type,
+`lantern:::sonder:::World` (`engine/src/host/SonderApi.nox`), behind a thin Nyx facade that keeps today's names. Areas owe
+rounds of their own lives for every part of the day the player is away (capped at a week); the player's area lives its
+round at once on the main thread, and away areas are worked a little each frame under a time budget, then on a Nox job
+whose changes merge at the frame boundary in a fixed order, so the same start always gives the same world. The plan and
+its slices are `games/lexifera/docs/sonder-in-nox-plan.md`.
+
+**Why:** the move to true 3D leaves less of each frame for the interpreter, and Dean wants towns to keep living while
+the player is away. Not reviewed by Dean.
