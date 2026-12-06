@@ -191,6 +191,13 @@ pack's generator writes it; `ContentLibrary.SentenceCount` and `SentenceAt` read
 `ContentCheck:::SentenceProblems` checks that every sentence has an id for each token and names only actions the pack
 has. That check runs only with `LEXIFERA_SENTENCE_CHECK`, since it is too slow for every start.
 
+### Phrase
+
+Optional, at `content/packs/<pack>/phrases/<id>` (contract `contract/phrase.nyx`, D-502). A fixed chunk learned whole:
+`german` and `english` (both with a `{word}` gap or neither), `situations` (when it is said: greet, introduce, ask-how,
+ask-where, ask-back, like, thank, repair, farewell, ...) and `words` (the lexicon words in it, which must exist). The
+player collects a phrase by saying it in a conversation.
+
 ### WordForms
 
 Optional, one per pack, at `content/packs/<pack>/word-forms`. With it a text box colours each word by how well the
@@ -655,8 +662,9 @@ move it makes, "" when it asks for nothing), `after` (the player's move it answe
 said only when the player's word was one of them, and is preferred over a line without `words`). `{word}` in a line is
 the player's word. A move has `id`, `german` and `english` (with `{word}` for the gap), `after` (the other person's
 moves it may follow; any when empty), `slotTopic` and `slotKind` (which collected words fill the gap: up to four, of
-that topic and kind, as tiles; a move with a gap and no fitting words isn't offered) and `end` (a goodbye that ends the
-talk, won). When nothing answers the player's move, or the other person's line asks for nothing, the next topic opens;
+that topic and kind, as tiles; a move with a gap and no fitting words isn't offered), `end` (a goodbye that ends the
+talk, won) and `phrase` (the Phrase it says: saying it puts the phrase in the player's phrasebook, as "Wie bitte?" puts
+`wie-bitte` in, D-502). When nothing answers the player's move, or the other person's line asks for nothing, the next topic opens;
 when none is left, the talk ends won.
 
 A move check (`rules/move-check.nyx`, listed in `rules/move-checks.nyx`) gives `monster-battle` a `MoveQuestion` before
@@ -698,6 +706,7 @@ load every owned monster counts as seen and caught and every word it has learned
 | `practiceDay`, `practiceFloorsPaid` | The day of the last paid practice floor and how many that day has paid (version 6). |
 | `keepsakes` | The memory vault's own currency (version 7; an older save reads 0). |
 | `wardrobe` | The clothes owned, in the order they came, each an object with `id` and `from` (`start`, `vault`, `job:<id>` or `gift:<dialog id>`) (version 8). An older save gets the pack's starter clothes. |
+| `collectedPhrases` | The phrasebook: the phrases said, in order, each an object with `id` and `from` (`conversation:<challenge id>`) (version 14; an older save reads none). |
 | `outfit` | What is worn: slot to garment id (version 8). An older save wears the `wornAtStart` pieces. |
 
 Content never writes a save. A save whose `packId` isn't the pack being played is ignored.

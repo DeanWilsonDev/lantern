@@ -5990,3 +5990,21 @@ Story C3 of the conversation design (D-486), region 1 first. Both conversation r
 
 **Why:** the first playable step towards the mockup, small enough to judge in play. Not reviewed by Dean.
 
+## D-502: Phrases as content and the phrasebook, collected when said (provisional)
+
+Story C4 of the conversation design (D-486), region 1 first, its first two steps:
+
+- `Phrase` is a content type (`contract/phrase.nyx`; the German pack keeps them in `phrases/`): its German and English,
+  with `{word}` for a gap, the situations it fits (greet, introduce, ask-how, ask-where, ask-back, like, thank, repair,
+  farewell, ...) and the lexicon words in it. Ten for region 1: Hallo, Tschüss, Danke, Wie bitte?, Wie geht's?, Mir
+  geht's gut, Woher kommst du?, Ich komme aus ..., Ich esse gern ... and Und du?. The content check refuses a phrase
+  without German, English or a situation, a `{word}` gap in only one language, or a word the lexicon doesn't have.
+- A topic move names the phrase it says (`phrase`). Saying it in a talk, and asking "Wie bitte?" in either conversation
+  rule set, puts the phrase in the player's phrasebook (`Progress.collectedPhrases`, with the talk it came from) when the
+  talk ends, won or lost: the player used it.
+- The save keeps the phrasebook (`collectedPhrases`, format 14); an older save loads with an empty one.
+- The phrasebook doesn't yet change what the player may say: moves are still offered by the topic. A field guide page
+  grouped by situation comes next (C4c), then phrases taught by people (C5).
+
+**Why:** phrases need to exist and be kept before the screen and the quests can use them; collecting on use matches
+"understood in a conversation and then used" in the design. Not reviewed by Dean.
