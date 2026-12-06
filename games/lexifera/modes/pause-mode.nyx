@@ -9,17 +9,20 @@ PauseOptionView :: import PauseOptionView;
 Screen :: import Screen;
 UiSound :: import UiSound;
 
-// The pause list (Esc, or Start, while walking): a notepad with a line for each page of the field guide (the team, the
-// bag, the compendium's two books, the map, the player's card, the wardrobe, the notes, the people and the phrasebook), the setting for how many right uses
-// master a lexicon word (picking it moves to its next choice), the sound (picking it, or M, turns it all off or on), then saving and leaving. Picking a page opens the guide at it; Back from the guide comes back here, and Back here goes back to
-// the walk. The notepad starts on the line picked last time. Saving and leaving ask first: the notepad turns into the
-// question's two lines, and Esc or "Not yet" goes back to the list.
+// The pause list (Esc, or Start, while walking): a short notepad with the team, the bag, four groups and then saving and
+// leaving. Each group opens onto its own lines on the same notepad: Journal (the Leerstellen, the words, the phrasebook
+// and the notes), World (the map and the people), You (the player's card and the wardrobe) and Settings (how many right
+// uses master a lexicon word, and the sound; M turns the sound off or on anywhere on the list). Picking a page opens the
+// field guide at it; Back from the guide comes back to the notepad on the line picked, Back in a group goes back to the
+// list on that group, and Back on the list goes back to the walk. Saving and leaving ask first: the notepad turns into
+// the question's two lines, and Esc or "Not yet" goes back to the list.
 PauseMode :: class : lantern:::modes:::Mode {
 public:
     game~ LexiferaGame;
     guide~ Guide;
     savedNote~ string = "";
     confirming~ i32 = -1;
+    group~ i32 = -1;
 
     static LINE_TEAM :: 0;
     static LINE_BAG :: 1;
@@ -37,10 +40,28 @@ public:
     static LINE_YES :: 13;
     static LINE_NOT_YET :: 14;
     static LINE_SOUND :: 15;
+    static GROUP_JOURNAL :: 20;
+    static GROUP_WORLD :: 21;
+    static GROUP_YOU :: 22;
+    static GROUP_SETTINGS :: 23;
 
     PauseMode~: (owner~ LexiferaGame, fieldGuide~ Guide) {
         game = owner;
         guide = fieldGuide;
+    }
+
+    // Opens on a group's lines instead of the list ("journal", "world", "you" or "settings"), for screenshots.
+    OpenGroupNamed~: (name: string) -> void {
+        group = when name {
+            "journal" -> GROUP_JOURNAL,
+            "world" -> GROUP_WORLD,
+            "you" -> GROUP_YOU,
+            "settings" -> GROUP_SETTINGS,
+            default -> -1
+        };
+        if group >= 0 {
+            guide.pauseLine = GroupLines(group)[0];
+        }
     }
 
     OnEnter~: () -> void {
@@ -62,6 +83,12 @@ public:
         if lantern:::input:::IsPressed(InputSettings:::BACK) || lantern:::input:::IsPressed(InputSettings:::MENU) {
             if confirming >= 0 {
                 confirming = -1;
+                Show();
+                return;
+            }
+            if group >= 0 {
+                guide.pauseLine = group;
+                group = -1;
                 Show();
                 return;
             }
@@ -88,6 +115,13 @@ public:
             Show();
             return;
         }
+        if line >= GROUP_JOURNAL {
+            UiSound:::Play(UiSound:::SCRIBBLE);
+            group = line;
+            guide.pauseLine = GroupLines(line)[0];
+            Show();
+            return;
+        }
         guide.pauseLine = line;
         if line == LINE_MASTERY {
             NextMastery();
@@ -107,6 +141,16 @@ public:
     }
 
 private:
+    // The lines a group opens onto, in the order they are listed.
+    static GroupLines :: (groupLine: i32) -> Array<i32> {
+        return when groupLine {
+            20 -> [LINE_MONSTERS, LINE_WORDS, LINE_PHRASES, LINE_NOTES],
+            21 -> [LINE_MAP, LINE_PEOPLE],
+            22 -> [LINE_PLAYER, LINE_WARDROBE],
+            default -> [LINE_MASTERY, LINE_SOUND]
+        };
+    }
+
     // The setting for how many right uses master a lexicon word: each pick moves to the next choice, round again.
     NextMastery~: () -> void {
         choices := Growth:::LEXICON_MASTERY_CHOICES;
@@ -151,7 +195,7 @@ private:
     Show~: () -> void {
         game.ui.Show(Screen:::Pause);
         game.ui.SetControls([]);
-        options: Array<PauseOptionView> = [
+        every: Array<PauseOptionView> = [
             { index: LINE_TEAM, label: "Team", icon: GuideTab:::Icon(GuideTab:::TEAM), detail: game.progress.Self() == null ? `${game.progress.party.length():d} with you` : game.TeamChipText() },
             { index: LINE_BAG, label: "Bag", icon: GuideTab:::Icon(GuideTab:::BAG), detail: `${game.progress.items.keys().reduce((carried: i32, itemId: string) -> game.progress.ItemCount(itemId) > 0 ? carried + 1 : carried, 0):d} kinds` },
             { index: LINE_MONSTERS, label: game.pack.IsSelfPack() ? "Leerstellen" : "Monsters", icon: GuideTab:::Icon(GuideTab:::MONSTERS), detail: `${game.CollectedCount(game.progress):d} ${game.CollectedLabel().toLower()}` },
@@ -164,9 +208,22 @@ private:
             { index: LINE_PHRASES, label: "Phrases", icon: GuideTab:::Icon(GuideTab:::PHRASES), detail: `${game.progress.collectedPhrases.length():d} said` },
             { index: LINE_MASTERY, label: "Mastery", icon: "review", detail: `${i32(game.progress.MasteryLandings()):d} uses a word` },
             { index: LINE_SOUND, label: "Sound", icon: game.sound.soundMuted ? "menu-sound-off" : "menu-sound", detail: game.sound.soundMuted ? "off (M)" : "on (M)" },
+            { index: GROUP_JOURNAL, label: "Journal", icon: GuideTab:::Icon(GuideTab:::WORDS), detail: `${game.progress.seenWords.length():d} words, ${game.progress.collectedPhrases.length():d} phrases` },
+            { index: GROUP_WORLD, label: "World", icon: GuideTab:::Icon(GuideTab:::MAP), detail: game.area.displayName },
+            { index: GROUP_YOU, label: "You", icon: GuideTab:::Icon(GuideTab:::PLAYER), detail: `${game.BadgesWon().length():d} ${game.BadgeWord().toLower()}` },
+            { index: GROUP_SETTINGS, label: "Settings", icon: "review", detail: game.sound.soundMuted ? "sound off" : "" },
             { index: LINE_SAVE, label: "Save", icon: "menu-save", detail: savedNote },
             { index: LINE_LEAVE, label: game.hasTitleMenu ? "Title screen" : "Quit", icon: "menu-leave", detail: "saves first" }
         ];
+        shown := group >= 0 ? GroupLines(group) : [LINE_TEAM, LINE_BAG, GROUP_JOURNAL, GROUP_WORLD, GROUP_YOU, GROUP_SETTINGS, LINE_SAVE, LINE_LEAVE];
+        options~ Array<PauseOptionView> = [];
+        for lineIndex in shown {
+            for option in every {
+                if option.index == lineIndex {
+                    options.add(option);
+                }
+            }
+        }
         if confirming >= 0 {
             leaving := game.hasTitleMenu ? "Save and go to the title screen" : "Save and quit";
             question: Array<PauseOptionView> = [
@@ -177,6 +234,13 @@ private:
             return;
         }
         hints: Array<KeyHint> = [{ key: "Enter", action: "open" }, { key: "Esc", action: "back" }];
-        game.ui.SetPause(options.map((option: PauseOptionView) -> (PauseOptionView { ...option, first: option.index == guide.pauseLine })), hints);
+        title := when group {
+            20 -> "Journal",
+            21 -> "World",
+            22 -> "You",
+            23 -> "Settings",
+            default -> "Notes"
+        };
+        game.ui.SetPause(options.map((option: PauseOptionView) -> (PauseOptionView { ...option, first: option.index == guide.pauseLine })), hints, title);
     }
 }
