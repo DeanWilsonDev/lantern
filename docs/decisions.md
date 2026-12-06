@@ -6377,7 +6377,7 @@ they faced once the player leaves. Debug values `Lexifera/Whereabouts` and `Lexi
 **Why:** the cheapest change that makes the people feel alive in 3D. Walking off the tile grid, Sonder destinations
 and avoidance between people come in later V4 slices.
 
-## D-519: The Schatten is hidden behind one switch, kept for later (provisional)
+## D-526: The Schatten is hidden behind one switch, kept for later (provisional)
 
 **Context:** Dean (2026-12-06): with talks with real people replacing word battles, the Schatten idea is mostly
 superseded and can "go in the bin", but not be scrapped completely, because it may be repurposed. Levels, stats and
