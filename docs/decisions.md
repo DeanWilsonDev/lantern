@@ -6606,3 +6606,22 @@ and the backquote stay. The phone also counts as input for the play clock, and E
 cursor row, which wraps, rather than the UI focus.
 
 **Why:** CodeRabbit's review of #446. The phone is a player control and the HUD is a debug one. Not reviewed by Dean.
+
+
+## D-531: The first friend's home texts arrive by the clock and echo the player's German (H3)
+
+Each pen pal has a run of home texts (`homeTexts` on the PenPal, `game/phone-texts.nyx`): two or three a day for the
+first eight days, each set to a day (1 is the day the player added them) and a part of the day. A text arrives when
+Sonder's clock reaches it, so it comes in while the player works, walks or sleeps; a toast says who texted, and the
+phone counts the texts nobody has opened. Nothing new is saved: the history is worked out from the clock, the day the
+friend was added (`friend:day:<n>`), how many texts were opened (`phone:seen:<id>:<n>`) and when the player first
+texted each phrase (`phone:said:<phraseId>:<dayPart>`).
+
+The texts are casual English. Every day one of them shows a German phrase, glossed, in the order the desk teaches them
+(H4): Ich heiße, Tschüss, Guten Morgen and Gute Nacht, Wie geht's, Ich komme aus, Danke and Bitte, Ich möchte, Ich
+verstehe nicht. A text can name a phrase (`echoPhrase`): if the player texted it before the text arrives, the pen pal
+sends `echoText` instead, which answers in that German. All four pen pals have their own run in their own voice, with
+the same German, and a photo of Sternheim on day 4. The explicit invitation to move is left to the moving chain (H8).
+
+**Why:** the pen pal is the reason to learn, so their texts are the hook and the echo is the reward, while keeping the
+German at the player's own pace. Not reviewed by Dean.
