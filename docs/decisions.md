@@ -5973,3 +5973,78 @@ the lines).
 written lines keep every sentence checked and the game offline. The numbers (12 turns, four tiles) are not reviewed by
 Dean.
 
+
+## D-495: Lexifera's tile maps stay the source; the 3D world is generated from them
+
+Dean asked (2026-12-06) whether Lexifera can move from its top-down tile world to true 3D on Lantern's terrain. The
+assessment is `games/lexifera/docs/true-3d-assessment.md`; the epic is `lexifera-true-3d-world`.
+
+- The tile map (`contract/tile-map.nyx`) stays the game's map and the unit of its rules: encounters, exits, gates,
+  pickups, needs, trainers, people's spots and routes, the save's tile and every test that walks by tile keep reading it.
+- The 3D form of an area (a terrain from its `heights`, pieces for cliffs, stairs, water and buildings, colliders for
+  what blocks) is generated from the map at bake time, so the shipped game reads only baked data, as the asset rule asks.
+- Throwing tiles away is not planned: it would mean rewriting the content contract, the 164 maps and their generators,
+  the memory vault's floor builder and most of the field logic.
+
+**Why:** the renderer already draws Lexifera in 3D; what is 2.5D is the camera, grid movement and tile-built scenery.
+Generating from tiles changes those without touching the content or the rules. Provisional, not reviewed by Dean.
+
+## D-496: True 3D is built in region 1 only, one step at a time
+
+- Region 1's 18 maps (`ahornbach`, `feldweg`, `lindenstadt`, `wiesenpfad`, `dunkelwald`, `steinburg` and their
+  interiors) move first; regions 2 to 12 stay on the tile view until Dean is happy with region 1, then follow region by
+  region.
+- Each area says which view it uses. Later regions may break meanwhile: a break is written on the card that moves that
+  region, and a later-region test that breaks is skipped with that card's key.
+- The steps are separable and come in this order: measure (V0), camera (V1), terrain from tiles (V2), free movement (V3),
+  people (V4), the world around an area (V5), art (V6).
+
+**Why:** Dean's direction (2026-12-06): during large design changes, get the start of the game right first, keep updates
+small and fast, and push changes out once he settles them. Order and slices provisional, not reviewed by Dean.
+
+## D-497: With free movement, the player's tile is the one under their feet
+
+When Lexifera's movement stops being one tile per step (V3):
+
+- The player's tile is the tile under their feet, and every arrival rule (exit, tall grass, pickup, field skill,
+  trainers) runs on entering a new tile, so `ExploreMode.Arrive` keeps its meaning.
+- Interaction picks the nearest person, sign, gate or well within reach in front of the player, falling back to the faced
+  tile.
+- What blocks (walls, closed gates, water without the skill, ledges, people) becomes colliders, rebuilt when a gate opens
+  or a skill is learnt.
+- The save keeps the tile and adds a position and facing; an older save stands the player at its tile's centre.
+
+**Why:** keeps every tile rule and the content's coordinates working unchanged. Provisional, not reviewed by Dean;
+whether free movement happens at all is his first open question.
+
+## D-498: Lexifera keeps one-metre tiles until region 1 shows what scale it needs
+
+The generated world stays at one metre a tile in V1 and V2. V0 shows Ahornbach at 1, 1.5 and 2 m a tile, and Dean picks;
+interiors keep an overhead camera whatever the outdoor camera is.
+
+**Why:** the maps were drawn at top-down RPG scale (one-tile lanes, houses three tiles wide), which is tight for a
+shoulder camera, but scaling changes walk times and feel, which only playing decides. Provisional, not reviewed by Dean.
+
+## D-499: Lexifera's walking tests steer to tiles
+
+When movement is free, `LexiferaRig` gains "walk to tile", which steers the player at a tile's centre until
+`Lexifera/Tile` says they are there, and the walking tests use it in place of one key press per tile. Tests that only
+read `Lexifera/Tile` don't change.
+
+**Why:** a timed key press no longer means one tile, and tests that depend on timing flake. Provisional, not reviewed by
+Dean.
+
+## D-500: Region 1's outdoor areas become one open world; interiors and caves stay behind doors
+
+Dean asked (2026-12-06) whether the 3D world can be open rather than stages you transition between, since a modern game
+would be. Slice V5 of `lexifera-true-3d-world`.
+
+- Region 1's six outdoor maps are placed in one world frame at bake time, each at the offset its exit pairs give, checked
+  for overlaps, with generated border ground filling the gaps between their rectangles.
+- The game builds a neighbouring area's scenery when the player nears it and clears it when they are far, spending a
+  budget a frame; the player's area is the map whose tiles they stand on, and arriving happens on crossing its edge.
+- Interiors, caves, battles and conversations stay separate scenes.
+- Later regions follow after region 1, region by region; their generators place maps in one frame from the start.
+
+**Why:** region 1's exit pairs already agree, so its maps can be joined without redrawing them, and tile logic, saves
+and Sonder keep working per map. Provisional, not reviewed by Dean.
