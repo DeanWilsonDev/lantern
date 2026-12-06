@@ -32,8 +32,9 @@ TileStep :: data {
 // screen is a mode pushed on top of it, so while a dialog, a battle or the collection is open the world stands still (the
 // engine only calls the top mode's update hooks) but is still drawn (every mode's OnRender is called, bottom up).
 //
-// - Holding a direction steps one tile at a time. A step onto a grass tile rolls that zone's encounter table; a step
-//   onto an exit moves to another area; a step onto something lying there picks it up.
+// - Holding a direction steps one tile at a time. A step onto a grass tile rolls that zone's encounter table (not in
+//   region 1, where only people you can see start anything); a step onto an exit moves to another area; a step onto
+//   something lying there picks it up.
 // - With running shoes, holding Shift runs. With a bike, B gets on or off it, and so does E while facing a ramp: riding
 //   is fastest, and only a rider gets up a ramp. Each step's length is set as it starts (LexiferaGame.StepSeconds).
 // - People walk their routes meanwhile (world/people.nyx). A trainer who hasn't been beaten and sees you along their
@@ -51,6 +52,11 @@ public:
     guide~ Guide;
 
     static STICK_THRESHOLD :: 0.5f;
+    // Free walking: how far the stick goes before it walks, how close to a refused tile's edge the player stops, and the
+    // tile ("x,z") last refused this push, so its word is said once.
+    static WALK_DEADZONE :: 0.2f;
+    static EDGE :: 0.45f;
+    refusedTile~ string = "";
 
     ExploreMode~: (owner~ LexiferaGame) {
         game = owner;
@@ -92,6 +98,10 @@ public:
 
     OnFixedUpdate~: (dt: f32) -> void {
         game.people.Advance(dt, game.map, game.walker.tileX, game.walker.tileZ, game.walker.fromX, game.walker.fromZ);
+        if game.FollowsHere() {
+            Walk(dt);
+            return;
+        }
         if game.walker.Advance(dt) {
             guard Arrive() return;
         }
@@ -152,7 +162,11 @@ public:
     }
 
     OnRender~: (alpha: f32, frameSeconds: f32) -> void {
-        game.camera.Turn(lantern:::input:::Axis(InputSettings:::CAMERA_TURN), frameSeconds);
+        game.camera.Turn(lantern:::input:::Axis(InputSettings:::CAMERA_TURN), lantern:::input:::Axis(InputSettings:::CAMERA_TILT), frameSeconds);
+        if lantern:::input:::IsHeld(InputSettings:::CAMERA_GRAB) {
+            drag := lantern:::input:::Vector(InputSettings:::CAMERA_DRAG);
+            game.camera.Drag(drag.x, -drag.y);
+        }
         centre := lantern:::world:::InterpolatedPosition(game.walker.root, alpha);
         game.camera.Place(centre, frameSeconds);
         game.atmosphere.Frame(centre, frameSeconds);
@@ -230,6 +244,58 @@ private:
 
     // The stick's direction as one grid step, the stronger axis winning. Up on the stick is away from the camera: north,
     // -z, overhead or before the follow camera is turned.
+    // Free movement in the follow view (D-508): the stick moves the player any way at any speed up to a step's, measured
+    // from where the camera looks. The tile rules still hold: the player crosses into a tile only when they could have
+    // stepped onto it, crossing is arriving (exits, pickups, trainers), and a refused crossing stops them at the edge with
+    // the same word a refused step gives, once for each push.
+    Walk~: (dt: f32) -> void {
+        stick := lantern:::input:::Vector(InputSettings:::MOVE);
+        strength := Math:::min(1.0f, Math:::sqrt(stick.x * stick.x + stick.y * stick.y));
+        if strength < WALK_DEADZONE {
+            refusedTile = "";
+            return;
+        }
+        direction := game.camera.WorldDirectionFor(stick.x, stick.y);
+        game.walker.TurnTowards(direction.x, direction.z);
+        game.walker.stepSeconds = game.StepSeconds(lantern:::input:::IsHeld(InputSettings:::RUN));
+        travel := strength * dt / game.walker.stepSeconds;
+        guard WalkAlong(direction.x * travel, 0.0f);
+        WalkAlong(0.0f, direction.z * travel);
+        game.UpdateRide();
+    }
+
+    // Moves along one axis, crossing into the next tile if its rules allow. False when crossing opened something (an
+    // area, a battle, a dialog), so nothing more moves this update.
+    WalkAlong~: (moveX: f32, moveZ: f32) -> bool {
+        guard moveX != 0.0f || moveZ != 0.0f return true;
+        toX := game.walker.freeX + moveX;
+        toZ := game.walker.freeZ + moveZ;
+        tileX := i32(Math:::floor(toX + 0.5f));
+        tileZ := i32(Math:::floor(toZ + 0.5f));
+        if tileX == game.walker.tileX && tileZ == game.walker.tileZ {
+            game.walker.MoveFreelyTo(toX, toZ);
+            return true;
+        }
+        if !game.IsWalkable(tileX, tileZ) {
+            edgeX := moveX == 0.0f ? toX : f32(game.walker.tileX) + (moveX > 0.0f ? EDGE : -EDGE);
+            edgeZ := moveZ == 0.0f ? toZ : f32(game.walker.tileZ) + (moveZ > 0.0f ? EDGE : -EDGE);
+            game.walker.MoveFreelyTo(edgeX, edgeZ);
+            key := `${tileX:d},${tileZ:d}`;
+            if refusedTile != key {
+                refusedTile = key;
+                TellBlocked(tileX, tileZ);
+            }
+            return true;
+        }
+        refusedTile = "";
+        game.walker.fromX = game.walker.tileX;
+        game.walker.fromZ = game.walker.tileZ;
+        game.walker.tileX = tileX;
+        game.walker.tileZ = tileZ;
+        game.walker.MoveFreelyTo(toX, toZ);
+        return Arrive();
+    }
+
     StickStep :: () -> TileStep {
         stick := lantern:::input:::Vector(InputSettings:::MOVE);
         guard Math:::abs(stick.x) >= STICK_THRESHOLD || Math:::abs(stick.y) >= STICK_THRESHOLD return {};
@@ -268,7 +334,7 @@ private:
             Show();
             return false;
         }
-        if tile.kind == TileKind:::Zone && RollEncounter(tile.zoneId) {
+        if tile.kind == TileKind:::Zone && game.RandomEncountersHere() && RollEncounter(tile.zoneId) {
             return false;
         }
         return !CheckTrainers();

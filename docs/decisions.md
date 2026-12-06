@@ -6072,9 +6072,10 @@ their tables until they move.
 Slice V1 of `lexifera-true-3d-world`, before free movement exists:
 
 - `FollowCamera` has two views. **Overhead** is the old fixed view looking north, kept for interiors and for every area
-  not yet moved. **Follow** sits 6 m behind and 3.2 m above the player's feet, looks at a point 1.1 m up, with a 55° lens,
-  and turns with Q and R or the right stick at 2.2 radians a second. Changing view (a door) eases over a half-life of
-  0.18 s.
+  not yet moved. **Follow** orbits 6.4 m from a point 1.1 m above the player's feet, with a 55° lens. It turns with Q and
+  R or the right stick at 2.2 radians a second, tilts with the right stick between about 5° and 70° (starting at 19°), and
+  both turns and tilts while the mouse is dragged with the right button held (0.006 radians a pixel), because Dean asked to rotate
+  it round the character. Changing view (a door) eases over a half-life of 0.18 s.
 - The follow view starts each game looking north and keeps its turn across areas. Grid steps are read from where it
   looks: the stick is turned by the camera's yaw and the stronger axis wins, so at the start up is still north and the
   walking tests don't change.
@@ -6104,6 +6105,149 @@ Story C3 of the conversation design (D-486), region 1 first. Both conversation r
 
 **Why:** the first playable step towards the mockup, small enough to judge in play. Not reviewed by Dean.
 
+
+## D-505: Region 1's ground is one terrain baked from the authored map, and the follow view's world is twice the figures' size
+
+**Context:** Dean (2026-12-06): "the world still needs to be recreated with a terrain", before any frame-rate work in
+Dunkelwald; the terrain must be the same every time ("we don't want" procedural); and of the scales tried, "2 is the right
+answer".
+
+**Decision:**
+- In the follow view (region 1 outdoors) the ground is one smooth terrain per area, baked from the map's heights when the
+  area loads (`world/ground-terrain.nyx`): two cells a tile, each tile's middle at the height the walker stands on, shared
+  sides and corners at the highest neighbour, vertex colours mixed from the tiles' ground colours and tinted towards rock
+  where the ground drops more than half a metre. The tile slabs, earth columns, ramps and corner pieces are not built
+  there. Everything else stands where it did. Meshes are kept per area for the session.
+- The engine gains `lantern:::meshes:::BeginTerrain`, `SetTerrainVertex` and `FinishTerrain` (`TerrainDraft`): a
+  rectangular terrain with a colour per vertex, one mesh per 32 by 32 cells so the renderer culls by chunk.
+- Nothing is generated at random: the authored map is the only source, so the same map gives the same ground.
+- The follow view draws the player and people at half size (`LexiferaGame.WORLD_SCALE` 2): one map square reads as two
+  metres. Steps keep their timing for now, so the player covers ground twice as fast for their size until free movement
+  (V3) sets real walking speeds. `LEXIFERA_PREVIEW_WORLD_SCALE` still overrides
+  it for comparing. Houses and doors now look big next to the player; they are adjusted in the next slice.
+
+**Why:** the quickest way to put real ground under region 1 for Dean to steer, with rules, tests and content untouched.
+Hand-designed hills and valleys come later, as does free movement (V3).
+
+## D-506: In the follow view houses are drawn 0.6 times as tall
+
+**Context:** at world scale 2 (D-505) the doors stood twice the player's height; Dean: "the houses will need adjusting a
+little".
+
+**Decision:** `AreaScene.buildingHeightScale`, set to `LexiferaGame.BUILDING_HEIGHT_SCALE` (0.6) in the follow view,
+scales storey heights, doors and windows (the roof by 0.8). Footprints stay on their tiles, so exits and rules are
+untouched. The tile view keeps 1.
+
+**Why:** a door a little taller than the half-size player, with the least change. Street lamps and other tall pieces are
+left for a later pass.
+
+## D-508: In region 1's follow view the player walks freely, and the tiles keep their rules
+
+**Context:** Dean (D-501): true 3D means "turnable camera with free movement". V3 on the board.
+
+**Decision (first slice, provisional):**
+- In the follow view the stick moves the player in any direction, from where the camera looks
+  (`FollowCamera.WorldDirectionFor`), at up to one tile per step time (walking 0.2 s, running 0.12 s, riding 0.075 s),
+  scaled by how far the stick is pushed. Keys give full speed. `GridWalker` keeps the player's position in tiles
+  (`freeX`, `freeZ`), and the tile they stand on is the nearest one.
+- The tile rules still decide everything. The player crosses into a tile only when a step onto it would have been
+  allowed (`IsWalkable`: walls, gates, people, heights, skills). Crossing counts as arriving (exits, pickups, trainers).
+  A refused crossing stops the player 0.45 of a tile from the tile's middle, gives the refused step's word once per
+  push, and lets them slide along the other axis.
+- Height comes from the middles of the four tiles round the player, blended. A tile they couldn't step to counts as their
+  own height, so they are never lifted up a cliff they're standing beside.
+- What's "ahead" for E is still the nearest of the four directions they face.
+- The test rig's `StepOnce` holds its key until the tile changes (6 to 16 frames), so walking tests read the same on the
+  grid and off it. `running-shoes-and-the-bike-speed-up-the-walk` now expects the distances free walking covers.
+- Not yet: real collision with pieces (V3b, on the colliders the terrain work bakes), diagonal-only gaps between
+  blocked tiles, and people walking freely (V4).
+
+**Why:** the smallest change that lets Dean walk freely in region 1 while every rule, piece of content and save still works
+by tile (D-497, D-499).
+
+## D-507: Region 1 has no random encounters (provisional)
+
+Dean (2026-12-06): no random encounters; the player talks to people they can see in the world (the follow camera and
+free movement are coming, D-501..D-503). Region 1 goes first, as with every large design change.
+
+- A step into a grass zone in region 1 (Ahornbach, Feldweg, Lindenstadt, Wiesenpfad, Dunkelwald, Steinburg and their
+  interiors) no longer rolls the zone's table: `LexiferaGame.RandomEncountersHere` is false when `Pack.RegionOf` is 0.
+- The zone data stays, so the map generators, the grass's look and regions 2 to 12 are unchanged; packs without regions
+  (the example pack) keep their grass too. The zones go once every region has moved.
+- What region 1 loses: wild Leerstellen to overcome and their experience. Words still come from visible people
+  (trainers' first wins, lessons, minigames) and bags. People who start conversations in region 1 are the
+  conversation slices' work (C3, C5), not this one.
+- Jonas on Field Lane and the Leerstellen introduction no longer send the player into the tall grass
+  (`german_no_monster_talk.py` in the collector tools carries the new lines).
+- Provisional, not reviewed by Dean: dropping the tables' Leerstellen in region 1 for now rather than placing them as
+  people (card retire-random-grass-encounters-in-region-1, q1).
+
+## D-512: Phrases as content and the phrasebook, collected when said (provisional)
+
+Story C4 of the conversation design (D-486), region 1 first:
+
+- `Phrase` is a content type (`contract/phrase.nyx`; the German pack keeps them in `phrases/`): its German and English,
+  with `{word}` for a gap, the situations it fits (greet, introduce, ask-how, ask-where, ask-back, like, thank, repair,
+  farewell, ...) and the lexicon words in it. Ten for region 1: Hallo, Tschüss, Danke, Wie bitte?, Wie geht's?, Mir
+  geht's gut, Woher kommst du?, Ich komme aus ..., Ich esse gern ... and Und du?. The content check refuses a phrase
+  without German, English or a situation, a `{word}` gap in only one language, or a word the lexicon doesn't have.
+- A topic move names the phrase it says (`phrase`). Saying it in a talk, and asking "Wie bitte?" in either conversation
+  rule set, puts the phrase in the player's phrasebook (`Progress.collectedPhrases`, with the talk it came from) when the
+  talk ends, won or lost: the player used it.
+- The save keeps the phrasebook (`collectedPhrases`, format 14); an older save loads with an empty one.
+- The field guide has a Phrases tab, last after People (`modes/phrasebook-mode.nyx`, on the notes' screen): the phrases said,
+  grouped by when they are said in a conversation's order from hello to goodbye, each with its English, its words and
+  the talk it came from. A gap shows as `___`.
+- The phrasebook doesn't yet change what the player may say: moves are still offered by the topic. Phrases taught by
+  people come with C5.
+
+**Why:** phrases need to exist and be kept before the screen and the quests can use them; collecting on use matches
+"understood in a conversation and then used" in the design. Not reviewed by Dean.
+
+## D-510: Maplebrook's phrase quests are taught conversations, and the gate asks for all of them (provisional)
+
+Story C5 of the conversation design (D-490), region 1 first, slice C5a:
+
+- A conversation can be **taught** (`taught` in its parameters, `rules/conversation.nyx`): every answer is shown with its
+  English and no Leerstelle is asked, so it can't be lost. Won, it collects the lexicon words in `teaches` and the
+  phrases in `teachesPhrases` (source `conversation:<id>`), as well as the phrases the player said. A conversation line
+  may name its phrase (`phrase`), and saying it puts the phrase in the phrasebook, in any conversation.
+- Five of Maplebrook's people each teach about four phrases this way, as a quest: a few pages of lesson in English, then
+  the taught talk. Mum: Hallo, Tschüss, Guten Morgen, Gute Nacht. Mrs Linden: Ich heiße ..., Wie heißt du?, Ja, Nein,
+  before her talk about the Schatten. Mrs Summer: Wie geht's?, Gut, danke!, Und dir?, Mir geht's gut. Mr Maple: Wo ist
+  ...?, Hier!, Da, links, Da, rechts. Mia: Wie bitte?, Ich verstehe nicht, Noch einmal, bitte, Bitte. Each is a
+  character with the taught talk as its `challengeId`, the lesson as `dialogId` and what they said before as
+  `afterDialogId`, so a won quest leaves them saying their old lines. Sixteen new phrases; 26 in all.
+- The village gate asks for every quest (`won:ahornbach-phrases-<person>`) and the Schatten talk, and the locked gate
+  names the quests still to do. Mr Maple's greetings, the gate's challenge, become a conversation with nothing glossed
+  built only from the chapter's phrases (slice C5c). The baker's quest comes with the bigger map (C5b).
+- Someone waiting with a conversation doesn't count as a trainer for the music's alert layer.
+- Field Lane's talks with Lena use what Maplebrook taught: every player line in her conversation names its phrase, she
+  asks "Wie geht's?" and the player answers "Gut, danke! Und dir?", and agreeing or disagreeing in the origin topic says
+  the Ja and Nein phrases. So the phrasebook fills from talks out in the world too.
+- The German lives in the generator (project files, `collector/tools/german_maplebrook_phrases.py`), run after the
+  other Maplebrook passes. All writing is placeholder.
+
+**Why:** the design's six small quests, built from what exists (dialogs, challenges, flags, the gate's requirement)
+without a quest system; a taught talk can't be lost, so the first town teaches without testing. Not reviewed by Dean.
+
+## D-511: Maplebrook grows south by half, with a bakery, a square and a train halt (provisional)
+
+Story C5 of the conversation design (D-490), slice C5b, region 1 only:
+
+- Maplebrook's map grows from 20 rows to 30, and only to the south, so nothing that was there moves and the exit north to
+  Field Lane stays where it was. The new part has a bakery on the west side, a small square with a fountain and lamps, a
+  bench, and a train halt: a platform along a fence that stands in for the tracks, with a sign. Placeholder art.
+- Mr Becker the baker, who baked in the German land for twenty years, stands in front of his bakery. His phrase quest
+  teaches ordering: Ich möchte ..., Bitte, Danke, and the words Brot and Brötchen. Mia no longer teaches Bitte. The gate
+  asks for his quest too, which makes six quests and 26 phrases.
+- The bike-ramp prize that sat in the old southern tree line lost its hiding place, so the ramp and ledge are gone and
+  its pickup lies by the halt.
+- The rows come from the same generator pass as D-506 (`german_maplebrook_phrases.py`), added below row 18.
+
+**Why:** the design's "about half as big again", done without moving anything that tests, exits or the open-world frame
+(D-500) depend on. The true-3D terrain bakes from the map's heights, so the new rows are flat ground. Not reviewed by
+Dean.
 
 ## D-509: Sonder moves to Nox as an engine system, with a background job (provisional)
 
