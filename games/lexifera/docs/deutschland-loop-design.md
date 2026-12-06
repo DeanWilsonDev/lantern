@@ -48,7 +48,7 @@ a certificate.
 2. **Everything the player learns is one kind of thing to remember.** Words, phrases and grammar points are all
    **memory cards** with one schedule on real days (D-550).
 3. **The world speaks your due German.** When a person picks what to say, they prefer words and phrases the player is
-   due to review, and the next unit's words for the Leerstelle (D-551). A conversation is a review.
+   due to review, and the next class's words for the Leerstelle (D-551). A conversation is a review.
 4. **Nothing is gated by grinding.** Skipping class, homework or reviews makes life harder (more unknown words, a
    cooler teacher, a worse test) and never locks the story.
 5. **Real days never block play.** Memory is scheduled on real days, but nothing waits for one: classes always teach,
@@ -164,7 +164,7 @@ story doc already gives them:
 | Words | The player's words (source `class:<unit>`), the tiles of topic talks, the reply bar's gaps |
 | Grammar points | The move check's question kinds open in order (the introductions schedule): once the class has taught the accusative, conversations ask the player to choose the article in their own line |
 | The unit's topic | People in the city start talking about it: each unit opens topics (herkunft, essen, wohnen, ...) that city people bring up (D-494) |
-| The next unit's words | The Leerstellen people use: the unknown word in a sentence is preferably one the next class teaches, so the player meets it in the world first and class confirms it (D-551) |
+| The next class's words | The Leerstellen people use: the unknown word in a sentence is preferably one the next class teaches, so the player meets it in the world first and class confirms it (D-551) |
 | Homework tasks | Conversation goals with the city's people |
 
 The desk keeps its home role too: **self-study** at the desk teaches extra units outside class (the class notes of a
@@ -190,7 +190,9 @@ one sitting, and only then do reviews start. Five correct answers in ten minutes
   right answer in Practice or Use. Its first review is **the next real day**.
 - **Learning → review.** Passing that first review starts the ladder: 1, 3, 7, 14, 30, then 60 and 120 days. A pass
   moves it up a step; a miss drops it one step and it is due again tomorrow.
-- **Known.** A card past the 30-day step counts as known (the collection's "mastered"). Landings still count, as today,
+- **Mastered.** A card past the 30-day step counts as mastered (the collection's "mastered"). This is not what makes
+  a word followable in a sentence: any **collected** card (taught, even in this sitting) counts as known for that, as
+  the conversation rules already do. Landings still count, as today,
   for the collection and topic ranks; they no longer decide the schedule.
 - **A review is any use on or after the due day**: the Review app, the class warm-up, the Friday test, or using the
   card right in a conversation, a reply or homework. Only the first review of a card on a day counts, so cramming adds
@@ -238,7 +240,8 @@ Dean's test: **"This week you remembered 87% of what came back."**
 Conversations in the city use the topic-talk engine (D-494) and the conversation rules (D-491), with German taking
 over the mechanic. When a person picks a line from the ones that fit the move and topic:
 
-1. **It must be followable.** Every word but N is known to the player (N from the speaker kind, below).
+1. **It must be followable.** Every word but N is collected by the player, at any step (N from the speaker kind,
+   below).
 2. **Among those, prefer due cards.** A line using a word or phrase the player is due to review is chosen first, and
    understanding it (or using it in the player's own line) is that card's review.
 3. **The Leerstelle is preferably the next class's word**, then the current unit's topic, then any word of the topic
@@ -262,8 +265,9 @@ Sternheim has to work from zero.
 - **Glosses fade per card, not per region.** The English under a German line shows while any of its words is still
   learning, and goes once all its cards are past the 3-day step. A known sentence is German only.
 - **English is a fallback, never a wall.** Many people in Sternheim speak some English. Answering in English always
-  works and costs nothing, but it fills less social, raises no card and brings people less close. In class the
-  immersion school removes it.
+  works and costs nothing, but it fills less social, raises no card and brings people less close. The one exception
+  is the Sprachhaus's own classes from unit 2 (its teacher and classmates in class talks), where English isn't
+  offered; outside class its classmates still only speak German, and repair phrases are the way through.
 - **The repair phrases** (Wie bitte?, Noch einmal, bitte, Langsamer, bitte) come in unit 1, so the player has them
   from day one.
 - **The question kinds ramp with the units**: meanings (four English choices) in unit 1, which German word fits from
