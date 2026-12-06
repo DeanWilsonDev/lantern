@@ -6750,3 +6750,9 @@ character ids stay, so flags, the moving chain's hooks and the maps are untouche
 **Why:** the talk mechanics (lines, Fassung, working a word out, asking again) are learnt at home with nothing at stake,
 in English, and German arrives in them through two people, as Dean asked. Hand-written asks keep it offline and
 authored, with no word list for English. Not reviewed by Dean.
+
+As built for the Field Lane (H9b): Lena, Lisa, Felix, Anja, Benno, Carla and Max have English `conversation` talks in
+place of their German topic talks (D-513), keeping their challenge ids, coins and Fassung (3, one "Sorry?"). Lena, Max,
+Benno and Carla each have a local word or more to work out (Lena three, so a talk with her can still be lost for D-514).
+Their lead-in and after lines are English. The German topics (tiere, picknick, zuhause, herkunft, essen) stay in the
+pack for the desk and Deutschland.
