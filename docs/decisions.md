@@ -6144,6 +6144,9 @@ Story C5 of the conversation design (D-490), region 1 first, slice C5a:
   names the quests still to do. Mr Maple's greetings, the gate's challenge, become a conversation with nothing glossed
   built only from the chapter's phrases (slice C5c). The baker's quest comes with the bigger map (C5b).
 - Someone waiting with a conversation doesn't count as a trainer for the music's alert layer.
+- Field Lane's talks with Lena use what Maplebrook taught: every player line in her conversation names its phrase, she
+  asks "Wie geht's?" and the player answers "Gut, danke! Und dir?", and agreeing or disagreeing in the origin topic says
+  the Ja and Nein phrases. So the phrasebook fills from talks out in the world too.
 - The German lives in the generator (project files, `collector/tools/german_maplebrook_phrases.py`), run after the
   other Maplebrook passes. All writing is placeholder.
 
