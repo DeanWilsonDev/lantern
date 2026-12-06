@@ -257,7 +257,7 @@ are fixed only once Dean is happy with region 1; then the changes are pushed out
 | C3 | The conversation screen (Chaos): speech bubbles, the gap, line cards, the two bars; screenshots. Built 2026-12-06 (D-504): bubble and talk panel; the "You said" card waits for C4 | M | After C2 |
 | C4 | Phrases: the content type, the phrasebook (save format, next free version), its field guide page, repair phrases | M | After Dean's answers on C4. Content type and phrasebook built 2026-12-06 (D-512): ten region 1 phrases, collected when said in a talk, save format 14, and a Phrases tab in the field guide |
 | C5 | Maplebrook grows: the map, six phrase quests, taught conversations, the gate | M | After Dean's answers on C5 |
-| C6 | Region 1's trainers become conversations (written scripts per situation, a conversion script for the challenges) | L | After C2 to C5 |
+| C6 | Region 1's trainers become conversations (written scripts per situation, a conversion script for the challenges) | L | After C2 to C5. Field Lane built 2026-12-06 (D-513): all seven people start topic talks on hand-written topics when you walk up to them |
 | C7 | Sonder: conversations as interaction events, the awkward moment on a loss, patience for repair, tiers decide situations | M | After C2 |
 | C8 | Shadow milestones as inner conversations | M | After C6 and PR #407 |
 | C9 | Wild encounters and the Leerstellen page | S | After Dean's answer on C9 |
