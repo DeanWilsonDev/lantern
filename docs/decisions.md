@@ -6466,3 +6466,21 @@ lead-in lines, endings that still say "battle" and the music come in the next sl
 
 **Addendum (C14 slice 2):** an in-world talk keeps the area's music (no battle layers), and a conversation's end says
 "Good talk!" or "The talk is over." with how it went, and "walk on" instead of "back to the map".
+
+## D-525: The field guide's tabs are two fixed rows: sections, then the shown section's pages
+
+**Context:** since the pause list grouped the guide into sections, the section shown opened out inline into its own
+pages, so the tab bar changed as you flipped: in the Journal it read Team Bag Journal Leerstellen Words Phrases Notes
+World You Settings, in the World Team Bag Journal World Map People You Settings. Dean found tabs that appear and vanish
+confusing.
+
+**Decision:** the first row is always the six sections (Team, Bag, Journal, World, You, Settings), the one shown picked and
+wearing the drawing its pause line wears. A second, smaller row under it holds the pages of the section shown (Journal:
+Leerstellen or Monsters, Words, Phrases, Notes; World: Map, People; You: Player, Wardrobe), the page shown picked. It keeps
+its 30 point height when a section has one page, so nothing under it moves as you flip. Q and E (L1 and R1) still step one
+page at a time and cross into the next section, wrapping round at the ends: every page stays one key away, and no new
+key is needed (Left and Right, A and D and the triggers already belong to the pages). The map's drawing shrinks from
+896x504 to 840x472 to give the row its room at 720 high.
+
+**Why:** the simplest layout where the bar never changes shape. Q and E moving by section with another key pair for
+pages was the other option; it would need keys the pages already use. Not reviewed by Dean.
