@@ -6125,3 +6125,22 @@ Story C4 of the conversation design (D-486), region 1 first:
 
 **Why:** phrases need to exist and be kept before the screen and the quests can use them; collecting on use matches
 "understood in a conversation and then used" in the design. Not reviewed by Dean.
+
+## D-513: The people on the Field Lane talk instead of battling (provisional)
+
+Story C6 of the conversation design (D-486), region 1 only. With grass encounters gone from region 1, a conversation
+starts by walking up to someone you can see:
+
+- Lena, Felix, Anja, Benno, Carla and Max on the Field Lane run the `topic-talk` rule set (D-494) instead of a monster
+  battle. They no longer spot the player from a distance (no `sightRange`); the player walks up and talks to them. What
+  they say before and after is rewritten for talking, not fighting.
+- Three new hand-written topics carry their words: `tiere` (a dog that jumps, cats that sleep, a horse that is too big),
+  `picknick` (a warm day, the river, apples and cheese) and `zuhause` (a house by the hill, a green tree, a clean little
+  house), beside Lena's `herkunft` and `essen`. Each person brings one or two.
+- Each talk names its own distractors for the words it may ask about, so the wrong meanings are plain words of the
+  same kind ("the pear", "the bread") rather than whatever the lexicon has.
+- Winning still pays the old reward as coins, for now (the question on C6 stays open).
+- Lisa stays a monster battle until her six battle tests move to a later region's trainer (C6b).
+
+**Why:** region 1 needs a way into conversations now that nothing jumps out of the grass, and the Field Lane's people
+are the first the player meets after Maplebrook. Not reviewed by Dean.
