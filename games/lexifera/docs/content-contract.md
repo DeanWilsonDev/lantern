@@ -92,6 +92,8 @@ Defaults are in brackets. A field left out takes its default.
 | `partySize` | whole number [6] | How many travel with the player; 1 for a self pack, whose team screen then has no inn storage, lead or swap. |
 | `healthName` | text ["HP"] | What health is called on cards, in battle and on the team page ("Fassung"). |
 | `loseLine` | text [""] | What losing a battle says; a standard line when empty. |
+| `selfShown` | flag [false] | Whether the player meets the self (D-526). Off, the self still plays, but each text in `selfHiddenWording` is read as its hidden line, so nothing the player reads mentions it. |
+| `selfHiddenWording` | list of `shown`, `hidden` [] | Whole texts (dialog and introduction lines, descriptions, gate lines, conversation answers, milestone set-off lines) read as `hidden` while `selfShown` is off; an empty `hidden` drops the line. |
 | `startingLevel` | whole number [5] | The level of a definition collected without one. |
 | `startingCoins` | whole number [0] | A new game's coins. |
 | `startingItems` | list of `itemId`, `count` | A new game's bag. |

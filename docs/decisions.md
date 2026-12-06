@@ -6377,72 +6377,139 @@ they faced once the player leaves. Debug values `Lexifera/Whereabouts` and `Lexi
 **Why:** the cheapest change that makes the people feel alive in 3D. Walking off the tile grid, Sonder destinations
 and avoidance between people come in later V4 slices.
 
-## D-520: Lexifera starts as a slow daily routine in the home town (provisional)
+## D-520: Lexifera starts with a slow daily routine in one open home hub
 
-**Context:** Dean (2026-12-06) wants Maplebrook slow: the player lives an ordinary English life there for a while before
-moving to the German land even comes up, and the world may be cut down to the home town and its surroundings plus the
-big German city and its surroundings. For now, the home town only.
+**Context:** Dean (2026-12-06) wants the start slow: the player lives an ordinary English life at home for a while
+before moving to the German land comes up. His answers to the first draft: the game has two hubs, home and Deutschland;
+all of region 1 becomes one open-world home hub moved around freely (no separate errand area); no road is closed; the
+player leaves by train and later lives mostly in Deutschland, coming back now and then to check in on people.
 
-**Decision:** the start of the game is a home-town routine in Maplebrook and a new English area to its west (working
-name Willow End). The village gate stays shut ("the road north is closed"); the player leaves by train from the halt.
-Field Lane to Steinburg, regions 2 to 12 and the pen pals' later letters are parked, not deleted. Plan:
-`games/lexifera/docs/home-town-routine-design.md`; board epic `lexifera-home-town-daily-routine` (stories H0 to H10).
+**Decision:** region 1 (Maplebrook, Field Lane, Lindentown, Meadow Path, Darkwood, Steinburg and their interiors) is the
+home hub: all English, open from day 1 (the village gate's requirement goes), each area with a use in the routine
+(home, café and square; shops and fun in Lindentown; walks; the station). Joining the outdoor maps without loading stops
+is the true-3D plan's V5 (D-500). The train is the only way to Deutschland. Plan:
+`games/lexifera/docs/home-town-routine-design.md`; board epic `lexifera-home-town-daily-routine`.
 
-**Why:** Dean's direction; parking keeps everything built so far for when the surroundings and the city are planned.
-The train and the closed road are the recommended answers to open questions, not reviewed by Dean.
+**Why:** Dean's direction. The hub introduces every system the game keeps using in Deutschland.
 
-## D-521: The pen pal teaches the first German, one phrase a day (provisional)
+## D-521: The pen pal texts on a phone; the day's German comes from studying in your room
 
-**Context:** Dean (2026-12-06): the pen pal is the main source of early German, not random people in town.
+**Context:** Dean (2026-12-06): the pen pal is the main source of early German, and texts like a modern pen pal, so the
+game needs a phone and its mechanic. The day's new German should come from studying in your room, as part of the
+routine, invoked by wanting to talk to the pen pal more in German.
 
-**Decision:** the pen-pal agency moves into the world (its letter is on the doormat on day 1, the same choice as
-D-439). Each pen pal gets a run of about eight **home letters** before their existing twelve: mostly English, one new
-phrase and two or three words each, glossed the first time, reusing what came before, and home letter N of every pen
-pal teaching the same German. The player writes back at the desk in their bedroom by choosing lines from the phrases
-they own (no free typing); writing a phrase collects it as saying one does (D-512). The next letter answers the reply
-and the day's errand, and the errand chooses which of a few words it teaches. Mum knows no German.
+**Decision:** the player has a phone, opened with a key over the world, with notifications and apps: Messages and the
+Sternheim Pen-Pal Agency's app (which replaces the agency's start screen: the same choice as D-439) first; more later.
+The pen pal sends **home texts** a few times a day at set parts of the day, mostly in English, each with a hook the
+player wants to answer in German, and mirrors back the German the player has used. The new German comes from
+**studying at the bedroom desk**: one session takes a part of the day and teaches one phrase and two or three words,
+picked to answer what the pen pal last wrote. The player replies by choosing lines from phrases they own with gaps
+filled from owned words (no free typing); writing a phrase collects it as saying one does (D-512). Mum knows no German.
 
-**Why:** Dean's direction; one phrase a day keeps it slow, and tying the letters to the day makes the routine teach.
-The numbers and the reply builder are recommendations, not reviewed by Dean.
+**Why:** Dean's direction. The amounts per session and the reply bar are recommendations, not reviewed by Dean.
 
-## D-522: A day is four parts on Sonder's clock, moved by what the player does (provisional)
+## D-522: Time is something to spend: four parts a day on Sonder's clock; work is a café shift
 
-**Decision:** the routine runs on Sonder's existing clock (morning, afternoon, evening, night; Monday to Sunday). On a
-weekday the morning is a shift at the village post office (sorting post, an English shape of the sort minigame; the pen
-pal's letter turns up in it; pay goes to savings), the afternoon is the delivery round with errands in the area west,
-the evening is free (the desk, people, Mum) and going to bed ends the day and saves. Weekends are free. Time moves only
-when a part's activity ends; walking and talking take none. Missing work only loses the pay. The player's bedroom is a
-second interior upstairs in the house (bed, desk, shelf, pinboard). Evening and night use the night look.
+**Context:** Dean (2026-12-06) liked the day as the unit, and wants it to open up so the player chooses how to spend
+their time, like something to consume.
 
-**Why:** Dean asked for routine mechanics on the scheduler; the clock, `PassTime` and sleeping until morning exist.
-The post office (over the bakery) and the weekly shape are recommendations, not reviewed by Dean.
+**Decision:** the routine runs on Sonder's clock (morning, afternoon, evening, night; Monday to Sunday). Each part of
+the day is time the player spends: an activity takes one (a shift, studying, a meal out, a film, going out), sleep
+moves to the next morning, and walking, talking and texting take none. The first days steer (work in the morning, the
+pen pal's texts pulling the player to the desk); later days leave more parts free to choose. A finer clock (hours on a
+day planner in the phone) can replace the four parts later without changing what activities cost. The job is a morning
+shift at the café on Maplebrook's square, a short English task, on working days (Monday to Friday to begin with);
+missing one loses its pay. The bedroom is a second interior upstairs (bed, desk, pinboard, shelf). A HUD line names the
+time, and evening and night have their own looks.
 
-## D-523: Stats come back as three routine stats (provisional)
+**Why:** Dean asked for routine mechanics on the scheduler, for work to be some kind of task (a café or similar, not
+important yet), and for time to be something to spend. The steering and the later planner are recommendations.
 
-**Context:** Dean (2026-12-06): the routine is where stats can possibly come back. Levels, experience and the four
-battle stats were left in place (C10 open).
+## D-523: The routine's stats are needs: sleep, hunger, fun and social
 
-**Decision:** three routine stats, each a German word with five ranks, shown on the You page: Verständnis (reading,
-studying), Ausdruck (writing replies, saying phrases) and Mut (talking to people, trying German out loud). Ranks open
-extras and make things easier (Mut makes Fassung bigger), never the way forward. Fassung stays the conversation meter;
-levels and experience stay as they are, parked.
+**Context:** Dean (2026-12-06): stats should be needs like sleep, hunger and fun, which give a reason to be social and
+keep a routine; balancing work and school adds to this later.
 
-**Why:** gives the routine something to grow without making the move a grind. A recommendation, not reviewed by Dean.
+**Decision:** four needs shown as small meters on the HUD: sleep (filled by sleeping), hunger (meals), fun (the cinema
+or arcade, walks, games, photos) and social (talks, going out, a little from texting). Each runs down with the parts of
+the day and has one mild effect at empty, never a game over, and nothing in the move needs a need full. Levels,
+experience and the battle stats stay parked. Shifts pay coins; meals, fun and the ticket cost them.
 
-## D-524: From the idea of moving to the train, with a villager phase in between (provisional)
+**Why:** Dean's direction. Which needs, their rates and effects are recommendations to tune by playing.
 
-**Context:** Dean (2026-12-06): after a couple of days the idea of moving opens, leading to signing up at a school, a
-letter of acceptance after a while and the train to the city. On villagers: once the player has decided to move and
-before the acceptance, talks with people in town can turn to German, starting in plain English, which introduces the
-conversation mechanics and builds the relationships before leaving.
+## D-524: From the idea of moving to the train; most talks at home are English, one or two people show German
 
-**Decision:** home letter 4 (day 5 at the earliest) brings the idea; the player tells Mum at dinner ("Not yet" is
-allowed and asked again later), which puts a Moving checklist on the bedroom pinboard and in the journal. From then on
-villagers can bring up the move: the talk starts as an English conversation on the conversation screen, then the
-villager tries their German as a taught conversation (D-510). Maplebrook's existing taught talks become these
-(Mrs Summer, Mr Becker, Mia, Mr Maple, Mrs Penny, Mrs Signal); only Mrs Signal's ticket is needed to leave. The schools'
-letters move from the start of a new game to the morning after the decision; applying is a form at the desk posted at
-the post office, then a three-day wait, the acceptance letter (a keepsake), the ticket, the goodbyes and the train. The
-slice ends with a card on the train; the city is the next plan.
+**Context:** Dean (2026-12-06): after a couple of days the idea of moving opens, leading to signing up at a school and a
+letter of acceptance; then the train, allowed only with the acceptance letter. Regular conversations at home are in
+English with most people and teach the conversation mechanics; one or two people know some German and show how German
+fits into that mechanic, since German takes it over in Deutschland. There is no separate "villager phase".
 
-**Why:** Dean's direction; the timings and the end card are recommendations, not reviewed by Dean.
+**Decision:** conversations with people at home are English talks on the conversation screen (D-510), and they teach how
+talking works and build the relationships the player may come back to. Two people know some German and offer a few words
+and phrases inside a talk (recommended: Mrs Summer, who lived in Germany, and Mia, who is learning it at school); the
+talks that are taught in German today mostly become English. The pen pal brings up the idea of moving on day 4 or 5;
+the player tells Mum at dinner ("Not yet" allowed, asked again later), which puts a Moving checklist on the pinboard.
+The schools' brochures move from a new game's start to the day after the decision; applying, a three-day wait, the
+acceptance letter (a keepsake), then the ticket office sells a ticket only to someone holding it; goodbyes; the train,
+and an end card for now.
+
+**Why:** Dean's direction; who the German speakers are, the timings and the end card are recommendations, not reviewed
+by Dean.
+
+## D-519: Conversations happen out in the world, with the camera on the other person's face (provisional)
+
+**Context:** Dean (2026-12-06): conversations no longer need a change of scene. Zoom in on whoever you are talking to,
+so you look at them, and have the dialog options pop up while you talk. Region 1 first. Conversations (C2, C3, C6)
+still cut to the battle arena, with both health cards, even though the person is standing right there.
+
+**Decision:** a conversation with someone standing in the area plays where they stand. Talking to anyone (E, or a person
+who sees you) turns the two to face each other and eases the camera in over the player's right shoulder onto their face
+(`FollowCamera.FrameTalk`, in either view, half-life 0.22 s, a 40 degree lens); the camera can't be turned meanwhile and
+eases back out when the explore mode is on top again (`EndTalk`). The battle mode builds no arena for such a talk
+(`BattleMode.inWorld`): the speech bubble sits at the top over the person's head, the opponent's card is left out, the
+player's Fassung card and the talk panel stay at the bottom. The conversation rules are untouched. A conversation with
+nobody here to have it with still goes to the arena. Showcase `chat:<areaId>:x:z:<challengeId>[:picks]`, debug value
+`Lexifera/TalkCamera`. Test: `a-conversation-happens-where-the-other-person-stands`.
+
+**Why:** the smallest change that gives the in-world talk Dean asked for, reusing the conversation screen as it is. The
+lead-in lines, endings that still say "battle" and the music come in the next slice.
+
+**Addendum (C14 slice 2):** an in-world talk keeps the area's music (no battle layers), and a conversation's end says
+"Good talk!" or "The talk is over." with how it went, and "walk on" instead of "back to the map".
+
+## D-525: The field guide's tabs are two fixed rows: sections, then the shown section's pages
+
+**Context:** since the pause list grouped the guide into sections, the section shown opened out inline into its own
+pages, so the tab bar changed as you flipped: in the Journal it read Team Bag Journal Leerstellen Words Phrases Notes
+World You Settings, in the World Team Bag Journal World Map People You Settings. Dean found tabs that appear and vanish
+confusing.
+
+**Decision:** the first row is always the six sections (Team, Bag, Journal, World, You, Settings), the one shown picked and
+wearing the drawing its pause line wears. A second, smaller row under it holds the pages of the section shown (Journal:
+Leerstellen or Monsters, Words, Phrases, Notes; World: Map, People; You: Player, Wardrobe), the page shown picked. It keeps
+its 30 point height when a section has one page, so nothing under it moves as you flip. Q and E (L1 and R1) still step one
+page at a time and cross into the next section, wrapping round at the ends: every page stays one key away, and no new
+key is needed (Left and Right, A and D and the triggers already belong to the pages). The map's drawing shrinks from
+896x504 to 840x472 to give the row its room at 720 high.
+
+**Why:** the simplest layout where the bar never changes shape. Q and E moving by section with another key pair for
+pages was the other option; it would need keys the pages already use. Not reviewed by Dean.
+
+## D-526: The Schatten is hidden behind one switch, kept for later (provisional)
+
+**Context:** Dean (2026-12-06): with talks with real people replacing word battles, the Schatten idea is mostly
+superseded and can "go in the bin", but not be scrapped completely, because it may be repurposed. Levels, stats and
+coin rewards stay as they are for now.
+
+**Decision:** the pack's `selfShown` (default off) decides whether the player meets their self. Off, the German pack
+still plays with its self underneath (save format unchanged), but every text the pack lists in `selfHiddenWording`
+(`shown` to `hidden`, whole texts only; an empty `hidden` drops a line from a list) is read as its hidden line: dialog
+lines, introduction titles and pages, item descriptions, the pack's description and lose line, gate requirement lines,
+a conversation's answers and a Shadow milestone's set-off lines. Region 1, the items and the introductions are listed;
+later regions keep their Schatten wording until a sweep (Dean's region 1 rule). Battles and the team screen are left
+alone: talks in the overworld replace battles, and there is no team any more (Dean, 2026-12-06). Turning `selfShown`
+on brings every line back as it was. Test: `the-schatten-stays-hidden-while-its-switch-is-off`.
+
+**Why:** one switch keeps the whole Schatten (code, content, saves) ready to come back, and a wording table keeps the
+original lines in their files instead of rewriting them. Rejected: deleting the Schatten (Dean said not to), and a
+second set of hidden lines in every content file (more to maintain than one list in the pack). Not reviewed by Dean.

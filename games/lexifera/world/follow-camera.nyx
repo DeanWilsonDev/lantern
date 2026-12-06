@@ -21,6 +21,10 @@ Terrain :: import Terrain;
 // where the player is, and the renderer cuts a hole through any piece marked for the cutaway in front of them (the area marks all its
 // pieces so), with an inked edge like a cutaway drawing. The hole opens like an iris when the camera arrives in an area,
 // easing its strength from 0 to 1 the same way the focus eases.
+//
+// While the player talks with someone standing in the area (FrameTalk), the camera eases in over the player's shoulder
+// until it looks at the other person's face, whichever view it was in, and eases back out when the talk ends (EndTalk).
+// It can't be turned meanwhile.
 FollowCamera :: class {
 public:
     focus~ lantern:::math:::Vec3 = lantern:::math:::Vec3:::Zero();
@@ -65,11 +69,34 @@ public:
     static FLOOR_CLEARANCE :: 0.1f;
     static CUTAWAY_HALF_LIFE :: 0.15f;
     cutawayStrength~ f32 = 0.0f;
+    // The talk shot: whether it is wanted, where the other person stands, and how far the camera has eased into it.
+    talking~ bool = false;
+    talkPartner~ lantern:::math:::Vec3 = lantern:::math:::Vec3:::Zero();
+    talkAmount~ f32 = 0.0f;
+    // The talk shot: how far behind the player's shoulder and to its right the eye sits, how high, how high on the other
+    // person it looks, its lens, and how fast it eases in and out.
+    static TALK_HALF_LIFE :: 0.22f;
+    static TALK_BACK :: 1.7f;
+    static TALK_SIDE :: 0.85f;
+    static TALK_EYE_HEIGHT :: 1.55f;
+    static TALK_LOOK_HEIGHT :: 0.85f;
+    static TALK_FIELD_OF_VIEW :: 40.0f;
+
+    // Eases into the talk shot of the person standing at `partner`.
+    FrameTalk~: (partner: lantern:::math:::Vec3) -> void {
+        talkPartner = partner;
+        talking = true;
+    }
+
+    // Eases back out of the talk shot.
+    EndTalk~: () -> void {
+        talking = false;
+    }
 
     // Turns the follow view by `turn` and tilts it by `tilt` (each -1 to 1, from the stick or keys) over `frameSeconds`.
     // Positive turns right and tilts up, to look down on the player from higher.
     Turn~: (turn: f32, tilt: f32, frameSeconds: f32) -> void {
-        guard follows;
+        guard follows && !talking;
         yaw = yaw - turn * TURN_SPEED * frameSeconds;
         pitch = Math:::min(HIGHEST_PITCH, Math:::max(LOWEST_PITCH, pitch + tilt * TILT_SPEED * frameSeconds));
     }
@@ -77,7 +104,7 @@ public:
     // Orbits the follow view by a mouse drag of (pixelsX, pixelsY): dragging right swings the camera round to the right,
     // dragging down lifts it.
     Drag~: (pixelsX: f32, pixelsY: f32) -> void {
-        guard follows;
+        guard follows && !talking;
         yaw = yaw - pixelsX * DRAG_RADIANS_PER_PIXEL;
         pitch = Math:::min(HIGHEST_PITCH, Math:::max(LOWEST_PITCH, pitch + pixelsY * DRAG_RADIANS_PER_PIXEL));
     }
@@ -94,12 +121,44 @@ public:
         overheadEye := focus + lantern:::math:::Vec3 { y: HEIGHT, z: BACK };
         followTarget := focus + lantern:::math:::Vec3 { y: FOLLOW_LOOK_HEIGHT * figureScale };
         followEye := AboveGround(followTarget + Behind(FOLLOW_DISTANCE * figureScale));
-        lantern:::camera:::SetFieldOfView(FIELD_OF_VIEW + (FOLLOW_FIELD_OF_VIEW - FIELD_OF_VIEW) * followAmount);
-        lantern:::camera:::LookAt(overheadEye.Lerp(followEye, followAmount), focus.Lerp(followTarget, followAmount));
+        talkGoal := talking ? 1.0f : 0.0f;
+        talkAmount = talkAmount + (talkGoal - talkAmount) * (1.0f - Math:::pow(0.5f, frameSeconds / TALK_HALF_LIFE));
+        if !talking && talkAmount < 0.001f {
+            talkAmount = 0.0f;
+        }
+        fieldOfView := FIELD_OF_VIEW + (FOLLOW_FIELD_OF_VIEW - FIELD_OF_VIEW) * followAmount;
+        eye := overheadEye.Lerp(followEye, followAmount);
+        lookAt := focus.Lerp(followTarget, followAmount);
+        lantern:::camera:::SetFieldOfView(fieldOfView + (TALK_FIELD_OF_VIEW - fieldOfView) * talkAmount);
+        lantern:::camera:::LookAt(eye.Lerp(TalkEye(), talkAmount), lookAt.Lerp(TalkTarget(), talkAmount));
         // Placing the camera clears the cut, so it is set again every frame, after LookAt.
         cutawayStrength = cutawayStrength + (1.0f - cutawayStrength) * (1.0f - Math:::pow(0.5f, frameSeconds / CUTAWAY_HALF_LIFE));
         chest: lantern:::math:::Vec3 = { x: target.x, y: target.y + CHEST_HEIGHT * figureScale, z: target.z };
         lantern:::camera:::SetCutawayFocus(chest, CUTAWAY_RADIUS, cutawayStrength, target.y + FLOOR_CLEARANCE);
+    }
+
+    // The way from the player to the person they talk with, across the ground; north when they stand on one spot.
+    TalkDirection :: () -> lantern:::math:::Vec3 {
+        awayX := talkPartner.x - focus.x;
+        awayZ := talkPartner.z - focus.z;
+        length := Math:::sqrt(awayX * awayX + awayZ * awayZ);
+        guard length > 0.001f return { z: -1.0f };
+        return { x: awayX / length, z: awayZ / length };
+    }
+
+    // The talk shot's eye: behind the player's right shoulder, facing the other person.
+    TalkEye :: () -> lantern:::math:::Vec3 {
+        toward := TalkDirection();
+        right: lantern:::math:::Vec3 = { x: -toward.z, z: toward.x };
+        back := TALK_BACK * figureScale;
+        side := TALK_SIDE * figureScale;
+        eye: lantern:::math:::Vec3 = { x: focus.x - toward.x * back + right.x * side, y: focus.y + TALK_EYE_HEIGHT * figureScale, z: focus.z - toward.z * back + right.z * side };
+        return AboveGround(eye);
+    }
+
+    // What the talk shot looks at: the other person's face.
+    TalkTarget :: () -> lantern:::math:::Vec3 {
+        return { x: talkPartner.x, y: talkPartner.y + TALK_LOOK_HEIGHT * figureScale, z: talkPartner.z };
     }
 
     // Where the follow view's eye sits from the point it looks at: `distance` metres away, behind it against the way the
@@ -130,6 +189,8 @@ public:
         follows = followsHere;
         followAmount = followsHere ? 1.0f : 0.0f;
         cutawayStrength = 0.0f;
+        talking = false;
+        talkAmount = 0.0f;
     }
 
     // The way across the ground a stick at (stickX, stickY) points, up being away from the camera, as a unit vector in x

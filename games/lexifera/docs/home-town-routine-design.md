@@ -1,332 +1,297 @@
-# The home town: a slow daily routine in Maplebrook
+# The home hub: a slow daily routine before the move
 
-Dean (2026-12-06): Maplebrook should be slow. The player spends quite a while in their home town, living an ordinary
-life in English, before the move to the German land even comes up. The pen pal is the main source of German at the
-start, not random people in town. A day has a routine: work, a few messages from the pen pal to answer, errands outside
-town, then bed, and again. After a couple of days the idea of moving to Deutschland opens up, which leads to signing up
-at a school, waiting for the letter of acceptance and taking the train to the city to start school life.
+Dean (2026-12-06): Maplebrook should be slow. The player spends quite a while at home, living an ordinary life in
+English, before the move to the German land even comes up. The pen pal is the reason to learn German, not random people
+in town. A day has a routine: work, messages from the pen pal, errands, studying, then bed, and again. After a couple
+of days the idea of moving to Deutschland opens up, which leads to signing up at a school, waiting for the letter of
+acceptance and taking the train to the city to start school life.
 
-Then (same day, on how villagers teach): most German comes from the pen pal. Once the player has decided to move, and
-before the acceptance letter comes, talking with people in town can lead them to mention that they know a little German
-and try to teach some. Those talks start in plain English, so they double as the introduction to the conversation
-mechanics, and they build the player's relationships with the town before they leave.
+Dean's answers and notes on the drafts (same day):
 
-This changes the game's scope. Dean may cut the world down to the home town and its surroundings, then the big German
-city and its surroundings, and grow it from there. **This plan is about the home town only.** Nothing here is built
-yet; this is the design, the cards and the provisional decisions (D-520 to D-524), for Dean to approve before any code.
+1. **Work is some kind of task, a café or similar**; not important yet. **The pen pal texts**: a modern pen pal, so
+   the game needs a phone, its screen and its mechanic.
+2. **One open hub.** The game has two hubs: home and Deutschland. All of region 1 becomes one open-world hub the
+   player moves around freely; there is no separate errand area and direction doesn't matter. The player leaves it and
+   spends most of the game in Deutschland, and may come back now and then to check in on people.
+3. **Stats are needs**: sleep, hunger, fun and the like, which give the player a reason to be social and to keep a
+   routine. Balancing work and school adds to it later.
+4. **No closed roads.** The player leaves by train, and only once they have the school's letter of acceptance and are
+   ready to move. Nothing after the train matters yet: the hub has to set up the rest of the game properly.
+5. **Conversations at home are in English.** Talking with most people is ordinary English, and that is what teaches
+   the conversation mechanics. One or two people know a little German and can give the player some words and phrases;
+   they show how German fits into the same mechanic, because in Deutschland German takes it over.
+6. **The day's German comes from studying.** Studying in your room is part of the routine, and the reason to do it is
+   wanting to talk to your pen pal more in German.
+7. **Time is something to spend.** The day as the unit is right, and it should open up into choosing how to spend
+   your time, as something you consume.
+
+This plan is about the home hub only. Decisions D-520 to D-524 record it.
 
 ## What the player does, in one paragraph
 
-You wake in your bedroom in Maplebrook. A letter from the Sternheim Pen-Pal Agency lies on the doormat, and you pick
-someone to write to. You have a job at the village post office, mornings. The pen pal's letters come in through the post
-you sort, written mostly in English with a little German, and in the evening you sit at the desk in your room and write
-back with the German you have. Afternoons you run errands out west of the village, in English. Evenings are yours:
-study, talk to people, help Mum. Then bed. After a few days your pen pal asks why you don't come to Sternheim, and once
-you decide to, the village changes: people you have known all your life turn out to know a little German and want to
-show you. You apply to a language school by letter, wait, and one morning the acceptance comes. You buy your ticket at
-the halt, say your goodbyes and take the train.
+You wake in your bedroom in Maplebrook. Your phone buzzes: the Sternheim Pen-Pal Agency's app wants to know a little
+about you, then shows you four people in Sternheim, and you pick one to text. You text in English at first; your pen
+pal slips the odd German word in, and you want to answer in kind. You have a job at the café on the square. Each day
+you choose what to spend your time on: the shift, friends, the cinema, a walk to Darkwood, an evening at your desk
+learning the German you want to say tomorrow. You talk with people (in English: this is home), and one or two of them
+know a little German and show you some. After a few days your pen pal asks why you don't come to Sternheim. You decide
+to go, apply to a language school, wait, and one morning the acceptance comes. With it in your hand the ticket office
+sells you a ticket, you say your goodbyes and take the train.
 
-## Rules for the home town
+## Rules for the home hub
 
-1. **English first, German as a gift.** Everything in Maplebrook works in English. German comes in small pieces, each
-   one glossed the first time, and the player never needs a German word they haven't been given.
-2. **The pen pal is the teacher.** Most early German comes through the pen pal's letters and the replies the player
-   writes. Villagers teach only in the villager phase (below), and only a little each.
-3. **One new phrase a day.** A day brings one new phrase and two or three words, no more. The rest is repetition: the
-   letters reuse what came before, and the replies ask for it back.
-4. **The day is the unit.** Time moves by what the player does (a shift, an errand, an evening at the desk, sleep), not
-   by a clock running in the background. Within a part of the day the player can walk and talk as long as they like.
-5. **Nothing is lost by being slow.** Missing work loses that day's pay and Mum notices; nothing else. Every step of the
-   move can be done whenever the player gets to it.
-6. **Region 1 only.** Everything here is built for Maplebrook and its new area out west. Later regions may break while
-   this is built (the region-1-first rule, 2026-12-06).
+1. **English first.** Everything at home works in English, conversations included. German comes in small pieces, each
+   glossed the first time, and the player never needs a German word they haven't learnt.
+2. **The pen pal is the reason, the desk is the source.** The player learns German by studying in their room, because
+   they want to write to their pen pal in German. One or two people at home know a little German too.
+3. **About one new phrase a day.** An evening of study teaches one phrase and two or three words; the rest is
+   repetition (texts, replies, the drill).
+4. **Time is the currency.** A day has a few parts to spend, and the player chooses what to spend them on. Walking
+   around and talking take none; activities take a part.
+5. **Nothing is lost by being slow.** Every step of the move can be done whenever the player gets to it.
+6. **The hub sets up the game.** Every system the hub introduces (the phone, time and needs, relationships, studying,
+   phrases, conversations) carries on in Deutschland, so the hub is where the player learns how the game is played.
+7. **Region 1 only.** Later regions may break while this is built (the region-1-first rule, 2026-12-06).
 
-## The day loop
+## The home hub
+
+Region 1's six outdoor areas (Maplebrook, Field Lane, Lindentown, Meadow Path, Darkwood, Steinburg) and their
+interiors become one hub, the home land. It is all English (D-442's names), open from the start, and walked freely in
+the follow view.
+
+- **Open.** The village gate's requirement goes: every area is reachable from day 1. Joining the six outdoor maps into
+  one world without loading stops is the true-3D plan's V5 (D-500), built by that work; until then the exits between
+  areas do the job.
+- **Places with a use.** Each area gets something the routine needs: Maplebrook home, the café and the square;
+  Lindentown shops, a cinema or arcade (fun), a park; the fields and meadows for walks and picnics (fun, quiet);
+  Darkwood a place to explore; Steinburg the station and the border town. The train leaves from the station.
+- **People with lives.** Everyone in the hub is already a Sonder person (P8) with a schedule; the routine shows them
+  at different times of day, and talking to them is ordinary English (below).
+- **Coming back later.** The hub stays in the game after the move: the player can take the train home to check in on
+  people. Not built now, but nothing here should assume the player never returns.
+
+## Time to spend
 
 Sonder's clock already has four parts of the day (`morning`, `afternoon`, `evening`, `night`) and seven weekdays
 (`sonder/sonder-calendar.nyx`), and the game already moves it (`LexiferaGame.PassTime`,
-`Relationships.SleepUntilMorning`, the `rest` effect). The routine is built on that clock, nothing new underneath.
+`Relationships.SleepUntilMorning`, the `rest` effect). The routine runs on that clock.
 
-| Part | Weekdays | Weekend |
-| --- | --- | --- |
-| Morning | Breakfast with Mum, then the shift at the post office (sorting the post). The day's letter from the pen pal turns up in the sorting. | Free |
-| Afternoon | The delivery round: errands in the area out west, in English | Free (Mum's errands, a walk west) |
-| Evening | Free: the desk in your room (write back, study), people in the village, Mum | Free |
-| Night | Bed. Sleeping is the only way to end the day, and where the game saves. | Bed |
+| Part | What usually happens |
+| --- | --- |
+| Morning | Breakfast; on working days the shift at the café |
+| Afternoon | Free |
+| Evening | Free: often the desk, friends, the phone |
+| Night | Bed. Sleeping ends the day, refills sleep and saves. |
 
-- **What moves the clock.** Finishing the shift moves morning to afternoon; finishing the round moves afternoon to
-  evening; an evening activity at the desk (writing a reply, studying) or going out with someone takes the evening;
-  going to bed moves to the next morning. Skipping something is allowed: going to bed early skips what is left.
-- **People live on the same clock.** Villagers already have Sonder schedules (P3, P8): the baker is at the bakery in the
-  morning, Mia is at school until the afternoon, people are home in the evening. The routine makes those schedules
-  visible for the first time, because the player now sees the same village at different times of day.
-- **The look follows the time.** Evening and night use the night look and lamps; morning and afternoon the day
-  look. (A small engine-facing slice: the game picks the look from the part of the day.)
-- **A HUD line names the time**: "Tuesday, afternoon", with what is next ("The round: 3 deliveries left").
+- **Spending it.** Each activity costs a part of the day: a shift, an evening of study, a film, going out with
+  someone, a meal out, a long walk. Walking, talking and texting cost none. Every activity says what it costs before
+  the player commits ("Study until bedtime? This takes the evening.").
+- **The choice is the game.** Work pays, study gives German, fun and friends fill needs and build relationships. There
+  is never time for everything, which is what makes the choice mean something. In Deutschland, school becomes one more
+  thing that wants the player's time.
+- **Opening it up.** The first slices spend whole parts of the day. Later, the day can break into finer pieces (hours,
+  so a film takes two and a coffee one), shown on a day planner in the phone, so the player plans their day the way
+  they would spend money.
+- **Work days.** The café wants the player a few mornings a week (Monday to Friday to begin with). Missing a shift
+  loses its pay.
+- **The look follows the time.** Evening and night have their own looks (built in H1). A HUD line names the time.
 
-## The house and the bedroom
+## The phone
 
-The house today is one room (`ahornbach-home`: Mum, a table, a bed). It grows:
+The player's phone is how the pen pal reaches them, and the first screen of the game after waking.
 
-- **Downstairs**: the kitchen and living room, where Mum is in the morning and evening. Breakfast is where Mum mentions
-  the day ahead.
-- **Upstairs, the player's bedroom**: a bed, a desk, a shelf, a window over the village and a pinboard.
-  - **The bed**: sleep until morning (the `rest` effect already does this), and save.
-  - **The desk**: the evening's activity (below). The pen pal's letters are kept in a drawer to read again.
-  - **The pinboard**: the "Moving" checklist once the player decides to move (below), so the next step is always on
-    the wall as well as in the field guide.
-  - **The shelf**: keepsakes, as the Brunnengasse home shows them (D-457), so the player can take something from home
-    with them.
+- **Opening it.** A key (and a pad button) opens the phone over the world; it closes with the same key or Esc. A
+  notification slides in at the edge of the screen when a message comes, and the phone shows unread counts.
+- **Apps**, starting small and growing in later slices:
+  - **Messages**: conversations, one per person, newest first; a conversation shows the bubbles, the German in them
+    glossed on demand, and a reply bar.
+  - **Pen Pal** (the Sternheim Pen-Pal Agency's app): the agency's questions on day 1 (woman or man) and the four
+    profiles (D-439). Choosing one opens their conversation in Messages. It replaces the agency's start screen.
+  - **Later**: a day planner (time to spend, the shift days), the needs at a glance, the phrasebook, a camera (the photo
+    mode already exists), the map.
+- **Built as a game screen** (a Chaos UI in the field guide's look family, but a phone shape), not a field guide page,
+  so it can open anywhere, including while walking.
 
-The bedroom is a second interior reached by stairs (an exit inside the house), so it needs nothing new from the map
-format.
+## The pen pal's texts
 
-### Studying at the desk
+The pen pal's twelve letters start after the first badge and are written for later. The hub needs a run of **home
+texts** before them.
 
-An evening at the desk is one of:
+- **A day's texts.** The pen pal texts a few times a day at set parts of the day: good morning, something about their
+  day, a question. A text arrives when the clock reaches its part, so the phone buzzes during the shift or on a walk.
+- **English, with a hook.** The texts are casual English. The pen pal drops the odd German word or greeting, glossed,
+  and says how nice it would be to talk in German one day. That is the hook: the player wants to answer in German.
+- **They follow the player's German.** The pen pal writes back in the German the player has used: once the player has
+  studied "Wie geht's?" and texted it, the pen pal answers "Gut, danke! Und dir?" and keeps using it. So the texts grow
+  more German at the player's own pace.
+- **Same story, different voices.** Each pen pal has their own run in their own voice (Paulina's café and cat, Ruben's
+  bakery, Selin's cello, Fabian's old houses). The German they mirror is the same for all four.
+- **They react.** A text answers the player's reply and what they did ("You went to the cinema? What did you see?").
+- **They carry the story.** The texts are the player's first picture of Sternheim, and they plant the idea of moving.
+- **Photos.** Now and then the pen pal sends a photo of Sternheim (a picture of the city).
 
-| Activity | What it does | Stat |
-| --- | --- | --- |
-| **Write back** (when a letter waits) | The reply builder (below): answers the pen pal with the phrases the player has. Writing a phrase collects it, as saying one does (D-512). | Ausdruck |
-| **Read the letters again** | Every letter so far, with the German glossed on demand rather than always. A word read without its gloss counts as understood. | Verständnis |
-| **Practise phrases** | A short drill over the phrasebook: German to English, then English to German, from the memory vault's review engine (due words first). | Verständnis |
+### Replying
 
-Each takes the evening. The player picks one; the rest wait for tomorrow.
+The reply bar offers lines, not a keyboard:
 
-## The pen pal
+- **Each reply is an English line or a German phrase the player has learnt**, with its gap filled from words they
+  have learnt (the phrasebook's `{word}` slots). A reply can be two or three bubbles.
+- **German pleases the pen pal.** Answering in German, above all with what was studied the night before, raises
+  closeness (Sonder affinity, closeness costs German). There is no wrong reply, only a warmer or cooler one; a phrase in
+  the wrong place gets a gentle correction ("haha I think you mean Guten Abend, it's evening!").
+- Writing a phrase collects it (as saying one does, D-512); writing a word makes it understood.
 
-The pen pal agency stays, but moves into the world: on day 1 its letter is on the doormat instead of opening the game as
-a screen. The choice is the same (woman or man, then one of four profiles, D-439), and so are the four pen pals.
+## Studying in your room
 
-### The home letters
+The desk in the bedroom is where the player's German comes from.
 
-The pen pals' twelve letters today start after the first badge and are written for region 2 and later. The home town
-needs a run before them: **the home letters**, about eight short letters from each pen pal, written for someone with
-no German at all.
+- **Why.** The pen pal is the reason: a text the player wants to answer in German, or a question in it, shows a small
+  "learn how to say this" note, and the desk's lesson for tonight is chosen from what the pen pal has been talking
+  about (greetings first, then how are you, then where are you from, food, work, plans).
+- **A lesson takes the evening** (or any free part of the day): one phrase and two or three words, shown with English,
+  heard, and then practised in a short drill (from the memory vault's review engine, which also brings back what is
+  due). The phrase and words go into the phrasebook and the player's words, ready to text.
+- **Repetition comes for free.** The next day's texts use the phrase, the reply bar offers it, and the drill brings it
+  back. Skipping study means texting in English; nothing breaks.
+- **About eight lessons before the move** gives about 8 to 15 phrases and 25 to 35 words, close to the first chapter
+  of the phrasebook (39 phrases exist; region 1's core is 10 to 20). The lessons reuse the existing region 1 phrases.
 
-- **Mostly English.** A home letter is a few lines of English with German sprinkled in: a greeting, the day's phrase in
-  a sentence of its own, a sign-off. Each German piece is glossed the first time.
-- **Each letter brings one phrase and two or three words**, and uses everything before it again.
-- **The letter answers the player's reply.** A letter picks up what the player wrote ("You work at the post office? I
-  work in a café!") and what they did that day ("You went to the farm today? On a farm in German there is a Kuh, a
-  cow."). That second hook is how the errands drip their German in: the day's errand chooses which of a few words the
-  next letter teaches, while all the German still comes from the pen pal.
-- **The letters carry the story.** The pen pal's life in Sternheim (Paulina's café and cat, Ruben's bakery, Selin's
-  cello, Fabian's old houses) is the first picture the player gets of the German land, and the letters are what plant
-  the idea of moving.
-- **Same words, different voices.** As with the later letters, home letter N of every pen pal teaches the same phrase
-  and words, so the content check and the drip stay one schedule.
+## Needs
 
-### Writing back
+The routine's other stats are needs, in the spirit of life simulations: things that run down and give the player
+reasons to go and do things, and to see people.
 
-The reply builder is a small screen at the desk: a letter in progress, a few lines, each a choice.
-
-- **Each line is a phrase the player owns, with its gap filled** from words they own (the phrasebook's `{word}` slots),
-  or an English line. "Hallo Paulina! Ich heiße Sam. I work at the post office. Danke für deinen Brief! Tschüss!"
-- **The letter asks for things back.** A home letter ends with a question or two ("Wie heißt du? What do you do?"); a
-  reply that answers them in German pleases the pen pal more (Sonder affinity, P2's closeness costs German).
-- **There is no wrong reply**, only a warmer or cooler one. German used right is the warm part; a phrase used in the
-  wrong place gets a gentle note in the next letter ("I think you meant Guten Abend, it was evening!").
-- Writing a phrase collects it; writing a word makes it understood.
-
-### Postcards
-
-Between letters, the pen pal sometimes sends a postcard: one German line and a picture of Sternheim, no reply needed.
-They turn up during the round or in the morning post, so German reaches the player during the working day too.
-
-## Work: the post office
-
-The player works mornings at the village post office for Mr Fern (who is already there, from the C13 errands).
-
-- **The shift** is a sorting minigame in English: letters and parcels into pigeonholes by street and house. It uses the
-  sort minigame the game already has, with a new English shape. A few minutes of play.
-- **The pen pal's letter turns up in the post.** The player sorts it to their own house, and Mr Fern lets them take it
-  at the end of the shift.
-- **Pay**: coins at the end of each shift, the savings for the move (the ticket, the school's fee).
-- **The round** in the afternoon delivers what the player sorted: parcels and letters to the area out west, with small
-  errands attached ("Mrs Hale needs her parcel and asks you to pick up eggs from the farm on the way back").
-
-## The area out west
-
-A new area west of the village, joined to Maplebrook by a lane (the map's west edge is trees today, so the exit is new).
-All English. A working name: **Willow End**, a farm lane and a cluster of houses along the brook.
-
-- A farm, a garden centre, three or four cottages, a pond, a bus shelter and a footpath back to the village.
-- About six people with errands, each with an English line of life: the farmer, a retired teacher, a family with a new
-  baby, someone fixing a fence. They are Sonder people like everyone else, so they know the player more each time.
-- Errands are deliveries plus one small thing each: carry the eggs, find the dog, read a letter to someone whose eyes
-  are bad (English).
-- Built for the follow view from the start: an authored tile map, hand-placed hills (D-516), people who stroll (D-518).
-- Each errand has a word hook (`kuh` at the farm, `garten` at the garden centre, `hund` for the dog), which the next
-  home letter can choose from.
-
-## The village before and after the decision
-
-**Before the decision**, Maplebrook is English and stays that way: no phrase quests, no gate quests, no German on the
-signs. People talk about their lives, the weather, the player's job and their mum. This is where the player gets to
-know them, so the goodbyes later mean something.
-
-**After the decision (the villager phase).** Once the player has decided to move, talking to people can bring it up.
-Word gets round that the player is moving to the German land, and some villagers turn out to know a little German:
-
-1. **The talk starts in English**, a normal conversation through the conversation screen (C3): the player picks what to
-   say, the other person answers. That teaches the screen, the choices and Fassung with nothing at stake.
-2. **Then they try their German.** "Oh, the German land? My gran was from there. She always said ..." The rest of the
-   talk turns into a taught conversation (D-510): a phrase or two, glossed, the player tries it back.
-3. **It builds the relationship.** A villager who shared their German is closer afterwards (Sonder), and says goodbye
-   at the halt.
-
-The existing Maplebrook taught conversations (D-510, D-511, the C13 errands) become these talks. Who knows German and
-why (all English people, except Mrs Summer, who came from the German land):
-
-| Person | Why they know some German | What they teach (existing phrases) |
-| --- | --- | --- |
-| Mrs Summer, next door | she grew up in the German land | Wie geht's? Gut, danke. Und dir? |
-| Mr Becker, the baker | his gran's recipes are in German | Ich möchte ..., bitte (an existing phrase) |
-| Mia | she started German at school this year | Wie bitte? Noch einmal, bitte. Ich verstehe nicht. |
-| Mr Maple | he once walked the road north | Wo ist ...? da links, da rechts, geradeaus |
-| Mrs Penny, at the market | she sells to German tourists | Das kostet ... Das ist teuer. Ich nehme das. |
-| Mrs Signal, at the halt | she sells tickets to Sternheim | Eine Fahrkarte nach ..., um ... Uhr |
-
-Mrs Signal's talk is the one the move needs (the ticket). The others are optional: each is worth doing, and a player
-who skips them still gets all the pen pal's German. Mum doesn't know German: she is the anchor at home, and the one
-who has to be told.
-
-## Stats come back, as a life
-
-Dean (2026-12-06): the routine is where stats can possibly come back. Levels, experience and the four stats were
-left in place when conversations came in (D-487 to D-490 left C10 open). The routine gives them something to mean.
-
-The recommendation (D-523, provisional): **three routine stats in the spirit of Persona's social stats**, each a German
-word the player learns, each with five ranks, shown on the You page.
-
-| Stat | Grows from | What a rank opens (examples) |
-| --- | --- | --- |
-| **Verständnis** (understanding) | reading letters, studying at the desk, understanding a Leerstelle | rank 2: letters show German without glosses until asked; rank 3: postcards get a second line |
-| **Ausdruck** (expression) | writing replies, saying phrases in talks | rank 2: the reply builder offers a free line; rank 3: the pen pal writes longer |
-| **Mut** (courage) | talking to people, trying German out loud, the villager phase | rank 2: Fassung one wrong answer bigger; rank 3: you can start German with a villager yourself |
-
-- **Fassung** stays the conversation meter (D-487); Mut makes it bigger.
-- **Nothing in the move needs a stat.** Ranks open extras and make things easier, never the way forward (rule 5).
-- **Levels and experience stay parked**, as Dean asked (left as they are, not retired).
-- Coins from work are the savings: the ticket and the school's fee are paid from them.
-
-## The trigger chain: from the idea to the train
-
-| Step | When (at the earliest) | What happens | Built on |
+| Need | Runs down | Fills up | When low |
 | --- | --- | --- | --- |
-| 1. The idea | home letter 4 (day 5) | The pen pal: "Why don't you come to Sternheim? There are language schools here." | home letters |
-| 2. The decision | the evening of that day, or any evening after | At dinner the player tells Mum. A choice: "I want to go" or "Not yet" (asked again later). The "Moving" checklist goes up on the pinboard and in the journal. | a dialog with a choice, a flag |
-| 3. The villager phase | from the next day | Villagers can bring up the move (above). | taught conversations (D-510), Sonder |
-| 4. The schools' letters | the next morning's post | Three schools' letters (today's school screen, which moves here from the start of a new game) | `modes/school-mode.nyx` |
-| 5. Applying | an evening at the desk, then posting it at the post office | The application is a short form in English with the German the player has (name, where they are from, why). Paying the fee from savings. | the reply builder, `school:<id>` flag |
-| 6. The wait | three days | Life goes on: work, letters, the villager phase. The pen pal is excited. | |
-| 7. The acceptance | the morning post after the wait | The letter of acceptance, in German with an English sheet clipped to it. A keepsake. | an item of kind keepsake |
-| 8. The ticket | any time after | Mrs Signal at the halt: the ticket talk. Paid from savings. | her taught conversation |
-| 9. Goodbyes | the last evening | Everyone the player got close to comes by, or is at the halt in the morning. Packing a keepsake from the shelf. | Sonder relationships |
-| 10. The train | the next morning | The train leaves Maplebrook halt for Sternheim. For now the slice ends here with a card ("School life starts here"); arriving in the city is the next plan. | |
+| **Sleep** | each part of the day awake | sleeping (bed at home; a nap on a bench a little) | the player yawns; at empty they fall asleep where they are and wake at home |
+| **Hunger** | each part of the day | a meal at home, the café, the bakery, a picnic | at empty, Fassung starts lower in talks |
+| **Fun** | work, studying | the cinema or arcade, a walk in the woods, a game with a friend, a photo | at empty, the player won't study ("too bored") |
+| **Social** | each day without talking to someone | talks, going out, texting (a little) | at empty, fun fills slower |
 
-So the earliest a player leaves is about day 9; a player who takes their time can stay as long as they like.
+- **Shown simply**: four small meters on the HUD (and in a phone app later), named in English at home; German names can
+  come in Deutschland as the player learns them.
+- **Gentle.** Needs nudge and never trap: nothing in the move needs a need to be full, and a need at empty has one mild
+  effect, never a game over.
+- **Work and school.** Later, school in Deutschland is a second thing that takes time, so balancing work, school,
+  study and needs becomes the game's daily puzzle. The hub only introduces the needs.
+- **Levels, experience and the battle stats stay parked**, as they are.
+- **Money.** Shifts pay coins; meals, fun and the ticket cost them.
+
+## The bedroom
+
+The house gains a bedroom upstairs (built in H1): the bed sleeps until morning, refills sleep and saves; the desk is
+where the player studies; the pinboard will hold the Moving checklist; the shelf shows keepsakes (D-457).
+
+## Work: the café
+
+A job is some kind of task. The recommendation is the café on Maplebrook's square (Mr Becker's bakery café): a shift is
+a short English task (take orders and serve them), a few minutes of play, paid at the end. Its exact shape can change
+later.
+
+## Conversations at home
+
+Conversations use the conversation screen (C3), in the world where the person stands (C14).
+
+- **Most talks are English.** Ordinary conversations with the people of the hub: their day, the weather, the player's
+  job, gossip about the village. The player picks what to say. This is where the conversation mechanics are learnt,
+  with nothing at stake: choosing lines, reading the other person, Fassung, keeping a talk going. And it builds
+  relationships before the move (Sonder).
+- **One or two people know a little German.** Recommended: Mrs Summer next door, who grew up in the German land, and
+  Mia, who has started German at school. A talk with them starts in English, and when it comes up they show the player
+  some German: a phrase or two, glossed, fitted into the same screen, the player trying it back. That is the first
+  taste of how German takes over the mechanic in Deutschland, where the other person's lines become German and
+  unknown words are worked out from context.
+- **What happens to what is built.** Maplebrook's taught phrase talks (D-510, D-511, C13) and Field Lane's German topic
+  talks (D-513) were written for a German-speaking start. Most become English conversations (their speakers' lines
+  rewritten in English); Mrs Summer's and Mia's stay taught German talks; the German content (phrases, topics) is kept
+  for the lessons at the desk and for Deutschland.
+
+## From the idea to the train
+
+| Step | When (at the earliest) | What happens |
+| --- | --- | --- |
+| 1. The idea | day 4 or 5 | The pen pal: "Why don't you come to Sternheim? There are language schools here." |
+| 2. The decision | that evening, or any later evening | At dinner the player tells Mum: "I want to go" or "Not yet" (asked again later). The Moving checklist goes on the pinboard. |
+| 3. The schools | the next day | The three schools' brochures (today's school screen, moved here from a new game's start). |
+| 4. Applying | any time | A short form, paid from savings, sent. |
+| 5. The wait | three days | Life goes on. The pen pal is excited. People hear the news and talk about it. |
+| 6. The acceptance | the morning after the wait | The letter of acceptance. A keepsake. |
+| 7. The ticket | any time after | The ticket office sells a ticket only to someone with the acceptance letter. |
+| 8. Goodbyes | the last evening | People the player got close to say goodbye. |
+| 9. The train | the morning after | The train leaves for Sternheim. The slice ends here with a card for now. |
+
+No road is closed: the player can walk anywhere in the hub; the train is simply the only way to Deutschland, and it
+needs the acceptance.
 
 ## Days 1 to 5
 
-The first week, for a player who does everything as it comes. German in **bold** is new that day.
-
-| Day | Morning | Afternoon | Evening | German that day (new) |
-| --- | --- | --- | --- | --- |
-| 1, Monday | Wake in the bedroom. Mum at breakfast. The agency's letter on the doormat: pick a pen pal, write a first note in English, post it. Mr Fern offers the job. | Walk round the village, meet people (English). | Dinner with Mum. Bed. | **Hallo**, **Tschüss** (from the pen pal's profile card) |
-| 2, Tuesday | First shift. Home letter 1 turns up in the post. | First round out west: three deliveries. | Desk: write back. | **Ich heiße ...**, **danke**; words `brief`, `freund` |
-| 3, Wednesday | Shift; home letter 2. | Round: the farm. | Desk: study, or write back. | **Guten Morgen**, **Gute Nacht**; `ja`, `nein`, a word from the errand (`kuh`) |
-| 4, Thursday | Shift; home letter 3 and a postcard. | Round: the garden centre. | Desk; or talk to Mrs Summer (English only, still). | **Wie geht's? Gut, danke.**; `gut`, `garten` |
-| 5, Friday | Shift; home letter 4: the idea of moving. Pay for the week. | Round. | Dinner: the decision. | **Und dir?**, **Ich komme aus ...** |
-| 6-7, weekend | Free | Free: Mum's errands, a walk west, the villager phase begins | Desk, friends | the villagers' phrases, one or two per talk |
-| 8 onward | the schools' letters, applying, the wait, the acceptance, the ticket, the goodbyes, the train | | | home letters 5 to 8: **Bitte**, **Ich möchte ...**, **Ich verstehe nicht**, **Auf Wiedersehen** |
-
-By the train the player has about 15 phrases from the pen pal, up to 10 more from villagers, and 30 to 40 words, close
-to the "first chapter" Maplebrook already holds (39 phrases exist; region 1's 10 to 20 are the core). A player who skips
-the villagers still has the pen pal's 15.
+| Day | What happens | German (if the player studies) |
+| --- | --- | --- |
+| 1, Monday | Wake in the bedroom. The phone: the agency's app, pick a pen pal, first texts in English. Breakfast with Mum. The café offers a job. Walk the hub. | the pen pal's "Hallo!" and "Tschüss!" |
+| 2, Tuesday | First shift. Texts through the day. Evening: first lesson. | **Hallo, ich heiße ...**, **Tschüss**; two words |
+| 3, Wednesday | Shift. A free afternoon somewhere in the hub. Mrs Summer shows some German. | **Guten Morgen**, **Gute Nacht**; `ja`, `nein` |
+| 4, Thursday | Shift. A photo from Sternheim. | **Wie geht's? Gut, danke. Und dir?** |
+| 5, Friday | Shift, pay for the week. The idea of moving; the decision at dinner. | **Ich komme aus ...** |
+| 6 onward | The weekend, the schools, the wait, the acceptance, the train | **Danke**, **Bitte**, **Ich möchte ...**, **Ich verstehe nicht**, **Auf Wiedersehen** |
 
 ## What is kept, parked or breaks
 
-**Kept and reused**
+**Kept and reused**: Sonder's clock, schedules and relationships; the pen-pal agency and the four pen pals (now in the
+phone); phrases, the phrasebook and collecting by saying; the conversation screen, taught conversations and talk temper;
+all region 1 maps, people and 3D work (D-505 to D-518, V5 for the open hub); the schools and their brochures;
+keepsakes; the photo mode; the memory vault's review engine (the desk's drill).
 
-- Sonder's clock, day parts, schedules and relationships (P1 to P8, now in Nox, D-509): the routine runs on them.
-- The pen-pal agency and the four pen pals (D-439 to D-441), moved into the world on day 1.
-- Phrases, the phrasebook and collecting by saying (D-512); writing a phrase now collects it too.
-- The conversation screen, taught conversations and topic talks (D-504, D-510, D-494): the villager phase.
-- Talk temper and Sonder talks (D-514, D-517).
-- The Maplebrook map, its bakery, square, post office and halt (D-511), the C13 errand givers (Mrs Penny, Mr Fern,
-  Mrs Signal), all region 1 3D work (D-505 to D-508, D-515, D-516, D-518).
-- The memory vault's review engine, for practising at the desk.
-- The schools and their letters (D-448), moved from the start of a new game to step 4 of the chain.
-- Keepsakes and their display (D-457), for the bedroom shelf and the acceptance letter.
+**Parked**: regions 2 to 12 and the pen pals' later letters (until Deutschland is planned); the Schatten (hidden by its
+switch); Mrs Linden's practice battle; levels and experience.
 
-**Parked (kept in the data, not reachable in the home-town slice)**
+**Breaks, and changes in the slices**
 
-- **The road north.** The village gate stays shut ("the road north is closed"); the player leaves by train. Field Lane,
-  Lindentown, Meadow Path, Darkwood and Steinburg, with the Field Lane topic talks (D-513) and their 3D work, wait for
-  Dean to decide what the surroundings are (question 7).
-- **Regions 2 to 12**, and the pen pals' twelve later letters: untouched; they wait until the city is planned.
-- **The Schatten** (being hidden behind a switch in another thread) and Mrs Linden's talk about the shadow at your feet.
-- **Mrs Linden's practice battle** and the onboarding schedule's region 1 introductions after Maplebrook.
-- **Levels and experience** (left as they are).
-
-**Breaks, and must be changed in the slices**
-
-- **A new game's start.** It no longer opens the agency screen and the schools' letters before play; tests that set
-  `LEXIFERA_AGENCY` or rely on the school screen at the start move to the new steps.
-- **The gate.** Its requirement (the six phrase quests and `met-linde`) goes; the gate becomes a locked road.
-- **Maplebrook's phrase quests** move from "before the gate" to the villager phase, and their gate descriptions go.
-  Mum's greetings quest goes (Mum knows no German); its phrases come from the pen pal.
-- **Tests that walk from Maplebrook to Field Lane** (the rig's new-game paths) need a start that puts them past the
-  home town, as tests already skip onboarding.
-- **The save.** Routine stats, the day of the routine and the reply history need a save format bump (15, or the next
-  free one).
+- **A new game's start**: no agency or school screens before play; the agency moves into the phone, the schools to the
+  chain. Tests that set `LEXIFERA_AGENCY` or rely on those screens move with them.
+- **The village gate**: its requirement goes; region 1 is open.
+- **Maplebrook's phrase quests and Field Lane's German talks** become English conversations, except Mrs Summer's and
+  Mia's; their tests change with them. Mum's greetings quest goes.
+- **The save**: needs, the day's time, studied lessons and the message history need a save format bump.
 
 ## Slices
 
 Small, region-1-only PRs, each on its own branch from `nox-proto`, each running only its affected tests (the reviewer
-runs the whole suite). Stories H0 to H10 on the board (epic `lexifera-home-town-daily-routine`).
+runs the whole suite). Stories on the board (epic `lexifera-home-town-daily-routine`).
 
 | Story | Slice | Size |
 | --- | --- | --- |
 | H0 | This plan, the cards, D-520 to D-524 | S |
-| H1 | The day on the clock: a HUD line for the time, the bedroom upstairs (bed sleeps and saves), the look by part of the day, routine state saved | M |
-| H2 | The agency in the world: day 1 doormat letter, the first note, a new game starting in the bedroom; the old start screens retired | S |
-| H3 | Home letters (content type or `Job` kind, Paulina first, then the other three) and the letter drawer at the desk | M |
-| H4 | The reply builder, writing collects phrases, the pen pal's next letter reacting | M |
-| H5 | Work at the post office: the shift, the English sorting shape, the letter in the post, pay | M |
-| H6 | Willow End: the area, its people, the round and errands, the errand word hooks | L |
-| H7 | Studying at the desk and the routine stats on the You page | M |
-| H8 | The idea, the decision, the Moving checklist; the gate becomes a closed road | S |
-| H9 | The villager phase: English talks that turn to German, the existing taught talks moved into it | M |
-| H10 | Applying, the wait, the acceptance letter, the ticket, the goodbyes, the train and the end card | M |
+| H1 | The day on the clock and the bedroom: the HUD time line, the bedroom upstairs, the bed, the looks by part of the day | M |
+| H2 | The phone: opening it, notifications, Messages, and the Pen Pal app replacing the agency's start screen | M |
+| H3 | Home texts: English texts arriving by part of the day, the pen pal mirroring the player's German, Paulina first | M |
+| H4 | Studying at the desk and replying: the evening lesson, the drill, the reply bar with studied phrases | M |
+| H5 | Work: a shift at the café | S |
+| H6 | The open hub: the gate goes, a use for each area, a new game starting in the bedroom | M |
+| H7 | Time to spend and needs: activities that say what they cost, sleep, hunger, fun and social on the HUD | M |
+| H8 | The idea, the decision, the Moving checklist | S |
+| H9 | Conversations at home: English talks with most people, German with Mrs Summer and Mia | M |
+| H10 | The schools, applying, the wait, the acceptance, the ticket, the goodbyes, the train | M |
 
-Order: H1 and H2 first (the frame), then H3 and H4 (the German), H5 and H6 (the day's content), H7, then the chain (H8
-to H10). Screenshots of each slice go to project files `lexifera-home-town/`.
+Order: H1, H2, then H3 and H4 (the German), H5 to H7 (the life), H8 to H10 (the move).
 
 ## Open questions
 
-Each is on its story with a recommendation; the provisional answers are in D-520 to D-524.
+Answered by Dean (2026-12-06): where the player works (a café or similar, not important yet); the errand area (none:
+one open hub); the stats (needs); the road north (open; the train needs the acceptance); who teaches German at home
+(one or two people; most talks English); where the day's German comes from (studying, for the pen pal); time (a
+resource to spend).
 
-1. **Where does the player work?** Recommended: the post office, because the pen pal's letters come through it and the
-   round takes the player out west. Alternative: the bakery. (H5)
-2. **West or east, and its name?** Recommended: west, "Willow End" as a working name. (H6)
-3. **The stats.** Recommended: Verständnis, Ausdruck and Mut, five ranks, opening extras only; levels stay parked.
-   Alternative: bring back levels and experience as the routine's reward. (H7)
-4. **The week.** Recommended: Sonder's week, Monday to Sunday, work Monday to Friday, weekends free. (H1)
-5. **How long?** Recommended: the idea at home letter 4 (day 5), a three-day wait for the acceptance, leaving about day
-   9 at the earliest. Dean's "a couple of days" may want it sooner. (H8, H10)
-6. **How much German a letter carries.** Recommended: one phrase and two or three words a letter, the rest English.
-   (H3)
-7. **The road north.** Recommended: the gate stays shut and the train takes the player to Sternheim; the Field Lane to
-   Steinburg areas wait until the surroundings are planned. Alternative: they become the home town's surroundings.
-   (H8)
-8. **Replies.** Recommended: choose lines from phrases you own, no free typing. (H4)
-9. **The villager phase.** Recommended: six villagers know some German (the table above), only Mrs Signal's ticket is
-   needed to leave. (H9)
-10. **Arriving.** Recommended: for now an end card, then the existing Sternheim for testing; school life in the city is
-    the next plan. (H10)
-11. **Does Mum know German?** Recommended: no; her greetings quest goes and the pen pal teaches its phrases. (H2, H9)
-12. **Can the player say "not yet" to moving?** Recommended: yes; the question comes back at dinner every other day.
-    (H8)
+Still open, each on its story with a recommendation:
+
+1. **Which needs?** Recommended: sleep, hunger, fun, social to start. (H7)
+2. **How fast do needs run down?** Recommended: hunger and sleep empty in about a day, fun and social in about two.
+   Tuned by playing. (H7)
+3. **How finely is time spent?** Recommended: whole parts of the day first, hours on a day planner later. (H7)
+4. **Replies.** Recommended: lines from learnt phrases or English, no free typing. (H4)
+5. **Which one or two people know German?** Recommended: Mrs Summer and Mia. (H9)
+6. **How soon the idea of moving comes.** Recommended: day 4 or 5; a three-day wait for the acceptance. (H8, H10)
+7. **Saying "Not yet".** Recommended: allowed; asked again at dinner every other day. (H8)
+8. **Does Mum know German?** Recommended: no. (H6)
+9. **The acceptance: email or letter?** Recommended: a paper letter by post (a keepsake), announced by a text from the
+   pen pal. (H10)
+10. **Arriving.** Recommended: an end card for now. (H10)
