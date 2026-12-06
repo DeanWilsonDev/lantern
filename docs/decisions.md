@@ -6289,3 +6289,22 @@ Patience for repair and tiers deciding situations, the rest of C7, are left for 
 
 **Why:** Sonder and the word collection replace the RPG elements (D-486), so a talk has to count with the person it was
 with. Not reviewed by Dean.
+
+## D-515: Someone's patience sets how often you can ask again, and friends give you more Fassung (provisional)
+
+The rest of story C7 (C7b), region 1 only. Before a talk with someone on the map starts, Sonder decides how they take it
+(`TalkTemper` in `progress/talk-temper.nyx`, worked out by `Relationships.Temper`):
+
+- **Patience for repair.** A person whose stress response is 0.7 or more (they fight) puts up with one "Wie bitte?"
+  fewer than the talk allows; one at 0.3 or less (they freeze, so they wait) puts up with one more. Never fewer than none.
+- **Closeness.** With a friend, a rival or a partner, the player is at ease and has one wrong answer's worth more
+  Fassung.
+- An intro page says so before the first choice ("Lena is impatient: one "Wie bitte?" fewer.").
+- Taught talks and talks nobody on the map holds are unchanged.
+
+"Tiers decide situations" from the design is read narrowly for now: closeness widens what a talk allows. Choosing topics
+by conversation tier waits until there are enough topics to choose from. Showcase `meet:<area>:<parts>:<character>:<times>`
+now gets to know the character over that many talks first.
+
+**Why:** the design asks that hard or impatient speakers make a talk harder and that relationships matter in talks
+(D-486); the numbers are placeholders to tune by playing. Not reviewed by Dean.
