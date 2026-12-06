@@ -16,6 +16,9 @@ AreaScene :: import AreaScene;
 // - Each vertex is coloured like the ground of the tiles that meet there, mixed together, so a path's edge blends into
 //   the grass. Where the ground drops more than half a metre across a vertex it is tinted towards rock.
 //
+// Past the map's edges the ground runs on for BORDER_TILES at the height and colour of the nearest edge tile (only one
+// edge tile is counted for each vertex out there), so no edge of the world shows.
+//
 // Building a terrain takes a few hundred milliseconds in the interpreter, so each area's meshes are made once and kept
 // for the rest of the session: walking back in only spawns the chunks again.
 GroundTerrain :: class {
@@ -28,13 +31,16 @@ public:
     static ROCK_DROP :: 0.5f;
     static ROCK_MIX :: 0.55f;
     static GROUP :: "area";
+    // How many tiles of ground run on past each edge of the map, at the height and colour of the nearest edge tile, so the
+    // follow camera never looks over the edge of the world into the void.
+    static BORDER_TILES :: 12;
 
     // Spawns the ground of `areaId` (its map and its heights already loaded), making its meshes the first time.
     Build~: (areaId: string, map: TileMap, terrain: Terrain, shapes~ Shapes) -> void {
         if !meshesByArea.containsKey(areaId) {
             meshesByArea[areaId] = MakeMeshes(map, terrain);
         }
-        origin: lantern:::math:::Vec3 = { x: -0.5f, y: 0.0f, z: -0.5f };
+        origin: lantern:::math:::Vec3 = { x: -0.5f - f32(BORDER_TILES), y: 0.0f, z: -0.5f - f32(BORDER_TILES) };
         meshes := meshesByArea[areaId];
         for index~ i32 = 0; index < meshes.length(); index++ {
             chunk := shapes.Part(GROUP, `terrain ${index:d}`, -1, meshes[index], origin, { x: 1.0f, y: 1.0f, z: 1.0f }, "FFFFFF");
@@ -57,8 +63,8 @@ private:
                 groundBlues.add(AreaScene:::Channel(color, 2));
             }
         }
-        columns := width * CELLS_PER_TILE + 1;
-        rows := depth * CELLS_PER_TILE + 1;
+        columns := (width + BORDER_TILES * 2) * CELLS_PER_TILE + 1;
+        rows := (depth + BORDER_TILES * 2) * CELLS_PER_TILE + 1;
         lantern:::meshes:::BeginTerrain(columns, rows, CELL_SIZE);
         for row~ i32 = 0; row < rows; row++ {
             for column~ i32 = 0; column < columns; column++ {
@@ -68,17 +74,22 @@ private:
                 green~ i32 = 0;
                 blue~ i32 = 0;
                 touching~ i32 = 0;
-                firstX := (column - 1) / CELLS_PER_TILE;
-                lastX := column / CELLS_PER_TILE;
-                firstZ := (row - 1) / CELLS_PER_TILE;
-                lastZ := row / CELLS_PER_TILE;
+                firstX := (column - 1) / CELLS_PER_TILE - BORDER_TILES;
+                lastX := column / CELLS_PER_TILE - BORDER_TILES;
+                firstZ := (row - 1) / CELLS_PER_TILE - BORDER_TILES;
+                lastZ := row / CELLS_PER_TILE - BORDER_TILES;
                 for z~ i32 = firstZ; z <= lastZ; z++ {
                     for x~ i32 = firstX; x <= lastX; x++ {
-                        if x >= 0 && z >= 0 && x < width && z < depth {
-                            height := HeightOfTileAt(terrain, x, z, f32(column) * CELL_SIZE - f32(x) - 0.5f, f32(row) * CELL_SIZE - f32(z) - 0.5f);
+                        tileX := x < 0 ? 0 : (x >= width ? width - 1 : x);
+                        tileZ := z < 0 ? 0 : (z >= depth ? depth - 1 : z);
+                        inside := tileX == x && tileZ == z;
+                        if inside || touching == 0 {
+                            offsetX := inside ? f32(column) * CELL_SIZE - f32(x + BORDER_TILES) - 0.5f : 0.0f;
+                            offsetZ := inside ? f32(row) * CELL_SIZE - f32(z + BORDER_TILES) - 0.5f : 0.0f;
+                            height := HeightOfTileAt(terrain, tileX, tileZ, offsetX, offsetZ);
                             highest = height > highest ? height : highest;
                             lowest = height < lowest ? height : lowest;
-                            tileIndex := z * width + x;
+                            tileIndex := tileZ * width + tileX;
                             red = red + groundReds[tileIndex];
                             green = green + groundGreens[tileIndex];
                             blue = blue + groundBlues[tileIndex];
