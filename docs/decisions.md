@@ -7676,3 +7676,74 @@ director's rates) and the area's name already shows on arrival, so neither chang
 
 **Why:** in one world the edge between two areas is a step on a path, and a sky that snaps at that step shows the seam
 the open world is meant to hide. Not reviewed by Dean. (The number may be renumbered at merge.)
+
+## D-584: Conversations move along on their own, with a slimmer screen
+
+**Decision:** a conversation no longer stops for "Go on". What the other person says goes straight into the speech
+bubble and stays there, and the player's next lines come up under it at once; when they talk on over several exchanges
+with nothing for the player to say, their lines run together in the bubble. A choice's messages that only repeat a line
+(the line the player picked, or the other person's line now in the bubble) aren't shown as pages, so a talk is mostly
+picking lines; feedback such as "Richtig!" or "looks puzzled" still is. The choice screen is the bubble and the lines
+to pick, across the whole panel: no "Your turn", "What do you say?" or "You are talking with ..." beside them. A turn
+that asks something the bubble doesn't (what a word means, which word fills a gap) keeps its question on the left. In a
+taught talk the English of a German line sits under it in the bubble, where the "Go on" page used to show it. English
+talks never ask "What does this mean?": an `ask` on an English answer is ignored. The Fassung card shows only in a talk
+with German in it, from either side. The intro page about how someone takes the talk (patience, closeness, hunger) shows only then
+too, since all it changes is Fassung and repairs; an English talk can't be lost, so the hungry player's lower Fassung
+does nothing at home until hunger gets another mild effect there.
+
+**Why:** Dean's playtest, 2026-12-06: the "Go on" prompts were redundant, the choice screen had too much on it, Fassung
+means nothing in an English talk, and Mia's talk already introduces the German mechanics, so English talks don't need
+to. Mr Maple's, Mrs Linden's and Mrs Penny's `ask` entries are left in their files for the thread rewriting the home
+talks to remove.
+
+## D-595: German people say the line the player can follow that brings back the most due cards
+
+**Decision:** a topic talk (`rules/topic-talk.nyx`) chooses among the lines that fit the player's move with
+`rules/talk-level.nyx`: only lines with at most the speaker's number of unknown words (as before); of those, the one with
+the most words whose memory cards are due today or have come round again in game, then the most unknown words up to
+that number, then the one whose unknown word the next class teaches (`SchoolClass:::Next`), then a word of that class's
+unit. With none to follow, the one with the fewest unknown words. The player's moves with a due phrase come first. A
+due word in a line the player understood counts as its review (landed, so `Progress.UseCard`). Little words never count
+either way. This is D-551 built for topic talks; scripted `conversation` talks keep their single written answers.
+
+**Why:** the Deutschland loop plan (D-551): the world brings back what the player is due to review, and meets them with the
+next class's word first. Provisional, not reviewed by Dean.
+
+## D-596: A German line's English fades per card
+
+**Decision:** in a topic talk the English under what the other person said shows only while any of its words is still
+learning: a card that hasn't passed its 3-day review (step below 2) or was missed and waits to be relearnt. Once every
+word of the line is past it, the line is German only. A move the player can say shows its English on the same rule.
+Nothing shows while a word is being worked out.
+
+**Why:** D-552, "glosses fade per card, not per region". Provisional, not reviewed by Dean.
+
+## D-597: English is a fallback in every German topic talk
+
+**Decision:** every turn of moves in a topic talk offers "In English: ...", the first offered move said in English (a
+gap filled with a word's meaning). It always works and costs no Fassung, and the other person answers as if the move
+had been said in German, but it puts no phrase in the phrasebook and lands no word. The talk's outcome carries the share
+of turns said in English (`englishShare`): it brings the person less close (half as close for a talk all in English,
+`TalkLevel:::EnglishCloseness`), and in Sternheim a talk fills social as a German talk does only when less than half of it
+was English, else as a talk at home. A class talk at a school whose classes are German only (the Sprachhaus from unit 2,
+`SchoolClass:::HidesEnglish`) offers no English.
+
+**Why:** D-552, "English is a fallback, never a wall". Provisional, not reviewed by Dean.
+
+## D-598: Anyone in Sternheim who speaks German starts a chat on what the course has reached
+
+**Decision:** once the player lives in Sternheim, talking to a Sonder person who has no talk of their own left (no
+challenge, or theirs is won) starts a chat in German (`game/street-talk.nyx`), when they speak any German and haven't
+chatted with the player today. It is a topic talk on the `streetTopics` of the course units the player has reached
+(their next class's unit and those before), at most two topics, the ones not yet had with this person first. What the
+speaker can talk about is their own German now, from Sonder: a learner covers four units per half-level they have
+(A1.1 is units 1 to 4), so a classmate has more to talk about as their classes go on; someone native has every topic. A
+native speaker leaves two unknown words a sentence from unit 2, a learner one; in unit 1 everyone leaves one. Where
+they're from comes from their people file's headline, else Sternheim. Flags `street:<personId>:<day>` and
+`street-topic:<personId>:<topicId>`. Nothing is written per person.
+
+**Why:** Dean (2026-12-06): every NPC lives their routine, their German changes, and what they talk about is the content
+the player learns from; build the system, not per-person content. D-551/D-552 give the line choice. Provisional, not
+reviewed by Dean.
+
