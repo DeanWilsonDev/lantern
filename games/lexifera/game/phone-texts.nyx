@@ -1,18 +1,29 @@
+ContentLibrary :: import ContentLibrary;
 PenPal :: import PenPal;
 PenPalText :: import PenPalText;
 Calendar :: import Calendar;
+Math :: import standard:::Math;
 Progress :: import Progress;
 
 PhoneBubble :: data {
     text: string = "";
     fromPlayer: bool = false;
     arrivesAt: i64 = 0;
+    order: i64 = 0;
+}
+
+PhoneReply :: data {
+    dayPart: i64 = 0;
+    choice: string = "";
 }
 
 PhoneTexts :: namespace {
     FRIEND_DAY_PREFIX :: "friend:day:";
     SEEN_PREFIX :: "phone:seen:";
     SAID_PREFIX :: "phone:said:";
+    REPLY_PREFIX :: "phone:reply:";
+    ENGLISH_PREFIX :: "en:";
+    GERMAN_REPLIES :: 3;
 
     MarkFriendDay :: (progress~ Progress, partsPerDay: i32) -> void {
         progress.ClearFlagsStartingWith(FRIEND_DAY_PREFIX);
@@ -28,36 +39,136 @@ PhoneTexts :: namespace {
         return i64(friendDay + text.day - 1) * i64(partsPerDay) + i64(text.part);
     }
 
-    Bubbles :: (penPal: PenPal, progress: Progress, partsPerDay: i32) -> Array<PhoneBubble> {
+    Bubbles :: (penPal: PenPal, progress: Progress, library: ContentLibrary, partsPerDay: i32) -> Array<PhoneBubble> {
         friendDay := FriendDay(progress);
         bubbles~ Array<PhoneBubble> = [];
         start := i64(friendDay) * i64(partsPerDay);
         for line in penPal.firstTexts {
-            bubbles.add({ text: line, arrivesAt: start });
+            bubbles.add({ text: line, arrivesAt: start, order: Order(start, 0, bubbles.length()) });
         }
         for text in penPal.homeTexts {
             arrival := ArrivalOf(text, friendDay, partsPerDay);
             guard arrival <= i64(progress.dayPart) continue;
             echoed := text.echoPhrase != "" && text.echoText != "" && SaidBefore(progress, text.echoPhrase, arrival);
-            bubbles.add({ text: echoed ? text.echoText : text.text, arrivesAt: arrival });
+            bubbles.add({ text: echoed ? text.echoText : text.text, arrivesAt: arrival, order: Order(arrival, 0, bubbles.length()) });
         }
-        return bubbles;
+        replies := Replies(progress, penPal.id);
+        for index~ i32 = 0; index < replies.length(); index++ {
+            reply := replies[index];
+            bubbles.add({ text: ReplyText(reply.choice, library), fromPlayer: true, arrivesAt: reply.dayPart, order: Order(reply.dayPart, 1, bubbles.length()) });
+            reaction := Reaction(reply.choice, i32(reply.dayPart % i64(partsPerDay)), index);
+            if reaction != "" {
+                bubbles.add({ text: reaction, arrivesAt: reply.dayPart, order: Order(reply.dayPart, 2, bubbles.length()) });
+            }
+        }
+        return bubbles.sort((first: PhoneBubble, second: PhoneBubble) -> first.order < second.order);
     }
 
-    Arrived :: (penPal: PenPal, progress: Progress, partsPerDay: i32) -> i32 {
-        return Bubbles(penPal, progress, partsPerDay).length();
+    Order :: (dayPart: i64, rank: i32, index: i32) -> i64 {
+        return (dayPart * 4 + i64(rank)) * 10000 + i64(index);
     }
 
-    Unread :: (penPal: PenPal, progress: Progress, partsPerDay: i32) -> i32 {
+    Arrived :: (penPal: PenPal, progress: Progress, library: ContentLibrary, partsPerDay: i32) -> i32 {
+        count~ i32 = 0;
+        for bubble in Bubbles(penPal, progress, library, partsPerDay) {
+            if !bubble.fromPlayer {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    Unread :: (penPal: PenPal, progress: Progress, library: ContentLibrary, partsPerDay: i32) -> i32 {
         seen := NumberAfter(progress, `${SEEN_PREFIX}${penPal.id}:`);
-        arrived := Arrived(penPal, progress, partsPerDay);
+        arrived := Arrived(penPal, progress, library, partsPerDay);
         return seen < 0 ? arrived : (arrived > seen ? arrived - seen : 0);
     }
 
-    MarkSeen :: (progress~ Progress, penPal: PenPal, partsPerDay: i32) -> void {
+    Replies :: (progress: Progress, penPalId: string) -> Array<PhoneReply> {
+        prefix := `${REPLY_PREFIX}${penPalId}:`;
+        replies~ Array<PhoneReply> = [];
+        for flag in progress.flags {
+            guard flag.startsWith(prefix) continue;
+            rest := flag.substring(prefix.length(), flag.length() - prefix.length());
+            colon := rest.indexOf(":", 0);
+            guard colon > 0 continue;
+            replies.add({ dayPart: i64(Calendar:::WholeNumber(rest.substring(0, colon))), choice: rest.substring(colon + 1, rest.length() - colon - 1) });
+        }
+        return replies;
+    }
+
+    CanReply :: (penPal: PenPal, progress: Progress, library: ContentLibrary, partsPerDay: i32) -> bool {
+        bubbles := Bubbles(penPal, progress, library, partsPerDay);
+        guard bubbles.length() > 0 return false;
+        return !bubbles[bubbles.length() - 1].fromPlayer && !RepliedAt(progress, penPal.id, i64(progress.dayPart));
+    }
+
+    RepliedAt :: (progress: Progress, penPalId: string, dayPart: i64) -> bool {
+        for reply in Replies(progress, penPalId) {
+            if reply.dayPart == dayPart {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    ReplyChoices :: (progress: Progress, partOfDay: i32) -> Array<string> {
+        choices~ Array<string> = [`${ENGLISH_PREFIX}${partOfDay:d}`];
+        first := Math:::max(progress.collectedPhrases.length() - GERMAN_REPLIES, 0);
+        for index~ i32 = first; index < progress.collectedPhrases.length(); index++ {
+            choices.add(progress.collectedPhrases[index]);
+        }
+        return choices;
+    }
+
+    Reply :: (progress~ Progress, penPalId: string, choice: string) -> void {
+        progress.SetFlag(`${REPLY_PREFIX}${penPalId}:${progress.dayPart:d}:${choice}`);
+        if !choice.startsWith(ENGLISH_PREFIX) {
+            MarkSaid(progress, choice);
+        }
+    }
+
+    ReplyText :: (choice: string, library: ContentLibrary) -> string {
+        if choice.startsWith(ENGLISH_PREFIX) {
+            return EnglishLine(Calendar:::WholeNumber(choice.substring(ENGLISH_PREFIX.length(), choice.length() - ENGLISH_PREFIX.length())));
+        }
+        guard phrase := library.FindPhrase(choice) return choice;
+        return phrase.german.replace("{word}", Filler(choice)).replace("….", "…");
+    }
+
+    Filler :: (phraseId: string) -> string {
+        return when phraseId {
+            "ich-komme-aus" -> "Maplebrook",
+            "ich-moechte" -> "einen Kaffee",
+            default -> "…"
+        };
+    }
+
+    EnglishLine :: (partOfDay: i32) -> string {
+        return when partOfDay {
+            0 -> "Morning! Just woke up.",
+            1 -> "Haha, nice! Quiet day here.",
+            2 -> "Long day here too. Talk tomorrow?",
+            default -> "Can't sleep. Night!"
+        };
+    }
+
+    Reaction :: (choice: string, partOfDay: i32, replyIndex: i32) -> string {
+        guard !choice.startsWith(ENGLISH_PREFIX) return "";
+        if choice == "guten-morgen" && partOfDay != 0 {
+            return partOfDay == 1 ? "Haha, it isn't morning any more! Now we'd say \"Guten Tag\". But Guten Morgen to you too." : "Haha, it isn't morning any more! In the evening we say \"Guten Abend\". But Guten Morgen to you too.";
+        }
+        if choice == "gute-nacht" && partOfDay < 2 {
+            return "Gute Nacht? It's the middle of the day! Haha. Are you going to bed already?";
+        }
+        warm := ["Oh, German! That made my day.", "Look at you, writing German!", "Your German is getting really good.", "Haha, yes! Keep going."];
+        return warm[replyIndex % warm.length()];
+    }
+
+    MarkSeen :: (progress~ Progress, penPal: PenPal, library: ContentLibrary, partsPerDay: i32) -> void {
         prefix := `${SEEN_PREFIX}${penPal.id}:`;
         progress.ClearFlagsStartingWith(prefix);
-        progress.SetFlag(`${prefix}${Arrived(penPal, progress, partsPerDay):d}`);
+        progress.SetFlag(`${prefix}${Arrived(penPal, progress, library, partsPerDay):d}`);
     }
 
     MarkSaid :: (progress~ Progress, phraseId: string) -> void {
@@ -71,7 +182,7 @@ PhoneTexts :: namespace {
 
     SaidBefore :: (progress: Progress, phraseId: string, dayPart: i64) -> bool {
         said := SaidAt(progress, phraseId);
-        return said >= 0 && i64(said) <= dayPart;
+        return said >= 0 && i64(said) < dayPart;
     }
 
     NumberAfter :: (progress: Progress, prefix: string) -> i32 {
