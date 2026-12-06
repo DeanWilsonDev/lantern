@@ -6988,3 +6988,18 @@ today); it only tells the world to lean on the day's German.
 **Why:** the in-game steps make the first real review likely to pass without moving the real ladder, so the real days
 stay honest. A one-day card a week overdue is far more forgotten than a two-week card a week overdue. Not reviewed by
 Dean.
+
+## D-557: Collecting teaches a card, and every right use is its review (DL1c)
+
+**Context:** D-550: landings no longer decide the schedule, and a review is any right use on or after the due day.
+Until DL1c a word went on the schedule only once five landings mastered it.
+
+**Decision:** collecting a word or a phrase (a talk, the desk, a lesson) teaches its card, first review tomorrow. A
+word used right anywhere (landed in a talk or a practice, known in the Review app) goes through `Progress.UseCard`, as
+does a phrase said again in a talk that is already in the phrasebook and a learnt phrase sent as a phone reply: a due
+card takes its review for the day, a learning card come round takes an in-game step, anything else is practice. Landings
+still count for mastery in the collection and for topic ranks. Grammar cards use the same calls once class content
+(DL3/DL4) teaches them.
+
+**Why:** the world, not a deck, does most of the reviewing, which is why this should beat plain flashcards. Not
+reviewed by Dean.
