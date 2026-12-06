@@ -1,0 +1,194 @@
+ChoiceView :: import ChoiceView;
+DeskStudy :: import DeskStudy;
+DrillQuestion :: import DrillQuestion;
+InputSettings :: import InputSettings;
+KeyHint :: import KeyHint;
+LexiferaGame :: import LexiferaGame;
+Screen :: import Screen;
+StudyLesson :: import StudyLesson;
+UiSound :: import UiSound;
+
+StudyMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    stage~ string = OFFER;
+    lesson~ StudyLesson = {};
+    hasLesson~ bool = false;
+    questions~ Array<DrillQuestion> = [];
+    asked~ i32 = 0;
+    rightAnswers~ i32 = 0;
+    feedback~ string = "";
+    actions~ Array<string> = [];
+
+    static OFFER :: "offer";
+    static LEARN :: "learn";
+    static DRILL :: "drill";
+    static DONE :: "done";
+    static STUDY :: "study";
+    static PRACTISE :: "practise";
+    static CLOSE :: "close";
+    static TITLE :: "Your desk";
+
+    StudyMode~: (owner~ LexiferaGame) {
+        game = owner;
+    }
+
+    OnEnter~: () -> void {
+        if next := DeskStudy:::Next(game.progress, game.library) {
+            lesson = next;
+            hasLesson = true;
+        }
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) && stage != DONE {
+            UiSound:::Play(UiSound:::BACK);
+            lantern:::modes:::Pop();
+            return;
+        }
+        tapped := game.ui.TakePick();
+        index := tapped >= 0 ? tapped : InputSettings:::PressedChoice();
+        guard index >= 0 && index < actions.length();
+        UiSound:::Play(UiSound:::SELECT);
+        Act(index);
+    }
+
+    // For screenshots: goes straight to `step` ("learn", "drill" or "done"), answering the drill right.
+    Skip~: (step: string) -> void {
+        OnEnter();
+        guard hasLesson && CanStudyNow();
+        if step == LEARN || step == DRILL || step == DONE {
+            stage = LEARN;
+        }
+        if step == DRILL || step == DONE {
+            Begin();
+        }
+        if step == DONE {
+            for question in questions {
+                Answer(question.right);
+            }
+        }
+        Show();
+    }
+
+private:
+    CanStudyNow :: () -> bool {
+        return game.relationships.world.PartOfDay() != DeskStudy:::NIGHT;
+    }
+
+    Act~: (index: i32) -> void {
+        action := actions[index];
+        if action == CLOSE {
+            if stage == DONE {
+                Finish();
+            } else {
+                lantern:::modes:::Pop();
+            }
+            return;
+        }
+        when stage {
+            "offer" -> {
+                stage = LEARN;
+            },
+            "learn" -> {
+                Begin();
+            },
+            default -> {
+                Answer(index);
+            }
+        }
+        Show();
+    }
+
+    Begin~: () -> void {
+        questions = DeskStudy:::Drill(lesson, game.library);
+        asked = 0;
+        rightAnswers = 0;
+        feedback = "";
+        stage = questions.length() > 0 ? DRILL : DONE;
+    }
+
+    Answer~: (choice: i32) -> void {
+        question := questions[asked];
+        if choice == question.right {
+            rightAnswers++;
+            feedback = `Right: "${question.asked}" is "${question.answer}".`;
+        } else {
+            feedback = `Not quite: "${question.asked}" is "${question.answer}".`;
+        }
+        asked++;
+        if asked >= questions.length() {
+            stage = DONE;
+        }
+    }
+
+    Finish~: () -> void {
+        DeskStudy:::Learn(game.progress, lesson);
+        lantern:::modes:::Pop();
+        game.PassTime(1, "You studied at your desk. The new German is in your phrasebook.");
+        game.Save();
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Board);
+        game.ui.SetControls([]);
+        game.ui.SetBattleSides(TITLE, {}, {});
+        options~ Array<ChoiceView> = [];
+        actions = [];
+        prompt~ string = "";
+        detail~ string = "";
+        when stage {
+            "offer" -> {
+                if !hasLesson {
+                    prompt = "You've studied everything for now.";
+                    detail = "Your notebook is full of German. The Review app on your phone brings it back whenever you like.";
+                } else if !CanStudyNow() {
+                    prompt = "It's too late to study.";
+                    detail = "Your eyes are closing over the notebook. Bed is calling.";
+                } else {
+                    world := game.relationships.world;
+                    prompt = `Study until ${world.calendar.dayPartNames[(world.PartOfDay() + 1) % world.calendar.dayPartNames.length()]}?`;
+                    detail = `${lesson.why} This takes the ${world.calendar.dayPartNames[world.PartOfDay()]}.`;
+                    options.add({ index: 0, label: "Study" });
+                    actions.add(STUDY);
+                }
+                options.add({ index: options.length(), label: "Not now", kind: "back" });
+                actions.add(CLOSE);
+            },
+            "learn" -> {
+                prompt = "Your lesson";
+                lines~ Array<string> = [];
+                for pair in DeskStudy:::Pairs(lesson, game.library) {
+                    lines.add(`${pair[0]} = ${pair[1]}`);
+                }
+                detail = lines.reduce((all: string, line: string) -> all == "" ? line : `${all} · ${line}`, "");
+                options.add({ index: 0, label: "Practise" });
+                actions.add(PRACTISE);
+            },
+            "drill" -> {
+                question := questions[asked];
+                game.battleExpectedChoice = question.right;
+                prompt = `What does "${question.asked}" mean?`;
+                detail = feedback != "" ? feedback : `Question ${asked + 1:d} of ${questions.length():d}.`;
+                for index~ i32 = 0; index < question.choices.length(); index++ {
+                    options.add({ index: index, label: question.choices[index] });
+                    actions.add(question.choices[index]);
+                }
+            },
+            default -> {
+                prompt = "That's the lesson done.";
+                detail = `${feedback} You got ${rightAnswers:d} of ${questions.length():d}. Now you can text it to your friend.`;
+                options.add({ index: 0, label: "Close the notebook" });
+                actions.add(CLOSE);
+            }
+        }
+        keys := options.length() == 1 ? "1" : `1-${options.length():d}`;
+        hints: Array<KeyHint> = [{ key: keys, action: "choose" }, { key: "Esc", action: "stop" }];
+        game.ui.SetBattleBody(prompt, detail, "", options, "", hints);
+    }
+}

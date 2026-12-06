@@ -6773,3 +6773,17 @@ The daytime shoots borrow Maplebrook's look, since Sternheim has only its night 
 
 **Why:** the photos match the world the player will arrive in, cost nothing at run time, and follow the asset rule: the
 game reads only the bake. Pets wait for animal models. Not reviewed by Dean.
+
+## D-532: The bedroom desk teaches eight lessons, one a part of the day (H4)
+
+Sitting at the desk (the dialog effect `study`, modes/study-mode.nyx) offers the next lesson (`StudyLesson`, the pack's
+`lessons/` folder) and says what it costs: "Study until afternoon? This takes the morning." A lesson is a phrase or two
+and two or three words, in the order the pen pal's home texts bring them up (D-531): names and Tschüss, Guten Morgen
+and Gute Nacht, Wie geht's, Ich komme aus, Danke and Bitte, Ich möchte, Ich verstehe nicht, Auf Wiedersehen. It shows
+the German with its English, then drills each piece as a three-way choice, then puts the phrases in the phrasebook
+and the words in the player's words (source "desk"), sets `studied:<lessonId>` and takes one part of the day through
+`LexiferaGame.PassTime`, so needs and texts move on with it. At night the desk sends the player to bed; Esc before the
+end costs nothing. A `{word}` gap shows as "…" for now.
+
+**Why:** Dean (2026-12-06): the day's German comes from studying in your room, for the pen pal. The drill is a plain
+choice for now, not the memory vault's engine; the phone's Review app brings the words back later. Not reviewed by Dean.
