@@ -142,6 +142,7 @@ public:
     // Spawns the area. A gate the player has opened (`opened:<gateId>` in the progress) isn't built.
     Build~: (map: TileMap, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         shapes.Clear(GROUP);
+        atmosphere.ForgetGlows();
         for loaded in loadedInteriors {
             shapes.Clear(InteriorGroup(loaded));
         }
@@ -180,7 +181,7 @@ public:
         }
         for pickup in map.pickups {
             if !progress.HasFlag(map.PickedFlag(pickup)) {
-                BuildPickup(pickup.id, pickup.x, pickup.z, shapes);
+                BuildPickup(map.PickedFlag(pickup), pickup.x, pickup.z, shapes);
             }
         }
         // Everything in the area may be cut away where it hides the player, the ground included: the cut never reaches
@@ -202,6 +203,7 @@ public:
                 loadedInteriors.add(interior.areaId);
             } else if loaded && distance > FAR_SQUARES {
                 shapes.Clear(InteriorGroup(interior.areaId));
+                atmosphere.ForgetGlowGroup(InteriorGroup(interior.areaId));
                 kept~ Array<string> = [];
                 for loadedId in loadedInteriors {
                     if loadedId != interior.areaId {
@@ -222,6 +224,7 @@ public:
     ReloadInteriors~: (map: TileMap, x: i32, z: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         for loaded in loadedInteriors {
             shapes.Clear(InteriorGroup(loaded));
+            atmosphere.ForgetGlowGroup(InteriorGroup(loaded));
         }
         loadedInteriors = [];
         LoadInteriorsNear(map, x, z, progress, shapes, atmosphere);
@@ -273,7 +276,7 @@ public:
         if budget < 0 || chunkX != streamedX || chunkZ != streamedZ {
             streamedX = chunkX;
             streamedZ = chunkZ;
-            ForgetFarChunks(map, x, z, shapes);
+            ForgetFarChunks(map, x, z, shapes, atmosphere);
             pendingChunks = WantedChunks(map, x, z);
             nextPendingChunk = 0;
         }
@@ -291,11 +294,12 @@ public:
         return built;
     }
 
-    ForgetFarChunks~: (map: TileMap, x: i32, z: i32, shapes~ Shapes) -> void {
+    ForgetFarChunks~: (map: TileMap, x: i32, z: i32, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         kept~ Array<i32> = [];
         for chunk in loadedChunks {
             if ChunkSquaresAway(chunk, x, z) > FAR_CHUNK_SQUARES {
                 shapes.Clear(ChunkGroup(chunk));
+                atmosphere.ForgetGlowGroup(ChunkGroup(chunk));
                 ForgetChunk(map, chunk);
                 loadedChunkKeys.remove(`${chunk:d}`);
             } else {
@@ -344,10 +348,10 @@ public:
         return loadedChunkKeys.containsKey(`${x / CHUNK_SQUARES + (z / CHUNK_SQUARES) * CHUNK_KEY_ROW:d}`);
     }
 
-    // Hides a pickup's bag, for the moment it is taken.
-    TakePickup~: (pickupId: string) -> void {
-        guard pickupEntities.containsKey(pickupId);
-        for entity in pickupEntities[pickupId] {
+    // Hides a pickup's bag, for the moment it is taken: `pickupFlag` is the flag taking it sets (TileMap.PickedFlag).
+    TakePickup~: (pickupFlag: string) -> void {
+        guard pickupEntities.containsKey(pickupFlag);
+        for entity in pickupEntities[pickupFlag] {
             lantern:::world:::SetVisible(entity, false);
         }
     }
@@ -441,6 +445,7 @@ private:
         chunkToZ = chunkFromZ + CHUNK_SQUARES;
         buildingChunk = true;
         buildGroup = group;
+        atmosphere.glowGroup = group;
         for z~ i32 = chunkFromZ; z < chunkToZ && z < map.Height(); z++ {
             BuildRow(map, z, progress, shapes, atmosphere);
         }
@@ -461,12 +466,13 @@ private:
         }
         for pickup in map.pickups {
             if InChunk(pickup.x, pickup.z) && !progress.HasFlag(map.PickedFlag(pickup)) {
-                BuildPickup(pickup.id, pickup.x, pickup.z, shapes);
+                BuildPickup(map.PickedFlag(pickup), pickup.x, pickup.z, shapes);
             }
         }
         shapes.Cutaway(group);
         buildingChunk = false;
         buildGroup = GROUP;
+        atmosphere.glowGroup = "";
     }
 
     // A cleared chunk's buildings have no entities left to show or hide.
@@ -498,6 +504,7 @@ private:
         wasLow := lowWalls;
         lowWalls = true;
         buildGroup = InteriorGroup(interior.areaId);
+        atmosphere.glowGroup = buildGroup;
         builtInterior = interior.areaId;
         for z~ i32 = interior.z; z < interior.z + interior.depth; z++ {
             BuildRow(map, z, progress, shapes, atmosphere);
@@ -507,6 +514,7 @@ private:
         }
         shapes.Cutaway(buildGroup);
         buildGroup = GROUP;
+        atmosphere.glowGroup = "";
         builtInterior = "";
         lowWalls = wasLow;
     }
@@ -1046,15 +1054,15 @@ private:
         lantern:::world:::SetGlow(inner, picture, 0.4f);
     }
 
-    BuildPickup~: (pickupId: string, x: i32, z: i32, shapes~ Shapes) -> void {
+    BuildPickup~: (pickupFlag: string, x: i32, z: i32, shapes~ Shapes) -> void {
         centre := terrain.Centre(x, z);
-        name := `pickup ${pickupId}`;
+        name := `pickup ${pickupFlag}`;
         bag := shapes.Part(buildGroup, name, -1, shapes.sphere, At(centre, 0.0f, 0.28f, 0.0f), { x: 0.6f, y: 0.54f, z: 0.6f }, BAG_COLOR);
         band := shapes.Part(buildGroup, name, -1, shapes.sphere, At(centre, 0.0f, 0.36f, 0.0f), { x: 0.62f, y: 0.1f, z: 0.62f }, BAND_COLOR);
         tie := shapes.Part(buildGroup, name, -1, shapes.cone, At(centre, 0.0f, 0.5f, 0.0f), { x: 0.24f, y: 0.26f, z: 0.24f }, BAG_TIE_COLOR);
         glint := shapes.Part(buildGroup, name, -1, shapes.sphere, At(centre, 0.0f, 1.0f, 0.0f), { x: 0.2f, y: 0.2f, z: 0.2f }, GLINT_COLOR);
         lantern:::world:::SetGlow(glint, GLINT_COLOR, 3.0f);
-        pickupEntities[pickupId] = [bag, band, tie, glint];
+        pickupEntities[pickupFlag] = [bag, band, tie, glint];
     }
 
     Window~: (shapes~ Shapes, name: string, x: f32, y: f32, front: f32) -> void {
