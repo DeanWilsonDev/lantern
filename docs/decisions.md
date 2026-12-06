@@ -6164,3 +6164,17 @@ left for a later pass.
 
 **Why:** the smallest change that lets Dean walk freely in region 1 while every rule, piece of content and save still works
 by tile (D-497, D-499).
+
+## D-509 (number to be confirmed by the reviewer): Round pieces block only their middle when walking freely
+
+**Context:** with free walking (D-508) every wall tile stopped the player at its square edge, so a lamp post or a tree
+blocked as much as a wall did.
+
+**Decision:** in the follow view a lamp, sign, tree, pine, dead tree, barrel, statue, bush, rock, boulder or well blocks
+a circle round its tile's middle (0.1 to 0.4 of a tile, plus the player's 0.15). The player may walk through the corners
+of its tile without crossing into it, so the tile they stand on stays the last one they entered. Walls, fences, hedges,
+water, benches and stalls still fill their tile, and so does someone standing there. Test:
+`the-player-walks-round-a-lamp-post-in-region-one`.
+
+**Why:** the cheapest "bump into things" that feels right, with the tile rules unchanged. Real colliders baked from the
+pieces can replace the table later.
