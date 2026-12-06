@@ -6737,7 +6737,8 @@ and Gute Nacht, Wie geht's, Ich komme aus, Danke and Bitte, Ich möchte, Ich ver
 the German with its English, then drills each piece as a three-way choice, then puts the phrases in the phrasebook
 and the words in the player's words (source "desk"), sets `studied:<lessonId>` and takes one part of the day through
 `LexiferaGame.PassTime`, so needs and texts move on with it. At night the desk sends the player to bed; Esc before the
-end costs nothing. A `{word}` gap shows as "…" for now.
+end costs nothing. With fun empty (D-539) the desk turns the lesson down: "You're too bored to study. Go and do
+something fun first." A lesson uses an eighth of fun on top of the part of the day. A `{word}` gap shows as "…" for now.
 
 **Why:** Dean (2026-12-06): the day's German comes from studying in your room, for the pen pal. The drill is a plain
 choice for now, not the memory vault's engine; the phone's Review app brings the words back later. Not reviewed by Dean.
