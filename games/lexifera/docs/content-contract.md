@@ -193,7 +193,7 @@ has. That check runs only with `LEXIFERA_SENTENCE_CHECK`, since it is too slow f
 
 ### Phrase
 
-Optional, at `content/packs/<pack>/phrases/<id>` (contract `contract/phrase.nyx`, D-502). A fixed chunk learned whole:
+Optional, at `content/packs/<pack>/phrases/<id>` (contract `contract/phrase.nyx`, D-505). A fixed chunk learned whole:
 `german` and `english` (both with a `{word}` gap or neither), `situations` (when it is said: greet, introduce, ask-how,
 ask-where, ask-back, like, thank, repair, farewell, ...) and `words` (the lexicon words in it, which must exist). The
 player collects a phrase by saying it in a conversation.
@@ -647,7 +647,7 @@ Leerstelle when the pack's WordForms table names it and the player hasn't collec
 the most Leerstellen that doesn't pass the speaker's number. An exchange with no `lines` goes straight to the answer;
 when that has no Leerstelle either, the player reads it and goes on. A word whose English meaning is written the same as the German ("in")
 is never a Leerstelle. Both conversation rule sets set `scene` "conversation": the battle screen shows `opponentSaid`, what
-the other person said last, in a speech bubble, the word asked about in [brackets] highlighted (D-501).
+the other person said last, in a speech bubble, the word asked about in [brackets] highlighted (D-504).
 
 The `topic-talk` rule set (`rules/topic-talk.nyx`, D-494) is a conversation with no script: the other person brings a
 topic, the player picks a move and fills its gap with one of their own collected words, and the other person answers
@@ -664,7 +664,7 @@ the player's word. A move has `id`, `german` and `english` (with `{word}` for th
 moves it may follow; any when empty), `slotTopic` and `slotKind` (which collected words fill the gap: up to four, of
 that topic and kind, as tiles; a move with a gap and no fitting words isn't offered), `end` (a goodbye that ends the
 talk, won) and `phrase` (the Phrase it says: saying it puts the phrase in the player's phrasebook, as "Wie bitte?" puts
-`wie-bitte` in, D-502). When nothing answers the player's move, or the other person's line asks for nothing, the next topic opens;
+`wie-bitte` in, D-505). When nothing answers the player's move, or the other person's line asks for nothing, the next topic opens;
 when none is left, the talk ends won.
 
 A move check (`rules/move-check.nyx`, listed in `rules/move-checks.nyx`) gives `monster-battle` a `MoveQuestion` before
