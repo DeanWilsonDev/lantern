@@ -7108,3 +7108,33 @@ day doesn't count again. With nothing reviewed that week the line isn't shown.
 
 **Why:** D-553's success measure is how much of unit 1 Dean keeps after a real week, and every use counts as a review
 (D-550), so the line has to count the world's reviews too, not only the app's. Provisional, not reviewed by Dean.
+
+## D-565: A class is a mode that plays a course class in six steps, entered by joining class at your school
+
+**Decision:** joining the class at the player's school (talking to someone in class there, the existing "Join the
+class?" question) plays the next course class the player hasn't had, in `ClassMode` (`modes/class-mode.nyx`, logic in
+`game/school-class.nyx`): warm-up, scene, notice, practice, use, homework (D-549). The warm-up asks up to four of the
+player's due cards (six after a break of three real days), the most at risk first, then those come round in this sitting
+(`Progress.WarmUpCards`); a word or phrase is asked German to English with four choices, a grammar point by one of its
+cards' gap sentences; every answer is a use of the card (`LexiferaGame.UseCard`), so the warm-up is its review when it
+is due, and with nothing due the class starts with the scene. The scene comes a line at a time with the class's new
+words named and the English a button away. The class teaches its words, phrases (source `class:<unit>`) and grammar
+card when the scene ends, so practice and the talk already use them. Each drill is played on its own rule set at the
+study table with the teacher hosting; the Use step is a topic talk with a classmate (the school's first classmate by
+id) on the unit's `talkTopics`; mistakes cost nothing and the class goes on whatever the result. Homework is set as
+the flag `homework:<class>` for DL5, and the class is marked `course:<class>`. Pack up takes the part of the day and
+counts as a shared experience with the people in the room. Class drills and talks set no `won:` flags. A player who
+has had every class gets the old part-of-day class. Placeholders: the player is "Sam" (setting `playerName`) and
+`{playerHome}` is Maplebrook until Dean answers the story's questions on the board.
+
+**Why:** the plan's six steps, reusing what exists: Sonder already puts the class and its people in the school at its
+part of the day, and the rule sets already play the drills. Provisional, not reviewed by Dean.
+
+## D-566: The schools teach the class their way: a rule tip at the academy, no English at the immersion school
+
+**Decision:** at Akademie Grammatica the Notice step adds a tip (the grammar point's first card's explanation) and the
+teacher says the point's rule as a page before each drill. At the Sprachhaus the scene has no English button from the
+course's second unit. The Volkshochschule teaches as written.
+
+**Why:** D-548's table, with the smallest change that makes each school feel different in class. Provisional, not
+reviewed by Dean.
