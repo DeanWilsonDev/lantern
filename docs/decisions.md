@@ -6398,8 +6398,11 @@ is the true-3D plan's V5 (D-500). The train is the only way to Deutschland. Plan
 game needs a phone and its mechanic. The day's new German should come from studying in your room, as part of the
 routine, invoked by wanting to talk to the pen pal more in German.
 
-**Decision:** the player has a phone, opened with a key over the world, with notifications and apps: Messages and the
-Sternheim Pen-Pal Agency's app (which replaces the agency's start screen: the same choice as D-439) first; more later.
+**Decision:** the player has a phone, opened with a key over the world, with notifications and apps: Messages and a
+general social media app first; more later. The social app replaces the agency's start screen: signing up asks the same
+question (D-439) and suggests four people from Sternheim as the player's first friend. As relationships grow (Sonder),
+other people's handles unlock and their feed shows what has been happening in their lives, which Sonder changes over
+time.
 The pen pal sends **home texts** a few times a day at set parts of the day, mostly in English, each with a hook the
 player wants to answer in German, and mirrors back the German the player has used. The new German comes from
 **studying at the bedroom desk**: one session takes a part of the day and teaches one phrase and two or three words,
