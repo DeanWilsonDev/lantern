@@ -1,0 +1,124 @@
+CafeOrder :: import CafeOrder;
+CafeShift :: import CafeShift;
+ChoiceView :: import ChoiceView;
+DialogWordView :: import DialogWordView;
+InputSettings :: import InputSettings;
+LexiferaGame :: import LexiferaGame;
+Screen :: import Screen;
+WordColours :: import WordColours;
+
+// A shift at the café (game/cafe-shift.nyx), shown in the dialog box. Mr Becker asks whether the player is ready
+// ("Not now" leaves it for later in the morning); then each order is read out and the player picks a plate; a word
+// after each says how it went; and the last page is the pay.
+CafeShiftMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    orders~ Array<CafeOrder> = [];
+    // "ask" while Mr Becker asks, "order" while an order waits for its plate, "said" while a page is read, "done" on
+    // the pay.
+    stage~ string = ASK;
+    orderIndex~ i32 = 0;
+    tips~ i32 = 0;
+    speaker~ string = "";
+    text~ string = "";
+    knownLevels~ Dictionary<string, i32> = {};
+
+    static ASK :: "ask";
+    static ORDER :: "order";
+    static SAID :: "said";
+    static DONE :: "done";
+    static BOSS :: "Mr Becker";
+
+    CafeShiftMode~: (owner~ LexiferaGame) {
+        game = owner;
+    }
+
+    OnEnter~: () -> void {
+        orders = CafeShift:::OrdersFor(game);
+        knownLevels = WordColours:::KnownLevels(game.progress, game.library);
+        Say(BOSS, "Morning! Ready for your shift? It takes the morning, and I pay at the end.", [{ index: 0, label: "Start the shift" }, { index: 1, label: "Not now" }]);
+    }
+
+    OnUncovered~: () -> void {
+        Present();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        game.ui.TickDialogArrow(frameSeconds);
+        if stage == ASK {
+            picked := game.ui.TakePick();
+            if picked == 1 || lantern:::input:::IsPressed(InputSettings:::BACK) {
+                Close();
+                return;
+            }
+            if picked == 0 {
+                AskOrder();
+            }
+            return;
+        }
+        if stage == ORDER {
+            picked := game.ui.TakePick();
+            if picked >= 0 {
+                Served(picked);
+            }
+            return;
+        }
+        guard lantern:::input:::IsPressed(InputSettings:::CONTINUE);
+        game.ui.CountDialogPage();
+        if stage == DONE {
+            Close();
+            CafeShift:::Finish(game, tips);
+            return;
+        }
+        orderIndex++;
+        if orderIndex < orders.length() {
+            AskOrder();
+            return;
+        }
+        stage = DONE;
+        pay := CafeShift:::PAY + tips * CafeShift:::TIP;
+        Say(BOSS, tips == orders.length() ? `Not a single mix-up! Here's ${pay:d} coins, tips included.` : `That's the morning done. Here's ${pay:d} coins. See you next time!`, []);
+    }
+
+private:
+    AskOrder~: () -> void {
+        stage = ORDER;
+        order := orders[orderIndex];
+        options~ Array<ChoiceView> = [];
+        for index~ i32 = 0; index < order.plates.length(); index++ {
+            options.add({ index: index, label: order.plates[index] });
+        }
+        Say(order.customer, order.line, options);
+    }
+
+    Served~: (picked: i32) -> void {
+        order := orders[orderIndex];
+        stage = SAID;
+        if picked == order.rightPlate {
+            tips++;
+            Say(order.customer, "Lovely, thank you! That's just what I wanted.", []);
+            return;
+        }
+        Say(order.customer, "Oh, I asked for something else, but never mind. I'll have it.", []);
+    }
+
+    Say~: (who: string, line: string, options: Array<ChoiceView>) -> void {
+        speaker = who;
+        text = line;
+        game.ui.SetDialogChoices(options);
+        Present();
+    }
+
+    Present~: () -> void {
+        game.ui.Show(Screen:::Dialog);
+        game.ui.SetControls([]);
+        words: Array<DialogWordView> = WordColours:::Words(text, game.library, knownLevels, game.progress);
+        game.ui.SetDialog(speaker, words, 1, 1);
+    }
+
+    Close~: () -> void {
+        game.ui.SetDialogChoices([]);
+        lantern:::modes:::Pop();
+        game.RefreshPeople();
+    }
+}
