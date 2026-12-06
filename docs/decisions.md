@@ -6513,3 +6513,13 @@ on brings every line back as it was. Test: `the-schatten-stays-hidden-while-its-
 **Why:** one switch keeps the whole Schatten (code, content, saves) ready to come back, and a wording table keeps the
 original lines in their files instead of rewriting them. Rejected: deleting the Schatten (Dean said not to), and a
 second set of hidden lines in every content file (more to maintain than one list in the pack). Not reviewed by Dean.
+
+## D-528: The Words page leaves out "Known by" while the Schatten is hidden
+
+**Context:** with the Schatten hidden (D-526) a word's details on the Words page still ended "Known by Schatten (level 1)",
+since the line names whichever of the player's monsters know the word.
+
+**Decision:** while the pack hides its self, the line is left out. The word's level already shows beside its status
+("Learning   word level 1 of 3"), so nothing the player needs goes with it. A pack played as a collector keeps the line.
+
+**Why:** the plainest wording is none: without a team there is nobody to name. Not reviewed by Dean.
