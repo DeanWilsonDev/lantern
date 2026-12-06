@@ -6149,3 +6149,21 @@ Story C5 of the conversation design (D-490), region 1 first, slice C5a:
 
 **Why:** the design's six small quests, built from what exists (dialogs, challenges, flags, the gate's requirement)
 without a quest system; a taught talk can't be lost, so the first town teaches without testing. Not reviewed by Dean.
+
+## D-507: Maplebrook grows south by half, with a bakery, a square and a train halt (provisional)
+
+Story C5 of the conversation design (D-490), slice C5b, region 1 only:
+
+- Maplebrook's map grows from 20 rows to 30, and only to the south, so nothing that was there moves and the exit north to
+  Field Lane stays where it was. The new part has a bakery on the west side, a small square with a fountain and lamps, a
+  bench, and a train halt: a platform along a fence that stands in for the tracks, with a sign. Placeholder art.
+- Mr Becker the baker, who baked in the German land for twenty years, stands in front of his bakery. His phrase quest
+  teaches ordering: Ich möchte ..., Bitte, Danke, and the words Brot and Brötchen. Mia no longer teaches Bitte. The gate
+  asks for his quest too, which makes six quests and 26 phrases.
+- The bike-ramp prize that sat in the old southern tree line lost its hiding place, so the ramp and ledge are gone and
+  its pickup lies by the halt.
+- The rows come from the same generator pass as D-506 (`german_maplebrook_phrases.py`), added below row 18.
+
+**Why:** the design's "about half as big again", done without moving anything that tests, exits or the open-world frame
+(D-500) depend on. The true-3D terrain bakes from the map's heights, so the new rows are flat ground. Not reviewed by
+Dean.
