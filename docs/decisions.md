@@ -6712,3 +6712,20 @@ lesson down ("You're too bored to study. Go and do something fun first."); with 
 
 **Why:** each effect points at the routine that fixes it (eat, see people, have fun, sleep) without blocking anything
 in the move. Not reviewed by Dean.
+
+## D-530: Every area of the home hub has a place to spend time, each a spot with a `spend` dialog (provisional)
+
+**Context:** D-520 (Dean, 2026-12-06): region 1 is one open hub where each area gets a use in the routine, and time is
+something to spend (story H6). H7 gives dialogs a `spend` effect that says what an activity costs.
+
+**Decision:** eight places in region 1's outdoor areas, each a sign entry with a `dialogId` on a sign, a bench or a
+new sign in front of a building, so the hint names the activity and E opens a page and the cost question:
+Lindentown's Picture House (a film: a part of the day, 6 coins, fun), the Linden Inn (a meal: a part, 5 coins, hunger
+and social), the shop (a pretzel: no time, 2 coins, hunger) and a bench by the park (a part, free, fun and a little
+social); Field Lane (a walk: a part, fun); Meadow Path (a picnic by the stream: a part, 3 coins, hunger and fun);
+Darkwood (exploring: a part, fun); Steinburg's museum (a part, 4 coins, fun). Maplebrook keeps home, the café (H5)
+and the halt. The places are made by project files collector/tools/german_hub_places.py. The prices and amounts are a
+first guess, to tune by playing. Test: `every-area-of-the-home-hub-has-something-to-spend-time-on`.
+
+**Why:** reuses H7's activity effect and the usable-sign spots the home already has, with no new code. Not reviewed
+by Dean.
