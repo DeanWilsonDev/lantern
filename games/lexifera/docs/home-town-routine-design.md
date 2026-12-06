@@ -119,8 +119,9 @@ The player's phone is how the pen pal reaches them, and the first screen of the 
 
 ## The pen pal's texts
 
-The pen pal's twelve letters start after the first badge and are written for later. The hub needs a run of **home
-texts** before them.
+Badges are gone. The pen pal's twelve German letters were tied to them, so they wait for whatever takes their place out
+of the school in Deutschland (something similar is coming), and they are written for later. The hub needs a run of
+**home texts** of its own.
 
 - **A day's texts.** The pen pal texts a few times a day at set parts of the day: good morning, something about their
   day, a question. A text arrives when the clock reaches its part, so the phone buzzes during the shift or on a walk.
