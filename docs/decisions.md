@@ -7604,3 +7604,64 @@ R3 and R6 land together. Every German test that expects no content problems is n
 
 **Why:** the audit found the old battle screen because Dean played into it; the check finds it before he does. Not
 reviewed by Dean.
+
+
+## D-587: Homework is a page at the WG desk, due at the next class, where the teacher praises it or corrects one slip
+
+**Decision:** while a class's homework is set (`homework:<class>`, D-565) and not yet done or handed in, sitting at the
+WG desk opens the page (`HomeworkMode`, `modes/homework-mode.nyx`, logic in `game/homework.nyx`) instead of desk study,
+which stays a button away ("Study on your own"). The page is the class's homework drills, each on its rule set at the
+study table; it takes one part of the day and a little fun, not at night or when too bored, and uses the class's grammar
+card (right when no drill was lost). A lost drill is a slip (`homework-slip:<class>:<drill>`). Sitting down in the next
+class hands in every set homework not yet handed in (`handed-in:<class>`): the class's opening says "Sehr gut!" for a
+clean page, or one gentle correction naming the slipped drill and its first `why`, and a word for a done city task.
+Undone homework isn't mentioned, and once handed in it is no longer offered: the next class sets new homework. The
+week's plan on the fridge lists the open page and tasks. All of it is flags, so the save format doesn't change. Done
+pages and tasks are counted per unit (`Homework:::DoneInUnit`) for the Friday test (DL9). Typed answers from unit 2
+wait for unit 2.
+
+**Why:** the plan's "Homework" section with the smallest new state. The rule sets report a drill won or lost, not single
+mistakes, so a slip is a lost drill for now. Provisional, not reviewed by Dean.
+
+## D-588: A city task is said in place of a talk: pick the task's line, the person answers and counts once
+
+**Decision:** in Sternheim, once the player lives there, talking to someone who has time while a task is open (and not
+yet said to them) offers the task first (`CityTaskMode`, `modes/city-task-mode.nyx`): the teacher's goal and how many
+have heard it, four German lines (the task's own `said`, the others from the course's other tasks) and "Just chat", which
+goes on to the person's usual talk. The right line gets the person's `reply` (with its English), uses the task phrase's
+memory card, and counts the person once (`task:<class>:<person>`); the task is checked off when `count` people have
+heard it (`task-done:<class>`), with a toast either way. A wrong line uses the card as a miss and counts nothing. It
+takes no time. `CityTask` gains `said`, `reply` and `replyEnglish`, which the course check holds to the German taught by
+then, with `{person}` as a placeholder for who hears it.
+
+**Why:** the city's people don't have talks the task phrases fit yet (DL8), and a task should be doable this week. A
+short, in-place exchange keeps it to real people in the world without a new conversation per person. Provisional, not
+reviewed by Dean.
+
+## D-589: The Friday test is ten questions from the unit's cards after the last class's talk, marked with homework counted
+
+**Decision:** the last class of a unit (by its `number`) goes from the Use step to the test (`game/friday-test.nyx`,
+`FridayTest`, played in `ClassMode`) before the homework is set: ten questions, one card each, every grammar point of
+the unit among them and the rest spread evenly over its words and phrases, asked as the warm-up asks them (German to
+English, or a grammar card's gap) but with no feedback until the end. Every answer is a use of its card. The percent is
+the right answers plus one point for each page and city task of the unit's homework done (D-587), at most 100. The mark:
+sehr gut from 90, gut from 75, befriedigend from 60, ausreichend from 50, else nicht bestanden. The teacher and the
+classmate react, and the result is kept as `test:<unit>:<percent>` (the latest replaces an earlier one). The friend's
+reaction waits for the phone's texts to have a hook for it.
+
+**Why:** the plan's "The Friday test" with what the class already has: the warm-up's questions and the memory cards.
+A point per piece of homework is small enough that the test still measures the German. Provisional, not reviewed by
+Dean.
+
+## D-590: Testing out of a unit: its test in place of its first class on Monday, 90% marks it had and its cards learnt
+
+**Decision:** the first class of a unit, on a Monday, before any class of that unit has been had, offers "Take this
+unit's test now" beside "Sit down". The same ten questions, with no homework points. 90% or more: every class of the unit
+is marked had (and its homework handed in), its words and phrases collected and every card of the unit learnt
+(`Progress.MarkCardLearnt`: taught if it wasn't, and moved up to step 2, so it comes back for review in a week), the
+flag `tested-out:<unit>` is set, and the morning is over. Less: nothing is skipped, the answers still count as uses of
+their cards, and the class goes on as usual from its warm-up.
+
+**Why:** Dean's answer on DL9 q1 ("No skipping, but a unit's test can be taken on Monday; 90%+ marks its cards learnt
+and moves on"). Step 2 is the plan's "they still come back for review". Provisional in its details, not reviewed by
+Dean.

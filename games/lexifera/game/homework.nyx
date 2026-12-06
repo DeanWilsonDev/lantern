@@ -1,0 +1,230 @@
+Challenge :: import Challenge;
+ClassNames :: import ClassNames;
+ContentLibrary :: import ContentLibrary;
+Course :: import Course;
+CourseClass :: import CourseClass;
+CourseDrill :: import CourseDrill;
+JsonRead :: import JsonRead;
+Progress :: import Progress;
+SchoolClass :: import SchoolClass;
+
+// Homework (games/lexifera/docs/deutschland-loop-design.md, "Homework"): each class sets a page for the desk and a task
+// for the city (contract/course-class.nyx), due at the next class. The page is the class's homework drills, one part of
+// the day at the WG desk (modes/homework-mode.nyx). The task is said to people in the city (modes/city-task-mode.nyx).
+// Sitting down in the next class hands everything in: the teacher praises a clean page or corrects one slip, and
+// whatever wasn't done is simply undone. Done homework counts towards the Friday test. All of it is kept in flags:
+// homework-done:<class>, homework-slip:<class>:<drill>, task:<class>:<person>, task-done:<class>, handed-in:<class>.
+Homework :: namespace {
+    DONE_PREFIX :: "homework-done:";
+    SLIP_PREFIX :: "homework-slip:";
+    HANDED_IN_PREFIX :: "handed-in:";
+    TASK_PREFIX :: "task:";
+    TASK_DONE_PREFIX :: "task-done:";
+    DRILL_PREFIX :: "class-homework:";
+    PERSON_PLACEHOLDER :: "{person}";
+    HOST :: "Your homework";
+
+    IsSet :: (progress: Progress, courseClass: CourseClass) -> bool {
+        return progress.HasFlag(SchoolClass:::HomeworkFlag(courseClass));
+    }
+
+    IsPageDone :: (progress: Progress, courseClass: CourseClass) -> bool {
+        return progress.HasFlag(`${DONE_PREFIX}${courseClass.id}`);
+    }
+
+    IsTaskDone :: (progress: Progress, courseClass: CourseClass) -> bool {
+        return progress.HasFlag(`${TASK_DONE_PREFIX}${courseClass.id}`);
+    }
+
+    IsHandedIn :: (progress: Progress, courseClass: CourseClass) -> bool {
+        return progress.HasFlag(`${HANDED_IN_PREFIX}${courseClass.id}`);
+    }
+
+    AllClasses :: (library: ContentLibrary) -> Array<CourseClass> {
+        classes~ Array<CourseClass> = [];
+        for unit in Course:::Units(library) {
+            for courseClass in Course:::ClassesOf(library, unit) {
+                classes.add(courseClass);
+            }
+        }
+        return classes;
+    }
+
+    OpenPage :: (progress: Progress, library: ContentLibrary) -> CourseClass? {
+        for courseClass in AllClasses(library) {
+            guard IsSet(progress, courseClass) && !IsPageDone(progress, courseClass) && !IsHandedIn(progress, courseClass) continue;
+            guard courseClass.homework.length() > 0 continue;
+            return courseClass;
+        }
+        return null;
+    }
+
+    OpenTasks :: (progress: Progress, library: ContentLibrary) -> Array<CourseClass> {
+        open~ Array<CourseClass> = [];
+        for courseClass in AllClasses(library) {
+            guard IsSet(progress, courseClass) && !IsTaskDone(progress, courseClass) && !IsHandedIn(progress, courseClass) continue;
+            guard courseClass.task.id != "" && courseClass.task.said != "" continue;
+            open.add(courseClass);
+        }
+        return open;
+    }
+
+    SaidToFlag :: (courseClass: CourseClass, personKey: string) -> string {
+        return `${TASK_PREFIX}${courseClass.id}:${personKey}`;
+    }
+
+    SaidToCount :: (progress: Progress, courseClass: CourseClass) -> i32 {
+        prefix := `${TASK_PREFIX}${courseClass.id}:`;
+        count~ i32 = 0;
+        for flag in progress.flags {
+            if flag.startsWith(prefix) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    TaskFor :: (progress: Progress, library: ContentLibrary, areaId: string, personKey: string) -> CourseClass? {
+        for courseClass in OpenTasks(progress, library) {
+            guard courseClass.task.areaId == "" || courseClass.task.areaId == areaId continue;
+            guard !progress.HasFlag(SaidToFlag(courseClass, personKey)) continue;
+            return courseClass;
+        }
+        return null;
+    }
+
+    Said :: (progress~ Progress, courseClass: CourseClass, personKey: string) -> string {
+        progress.SetFlag(SaidToFlag(courseClass, personKey));
+        said := SaidToCount(progress, courseClass);
+        if said >= courseClass.task.count {
+            progress.SetFlag(`${TASK_DONE_PREFIX}${courseClass.id}`);
+            return `Homework task done: ${courseClass.task.goal}`;
+        }
+        return `Homework task: ${said:d} of ${courseClass.task.count:d}. ${courseClass.task.goal}`;
+    }
+
+    FillFor :: (text: string, names: ClassNames, personName: string) -> string {
+        return SchoolClass:::Fill(text.replace(PERSON_PLACEHOLDER, personName), names);
+    }
+
+    // The lines a task offers to say: its own, then other tasks' lines from the course as the wrong ones.
+    SayingChoices :: (courseClass: CourseClass, library: ContentLibrary, names: ClassNames, personName: string) -> Array<string> {
+        right := FillFor(courseClass.task.said, names, personName);
+        wrong~ Array<string> = [];
+        for other in AllClasses(library) {
+            guard other.id != courseClass.id && other.task.said != "" continue;
+            line := FillFor(other.task.said, names, personName);
+            guard line != right && !wrong.contains(line) continue;
+            wrong.add(line);
+        }
+        kept~ Array<string> = [];
+        for index~ i32 = 0; index < wrong.length() && kept.length() < 3; index++ {
+            kept.add(wrong[(index + courseClass.number) % wrong.length()]);
+        }
+        rightAt := RightPlace(courseClass, kept.length() + 1);
+        choices~ Array<string> = [];
+        for slot~ i32 = 0; slot <= kept.length(); slot++ {
+            choices.add(slot == rightAt ? right : kept[slot < rightAt ? slot : slot - 1]);
+        }
+        return choices;
+    }
+
+    RightPlace :: (courseClass: CourseClass, choiceCount: i32) -> i32 {
+        guard choiceCount > 0 return 0;
+        return (courseClass.number * 3 + courseClass.task.id.length()) % choiceCount;
+    }
+
+    PageChallenge :: (courseClass: CourseClass, drillIndex: i32, names: ClassNames) -> Challenge {
+        drill := courseClass.homework[drillIndex];
+        return SchoolClass:::DrillAsChallenge(`${DRILL_PREFIX}${courseClass.id}:${drillIndex:d}`, drill, HOST, names, "");
+    }
+
+    SlipFlag :: (courseClass: CourseClass, drillIndex: i32) -> string {
+        return `${SLIP_PREFIX}${courseClass.id}:${drillIndex:d}`;
+    }
+
+    Slips :: (progress: Progress, courseClass: CourseClass) -> Array<i32> {
+        slips~ Array<i32> = [];
+        for index~ i32 = 0; index < courseClass.homework.length(); index++ {
+            if progress.HasFlag(SlipFlag(courseClass, index)) {
+                slips.add(index);
+            }
+        }
+        return slips;
+    }
+
+    // The rule a drill's first question or round explains, for the teacher's one gentle correction.
+    WhyOf :: (drill: CourseDrill) -> string {
+        guard parameters := drill.parameters return "";
+        for key in ["questions", "rounds", "items"] {
+            for item in JsonRead:::Objects(parameters, key) {
+                why := JsonRead:::Text(item, "why", "");
+                if why != "" {
+                    return why;
+                }
+            }
+        }
+        return "";
+    }
+
+    // What the teacher says about the homework not yet handed in, a line a class: praise for a clean page, one
+    // gentle correction for a slipped drill, a word for the city task. Undone homework is simply not mentioned.
+    HandInLines :: (progress: Progress, library: ContentLibrary, names: ClassNames) -> Array<string> {
+        lines~ Array<string> = [];
+        for courseClass in AllClasses(library) {
+            guard IsSet(progress, courseClass) && !IsHandedIn(progress, courseClass) continue;
+            task := IsTaskDone(progress, courseClass) ? " Und die Aufgabe in der Stadt: super! (And the task in the city: great!)" : "";
+            if !IsPageDone(progress, courseClass) {
+                if task != "" {
+                    lines.add(`${names.teacher}:${task}`);
+                }
+                continue;
+            }
+            slips := Slips(progress, courseClass);
+            if slips.length() == 0 {
+                lines.add(`${names.teacher} looks over your homework: Sehr gut! (Very good!)${task}`);
+            } else {
+                drill := courseClass.homework[slips[0]];
+                why := WhyOf(drill);
+                tip := why != "" ? ` ${why}` : "";
+                lines.add(`${names.teacher} looks over your homework: Gut! Nur eine Sache bei "${drill.title}":${tip}${task}`);
+            }
+        }
+        return lines;
+    }
+
+    HandIn :: (progress~ Progress, library: ContentLibrary) -> void {
+        for courseClass in AllClasses(library) {
+            guard IsSet(progress, courseClass) && !IsHandedIn(progress, courseClass) continue;
+            progress.SetFlag(`${HANDED_IN_PREFIX}${courseClass.id}`);
+        }
+    }
+
+    // How much of a unit's homework is done: a point for each page and each city task.
+    DoneInUnit :: (progress: Progress, library: ContentLibrary, unitId: string) -> i32 {
+        done~ i32 = 0;
+        for courseClass in AllClasses(library) {
+            guard courseClass.unit == unitId continue;
+            if IsPageDone(progress, courseClass) {
+                done++;
+            }
+            if IsTaskDone(progress, courseClass) {
+                done++;
+            }
+        }
+        return done;
+    }
+
+    // The open homework, for the week's plan on the fridge.
+    PlanLines :: (progress: Progress, library: ContentLibrary) -> Array<string> {
+        lines~ Array<string> = [];
+        if page := OpenPage(progress, library) {
+            lines.add(`Hausaufgaben (homework): the page for "${page.title}", at your desk.`);
+        }
+        for courseClass in OpenTasks(progress, library) {
+            task := courseClass.task;
+            lines.add(`Aufgabe (task): ${task.goal} (${SaidToCount(progress, courseClass):d} of ${task.count:d})`);
+        }
+        return lines;
+    }
+}

@@ -1,0 +1,166 @@
+Calendar :: import Calendar;
+ClassNames :: import ClassNames;
+ClassQuestion :: import ClassQuestion;
+ContentLibrary :: import ContentLibrary;
+Course :: import Course;
+CourseClass :: import CourseClass;
+Homework :: import Homework;
+Math :: import standard:::Math;
+MemoryLadder :: import MemoryLadder;
+Progress :: import Progress;
+SchoolClass :: import SchoolClass;
+
+// The Friday test (games/lexifera/docs/deutschland-loop-design.md, "The Friday test and certificates"): the last class of
+// a unit ends with ten questions from the unit's cards, with no help, and a mark from sehr gut to nicht bestanden. Every
+// answer is a use of its card, so a right one is that card's review when it is due. Done homework counts towards it:
+// a point for each page and city task of the unit. On the Monday a unit starts, its test can be taken instead of its
+// first class: 90% or more marks the unit's cards learnt (they still come back for review) and the unit as had.
+FridayTest :: namespace {
+    QUESTIONS :: 10;
+    TEST_OUT_PERCENT :: 90;
+    LEARNT_STEP :: 2;
+    MONDAY :: 0;
+    RESULT_PREFIX :: "test:";
+    TESTED_OUT_PREFIX :: "tested-out:";
+
+    // The cards of a unit, class by class: its words, its phrases and its grammar point.
+    UnitCards :: (library: ContentLibrary, unitId: string) -> Array<string> {
+        cards~ Array<string> = [];
+        guard unit := Course:::FindUnit(library, unitId) return cards;
+        for courseClass in Course:::ClassesOf(library, unit) {
+            for cardId in ClassCards(courseClass) {
+                cards.add(cardId);
+            }
+        }
+        return cards;
+    }
+
+    ClassCards :: (courseClass: CourseClass) -> Array<string> {
+        cards~ Array<string> = [];
+        for wordId in courseClass.words {
+            cards.add(`${MemoryLadder:::WORD}${wordId}`);
+        }
+        for phraseId in courseClass.phrases {
+            cards.add(`${MemoryLadder:::PHRASE}${phraseId}`);
+        }
+        if courseClass.grammar != "" {
+            cards.add(SchoolClass:::GrammarCardId(courseClass.grammar));
+        }
+        return cards;
+    }
+
+    // Ten questions spread over the unit's cards, a card each, every grammar point among them.
+    Questions :: (progress: Progress, library: ContentLibrary, unitId: string, names: ClassNames) -> Array<ClassQuestion> {
+        cards := UnitCards(library, unitId);
+        picked~ Array<string> = [];
+        for cardId in cards {
+            if cardId.startsWith(MemoryLadder:::GRAMMAR) && picked.length() < QUESTIONS {
+                picked.add(cardId);
+            }
+        }
+        others~ Array<string> = [];
+        for cardId in cards {
+            if !cardId.startsWith(MemoryLadder:::GRAMMAR) {
+                others.add(cardId);
+            }
+        }
+        wanted := Math:::min(QUESTIONS - picked.length(), others.length());
+        for index~ i32 = 0; index < wanted; index++ {
+            picked.add(others[(index * others.length()) / Math:::max(1, wanted)]);
+        }
+        ordered~ Array<string> = [];
+        for cardId in cards {
+            if picked.contains(cardId) {
+                ordered.add(cardId);
+            }
+        }
+        questions~ Array<ClassQuestion> = [];
+        for cardId in ordered {
+            guard question := SchoolClass:::Question(cardId, progress, library, names) continue;
+            questions.add(question);
+        }
+        return questions;
+    }
+
+    IsLastClassOfUnit :: (courseClass: CourseClass, library: ContentLibrary) -> bool {
+        guard unit := Course:::FindUnit(library, courseClass.unit) return false;
+        last~ i32 = 0;
+        for other in Course:::ClassesOf(library, unit) {
+            last = Math:::max(last, other.number);
+        }
+        return courseClass.number == last;
+    }
+
+    // The test's percent: right answers over questions, plus a point for each page and task of the unit's homework done.
+    Percent :: (right: i32, asked: i32, homeworkDone: i32) -> i32 {
+        guard asked > 0 return 0;
+        return Math:::min(100, (right * 100) / asked + homeworkDone);
+    }
+
+    Mark :: (percent: i32) -> string {
+        guard percent < 90 return "sehr gut";
+        guard percent < 75 return "gut";
+        guard percent < 60 return "befriedigend";
+        guard percent < 50 return "ausreichend";
+        return "nicht bestanden";
+    }
+
+    MarkEnglish :: (percent: i32) -> string {
+        guard percent < 90 return "very good";
+        guard percent < 75 return "good";
+        guard percent < 60 return "satisfactory";
+        guard percent < 50 return "a pass";
+        return "not passed";
+    }
+
+    TeacherLine :: (percent: i32, names: ClassNames) -> string {
+        line := percent >= 90 ? "Ausgezeichnet!" : (percent >= 60 ? "Gut gemacht!" : (percent >= 50 ? "Bestanden. Weiter so!" : "Nicht schlimm. Wir üben das."));
+        return `${names.teacher}: ${line}`;
+    }
+
+    ClassmateLine :: (percent: i32, names: ClassNames) -> string {
+        return percent >= 75 ? `${names.classmate} grins and gives you a thumbs up.` : `${names.classmate}: "Me too. Next week!"`;
+    }
+
+    Record :: (progress~ Progress, unitId: string, percent: i32) -> void {
+        progress.ClearFlagsStartingWith(`${RESULT_PREFIX}${unitId}:`);
+        progress.SetFlag(`${RESULT_PREFIX}${unitId}:${percent:d}`);
+    }
+
+    // The percent of the unit's last test, or -1 before one.
+    Result :: (progress: Progress, unitId: string) -> i32 {
+        prefix := `${RESULT_PREFIX}${unitId}:`;
+        for flag in progress.flags {
+            if flag.startsWith(prefix) {
+                return Calendar:::WholeNumber(flag.substring(prefix.length(), flag.length() - prefix.length()));
+            }
+        }
+        return -1;
+    }
+
+    // Whether the unit's test can be taken in place of `courseClass`: it is the unit's first class, it is Monday, and
+    // none of the unit's classes has been had.
+    CanTestOut :: (progress: Progress, library: ContentLibrary, courseClass: CourseClass, weekday: i32) -> bool {
+        guard courseClass.number == 1 && weekday == MONDAY return false;
+        guard !progress.HasFlag(`${TESTED_OUT_PREFIX}${courseClass.unit}`) return false;
+        guard unit := Course:::FindUnit(library, courseClass.unit) return false;
+        for other in Course:::ClassesOf(library, unit) {
+            guard !progress.HasFlag(SchoolClass:::AttendedFlag(other)) return false;
+        }
+        return true;
+    }
+
+    // The player tested out of the unit: every class is had, its German collected, and its cards learnt.
+    TestOut :: (progress~ Progress, library: ContentLibrary, unitId: string) -> void {
+        guard unit := Course:::FindUnit(library, unitId);
+        for courseClass in Course:::ClassesOf(library, unit) {
+            SchoolClass:::Teach(progress, courseClass);
+            for cardId in ClassCards(courseClass) {
+                progress.MarkCardLearnt(cardId, LEARNT_STEP);
+            }
+            progress.SetFlag(SchoolClass:::AttendedFlag(courseClass));
+            progress.SetFlag(`${Homework:::HANDED_IN_PREFIX}${courseClass.id}`);
+        }
+        progress.SetFlag(`${TESTED_OUT_PREFIX}${unitId}`);
+    }
+}
