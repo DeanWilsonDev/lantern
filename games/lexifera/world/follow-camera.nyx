@@ -4,9 +4,10 @@ Math :: import standard:::Math;
 //
 // - Overhead: fixed, high and looking north, reading the tile map like a board game. Up on the stick is always north on
 //   the screen. Interiors and the areas not yet moved to the 3D view use it.
-// - Follow: behind and above the player, low enough to see the horizon, turned by the player (Q and R, or the right
-//   stick). It starts looking north, so up on the stick is north until the player turns it; after that the stick is read
-//   from where the camera looks (TileStepFor).
+// - Follow: behind and above the player, low enough to see the horizon, orbiting round them as the player turns it (Q
+//   and R, the right stick, or dragging with a mouse button held) and tilting up and down (the right stick, or dragging).
+//   It starts looking north, so up on the stick is north until the player turns it; after that the stick is read from
+//   where the camera looks (TileStepFor).
 //
 // Both follow a smoothed point rather than the player's exact position, so a step doesn't jolt the view. Smoothing by
 // half-life: each frame the point closes 1 - 0.5^(seconds / halfLife) of the gap, which eases the same at 30 or 144
@@ -25,6 +26,8 @@ public:
     followAmount~ f32 = 0.0f;
     // Which way the follow view looks, in radians: 0 looks north, and a quarter turn (PI / 2) looks west.
     yaw~ f32 = 0.0f;
+    // How far the follow view looks down on the player, in radians above the horizontal.
+    pitch~ f32 = DEFAULT_PITCH;
     // For previewing a bigger world (LEXIFERA_PREVIEW_WORLD_SCALE): the follow view's distances shrink with the figures.
     figureScale~ f32 = 1.0f;
 
@@ -35,12 +38,19 @@ public:
     static FIELD_OF_VIEW :: 50.0f;
     // The follow view: how far behind and above the player's feet the eye sits, how high above the feet it looks, its
     // lens, and how fast it turns at full stick, in radians a second.
-    static FOLLOW_BACK :: 6.0f;
-    static FOLLOW_HEIGHT :: 3.2f;
+    static FOLLOW_DISTANCE :: 6.4f;
     static FOLLOW_LOOK_HEIGHT :: 1.1f;
     static FOLLOW_FIELD_OF_VIEW :: 55.0f;
     static TURN_SPEED :: 2.2f;
-    // The cutaway hole: its radius in metres at the player, the height of the player's chest it is centred on, how far
+    // The tilt: where it starts, how low and how high it goes, and how fast the stick tilts it.
+    static DEFAULT_PITCH :: 0.33f;
+    static LOWEST_PITCH :: 0.08f;
+    static HIGHEST_PITCH :: 1.2f;
+    static TILT_SPEED :: 1.4f;
+    // Radians of turn or tilt for each pixel the mouse is dragged.
+    static DRAG_RADIANS_PER_PIXEL :: 0.006f;
+    // The cutaway hole: its radius in metres at the player (the same at any figure scale, so a tree between the camera and
+    // a half-size player still opens up), the height of the player's chest it is centred on, how far
     // above the player's feet the floor it never cuts lies, and how fast it opens.
     static CUTAWAY_RADIUS :: 2.0f;
     static CHEST_HEIGHT :: 0.75f;
@@ -48,10 +58,20 @@ public:
     static CUTAWAY_HALF_LIFE :: 0.15f;
     cutawayStrength~ f32 = 0.0f;
 
-    // Turns the follow view by `turn` (-1 to 1, from the turn action) over `frameSeconds`. Positive turns right.
-    Turn~: (turn: f32, frameSeconds: f32) -> void {
+    // Turns the follow view by `turn` and tilts it by `tilt` (each -1 to 1, from the stick or keys) over `frameSeconds`.
+    // Positive turns right and tilts up, to look down on the player from higher.
+    Turn~: (turn: f32, tilt: f32, frameSeconds: f32) -> void {
         guard follows;
         yaw = yaw - turn * TURN_SPEED * frameSeconds;
+        pitch = Math:::min(HIGHEST_PITCH, Math:::max(LOWEST_PITCH, pitch + tilt * TILT_SPEED * frameSeconds));
+    }
+
+    // Orbits the follow view by a mouse drag of (pixelsX, pixelsY): dragging right swings the camera round to the right,
+    // dragging down lifts it.
+    Drag~: (pixelsX: f32, pixelsY: f32) -> void {
+        guard follows;
+        yaw = yaw - pixelsX * DRAG_RADIANS_PER_PIXEL;
+        pitch = Math:::min(HIGHEST_PITCH, Math:::max(LOWEST_PITCH, pitch + pixelsY * DRAG_RADIANS_PER_PIXEL));
     }
 
     Place~: (target: lantern:::math:::Vec3, frameSeconds: f32) -> void {
@@ -64,20 +84,21 @@ public:
         goal := follows ? 1.0f : 0.0f;
         followAmount = followAmount + (goal - followAmount) * (1.0f - Math:::pow(0.5f, frameSeconds / VIEW_HALF_LIFE));
         overheadEye := focus + lantern:::math:::Vec3 { y: HEIGHT, z: BACK };
-        followEye := focus + Behind(FOLLOW_BACK * figureScale, FOLLOW_HEIGHT * figureScale);
         followTarget := focus + lantern:::math:::Vec3 { y: FOLLOW_LOOK_HEIGHT * figureScale };
+        followEye := followTarget + Behind(FOLLOW_DISTANCE * figureScale);
         lantern:::camera:::SetFieldOfView(FIELD_OF_VIEW + (FOLLOW_FIELD_OF_VIEW - FIELD_OF_VIEW) * followAmount);
         lantern:::camera:::LookAt(overheadEye.Lerp(followEye, followAmount), focus.Lerp(followTarget, followAmount));
         // Placing the camera clears the cut, so it is set again every frame, after LookAt.
         cutawayStrength = cutawayStrength + (1.0f - cutawayStrength) * (1.0f - Math:::pow(0.5f, frameSeconds / CUTAWAY_HALF_LIFE));
         chest: lantern:::math:::Vec3 = { x: target.x, y: target.y + CHEST_HEIGHT * figureScale, z: target.z };
-        lantern:::camera:::SetCutawayFocus(chest, CUTAWAY_RADIUS * figureScale, cutawayStrength, target.y + FLOOR_CLEARANCE);
+        lantern:::camera:::SetCutawayFocus(chest, CUTAWAY_RADIUS, cutawayStrength, target.y + FLOOR_CLEARANCE);
     }
 
-    // Where the follow view's eye sits from the focus: `back` metres behind it, against the way the camera looks, and
-    // `height` up.
-    Behind :: (back: f32, height: f32) -> lantern:::math:::Vec3 {
-        return { x: Math:::sin(yaw) * back, y: height, z: Math:::cos(yaw) * back };
+    // Where the follow view's eye sits from the point it looks at: `distance` metres away, behind it against the way the
+    // camera looks and up at the camera's tilt.
+    Behind :: (distance: f32) -> lantern:::math:::Vec3 {
+        across := Math:::cos(pitch) * distance;
+        return { x: Math:::sin(yaw) * across, y: Math:::sin(pitch) * distance, z: Math:::cos(yaw) * across };
     }
 
     // Jumps straight to the target, for entering an area, in the view `followsHere` asks for.
@@ -87,6 +108,19 @@ public:
         follows = followsHere;
         followAmount = followsHere ? 1.0f : 0.0f;
         cutawayStrength = 0.0f;
+    }
+
+    // The way across the ground a stick at (stickX, stickY) points, up being away from the camera, as a unit vector in x
+    // and z: in the overhead view (and the follow view looking north) up is north.
+    WorldDirectionFor :: (stickX: f32, stickY: f32) -> lantern:::math:::Vec3 {
+        angle := follows ? yaw : 0.0f;
+        sine := Math:::sin(angle);
+        cosine := Math:::cos(angle);
+        worldX := cosine * stickX - sine * stickY;
+        worldZ := -sine * stickX - cosine * stickY;
+        length := Math:::sqrt(worldX * worldX + worldZ * worldZ);
+        guard length > 0.0f return lantern:::math:::Vec3:::Zero();
+        return { x: worldX / length, z: worldZ / length };
     }
 
     // The neighbouring tile a stick at (stickX, stickY) asks for, up being away from the camera: in the overhead view

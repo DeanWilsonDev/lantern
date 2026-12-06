@@ -1,0 +1,127 @@
+lantern:::terrain :: namespace {
+    /**
+     * A terrain a script builds at run time, one vertex at a time, for a game that bakes its ground from its own data
+     * (a tile map, say) when an area loads. Unlike `Heightfield` it may be longer than it is wide and each vertex has a
+     * colour of its own, so one mesh can carry a meadow, a path and a riverbank without a texture.
+     *
+     * `columns` vertices run along x and `rows` along z, `cellSize` metres apart. Vertex (0, 0) sits at the draft's own
+     * origin, so a game can place the terrain with the same numbers it uses for its grid. It is drawn as chunks of
+     * `CHUNK_CELLS` cells, each a mesh of its own, so the renderer can leave out the chunks that are out of view.
+     */
+    TerrainDraft :: class {
+    public:
+        columns~ u32 = 2;
+        rows~ u32 = 2;
+        cellSize~ f32 = 1.0f;
+        heights~ Array<f32>! = [];
+        colors~ Array<Vec4>! = [];
+
+        TerrainDraft~: (newColumns: u32, newRows: u32, newCellSize: f32) {
+            columns = newColumns;
+            rows = newRows;
+            cellSize = newCellSize;
+            total: usize = usize(newColumns) * usize(newRows);
+            for index~ usize = 0; index < total; index++ {
+                heights.push(0.0f);
+                colors.push(lantern:::renderer:::White4());
+            }
+        }
+
+        !TerrainDraft~: () {
+            delete heights;
+            delete colors;
+        }
+
+        /**
+         * True when the size is one a draft accepts: at least one cell, at most `MAX_COLUMNS` vertices a side.
+         */
+        static IsValidSize :: (columns: u32, rows: u32, cellSize: f32) -> bool {
+            return columns >= MIN_COLUMNS && rows >= MIN_COLUMNS && columns <= MAX_COLUMNS && rows <= MAX_COLUMNS &&
+                cellSize > 0.0f && lantern:::core:::IsFinite(cellSize);
+        }
+
+        IndexOf :: (column: u32, row: u32) -> usize {
+            return usize(row) * usize(columns) + usize(column);
+        }
+
+        /**
+         * Sets the height and colour of one vertex.
+         */
+        SetVertex~: (column: u32, row: u32, height: f32, color: Vec4) -> void {
+            index: usize = IndexOf(column, row);
+            heights[index] = height;
+            colors[index] = color;
+        }
+
+        HeightAt :: (column: u32, row: u32) -> f32 {
+            return heights[IndexOf(column, row)];
+        }
+
+        VertexPosition :: (column: u32, row: u32) -> Vec3 {
+            return Vec3 { x: f32(column) * cellSize, y: HeightAt(column, row), z: f32(row) * cellSize };
+        }
+
+        /**
+         * The unit direction the surface faces at a vertex, from the heights of its four neighbours.
+         */
+        NormalAt :: (column: u32, row: u32) -> Vec3 {
+            left: u32 = column > 0 ? column - 1 : column;
+            right: u32 = column < columns - 1 ? column + 1 : column;
+            back: u32 = row > 0 ? row - 1 : row;
+            front: u32 = row < rows - 1 ? row + 1 : row;
+            slopeX: f32 = (HeightAt(right, row) - HeightAt(left, row)) / (f32(right - left) * cellSize);
+            slopeZ: f32 = (HeightAt(column, front) - HeightAt(column, back)) / (f32(front - back) * cellSize);
+            return lantern:::core:::Normalize3(Vec3 { x: -slopeX, y: 1.0f, z: -slopeZ });
+        }
+
+        /**
+         * How many chunks run along x and along z.
+         */
+        ChunkColumns :: () -> u32 {
+            return (columns - 1 + CHUNK_CELLS - 1) / CHUNK_CELLS;
+        }
+
+        ChunkRows :: () -> u32 {
+            return (rows - 1 + CHUNK_CELLS - 1) / CHUNK_CELLS;
+        }
+
+        /**
+         * The mesh of one chunk, in the draft's own space. Each vertex has the smooth normal of the ground there, so
+         * chunks shade without a seam, its own colour, and a texture coordinate that is its position in metres.
+         */
+        BuildChunk :: (chunkColumn: u32, chunkRow: u32) -> lantern:::renderer:::MeshData*! {
+            firstColumn: u32 = chunkColumn * CHUNK_CELLS;
+            firstRow: u32 = chunkRow * CHUNK_CELLS;
+            cellColumns: u32 = SmallerCount(CHUNK_CELLS, columns - 1 - firstColumn);
+            cellRows: u32 = SmallerCount(CHUNK_CELLS, rows - 1 - firstRow);
+            mesh := new lantern:::renderer:::MeshData();
+            verticesPerRow: u32 = cellColumns + 1;
+            for row~ u32 = 0; row <= cellRows; row++ {
+                for column~ u32 = 0; column <= cellColumns; column++ {
+                    position: Vec3 = VertexPosition(firstColumn + column, firstRow + row);
+                    mesh->vertices.push(lantern:::renderer:::Vertex:::Create(
+                        position,
+                        NormalAt(firstColumn + column, firstRow + row),
+                        Vec2 { x: position.x, y: position.z },
+                        colors[IndexOf(firstColumn + column, firstRow + row)]
+                    ));
+                }
+            }
+            for row~ u32 = 0; row < cellRows; row++ {
+                for column~ u32 = 0; column < cellColumns; column++ {
+                    nearLeft: u32 = row * verticesPerRow + column;
+                    nearRight: u32 = nearLeft + 1;
+                    farLeft: u32 = nearLeft + verticesPerRow;
+                    farRight: u32 = farLeft + 1;
+                    mesh->indices.push(farLeft);
+                    mesh->indices.push(farRight);
+                    mesh->indices.push(nearRight);
+                    mesh->indices.push(farLeft);
+                    mesh->indices.push(nearRight);
+                    mesh->indices.push(nearLeft);
+                }
+            }
+            return mesh!;
+        }
+    }
+}
