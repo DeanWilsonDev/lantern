@@ -6392,31 +6392,38 @@ is the true-3D plan's V5 (D-500). The train is the only way to Deutschland. Plan
 
 **Why:** Dean's direction. The hub introduces every system the game keeps using in Deutschland.
 
-## D-521: The pen pal texts on a phone, and teaches the first German, one phrase a day
+## D-521: The pen pal texts on a phone; the day's German comes from studying in your room
 
 **Context:** Dean (2026-12-06): the pen pal is the main source of early German, and texts like a modern pen pal, so the
-game needs a phone and its mechanic.
+game needs a phone and its mechanic. The day's new German should come from studying in your room, as part of the
+routine, invoked by wanting to talk to the pen pal more in German.
 
 **Decision:** the player has a phone, opened with a key over the world, with notifications and apps: Messages and the
 Sternheim Pen-Pal Agency's app (which replaces the agency's start screen: the same choice as D-439) first; more later.
-The pen pal sends **home texts** a few times a day at set parts of the day: mostly English, one new phrase and two or
-three words a day, glossed on demand, day N of every pen pal teaching the same German in their own voice. The player
-replies by choosing lines from phrases they own with gaps filled from owned words (no free typing); writing a phrase
-collects it as saying one does (D-512). The next texts react to the reply and to what the player did. Mum knows no
-German.
+The pen pal sends **home texts** a few times a day at set parts of the day, mostly in English, each with a hook the
+player wants to answer in German, and mirrors back the German the player has used. The new German comes from
+**studying at the bedroom desk**: one session takes a part of the day and teaches one phrase and two or three words,
+picked to answer what the pen pal last wrote. The player replies by choosing lines from phrases they own with gaps
+filled from owned words (no free typing); writing a phrase collects it as saying one does (D-512). Mum knows no German.
 
-**Why:** Dean's direction. The amounts and the reply bar are recommendations, not reviewed by Dean.
+**Why:** Dean's direction. The amounts per session and the reply bar are recommendations, not reviewed by Dean.
 
-## D-522: A day is four parts on Sonder's clock, moved by what the player does; work is a café shift
+## D-522: Time is something to spend: four parts a day on Sonder's clock; work is a café shift
 
-**Decision:** the routine runs on Sonder's clock (morning, afternoon, evening, night; Monday to Sunday). Activities take
-a part of the day (a shift, a meal out, a film, studying, going out, sleeping to the next morning); walking, talking
-and texting take none. The job is a morning shift at the café on Maplebrook's square, a short English task, on working
-days (Monday to Friday to begin with); missing one loses its pay. The bedroom is a second interior upstairs (bed,
-desk, pinboard, shelf). A HUD line names the time, and evening and night use the night look.
+**Context:** Dean (2026-12-06) liked the day as the unit, and wants it to open up so the player chooses how to spend
+their time, like something to consume.
 
-**Why:** Dean asked for routine mechanics on the scheduler, and for work to be some kind of task, a café or similar
-(not important yet). Not reviewed by Dean beyond that.
+**Decision:** the routine runs on Sonder's clock (morning, afternoon, evening, night; Monday to Sunday). Each part of
+the day is time the player spends: an activity takes one (a shift, studying, a meal out, a film, going out), sleep
+moves to the next morning, and walking, talking and texting take none. The first days steer (work in the morning, the
+pen pal's texts pulling the player to the desk); later days leave more parts free to choose. A finer clock (hours on a
+day planner in the phone) can replace the four parts later without changing what activities cost. The job is a morning
+shift at the café on Maplebrook's square, a short English task, on working days (Monday to Friday to begin with);
+missing one loses its pay. The bedroom is a second interior upstairs (bed, desk, pinboard, shelf). A HUD line names the
+time, and evening and night have their own looks.
+
+**Why:** Dean asked for routine mechanics on the scheduler, for work to be some kind of task (a café or similar, not
+important yet), and for time to be something to spend. The steering and the later planner are recommendations.
 
 ## D-523: The routine's stats are needs: sleep, hunger, fun and social
 
@@ -6430,21 +6437,24 @@ experience and the battle stats stay parked. Shifts pay coins; meals, fun and th
 
 **Why:** Dean's direction. Which needs, their rates and effects are recommendations to tune by playing.
 
-## D-524: From the idea of moving to the train, with a villager phase in between
+## D-524: From the idea of moving to the train; most talks at home are English, one or two people show German
 
 **Context:** Dean (2026-12-06): after a couple of days the idea of moving opens, leading to signing up at a school and a
-letter of acceptance; then the train. Villagers: once the player has decided to move and before the acceptance, talks
-start in plain English and turn to German, introducing the conversation mechanics and building relationships. The
-train is allowed only with the acceptance letter.
+letter of acceptance; then the train, allowed only with the acceptance letter. Regular conversations at home are in
+English with most people and teach the conversation mechanics; one or two people know some German and show how German
+fits into that mechanic, since German takes it over in Deutschland. There is no separate "villager phase".
 
-**Decision:** the pen pal brings up the idea on day 4 or 5; the player tells Mum at dinner ("Not yet" allowed, asked
-again later), which puts a Moving checklist on the pinboard. From then on people can bring up the move: an English
-conversation on the conversation screen that turns into a taught conversation (D-510). Maplebrook's existing taught
-talks and Field Lane's learners become these talks, all optional. The schools' brochures move from a new game's start
-to the day after the decision; applying, a three-day wait, the acceptance letter (a keepsake), then the ticket office
-sells a ticket only to someone holding it; goodbyes; the train, and an end card for now.
+**Decision:** conversations with people at home are English talks on the conversation screen (D-510), and they teach how
+talking works and build the relationships the player may come back to. Two people know some German and offer a few words
+and phrases inside a talk (recommended: Mrs Summer, who lived in Germany, and Mia, who is learning it at school); the
+talks that are taught in German today mostly become English. The pen pal brings up the idea of moving on day 4 or 5;
+the player tells Mum at dinner ("Not yet" allowed, asked again later), which puts a Moving checklist on the pinboard.
+The schools' brochures move from a new game's start to the day after the decision; applying, a three-day wait, the
+acceptance letter (a keepsake), then the ticket office sells a ticket only to someone holding it; goodbyes; the train,
+and an end card for now.
 
-**Why:** Dean's direction; the timings and the end card are recommendations, not reviewed by Dean.
+**Why:** Dean's direction; who the German speakers are, the timings and the end card are recommendations, not reviewed
+by Dean.
 
 ## D-519: Conversations happen out in the world, with the camera on the other person's face (provisional)
 
