@@ -1,8 +1,10 @@
 # Sonder in Lexifera
 
 Sonder is the social simulation from `fearless-hq/projects/sonder-social-simulation-engine`: people with personalities,
-how they feel about each other, and how that changes. This folder is its first prototype, in Nyx, kept apart from the
-game so it can later move out and be rewritten in Nox as an engine system.
+how they feel about each other, and how that changes. It began here as a prototype in Nyx, and now runs as an engine
+system in Nox (`engine/src/sonder/`, reached as the host type `lantern:::sonder:::World`, see `docs/game-api.md`). This
+folder holds the game's side of it: `SonderWorld`, which keeps the names the game has always used and asks the engine
+for everything, and the data types the game builds people and events from.
 
 ## Rules for this folder
 
@@ -18,14 +20,14 @@ game so it can later move out and be rewritten in Nox as an engine system.
 
 | File | What it holds |
 | --- | --- |
-| `sonder-world.nyx` | `SonderWorld`: everyone, their relationships, the clock, the active area. The one object a game talks to. |
+| `sonder-world.nyx` | `SonderWorld`: the one object a game talks to. Each call goes to the engine's world; it keeps the settings, the people as the game added them, and copies of the clock and the active area. |
 | `sonder-person.nyx` | `SonderPerson` and `SimulationTier` (active or dormant). |
 | `personality-profile.nyx` | `PersonalityProfile`, the nine dimensions every reaction is weighed by. |
 | `language-level.nyx` | `LanguageLevel` and `SonderLanguages:::SharedLevel`, how well two people can talk. |
 | `relationship-edge.nyx` | `RelationshipEdge` (affinity, trust, familiarity, exclusivity, kind, recent events) and `RelationshipKind`. |
 | `interaction-event.nyx` | `InteractionEvent` and `InteractionKind`, what the game fires when something happens. |
 | `conversation-tier.nyx` | `ConversationTier`: what a shared language level opens. |
-| `edge-mutation.nyx` | `SonderEdges`: how an event changes an edge, how feelings fade, which kinds the numbers allow. |
+| `edge-mutation.nyx` | `SonderEdges`: how an event changes an edge, how feelings fade, which kinds the numbers allow. The engine runs its own copy; this one is kept as the reference its port is checked against. |
 | `sonder-calendar.nyx` | `SonderCalendar` and `SonderTime`: parts of the day and weekdays, read off one counter. |
 | `scheduled-task.nyx` | `ScheduledTask` and `SonderSchedules`: a person's week, and which task covers a part of it. |
 | `sonder-flags.nyx` | `SonderFlags` and the rules for which parts can be on together. |
@@ -64,8 +66,15 @@ game so it can later move out and be rewritten in Nox as an engine system.
    `EndRelationship`.
 
 8. To save, copy what `AllEdges` returns (or the edges an event changed) into the game's own save, and put each back
-   with `RestoreEdge` after adding the people when a game loads. With lives of their own, keep each person's `guilt`,
-   `secrets` and `personality.partnerExclusivity` too, which straying changes.
+   with `RestoreEdge` after adding the people when a game loads (`RelaxEdge` lets it fade for the time since it was
+   kept). With lives of their own, keep each person's `GuiltOf`, `SecretsOf` and `ProfileOf(...).partnerExclusivity`
+   too, which straying changes, and put them back with `RestoreConscience` and `AddSecret`.
+
+9. What Sonder changes as time passes lives in the engine, so read it through `SonderWorld`, never from `people`:
+   `EdgeBetween` (a copy, so read it again after the world moves), `TierOf`, `LanguagesNow`, `ProfileOf`, `GuiltOf`,
+   `SecretsOf`, `PartnerOf`, `KnowPlayer()`. `people` holds each person as the game added them (name, home, week,
+   attraction). Settings are fields, as before, and are sent to the engine before any call whose answer depends on
+   them.
 
 ## How Lexifera uses it
 
@@ -81,7 +90,7 @@ offers after a talk to help in fights: the one ally, saved as `sonder.ally`, hel
 every battle but a milestone. Everyone's people file says whom they are drawn to; the player is read by the Schatten's
 personality alone, and a close friend who could fall for the player asks them out: three dates and they are a couple.
 A partner's changed taste is saved as `sonder.tastes`. The field guide's People page reads it, listing everyone in
-`knowPlayer`. Everyone else on the maps joins too (`game/world-people.nyx`): every map character who isn't a people-file
+`KnowPlayer()`. Everyone else on the maps joins too (`game/world-people.nyx`): every map character who isn't a people-file
 person or a creature becomes a Sonder person keyed `<area>/<character id>`, with a personality, attraction and languages
 generated from that key, and a starting web of the people beside them on their map, rebuilt on each load with the
 save's changes laid over it. Speaking to one is small talk that counts.
@@ -96,6 +105,7 @@ towns. The plan is
 
 ## Tests
 
-`engine/tests/lexifera/sonder-*` run Sonder on a bare Nyx runtime with made-up people
-(`engine/tests/support/sonder-nyx`). One of them times a town of 300 people against a budget, and a thousand
-townsfolk who keep no week.
+`engine/tests/lexifera/sonder-*` run Sonder through `SonderWorld` on a bare Nyx runtime with the engine's Sonder host type
+registered, with made-up people (`engine/tests/support/sonder` and `sonder-nyx`). One of them times a town of 300 people against a
+budget, and a thousand townsfolk who keep no week. The `sonder-in-nox-*` tests check the Nox port: its rules against
+the Nyx ones kept here, the game's `SonderWorld` against the engine's world driven directly, and its time on its own.

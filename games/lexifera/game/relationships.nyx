@@ -24,7 +24,6 @@ SonderLives :: import SonderLives;
 ScheduledTask :: import ScheduledTask;
 SelfPersonality :: import SelfPersonality;
 SchoolPerson :: import SchoolPerson;
-SonderEdges :: import SonderEdges;
 SonderPerson :: import SonderPerson;
 SonderTime :: import SonderTime;
 SonderWorld :: import SonderWorld;
@@ -220,18 +219,13 @@ public:
         AddEveryoneElse(library);
         for id in progress.consciences.keys() {
             if world.people.containsKey(id) {
-                kept ~= world.people[id];
-                WithConscience(kept, progress.consciences[id]);
+                WithConscience(id, progress.consciences[id]);
             }
         }
         for key in progress.relationships.keys() {
             record := progress.relationships[key];
-            restored ~= EdgeFrom(record);
-            missed := i64(progress.dayPart - record.keptDayPart);
-            if missed > 0 && world.people.containsKey(record.fromId) {
-                SonderEdges:::Relax(restored, missed, SonderEdges:::RelaxRate(world.relaxRatePerDayPart, world.ProfileOf(world.people[record.fromId])));
-            }
-            world.RestoreEdge(restored);
+            world.RestoreEdge(EdgeFrom(record));
+            world.RelaxEdge(record.fromId, record.toId, i64(progress.dayPart - record.keptDayPart));
         }
         talkedHere = [];
         taughtHere = [];
@@ -374,7 +368,7 @@ public:
         guard accepted;
         partner := PartnerId();
         Fire(progress, personId, InteractionKind:::Commitment, 1.0f);
-        world.lifeEvents = [];
+        world.ClearLifeEvents();
         theirs := world.PartnerOf(personId);
         if theirs != "" && theirs != PLAYER {
             world.Strayed(personId, PLAYER, i64(progress.dayPart), 17);
@@ -412,11 +406,12 @@ public:
     // Debug and showcase: `personId` strays with `loverId` and then tells the player, as the clock would have it.
     StrayAndConfess~: (progress~ Progress, personId: string, loverId: string) -> void {
         guard world.people.containsKey(personId) && world.people.containsKey(loverId);
-        world.lifeEvents = [];
+        world.ClearLifeEvents();
         world.Fire({ instigator: personId, target: loverId, kind: InteractionKind:::SharedExperience, intensity: 1.0f });
         world.Strayed(personId, loverId, -1, -1);
-        if world.people[personId].secrets.length() > 0 {
-            world.FoundOut(personId, PLAYER, world.people[personId].secrets, true);
+        secrets := world.SecretsOf(personId);
+        if secrets.length() > 0 {
+            world.FoundOut(personId, PLAYER, secrets, true);
         }
         TakeLives(progress);
     }
@@ -496,7 +491,7 @@ public:
 
     // The player's partner, or "" when they aren't with anyone.
     PartnerId~: () -> string {
-        for id in world.knowPlayer {
+        for id in world.KnowPlayer() {
             found := world.EdgeBetween(id, PLAYER);
             if edge := found {
                 if edge.kind == RelationshipKind:::Romantic {
@@ -718,7 +713,7 @@ public:
     // Everyone who has an opinion of the player, by name.
     Known~: (progress: Progress, library: ContentLibrary) -> Array<RelationshipStanding> {
         known~ Array<RelationshipStanding> = [];
-        for id in world.knowPlayer {
+        for id in world.KnowPlayer() {
             if standing := Standing(progress, id, library) {
                 known.add(standing);
             }
@@ -730,7 +725,7 @@ public:
     // tests.
     Describe~: () -> string {
         described~ string = "";
-        ids := world.knowPlayer;
+        ids := world.KnowPlayer();
         for id in ids {
             found := world.EdgeBetween(id, PLAYER);
             guard edge := found continue;
@@ -842,9 +837,7 @@ private:
         guard world.EligibleKinds(personId, PLAYER).contains(RelationshipKind:::Friend);
         name := world.people[personId].displayName;
         if roles.containsKey(personId) && roles[personId] == "rival" {
-            person ~= world.people[personId];
-            changing ~= person.outgoing[PLAYER];
-            changing.kind = RelationshipKind:::Rival;
+            world.SetKind(personId, PLAYER, RelationshipKind:::Rival);
             news = `${name} sees you as a real rival now.`;
             return;
         }
@@ -892,11 +885,10 @@ private:
     // Copies someone's guilt, how strictly they keep to one partner now, and their secrets into the progress.
     KeepConscience~: (progress~ Progress, personId: string) -> void {
         guard world.people.containsKey(personId);
-        person := world.people[personId];
         kept~ Dictionary<string, f32> = {};
-        kept["guilt"] = person.guilt;
-        kept["partnerExclusivity"] = person.personality.partnerExclusivity;
-        for secret in person.secrets {
+        kept["guilt"] = world.GuiltOf(personId);
+        kept["partnerExclusivity"] = world.ProfileOf(world.people[personId]).partnerExclusivity;
+        for secret in world.SecretsOf(personId) {
             kept[`${SECRET_PREFIX}${secret}`] = 1.0f;
         }
         progress.consciences[personId] = kept;
@@ -905,16 +897,13 @@ private:
     static SECRET_PREFIX :: "secret:";
 
     // Puts back a kept conscience: guilt, how strictly they keep to one partner, and secrets.
-    static WithConscience :: (person~ SonderPerson, kept: Dictionary<string, f32>) -> void {
-        if kept.containsKey("guilt") {
-            person.guilt = kept["guilt"];
-        }
-        if kept.containsKey("partnerExclusivity") {
-            person.personality = { ...person.personality, partnerExclusivity: kept["partnerExclusivity"] };
-        }
+    WithConscience~: (personId: string, kept: Dictionary<string, f32>) -> void {
+        guilt := kept.containsKey("guilt") ? kept["guilt"] : world.GuiltOf(personId);
+        partnerExclusivity := kept.containsKey("partnerExclusivity") ? kept["partnerExclusivity"] : world.ProfileOf(world.people[personId]).partnerExclusivity;
+        world.RestoreConscience(personId, guilt, partnerExclusivity);
         for key in kept.keys().sort((first: string, second: string) -> first < second) {
             if key.startsWith(SECRET_PREFIX) {
-                person.secrets.add(key.substring(SECRET_PREFIX.length(), key.length() - SECRET_PREFIX.length()));
+                world.AddSecret(personId, key.substring(SECRET_PREFIX.length(), key.length() - SECRET_PREFIX.length()));
             }
         }
     }

@@ -49,6 +49,21 @@ Noctis is the other route (Nyx calling Nox functions straight from a Nox module'
 load a Noctis module yet: that is a `[proto]` card on the Nyx board. Host types are what the rest of the engine uses,
 so Sonder starts there and can move to Noctis when the C API grows it.
 
+As built in N3 (2026-12-06):
+
+- The host type passes only numbers, text and arrays of them. A person is described in steps (`BeginPerson`, the
+  `Draft...` calls, `FinishPerson`); an edge comes back as an array of numbers plus its event log; kinds are their enum
+  index and weekdays and parts of the day are bitmasks. `docs/game-api.md` lists all of it.
+- `SonderWorld` keeps `people` as the game added them, which is static data (names, homes, weeks, attraction), so the
+  game's reads of it stay. Everything Sonder changes is asked for (`EdgeBetween`, `TierOf`, `GuiltOf`, `SecretsOf`,
+  `ProfileOf`, `KnowPlayer()`), and an edge is a copy, so a caller reads it again after the world moves.
+- Settings stay fields the game sets. They are sent to the engine before any call whose answer depends on them; sending
+  them changes nothing that happened, so the host type lets a `::` method do it and the game's `::` callers keep
+  working.
+- For question 3, the Nyx rule namespaces (`SonderEdges`, `SonderLives` and the rest) stay for now as the reference the
+  rules test compares the port against; nothing in the game runs them. They go in a later, small PR once Dean is happy
+  with the switch.
+
 ## Rounds owed, and a budget per frame
 
 Today a move of the clock runs the player's area at once, and an away area lives one round when the player comes back.
@@ -112,7 +127,7 @@ Each is a story on the board, a small PR, measured against 4.4 ms.
 | N0 | This plan, the epic, the stories and the questions | none |
 | N1 | The clock binding, and the plain types and rules ported to Nox (calendar, flags, personality, languages, edges, edge mutation, attraction, schedules), with Nox tests | none |
 | N2 | `SonderWorld` and `SonderLives` ported (the rounds), a differential test against the Nyx version, and the timing test in Nox | none |
-| N3 | The bridge: `SonderApi.nox`, the Nyx facade, the game switched over, the Nyx core removed, Sonder's Nyx tests moved to the bridge | relationships and world-people use the facade |
+| N3 | The bridge: `SonderApi.nox`, the Nyx facade, the game switched over, Sonder's Nyx tests moved to the bridge (the Nyx rules stay as the port's reference for now) | relationships and world-people use the facade |
 | N4 | Rounds owed per area, a capped queue, `Step` with a per-frame budget, several rounds on arrival | `OnUpdate` calls `Step` |
 | N5 | The background job for away areas, merging at the frame boundary, job on and off compared | none beyond N4 |
 | N6 | Only if measuring says so: people by index instead of by id, cached attraction weights | none |
