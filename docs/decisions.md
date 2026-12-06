@@ -6276,7 +6276,7 @@ water, benches and stalls still fill their tile, and so does someone standing th
 **Why:** the cheapest "bump into things" that feels right, with the tile rules unchanged. Real colliders baked from the
 pieces can replace the table later.
 
-## D-513 (number to be confirmed by the reviewer): Region 1's hills are placed by hand, and the follow camera stays above them
+## D-516: Region 1's hills are placed by hand, and the follow camera stays above them
 
 **Context:** region 1's heights came from the pack generator's gentle noise, a level or two across a whole map, so in
 the true 3D view the ground read as flat. Dean wants hills and valleys, authored and the same every play (D-505).
@@ -6288,7 +6288,7 @@ along the map's sides into wooded banks (two levels a tile away from the walkabl
 `heights` rows; the Calamus file stays the source. Feldweg is first: five hills up to seven levels and banks up to ten.
 In the follow view the camera's eye stays at least half a unit above the highest ground round it, and the ground is no
 longer cut away round the player, so a hill behind the player never opens a hole in the world. Walking round a round
-piece (D-509) also needs its tile to be within a step of the player's.
+piece (D-515) also needs its tile to be within a step of the player's.
 
 **Why:** hand-placed hills are authored, need no new format, and keep every walking rule and test as it was. A level per
 tile keeps slopes under about 14 degrees; steeper hills would need the walking rule changed, which is left for Dean.
