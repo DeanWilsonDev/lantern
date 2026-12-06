@@ -7747,3 +7747,39 @@ they're from comes from their people file's headline, else Sternheim. Flags `str
 the player learns from; build the system, not per-person content. D-551/D-552 give the line choice. Provisional, not
 reviewed by Dean.
 
+## D-591: A gap-fill question can be typed, and homework types its answers from unit 2
+
+**Decision:** a gap-fill question with `typed: true` has no choices. The player types what fills the gap with the
+keyboard or the on-screen keyboard (at the study table too, in place of the tiles), and it counts when it matches one
+of its `answers` as the memory vault checks a typed word: case, punctuation and umlauts typed as ae, oe, ue and ss
+don't matter, and one letter off is still a miss. The course check takes a typed question with an answer and no
+choices, and checks the answer itself is German taught by then, since the player has to write it. Every homework page
+from unit 2 on is typed; class drills stay picked.
+
+**Why:** the Deutschland plan and Dean's answer 5 (2026-12-06): "typed answers start in the second unit" for
+homework. Writing a word is a harder recall than picking it, and homework is the quiet place for it. Reusing the vault's
+check keeps one rule for what counts as typed right. Provisional, not reviewed by Dean.
+## D-592: Unit 2 is Zahlen und Zeit, with numbers above ten written as digits
+
+**Decision:** unit 2 (a1-02) follows the plan's table: haben (Monday), the numbers (Tuesday), ja/nein questions
+(Wednesday), nicht and kein (Thursday, the café's shift rota as a role play) and a phone shop role play on Friday, where
+the player gets a German number. The words are 0 to 10, the days of the week and time words; numbers above ten are
+taught by the number grammar point's table and written as digits in sentences (Ich bin 24 Jahre alt.), so the
+taught-German check holds without teaching every number as a word. The class talk is a new topic, kurs-nummern
+(phones and numbers), which works from the Monday class.
+
+**Why:** numbers, times and days are what the city week already asks for (opening hours, the shift, the Sunday train),
+and a German phone number is the first thing a newcomer needs. Writing is placeholder until Dean reads
+lexifera-deutschland/unit-2.md. Not reviewed by Dean.
+
+## D-593: Unit 3 is Essen und Einkaufen
+
+**Decision:** unit 3 (a1-03) teaches ordering and shopping: möchte (Monday, a café order), the accusative after haben,
+möchte and brauchen (Tuesday, the bakery), plurals (Wednesday, the WG shopping list), the e-to-i verbs essen, nehmen
+and sprechen (Thursday, the Wochenmarkt as a role play) and a Friday talk about food with no new grammar. It reuses the
+existing phrases ich-moechte, ich-nehme-das, das-ist-teuer and ich-esse-gern and adds was-moechtest-du, das-ist-alles,
+wir-brauchen and haben-sie. The class talk is the existing essen topic.
+
+**Why:** food and shops are the next things a newcomer does every day, and the city week already sends the player to
+the café, the bakery and the Wochenmarkt. Writing is placeholder until Dean reads lexifera-deutschland/unit-3.md. Not
+reviewed by Dean.
