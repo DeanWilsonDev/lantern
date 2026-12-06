@@ -5733,3 +5733,24 @@ acquaintances only keep company at a shared task, that only the first two people
 of the day, that the player's partner always risks being seen by the player, the forgiveness choice and its lines, the
 asking rules while taken, and the day-part budget. All the writing is placeholder. Supersedes D-480 where it calls a
 date a promise of exclusivity.
+
+## D-485: Lexifera's music can be turned off, and the choice lasts
+
+Dean (2026-12-06) asked for a mute button so he doesn't have to listen to the music all the time. M out in the world or
+on the notepad turns the music off or back on, and the notepad has a Music line (after Mastery) that does the same and
+says "on (M)" or "off (M)". A toast says what happened out in the world.
+
+- **What is muted.** The engine's `music` bus, which holds the nine music stems and the stingers. Sound effects, menu
+  sounds and ambience stay on, since they are separate buses already. The stems keep running and easing underneath, so
+  turning the music back on comes in where it has got to rather than restarting.
+- **Saved on its own.** `settings/sound-settings.nyx` writes `{"musicMuted": …}` to the save `<prefix>-settings`
+  (`lexifera-settings` when playing, `test-settings` in the tests), type `LexiferaSettings`, format 1. It isn't part of a
+  save slot's progress, so it holds for every slot and the title menu, and the save format stays at its version.
+- **Where M works.** Only out in the world and on the notepad, because a typed answer and the compendium's search read
+  every letter key, M included.
+- **The icons.** `icons/menu-music.png` and `icons/menu-music-off.png` are stand-ins drawn by script for Dean to
+  redraw.
+
+**Why:** Dean's request. Not reviewed by Dean: M as the key, the line's place in the notepad, muting the stingers with
+the music, and the stand-in icons. Card: `lexifera-music-mute` story on the
+`collector-layered-audio-field-guide-sounds-and-area-ambience` epic.
