@@ -7078,7 +7078,7 @@ an after-line once won. Their later talks belong to DL8 (Sternheim people talk G
 **Why:** D-554's two flatmates, one to hear German from every day and one to share being new with. Names and writing
 are placeholder. Not reviewed by Dean.
 
-## D-563: The city week: the Sunday train, opening hours with signs, the week's plan on the fridge, the routine in Sternheim
+## D-567: The city week: the Sunday train, opening hours with signs, the week's plan on the fridge, the routine in Sternheim
 
 **Decision:** the train to Sternheim leaves Maplebrook halt on Sunday mornings only, so the player always arrives on a
 Sunday afternoon, with the shops shut and the first class the next day (Mrs Signal's line `moving-halt-sunday` on any
