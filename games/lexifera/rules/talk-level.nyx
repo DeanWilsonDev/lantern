@@ -1,0 +1,161 @@
+ContentLibrary :: import ContentLibrary;
+Course :: import Course;
+MemoryLadder :: import MemoryLadder;
+Progress :: import Progress;
+SchoolClass :: import SchoolClass;
+WordForms :: import WordForms;
+
+// How German people pitch what they say to the player (games/lexifera/docs/deutschland-loop-design.md, D-551 and
+// D-552): which of the lines that fit a talk they say, when the English shows under a German line, and how much an
+// answer in English counts. Nothing here is about one person; every talk in the pack's language uses it.
+//
+// A line's fit: how many of its words the player hasn't collected (`unknownWords`), how many of its words are memory
+// cards due today or come round in game (`dueWords`), and how good its best Leerstelle is (`leerstelleRank`): a word the
+// next class teaches (0), a word of that class's unit (1), any other word (2), or no Leerstelle at all (3).
+LineFit :: data {
+    unknownWords: i32 = 0;
+    dueWords: i32 = 0;
+    leerstelleRank: i32 = 0;
+}
+
+TalkLevel :: namespace {
+    GLOSS_GONE_STEP :: 2;
+    NEXT_CLASS_RANK :: 0;
+    UNIT_RANK :: 1;
+    OTHER_RANK :: 2;
+    NO_LEERSTELLE_RANK :: 3;
+    ENGLISH_CLOSENESS :: 0.5f;
+
+    // The cards the world should bring back now: due today for real, or come round again in this sitting.
+    DueCardIds :: (progress: Progress) -> Dictionary<string, bool> {
+        due~ Dictionary<string, bool> = {};
+        for cardId in progress.DueCards() {
+            due[cardId] = true;
+        }
+        for cardId in progress.InGameDueCards() {
+            due[cardId] = true;
+        }
+        return due;
+    }
+
+    // The cards still learning: not yet past the 3-day review, or missed and waiting to be relearnt. A German line keeps
+    // its English while any of its words is one of these.
+    LearningCardIds :: (progress: Progress) -> Dictionary<string, bool> {
+        learning~ Dictionary<string, bool> = {};
+        for cardId in progress.memoryCards.keys() {
+            card := progress.memoryCards[cardId];
+            if card.step < GLOSS_GONE_STEP || card.lapsed {
+                learning[cardId] = true;
+            }
+        }
+        return learning;
+    }
+
+    // The words a person would rather leave for the player to work out: the next class's words, then the rest of its
+    // unit's, so the player meets them in the city before class names them.
+    LeerstelleRanks :: (progress: Progress, library: ContentLibrary) -> Dictionary<string, i32> {
+        ranks~ Dictionary<string, i32> = {};
+        guard next := SchoolClass:::Next(progress, library) return ranks;
+        for wordId in next.words {
+            ranks[wordId] = NEXT_CLASS_RANK;
+        }
+        guard unit := Course:::FindUnit(library, next.unit) return ranks;
+        for courseClass in Course:::ClassesOf(library, unit) {
+            for wordId in courseClass.words {
+                if !ranks.containsKey(wordId) {
+                    ranks[wordId] = UNIT_RANK;
+                }
+            }
+        }
+        return ranks;
+    }
+
+    // The lexicon words a German sentence says, each once, leaving out little words and names.
+    WordIdsOf :: (sentence: string, library: ContentLibrary) -> Array<string> {
+        found~ Array<string> = [];
+        for written in sentence.split(" ") {
+            form := WordForms:::Folded(written);
+            guard form != "" && !library.IsPlainWord(form) continue;
+            wordId := library.WordOf(form);
+            if wordId != "" && !found.contains(wordId) {
+                found.add(wordId);
+            }
+        }
+        return found;
+    }
+
+    // Which of `wordIds` the player has collected and are due.
+    DueWordsAmong :: (wordIds: Array<string>, known: Dictionary<string, bool>, due: Dictionary<string, bool>) -> Array<string> {
+        dueWords~ Array<string> = [];
+        for wordId in wordIds {
+            if known.containsKey(wordId) && due.containsKey(`${MemoryLadder:::WORD}${wordId}`) {
+                dueWords.add(wordId);
+            }
+        }
+        return dueWords;
+    }
+
+    BestLeerstelleRank :: (unknownWordIds: Array<string>, ranks: Dictionary<string, i32>) -> i32 {
+        guard unknownWordIds.length() > 0 return NO_LEERSTELLE_RANK;
+        best~ i32 = OTHER_RANK;
+        for wordId in unknownWordIds {
+            if ranks.containsKey(wordId) && ranks[wordId] < best {
+                best = ranks[wordId];
+            }
+        }
+        return best;
+    }
+
+    IsFollowable :: (fit: LineFit, unknownWordsAllowed: i32) -> bool {
+        return fit.unknownWords <= unknownWordsAllowed;
+    }
+
+    // The index of the line to say: among those the player can follow, the one with the most due words, then the most
+    // unknown words up to the speaker's number, then the best Leerstelle, then the first. With none to follow, the one
+    // with the fewest unknown words. -1 for no lines.
+    Fits :: (fits: Array<LineFit>, unknownWordsAllowed: i32) -> i32 {
+        guard fits.length() > 0 return -1;
+        best~ i32 = -1;
+        for index~ i32 = 0; index < fits.length(); index++ {
+            guard IsFollowable(fits[index], unknownWordsAllowed) continue;
+            if best < 0 || Better(fits[index], fits[best]) {
+                best = index;
+            }
+        }
+        guard best < 0 return best;
+        fewest~ i32 = 0;
+        for index~ i32 = 1; index < fits.length(); index++ {
+            if fits[index].unknownWords < fits[fewest].unknownWords {
+                fewest = index;
+            }
+        }
+        return fewest;
+    }
+
+    Better :: (candidate: LineFit, current: LineFit) -> bool {
+        guard candidate.dueWords == current.dueWords return candidate.dueWords > current.dueWords;
+        guard candidate.unknownWords == current.unknownWords return candidate.unknownWords > current.unknownWords;
+        return candidate.leerstelleRank < current.leerstelleRank;
+    }
+
+    // Whether a line's English shows: while any of its words or phrases is still learning.
+    GlossShown :: (wordIds: Array<string>, phraseIds: Array<string>, learning: Dictionary<string, bool>) -> bool {
+        for wordId in wordIds {
+            if learning.containsKey(`${MemoryLadder:::WORD}${wordId}`) {
+                return true;
+            }
+        }
+        for phraseId in phraseIds {
+            if learning.containsKey(`${MemoryLadder:::PHRASE}${phraseId}`) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // How much a talk brings the other person closer when `englishShare` of the player's turns were in English: half as
+    // much for a talk all in English.
+    EnglishCloseness :: (understanding: f32, englishShare: f32) -> f32 {
+        return understanding * (1.0f - ENGLISH_CLOSENESS * englishShare);
+    }
+}

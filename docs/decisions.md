@@ -7429,3 +7429,38 @@ does nothing at home until hunger gets another mild effect there.
 means nothing in an English talk, and Mia's talk already introduces the German mechanics, so English talks don't need
 to. Mr Maple's, Mrs Linden's and Mrs Penny's `ask` entries are left in their files for the thread rewriting the home
 talks to remove.
+
+## D-591: German people say the line the player can follow that brings back the most due cards
+
+**Decision:** a topic talk (`rules/topic-talk.nyx`) chooses among the lines that fit the player's move with
+`rules/talk-level.nyx`: only lines with at most the speaker's number of unknown words (as before); of those, the one with
+the most words whose memory cards are due today or have come round again in game, then the most unknown words up to
+that number, then the one whose unknown word the next class teaches (`SchoolClass:::Next`), then a word of that class's
+unit. With none to follow, the one with the fewest unknown words. The player's moves with a due phrase come first. A
+due word in a line the player understood counts as its review (landed, so `Progress.UseCard`). Little words never count
+either way. This is D-551 built for topic talks; scripted `conversation` talks keep their single written answers.
+
+**Why:** the Deutschland loop plan (D-551): the world brings back what the player is due to review, and meets them with the
+next class's word first. Provisional, not reviewed by Dean.
+
+## D-592: A German line's English fades per card
+
+**Decision:** in a topic talk the English under what the other person said shows only while any of its words is still
+learning: a card that hasn't passed its 3-day review (step below 2) or was missed and waits to be relearnt. Once every
+word of the line is past it, the line is German only. A move the player can say shows its English on the same rule.
+Nothing shows while a word is being worked out.
+
+**Why:** D-552, "glosses fade per card, not per region". Provisional, not reviewed by Dean.
+
+## D-593: English is a fallback in every German topic talk
+
+**Decision:** every turn of moves in a topic talk offers "In English: ...", the first offered move said in English (a
+gap filled with a word's meaning). It always works and costs no Fassung, and the other person answers as if the move
+had been said in German, but it puts no phrase in the phrasebook and lands no word. The talk's outcome carries the share
+of turns said in English (`englishShare`): it brings the person less close (half as close for a talk all in English,
+`TalkLevel:::EnglishCloseness`), and in Sternheim a talk fills social as a German talk does only when less than half of it
+was English, else as a talk at home. A class talk at a school whose classes are German only (the Sprachhaus from unit 2,
+`SchoolClass:::HidesEnglish`) offers no English.
+
+**Why:** D-552, "English is a fallback, never a wall". Provisional, not reviewed by Dean.
+
