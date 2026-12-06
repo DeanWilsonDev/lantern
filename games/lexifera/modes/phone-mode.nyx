@@ -57,6 +57,7 @@ public:
     reviewIndex~ i32 = 0;
     question~ ReviewQuestion = {};
     picked~ string = "";
+    typed~ string = "";
     remembered~ i32 = 0;
     forgotten~ i32 = 0;
 
@@ -76,6 +77,7 @@ public:
     static NEXT :: "next";
     static CHOICE_PREFIX :: "choice:";
     static WEEK_DAYS :: 7;
+    static MAX_TYPED :: 40;
     static ADD :: "add";
     static BACK :: "back";
     static MUM :: "mum";
@@ -97,6 +99,15 @@ public:
     }
 
     OnUpdate~: (frameSeconds: f32) -> void {
+        if Typing() {
+            if lantern:::input:::IsPressed(InputSettings:::BACK) {
+                UiSound:::Play(UiSound:::BACK);
+                Back();
+                return;
+            }
+            Type();
+            return;
+        }
         if lantern:::input:::IsPressed(InputSettings:::PHONE) {
             UiSound:::Play(UiSound:::BACK);
             lantern:::modes:::Pop();
@@ -349,9 +360,49 @@ private:
         NextQuestion();
     }
 
+    // Whether the Review app waits for a typed answer: every key then types, P and Enter included.
+    Typing :: () -> bool {
+        return page == REVIEW && reviewIndex < reviewCards.length() && picked == "" && ReviewQuestions:::IsTyped(question);
+    }
+
+    // Typing the answer: a key of the on-screen keyboard, or the keyboard's own letters, Space, Backspace and Enter, as
+    // a typed answer in a talk is (modes/battle-mode.nyx). Enter, Start or Check passes it.
+    Type~: () -> void {
+        pressedOnScreen := game.ui.TakeTypedKey();
+        submitting := lantern:::input:::IsPressed(InputSettings:::TYPE_SUBMIT);
+        spacing := lantern:::input:::IsPressed(InputSettings:::TYPE_SPACE);
+        onScreen := (submitting || spacing) && !game.ui.gamepad ? "" : pressedOnScreen;
+        letter := InputSettings:::PressedLetter();
+        before := typed;
+        if onScreen == "check" || (onScreen == "" && submitting) {
+            guard typed.trim() != "";
+            UiSound:::Play(UiSound:::SELECT);
+            Review(`${CHOICE_PREFIX}${typed}`);
+            typed = "";
+            Show();
+            return;
+        }
+        if onScreen == "erase" || (onScreen == "" && lantern:::input:::IsPressed(InputSettings:::SEARCH_ERASE)) {
+            if typed != "" {
+                typed = typed.substring(0, typed.length() - 1);
+            }
+        } else if typed.length() < MAX_TYPED {
+            if onScreen == "space" || (onScreen == "" && spacing) {
+                typed = `${typed} `;
+            } else {
+                added := onScreen != "" ? onScreen : letter;
+                typed = `${typed}${added}`;
+            }
+        }
+        if typed != before {
+            game.ui.SetPhoneTyping(true, typed);
+        }
+    }
+
     // Moves to the next card the pack can still ask about.
     NextQuestion~: () -> void {
         picked = "";
+        typed = "";
         reviewIndex++;
         while reviewIndex < reviewCards.length() {
             if asked := ReviewQuestions:::Ask(game.library, game.progress, reviewCards[reviewIndex], game.progress.RealDay()) {
@@ -373,7 +424,7 @@ private:
         guard picked == "" && action.startsWith(CHOICE_PREFIX);
         picked = action.substring(CHOICE_PREFIX.length(), action.length() - CHOICE_PREFIX.length());
         cardId := question.cardId;
-        right := picked == question.answer;
+        right := ReviewQuestions:::Accepts(question, picked);
         alreadyMissed := game.progress.Card(cardId)?.lapsed ?? false;
         game.UseCard(cardId, right);
         if right {
@@ -411,6 +462,7 @@ private:
         title~ string = "";
         text~ string = "";
         game.reviewAnswerChoice = 0;
+        game.reviewAnswerTyped = "";
         when page {
             "home" -> {
                 title = HasMoved(game) ? "Dein Handy" : "Your phone";
@@ -438,12 +490,13 @@ private:
                     if picked == "" {
                         text = `${left:d} to go. ${question.ask}`;
                         game.reviewAnswerChoice = ReviewQuestions:::AnswerNumber(question);
+                        game.reviewAnswerTyped = ReviewQuestions:::IsTyped(question) ? ReviewQuestions:::Folded(question.answer) : "";
                         for choice in question.choices {
                             rows.add({ label: choice });
                             actions.add(`${CHOICE_PREFIX}${choice}`);
                         }
                     } else {
-                        right := picked == question.answer;
+                        right := ReviewQuestions:::Accepts(question, picked);
                         text = right ? "Right!" : `Not quite: it's ${question.answer}.`;
                         if !right {
                             bubbles.add({ text: picked, fromMe: true });
@@ -579,7 +632,10 @@ private:
             ? [{ key: "Enter", action: page == REVIEW ? "pick" : (page == REPLY ? "send" : "open") }, { key: "Esc", action: page == HOME ? "put away" : "back" }]
             : [{ key: "Esc", action: "back" }];
         inView := page == CONVERSATION ? bubbles.length() + shown.length() - 1 : cursor;
-        game.ui.SetPhone(title, text, shown, inView, bubbles, hints);
+        typing := Typing();
+        shownHints: Array<KeyHint> = typing ? [{ key: "Enter", action: "check" }, { key: "Esc", action: "back" }] : hints;
+        game.ui.SetPhone(title, text, shown, inView, bubbles, shownHints);
+        game.ui.SetPhoneTyping(typing, typed);
     }
 
     Today :: () -> i32 {

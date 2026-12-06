@@ -237,8 +237,9 @@ Dean's test: **"This week you remembered 87% of what came back."**
 
 Built in DL2 (D-563, D-564): the app asks instead of self-grading. A word or phrase at step 0 is recognised (German,
 four meanings), from step 1 recalled (English, four German choices), and a grammar card asks one gap sentence a day
-from its point's `cards`. The wrong choices are the player's own collected words or phrases first. Typed answers from
-the 7-day step are DL2b. The queue is the due cards, most at risk first, then those come round in game; every pick goes
+from its point's `cards`. The wrong choices are the player's own collected words or phrases first. From step 2 (the
+7-day review) the answer is typed on the phone's keyboard, a noun with its article, checked leniently for case,
+punctuation and umlaut spellings. The queue is the due cards, most at risk first, then those come round in game; every pick goes
 through `LexiferaGame.UseCard`. The retention line counts every real-day review of the last seven days, wherever it
 happened.
 

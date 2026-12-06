@@ -7087,8 +7087,10 @@ order is shuffled from the card and the real day, so a card asks the same way al
 real, the most at risk first, then the cards learnt in this sitting that have come round in game. Every pick is the
 card's use through `LexiferaGame.UseCard`, so a right answer is its review (or an in-game step) like a right use
 anywhere; a wrong one is a miss, the card is asked once more at the end, and getting it right then relearns it. A word
-answered right also counts a landing. Typed answers from the 7-day step (step 2 and up) are the next slice (DL2b); until
-then those cards are asked as recall.
+answered right also counts a landing. From step 2 (the 7-day review on) the player types the answer with the phone's
+on-screen keyboard or their own: the German for the English, a noun with its article, a phrase whole, or a grammar
+sentence's missing word. Case, punctuation at the ends and umlauts written out (ae, oe, ue, ss) don't matter; the
+article does. While a typed answer is open every key types, so P doesn't put the phone away; Esc leaves the review.
 
 **Why:** the plan's three review kinds (D-550), with "the first steps" read as step 0 only so a card meets recall at its
 3-day review and typing at its 7-day one. Self-grading let the player pass what they half knew; picking from four keeps
