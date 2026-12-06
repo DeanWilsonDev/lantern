@@ -6072,9 +6072,10 @@ their tables until they move.
 Slice V1 of `lexifera-true-3d-world`, before free movement exists:
 
 - `FollowCamera` has two views. **Overhead** is the old fixed view looking north, kept for interiors and for every area
-  not yet moved. **Follow** sits 6 m behind and 3.2 m above the player's feet, looks at a point 1.1 m up, with a 55° lens,
-  and turns with Q and R or the right stick at 2.2 radians a second. Changing view (a door) eases over a half-life of
-  0.18 s.
+  not yet moved. **Follow** orbits 6.4 m from a point 1.1 m above the player's feet, with a 55° lens. It turns with Q and
+  R or the right stick at 2.2 radians a second, tilts with the right stick between about 5° and 70° (starting at 19°), and
+  both turns and tilts while the mouse is dragged with the right button held (0.006 radians a pixel), because Dean asked to rotate
+  it round the character. Changing view (a door) eases over a half-life of 0.18 s.
 - The follow view starts each game looking north and keeps its turn across areas. Grid steps are read from where it
   looks: the stick is turned by the camera's yaw and the stronger axis wins, so at the start up is still north and the
   walking tests don't change.
@@ -6103,6 +6104,66 @@ Story C3 of the conversation design (D-486), region 1 first. Both conversation r
   without help.
 
 **Why:** the first playable step towards the mockup, small enough to judge in play. Not reviewed by Dean.
+
+
+## D-505: Region 1's ground is one terrain baked from the authored map, and the follow view's world is twice the figures' size
+
+**Context:** Dean (2026-12-06): "the world still needs to be recreated with a terrain", before any frame-rate work in
+Dunkelwald; the terrain must be the same every time ("we don't want" procedural); and of the scales tried, "2 is the right
+answer".
+
+**Decision:**
+- In the follow view (region 1 outdoors) the ground is one smooth terrain per area, baked from the map's heights when the
+  area loads (`world/ground-terrain.nyx`): two cells a tile, each tile's middle at the height the walker stands on, shared
+  sides and corners at the highest neighbour, vertex colours mixed from the tiles' ground colours and tinted towards rock
+  where the ground drops more than half a metre. The tile slabs, earth columns, ramps and corner pieces are not built
+  there. Everything else stands where it did. Meshes are kept per area for the session.
+- The engine gains `lantern:::meshes:::BeginTerrain`, `SetTerrainVertex` and `FinishTerrain` (`TerrainDraft`): a
+  rectangular terrain with a colour per vertex, one mesh per 32 by 32 cells so the renderer culls by chunk.
+- Nothing is generated at random: the authored map is the only source, so the same map gives the same ground.
+- The follow view draws the player and people at half size (`LexiferaGame.WORLD_SCALE` 2): one map square reads as two
+  metres. Steps keep their timing for now, so the player covers ground twice as fast for their size until free movement
+  (V3) sets real walking speeds. `LEXIFERA_PREVIEW_WORLD_SCALE` still overrides
+  it for comparing. Houses and doors now look big next to the player; they are adjusted in the next slice.
+
+**Why:** the quickest way to put real ground under region 1 for Dean to steer, with rules, tests and content untouched.
+Hand-designed hills and valleys come later, as does free movement (V3).
+
+## D-506: In the follow view houses are drawn 0.6 times as tall
+
+**Context:** at world scale 2 (D-505) the doors stood twice the player's height; Dean: "the houses will need adjusting a
+little".
+
+**Decision:** `AreaScene.buildingHeightScale`, set to `LexiferaGame.BUILDING_HEIGHT_SCALE` (0.6) in the follow view,
+scales storey heights, doors and windows (the roof by 0.8). Footprints stay on their tiles, so exits and rules are
+untouched. The tile view keeps 1.
+
+**Why:** a door a little taller than the half-size player, with the least change. Street lamps and other tall pieces are
+left for a later pass.
+
+## D-508: In region 1's follow view the player walks freely, and the tiles keep their rules
+
+**Context:** Dean (D-501): true 3D means "turnable camera with free movement". V3 on the board.
+
+**Decision (first slice, provisional):**
+- In the follow view the stick moves the player in any direction, from where the camera looks
+  (`FollowCamera.WorldDirectionFor`), at up to one tile per step time (walking 0.2 s, running 0.12 s, riding 0.075 s),
+  scaled by how far the stick is pushed. Keys give full speed. `GridWalker` keeps the player's position in tiles
+  (`freeX`, `freeZ`), and the tile they stand on is the nearest one.
+- The tile rules still decide everything. The player crosses into a tile only when a step onto it would have been
+  allowed (`IsWalkable`: walls, gates, people, heights, skills). Crossing counts as arriving (exits, pickups, trainers).
+  A refused crossing stops the player 0.45 of a tile from the tile's middle, gives the refused step's word once per
+  push, and lets them slide along the other axis.
+- Height comes from the middles of the four tiles round the player, blended. A tile they couldn't step to counts as their
+  own height, so they are never lifted up a cliff they're standing beside.
+- What's "ahead" for E is still the nearest of the four directions they face.
+- The test rig's `StepOnce` holds its key until the tile changes (6 to 16 frames), so walking tests read the same on the
+  grid and off it. `running-shoes-and-the-bike-speed-up-the-walk` now expects the distances free walking covers.
+- Not yet: real collision with pieces (V3b, on the colliders the terrain work bakes), diagonal-only gaps between
+  blocked tiles, and people walking freely (V4).
+
+**Why:** the smallest change that lets Dean walk freely in region 1 while every rule, piece of content and save still works
+by tile (D-497, D-499).
 
 ## D-507: Region 1 has no random encounters (provisional)
 
