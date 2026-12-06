@@ -7076,7 +7076,7 @@ an after-line once won. Their later talks belong to DL8 (Sternheim people talk G
 **Why:** D-554's two flatmates, one to hear German from every day and one to share being new with. Names and writing
 are placeholder. Not reviewed by Dean.
 
-## D-563: A class is a mode that plays a course class in six steps, entered by joining class at your school
+## D-565: A class is a mode that plays a course class in six steps, entered by joining class at your school
 
 **Decision:** joining the class at the player's school (talking to someone in class there, the existing "Join the
 class?" question) plays the next course class the player hasn't had, in `ClassMode` (`modes/class-mode.nyx`, logic in
@@ -7097,7 +7097,7 @@ has had every class gets the old part-of-day class. Placeholders: the player is 
 **Why:** the plan's six steps, reusing what exists: Sonder already puts the class and its people in the school at its
 part of the day, and the rule sets already play the drills. Provisional, not reviewed by Dean.
 
-## D-564: The schools teach the class their way: a rule tip at the academy, no English at the immersion school
+## D-566: The schools teach the class their way: a rule tip at the academy, no English at the immersion school
 
 **Decision:** at Akademie Grammatica the Notice step adds a tip (the grammar point's first card's explanation) and the
 teacher says the point's rule as a page before each drill. At the Sprachhaus the scene has no English button from the
