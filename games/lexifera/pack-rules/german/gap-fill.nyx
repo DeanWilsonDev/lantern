@@ -4,6 +4,7 @@ BattleSession :: import BattleSession;
 Challenge :: import Challenge;
 Introductions :: import Introductions;
 ContentLibrary :: import ContentLibrary;
+MemoryRecall :: import MemoryRecall;
 Json :: import standard:::Json;
 JsonRead :: import JsonRead;
 Progress :: import Progress;
@@ -18,7 +19,10 @@ RuleSet :: import RuleSet;
 //
 // The challenge's parameters:
 // - `questions`: each has a `sentence` with "___" for the gap, its `english`, the accepted `answers`, the `choices` to
-//   show, its `grammarTag` (the grammar point, such as "articles") and a `why` shown after a wrong answer.
+//   show, its `grammarTag` (the grammar point, such as "articles") and a `why` shown after a wrong answer. A question
+//   with `typed` true has no choices: the player types what fills the gap with the on-screen keyboard, and it counts
+//   when it is one of the `answers` written the same way (case, umlauts written ae, oe, ue and ss, and the punctuation
+//   aside, as the memory vault checks a typed word). Homework types its answers from the course's second unit.
 // - `questionChallengeIds`: other challenges whose questions are asked too.
 // - `lessonPages`: shown before the first question.
 // - `misses`: how many wrong answers lose the lesson.
@@ -30,6 +34,7 @@ GapQuestion :: data {
     choices: Array<string> = [];
     grammarTag: string = "";
     why: string = "";
+    typed: bool = false;
 }
 
 GapFillSession :: class : BattleSession {
@@ -49,6 +54,7 @@ implements:
 
 public:
     static GAP :: "___";
+    static TYPED_ANSWER :: "typed-answer";
 
     Id :: () -> string {
         return "gap-fill";
@@ -87,6 +93,10 @@ public:
         choices~ Array<BattleChoice> = [];
         guard !session.finished return choices;
         guard gaps := session as GapFillSession return choices;
+        if gaps.questionIndex < gaps.questions.length() && gaps.questions[gaps.questionIndex].typed {
+            choices.add({ id: TYPED_ANSWER, kind: "typed" });
+            return choices;
+        }
         for index~ i32 = 0; index < gaps.shownChoices.length(); index++ {
             choices.add({ id: `${index:d}`, label: gaps.shownChoices[index] });
         }
@@ -98,9 +108,9 @@ public:
         guard gaps ~= session as GapFillSession return outcome;
         guard !gaps.finished return outcome;
         question := gaps.questions[gaps.questionIndex];
-        picked := choice.label;
-        if question.answers.contains(picked) {
-            outcome.messages.add(`Richtig! ${question.sentence.replace(GAP, picked)}`);
+        matched := Matched(question, question.typed ? choice.typed.trim() : choice.label);
+        if matched != "" {
+            outcome.messages.add(`Richtig! ${question.sentence.replace(GAP, matched)}`);
         } else {
             gaps.misses += 1;
             right := question.answers.length() > 0 ? question.answers[0] : "?";
@@ -127,6 +137,17 @@ public:
     }
 
 private:
+    // The accepted answer the player gave, as it is written in the content, or "" when it wasn't one.
+    static Matched :: (question: GapQuestion, picked: string) -> string {
+        for answer in question.answers {
+            right := question.typed ? MemoryRecall:::Graded(picked, answer) == "right" : picked == answer;
+            if right {
+                return answer;
+            }
+        }
+        return "";
+    }
+
     // The questions whose `shape` has been introduced (game/introductions.nyx); one without a shape always is.
     static ReadQuestions :: (parameters: Json:::Value, closedShapes: Array<string>) -> Array<GapQuestion> {
         questions~ Array<GapQuestion> = [];
@@ -138,7 +159,8 @@ private:
                 answers: JsonRead:::TextList(item, "answers"),
                 choices: JsonRead:::TextList(item, "choices"),
                 grammarTag: JsonRead:::Text(item, "grammarTag", ""),
-                why: JsonRead:::Text(item, "why", "")
+                why: JsonRead:::Text(item, "why", ""),
+                typed: JsonRead:::Flag(item, "typed", false)
             });
         }
         return questions;
@@ -147,9 +169,13 @@ private:
     // Shows the current question: its sentence, its English and its choices.
     static Ask :: (gaps~ GapFillSession) -> void {
         question := gaps.questions[gaps.questionIndex];
-        shown := gaps.random.Shuffled(question.choices);
+        shown~ Array<string> = [];
+        if !question.typed {
+            shown = gaps.random.Shuffled(question.choices);
+        }
         gaps.shownChoices = shown;
-        gaps.expectedChoice = -1;
+        gaps.expectedChoice = question.typed ? 0 : -1;
+        gaps.expectedTyped = question.typed && question.answers.length() > 0 ? question.answers[0] : "";
         for index~ i32 = 0; index < shown.length(); index++ {
             if question.answers.contains(shown[index]) && gaps.expectedChoice < 0 {
                 gaps.expectedChoice = index;
@@ -167,6 +193,7 @@ private:
         gaps.won = won;
         gaps.shownChoices = [];
         gaps.expectedChoice = -1;
+        gaps.expectedTyped = "";
         gaps.prompt = won ? "Gewonnen!" : "Verloren.";
         gaps.promptDetail = won ? "Won!" : "Lost.";
         gaps.playerLine = `Your confidence ${gaps.missesAllowed - gaps.misses:d} / ${gaps.missesAllowed:d}`;
