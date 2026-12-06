@@ -6537,3 +6537,12 @@ gone; showcases use `phone[:app[:sex[:n]]]`.
 
 **Why:** the smallest phone that carries Dean's direction. Texts arriving over the day, replies and photos are later
 slices (H3, H4). Not reviewed by Dean.
+
+## D-531: The pad's debug HUD toggle moves to the left stick click
+
+The engine bound the gamepad's Back (View) button to the debug HUD, and the phone (D-527) takes Back to open, so on a pad
+the phone opened with the HUD over it. The engine's pad toggle is now a click of the left stick, which no game uses; F1
+and the backquote stay. The phone also counts as input for the play clock, and Enter on the phone picks the phone's own
+cursor row, which wraps, rather than the UI focus.
+
+**Why:** CodeRabbit's review of #446. The phone is a player control and the HUD is a debug one. Not reviewed by Dean.
