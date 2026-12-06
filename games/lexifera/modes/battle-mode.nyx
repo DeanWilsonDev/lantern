@@ -35,6 +35,12 @@ BattlePhase :: enum {
 // names stand facing each other, in front of a backdrop that suits where the battle started (world/battle-backdrops.nyx),
 // with the area's weather falling around them. A word game with no fighting in it (a session whose `scene` is "table") is played at
 // the study table instead (world/study-table.nyx), with the host behind it, on the table screen (ui/table-screen.chaos).
+//
+// A conversation (a session whose `scene` is "conversation") with someone standing in the area happens where they stand,
+// with no change of scene: the two turn to each other, the camera eases in over the player's shoulder onto their face
+// (FollowCamera.FrameTalk), what they say goes in a bubble at the top and the player's choices pop up below, and the
+// camera eases back out when it ends. The area's own music keeps playing, and the end says how the talk went, not who
+// won. Only a conversation with nobody here to have it with goes to the arena.
 BattleMode :: class : lantern:::modes:::Mode {
 public:
     static MAX_TYPED :: 40;
@@ -56,6 +62,7 @@ public:
     host~ MapCharacter = {};
     typed~ string = "";
     backdrop~ BattleBackdrop = {};
+    inWorld~ bool = false;
 
     BattleMode~: (owner~ LexiferaGame, played: Challenge) {
         game = owner;
@@ -107,7 +114,7 @@ public:
     }
 
     OnRender~: (alpha: f32, frameSeconds: f32) -> void {
-        guard !leaving;
+        guard !leaving && !inWorld;
         if atTable {
             game.study.Frame(frameSeconds);
         } else {
@@ -142,6 +149,9 @@ private:
         if atTable {
             host = HostOf();
             game.atmosphere.Visit(StudyTable:::Look());
+        } else if session.scene == "conversation" && game.FaceForTalk(HostOf().id) {
+            inWorld = true;
+            game.sound.battle = "";
         } else {
             standingOn := game.map.TileAt(game.walker.tileX, game.walker.tileZ);
             backdrop = BattleBackdrops:::Find(game.library, BattleBackdrops:::Choose(game.area, game.map, standingOn));
@@ -269,6 +279,9 @@ private:
         if atTable {
             game.study.Hide(game.shapes);
             game.atmosphere.Return();
+        } else if inWorld {
+            game.camera.EndTalk();
+            game.ui.talkInWorld = false;
         } else {
             game.arena.Hide(game.shapes, game.atmosphere);
         }
@@ -300,7 +313,10 @@ private:
         }
         game.ui.Show(Screen:::Battle);
         game.ui.SetControls([]);
-        game.arena.Show(game.shapes, game.atmosphere, game.library, backdrop, game.map, session.playerDefinitionId, game.FormOf(session.playerDefinitionId), session.opponentDefinitionId, session.opponentFade);
+        game.ui.talkInWorld = inWorld;
+        if !inWorld {
+            game.arena.Show(game.shapes, game.atmosphere, game.library, backdrop, game.map, session.playerDefinitionId, game.FormOf(session.playerDefinitionId), session.opponentDefinitionId, session.opponentFade);
+        }
         game.battlePhase = PhaseName();
         game.battlePlayer = `${session.playerCardName}|${session.playerCardBadge}|${session.playerDefinitionId}`;
         game.battleExpectedChoice = phase == BattlePhase:::Choosing ? session.expectedChoice : -1;
@@ -345,7 +361,11 @@ private:
                 game.ui.SetBattleBody("", "", CurrentPage(), [], pages.length() > 1 ? `${page + 1:d} / ${pages.length():d}` : "", [{ key: "Enter", action: "continue" }]);
             },
             Over -> {
-                game.ui.SetBattleBody(session.won ? "You won!" : "The battle is over.", "", stopReason, [], "", [{ key: "Enter", action: "back to the map" }]);
+                if session.scene == "conversation" {
+                    game.ui.SetBattleBody(session.won ? "Good talk!" : "The talk is over.", "", stopReason != "" ? stopReason : (session.won ? `You and ${session.opponentName} understood each other.` : "You lost the thread this time. Try again when you're ready."), [], "", [{ key: "Enter", action: inWorld ? "walk on" : "back to the map" }]);
+                } else {
+                    game.ui.SetBattleBody(session.won ? "You won!" : "The battle is over.", "", stopReason, [], "", [{ key: "Enter", action: "back to the map" }]);
+                }
             }
         }
     }
