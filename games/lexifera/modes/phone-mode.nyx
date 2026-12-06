@@ -1,8 +1,7 @@
 InputSettings :: import InputSettings;
-Json :: import standard:::Json;
-JsonRead :: import JsonRead;
 KeyHint :: import KeyHint;
 LexiferaGame :: import LexiferaGame;
+MemoryLadder :: import MemoryLadder;
 Math :: import standard:::Math;
 MovingChain :: import MovingChain;
 PenPal :: import PenPal;
@@ -10,6 +9,8 @@ PenPals :: import PenPals;
 PhoneBubbleView :: import PhoneBubbleView;
 PhoneRowView :: import PhoneRowView;
 PhoneTexts :: import PhoneTexts;
+ReviewQuestion :: import ReviewQuestion;
+ReviewQuestions :: import ReviewQuestions;
 SocialFeed :: import SocialFeed;
 SocialProfile :: import SocialProfile;
 SonderTime :: import SonderTime;
@@ -22,9 +23,12 @@ UiSound :: import UiSound;
 // - Social, a social media app (working name). A new game signs up here: the player says who they are (a woman or a
 //   man), the app suggests four people in Sternheim as a first friend, and adding one opens your conversation with them
 //   in Messages. After that the app shows the friend's profile and their feed of posts.
-// - Review: the words due for review today (the memory vault's spaced repetition), one card at a time. The player
-//   says whether they knew each one: knowing it passes its review, as landing it in the vault does, and missing it
-//   drops it a step and asks it again at the end. Reviewing is free: it takes no part of the day (D-521).
+// - Review: the memory cards due today (words, phrases and grammar, D-550), the most at risk first, then the cards
+//   learnt in this sitting that have come round again. Each card is a question (game/review-questions.nyx): pick the
+//   meaning, the German or the word for a gap from four. A right answer is the card's review, as using it anywhere is
+//   (LexiferaGame.UseCard); a wrong one drops it a step and asks it again at the end. The front page says how much of
+//   what came back this week the player remembered. Reviewing is free: it takes no part of the day (D-521), and
+//   nothing ever asks for the queue to be empty.
 //
 // From day 5 the friend's conversation also has their texts about moving to Sternheim (game/moving-chain.nyx), unread
 // until the conversation is opened.
@@ -47,11 +51,12 @@ public:
     profileId~ string = "";
     penPals~ Array<PenPal> = [];
     actions~ Array<string> = [];
-    // The review under way: the words in the order they are asked, the one shown, whether its answer shows, and how
-    // the player did. A missed word is asked once more at the end.
-    reviewWords~ Array<string> = [];
+    // The review under way: the cards in the order they are asked, the one shown and its question, what the player
+    // picked ("" before they answer), and how they did. A missed card is asked once more at the end.
+    reviewCards~ Array<string> = [];
     reviewIndex~ i32 = 0;
-    revealed~ bool = false;
+    question~ ReviewQuestion = {};
+    picked~ string = "";
     remembered~ i32 = 0;
     forgotten~ i32 = 0;
 
@@ -68,9 +73,9 @@ public:
     static HANDLE_PREFIX :: "@";
     static FRIEND :: "friend";
     static REVIEW :: "review";
-    static REVEAL :: "reveal";
-    static KNEW :: "knew";
-    static FORGOT :: "forgot";
+    static NEXT :: "next";
+    static CHOICE_PREFIX :: "choice:";
+    static WEEK_DAYS :: 7;
     static ADD :: "add";
     static BACK :: "back";
     static MUM :: "mum";
@@ -217,9 +222,16 @@ public:
         return game.progress.HasFlag(MOVED_FLAG);
     }
 
-    // How many words are due for review today.
+    // How many cards are due for review today.
     static DueCount :: (game: LexiferaGame) -> i32 {
-        return game.progress.DueReviews().length();
+        return game.progress.DueCards().length();
+    }
+
+    // The line about how much the player kept: of the reviews this week, wherever they happened, how many passed.
+    static RetentionLine :: (game: LexiferaGame) -> string {
+        percent := game.progress.RememberedPercent(WEEK_DAYS);
+        guard percent >= 0 return "";
+        return `This week you remembered ${percent:d}% of what came back.`;
     }
 
 private:
@@ -324,35 +336,57 @@ private:
 
     StartReview~: () -> void {
         game.progress.RefreshDay(game.library);
-        reviewWords = game.progress.DueReviews();
-        reviewIndex = 0;
-        revealed = false;
+        reviewCards = [];
+        for cardId in [...game.progress.AtRiskFirst(game.progress.DueCards()), ...game.progress.InGameDueCards()] {
+            if !reviewCards.contains(cardId) {
+                reviewCards.add(cardId);
+            }
+        }
+        reviewIndex = -1;
         remembered = 0;
         forgotten = 0;
         page = REVIEW;
+        NextQuestion();
     }
 
-    // Shows the answer, or takes whether the player knew the word and moves to the next. Nothing here spends time.
+    // Moves to the next card the pack can still ask about.
+    NextQuestion~: () -> void {
+        picked = "";
+        reviewIndex++;
+        while reviewIndex < reviewCards.length() {
+            if asked := ReviewQuestions:::Ask(game.library, game.progress, reviewCards[reviewIndex], game.progress.RealDay()) {
+                question = asked;
+                return;
+            }
+            reviewIndex++;
+        }
+    }
+
+    // Takes the player's pick and shows whether it was right, or moves on to the next card. A pick is the card's use,
+    // right or wrong: its review when it is due, an in-game step while it is still learning. Nothing here spends time.
     Review~: (action: string) -> void {
-        guard reviewIndex < reviewWords.length();
-        if action == REVEAL {
-            revealed = true;
+        guard reviewIndex < reviewCards.length();
+        if action == NEXT {
+            NextQuestion();
             return;
         }
-        wordId := reviewWords[reviewIndex];
-        if action == KNEW {
-            game.progress.LandWord(wordId, 1.0f);
+        guard picked == "" && action.startsWith(CHOICE_PREFIX);
+        picked = action.substring(CHOICE_PREFIX.length(), action.length() - CHOICE_PREFIX.length());
+        cardId := question.cardId;
+        right := picked == question.answer;
+        alreadyMissed := game.progress.Card(cardId)?.lapsed ?? false;
+        game.UseCard(cardId, right);
+        if right {
             remembered++;
+            if cardId.startsWith(MemoryLadder:::WORD) {
+                game.progress.CountLanding(cardId.substring(MemoryLadder:::WORD.length(), cardId.length() - MemoryLadder:::WORD.length()));
+            }
         } else {
-            alreadyMissed := game.progress.IsLapsedWord(wordId);
-            game.progress.ReviewMissed(wordId);
             forgotten++;
             if !alreadyMissed {
-                reviewWords.add(wordId);
+                reviewCards.add(cardId);
             }
         }
-        reviewIndex++;
-        revealed = false;
         game.Save();
     }
 
@@ -376,6 +410,7 @@ private:
         actions = [];
         title~ string = "";
         text~ string = "";
+        game.reviewAnswerChoice = 0;
         when page {
             "home" -> {
                 title = HasMoved(game) ? "Dein Handy" : "Your phone";
@@ -386,31 +421,38 @@ private:
                 rows.add({ icon: "S", tone: "social", label: Name(FRIEND), note: waiting ? "Finish signing up" : "Your friends and their posts", badge: waiting ? "1" : "" });
                 actions.add(FRIEND);
                 due := DueCount(game);
-                rows.add({ icon: "R", tone: "review", label: Name(REVIEW), note: due > 0 ? `${due:d} words to review` : "Nothing due today", badge: due > 0 ? `${due:d}` : "" });
+                rows.add({ icon: "R", tone: "review", label: Name(REVIEW), note: due > 0 ? `${due:d} to review` : "Nothing due today", badge: due > 0 ? `${due:d}` : "" });
                 actions.add(REVIEW);
             },
             "review" -> {
                 title = Name(REVIEW);
-                if reviewIndex >= reviewWords.length() {
-                    text = reviewWords.length() == 0
-                        ? "Nothing due today. Words you have learned come back here when it is time to practise them."
-                        : `All done for today: ${remembered:d} remembered, ${forgotten:d} to practise again soon.`;
+                retention := RetentionLine(game);
+                if reviewIndex >= reviewCards.length() {
+                    done := reviewCards.length() == 0
+                        ? "Nothing due today. What you learn comes back here when it is time to practise it."
+                        : `All done for now: ${remembered:d} right, ${forgotten:d} to practise again soon.`;
+                    text = retention == "" ? done : `${done} ${retention}`;
                 } else {
-                    wordId := reviewWords[reviewIndex];
-                    left := reviewWords.length() - reviewIndex;
-                    text = `${left:d} to go. Do you know what this means?`;
-                    bubbles.add({ text: Written(wordId) });
-                    if revealed {
-                        for line in Answer(wordId) {
-                            bubbles.add({ text: line, fromMe: true });
+                    left := reviewCards.length() - reviewIndex;
+                    bubbles.add({ text: question.prompt });
+                    if picked == "" {
+                        text = `${left:d} to go. ${question.ask}`;
+                        game.reviewAnswerChoice = ReviewQuestions:::AnswerNumber(question);
+                        for choice in question.choices {
+                            rows.add({ label: choice });
+                            actions.add(`${CHOICE_PREFIX}${choice}`);
                         }
-                        rows.add({ label: "I knew it" });
-                        actions.add(KNEW);
-                        rows.add({ label: "I didn't know it" });
-                        actions.add(FORGOT);
                     } else {
-                        rows.add({ label: "Show the answer" });
-                        actions.add(REVEAL);
+                        right := picked == question.answer;
+                        text = right ? "Right!" : `Not quite: it's ${question.answer}.`;
+                        if !right {
+                            bubbles.add({ text: picked, fromMe: true });
+                        }
+                        for line in question.back {
+                            bubbles.add({ text: line, fromMe: right });
+                        }
+                        rows.add({ label: left > 1 ? "Next" : "Finish" });
+                        actions.add(NEXT);
                     }
                 }
             },
@@ -584,27 +626,6 @@ private:
         parts := line.substring(PHOTO_PREFIX.length(), line.length() - PHOTO_PREFIX.length()).split("|");
         caption := parts.length() > 1 ? parts[1].trim() : "";
         return { who: who, picture: parts[0].trim(), photo: caption == "" ? " " : caption };
-    }
-
-    // A word as the card shows it: a noun with its article ("der Reis").
-    Written :: (wordId: string) -> string {
-        guard word := game.library.Raw("Action", wordId) return wordId;
-        displayName := JsonRead:::Text(word, "displayName", wordId);
-        article := JsonRead:::Text(word, "article", "");
-        return JsonRead:::Text(word, "kind", "") == "noun" && article != "" ? `${article} ${displayName}` : displayName;
-    }
-
-    // The back of a word's card: what it means, then its example sentence with the English.
-    Answer :: (wordId: string) -> Array<string> {
-        guard word := game.library.Raw("Action", wordId) return [];
-        lines~ Array<string> = [JsonRead:::Text(word, "english", "")];
-        if example := Json:::get(word, "example") {
-            sentence := JsonRead:::Text(example, "de", "");
-            if sentence != "" {
-                lines.add(`${sentence} (${JsonRead:::Text(example, "en", "")})`);
-            }
-        }
-        return lines;
     }
 
     // An app's name: English at home, German once the player has moved, all at once and under the same icon, so the

@@ -7075,3 +7075,32 @@ an after-line once won. Their later talks belong to DL8 (Sternheim people talk G
 
 **Why:** D-554's two flatmates, one to hear German from every day and one to share being new with. Names and writing
 are placeholder. Not reviewed by Dean.
+
+## D-563: The Review app asks: recognise at a card's first step, recall after, a grammar card's gap sentence
+
+**Decision:** the phone's Review app no longer shows a card and asks the player whether they knew it. It asks
+(`game/review-questions.nyx`): a word or phrase at step 0 (its first real-day review) shows the German and four
+meanings in English; from step 1 it shows the English and four German choices, a noun with its article. A grammar card
+asks one of its point's gap sentences with that sentence's own choices, a different sentence each day. The three wrong
+choices are the player's own collected words or phrases first (a word of the same kind first), then the pack's; the
+order is shuffled from the card and the real day, so a card asks the same way all day. The queue is every card due for
+real, the most at risk first, then the cards learnt in this sitting that have come round in game. Every pick is the
+card's use through `LexiferaGame.UseCard`, so a right answer is its review (or an in-game step) like a right use
+anywhere; a wrong one is a miss, the card is asked once more at the end, and getting it right then relearns it. A word
+answered right also counts a landing. Typed answers from the 7-day step (step 2 and up) are the next slice (DL2b); until
+then those cards are asked as recall.
+
+**Why:** the plan's three review kinds (D-550), with "the first steps" read as step 0 only so a card meets recall at its
+3-day review and typing at its 7-day one. Self-grading let the player pass what they half knew; picking from four keeps
+it quick and honest. Still free and never required (D-521). Provisional, not reviewed by Dean.
+
+## D-564: The retention line counts every real-day review of the last seven days, wherever it happened
+
+**Decision:** `Progress` counts each card's first real-day review of a day as passed or missed, by real day, in
+`reviewsPassed` and `reviewsMissed` (saved without a new format version; a save keeps the last 14 days). The Review app
+ends with "This week you remembered N% of what came back.": passed over all, in the last seven real days, today
+included. A review in a talk, a reply or the vault counts the same as one in the app; relearning a card missed the same
+day doesn't count again. With nothing reviewed that week the line isn't shown.
+
+**Why:** D-553's success measure is how much of unit 1 Dean keeps after a real week, and every use counts as a review
+(D-550), so the line has to count the world's reviews too, not only the app's. Provisional, not reviewed by Dean.
