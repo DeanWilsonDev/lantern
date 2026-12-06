@@ -29,8 +29,8 @@ This plan is about the home hub only. Decisions D-520 to D-524 record it.
 
 ## What the player does, in one paragraph
 
-You wake in your bedroom in Maplebrook. Your phone buzzes: the Sternheim Pen-Pal Agency's app wants to know a little
-about you, then shows you four people in Sternheim, and you pick one to text. You text in English at first; your pen
+You wake in your bedroom in Maplebrook. Your phone buzzes: you've just signed up to a social app, and it suggests four
+people for your first friend, who all happen to live in Sternheim. You pick one to text. You text in English at first; your pen
 pal slips the odd German word in, and you want to answer in kind. You have a job at the café on the square. Each day
 you choose what to spend your time on: the shift, friends, the cinema, a walk to Darkwood, an evening at your desk
 learning the German you want to say tomorrow. You talk with people (in English: this is home), and one or two of them
@@ -105,8 +105,13 @@ The player's phone is how the pen pal reaches them, and the first screen of the 
 - **Apps**, starting small and growing in later slices:
   - **Messages**: conversations, one per person, newest first; a conversation shows the bubbles, the German in them
     glossed on demand, and a reply bar.
-  - **Pen Pal** (the Sternheim Pen-Pal Agency's app): the agency's questions on day 1 (woman or man) and the four
-    profiles (D-439). Choosing one opens their conversation in Messages. It replaces the agency's start screen.
+  - **Social** (a general social media app; working name): on day 1 you sign up (a woman or a man, as the agency
+    asked before) and it suggests four people as your first friend, the four pen pals, who all happen to live in
+    Sternheim (D-439). Choosing one adds them as a friend and opens your conversation in Messages. It replaces the
+    agency's start screen. As relationships grow (Sonder), you unlock other people's handles and can follow them, and
+    a **feed** shows what has been happening in their lives: since Sonder changes people's lives over time, the feed is
+    how the player keeps up with people at home and, later, from Deutschland. The feed starts with the first friend's
+    posts; other people's handles come with friendship in later slices.
   - **Later**: a day planner (time to spend, the shift days), the needs at a glance, the phrasebook, a camera (the photo
     mode already exists), the map.
 - **Built as a game screen** (a Chaos UI in the field guide's look family, but a phone shape), not a field guide page,
@@ -227,7 +232,7 @@ needs the acceptance.
 
 | Day | What happens | German (if the player studies) |
 | --- | --- | --- |
-| 1, Monday | Wake in the bedroom. The phone: the agency's app, pick a pen pal, first texts in English. Breakfast with Mum. The café offers a job. Walk the hub. | the pen pal's "Hallo!" and "Tschüss!" |
+| 1, Monday | Wake in the bedroom. The phone: sign up to the social app, pick a first friend, first texts in English. Breakfast with Mum. The café offers a job. Walk the hub. | the pen pal's "Hallo!" and "Tschüss!" |
 | 2, Tuesday | First shift. Texts through the day. Evening: first lesson. | **Hallo, ich heiße ...**, **Tschüss**; two words |
 | 3, Wednesday | Shift. A free afternoon somewhere in the hub. Mrs Summer shows some German. | **Guten Morgen**, **Gute Nacht**; `ja`, `nein` |
 | 4, Thursday | Shift. A photo from Sternheim. | **Wie geht's? Gut, danke. Und dir?** |
@@ -236,8 +241,8 @@ needs the acceptance.
 
 ## What is kept, parked or breaks
 
-**Kept and reused**: Sonder's clock, schedules and relationships; the pen-pal agency and the four pen pals (now in the
-phone); phrases, the phrasebook and collecting by saying; the conversation screen, taught conversations and talk temper;
+**Kept and reused**: Sonder's clock, schedules and relationships; the pen-pal agency's four pen pals (now the social
+app's suggested friends); phrases, the phrasebook and collecting by saying; the conversation screen, taught conversations and talk temper;
 all region 1 maps, people and 3D work (D-505 to D-518, V5 for the open hub); the schools and their brochures;
 keepsakes; the photo mode; the memory vault's review engine (the desk's drill).
 
@@ -246,7 +251,7 @@ switch); Mrs Linden's practice battle; levels and experience.
 
 **Breaks, and changes in the slices**
 
-- **A new game's start**: no agency or school screens before play; the agency moves into the phone, the schools to the
+- **A new game's start**: no agency or school screens before play; the agency becomes the phone's social app, the schools to the
   chain. Tests that set `LEXIFERA_AGENCY` or rely on those screens move with them.
 - **The village gate**: its requirement goes; region 1 is open.
 - **Maplebrook's phrase quests and Field Lane's German talks** become English conversations, except Mrs Summer's and
@@ -262,7 +267,7 @@ runs the whole suite). Stories on the board (epic `lexifera-home-town-daily-rout
 | --- | --- | --- |
 | H0 | This plan, the cards, D-520 to D-524 | S |
 | H1 | The day on the clock and the bedroom: the HUD time line, the bedroom upstairs, the bed, the looks by part of the day | M |
-| H2 | The phone: opening it, notifications, Messages, and the Pen Pal app replacing the agency's start screen | M |
+| H2 | The phone: opening it, notifications, Messages, and the social app (sign up, first friend, their feed) replacing the agency's start screen | M |
 | H3 | Home texts: English texts arriving by part of the day, the pen pal mirroring the player's German, Paulina first | M |
 | H4 | Studying at the desk and replying: the evening lesson, the drill, the reply bar with studied phrases | M |
 | H5 | Work: a shift at the café | S |
@@ -295,3 +300,6 @@ Still open, each on its story with a recommendation:
 9. **The acceptance: email or letter?** Recommended: a paper letter by post (a keepsake), announced by a text from the
    pen pal. (H10)
 10. **Arriving.** Recommended: an end card for now. (H10)
+11. **The social app's name, and what unlocks a handle.** Recommended: a working name for now ("Social"), and a
+    person's handle unlocks at friend in Sonder's relationship scale; their posts follow Sonder's life changes. (H2,
+    later slices)
