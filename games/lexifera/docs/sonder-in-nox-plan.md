@@ -3,7 +3,7 @@
 Status: plan, 2026-12-06. Dean asked for Sonder to move from Nyx to Nox, run partly on a background thread, and stay
 callable from the game's Nyx, because performance matters more now that Lexifera is moving to true 3D. This plan builds
 on `sonder-performance-ideas.md`, which describes the costs today and the three ideas (rounds owed per area, a per-frame
-budget, a Nox job). Decision D-507. Board: epic `sonder-in-nox-with-a-background-job`.
+budget, a Nox job). Decision D-509. Board: epic `sonder-in-nox-with-a-background-job`.
 
 ## What moves and where
 

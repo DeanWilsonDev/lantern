@@ -6105,7 +6105,7 @@ Story C3 of the conversation design (D-486), region 1 first. Both conversation r
 **Why:** the first playable step towards the mockup, small enough to judge in play. Not reviewed by Dean.
 
 
-## D-507: Sonder moves to Nox as an engine system, with a background job (provisional)
+## D-509: Sonder moves to Nox as an engine system, with a background job (provisional)
 
 Sonder's simulation (`games/lexifera/sonder/`, Nyx) is ported to Nox as `lantern:::sonder` in `engine/src/sonder/`, file by
 file and name by name, since Nyx and Nox share their syntax. The game's Nyx reaches it through a host object type,
