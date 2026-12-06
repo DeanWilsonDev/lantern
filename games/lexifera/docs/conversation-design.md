@@ -254,7 +254,7 @@ are fixed only once Dean is happy with region 1; then the changes are pushed out
 | --- | --- | --- | --- |
 | C1 | Sentence index: function-word forms, a content tool that tokenizes every German sentence the pack has, `Sentence` in the contract, a content check that every token resolves | M | Yes: content and a tool only, nothing plays differently |
 | C2 | The `conversation` rule set, content-neutral: exchanges, Fassung, Understanding, N unknown words, repair, the outcome; one test challenge | M | Yes, behind a rule set no content names yet |
-| C3 | The conversation screen (Chaos): speech bubbles, the gap, line cards, the two bars; screenshots. Built 2026-12-06 (D-501): bubble and talk panel; the "You said" card waits for C4 | M | After C2 |
+| C3 | The conversation screen (Chaos): speech bubbles, the gap, line cards, the two bars; screenshots. Built 2026-12-06 (D-504): bubble and talk panel; the "You said" card waits for C4 | M | After C2 |
 | C4 | Phrases: the content type, the phrasebook (save format, next free version), its field guide page, repair phrases | M | After Dean's answers on C4 |
 | C5 | Maplebrook grows: the map, six phrase quests, taught conversations, the gate | M | After Dean's answers on C5 |
 | C6 | Region 1's trainers become conversations (written scripts per situation, a conversion script for the challenges) | L | After C2 to C5 |

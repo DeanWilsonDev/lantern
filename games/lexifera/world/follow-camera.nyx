@@ -1,11 +1,16 @@
 Math :: import standard:::Math;
 
-// A fixed-angle camera looking down at the player from the south, high enough to read the tile map like a board game.
-// It never turns, so up on the stick is always north on the screen.
+// The camera out in the world. It has two views:
 //
-// It follows a smoothed point rather than the player's exact position, so a step doesn't jolt the view. Smoothing by
+// - Overhead: fixed, high and looking north, reading the tile map like a board game. Up on the stick is always north on
+//   the screen. Interiors and the areas not yet moved to the 3D view use it.
+// - Follow: behind and above the player, low enough to see the horizon, turned by the player (Q and R, or the right
+//   stick). It starts looking north, so up on the stick is north until the player turns it; after that the stick is read
+//   from where the camera looks (TileStepFor).
+//
+// Both follow a smoothed point rather than the player's exact position, so a step doesn't jolt the view. Smoothing by
 // half-life: each frame the point closes 1 - 0.5^(seconds / halfLife) of the gap, which eases the same at 30 or 144
-// frames per second.
+// frames per second. A change of view eases the same way, so walking through a door glides rather than cuts.
 //
 // It also keeps the player in view when something stands between them and the camera: each frame it tells the renderer
 // where the player is, and the renderer cuts a hole through any piece marked for the cutaway in front of them (the area marks all its
@@ -15,11 +20,26 @@ FollowCamera :: class {
 public:
     focus~ lantern:::math:::Vec3 = lantern:::math:::Vec3:::Zero();
     hasFocus~ bool = false;
+    // Whether the follow view is wanted, and how far the camera has eased into it: 0 overhead, 1 following.
+    follows~ bool = false;
+    followAmount~ f32 = 0.0f;
+    // Which way the follow view looks, in radians: 0 looks north, and a quarter turn (PI / 2) looks west.
+    yaw~ f32 = 0.0f;
+    // For previewing a bigger world (LEXIFERA_PREVIEW_WORLD_SCALE): the follow view's distances shrink with the figures.
+    figureScale~ f32 = 1.0f;
 
     static FOLLOW_HALF_LIFE :: 0.12f;
+    static VIEW_HALF_LIFE :: 0.18f;
     static HEIGHT :: 11.0f;
     static BACK :: 8.0f;
     static FIELD_OF_VIEW :: 50.0f;
+    // The follow view: how far behind and above the player's feet the eye sits, how high above the feet it looks, its
+    // lens, and how fast it turns at full stick, in radians a second.
+    static FOLLOW_BACK :: 6.0f;
+    static FOLLOW_HEIGHT :: 3.2f;
+    static FOLLOW_LOOK_HEIGHT :: 1.1f;
+    static FOLLOW_FIELD_OF_VIEW :: 55.0f;
+    static TURN_SPEED :: 2.2f;
     // The cutaway hole: its radius in metres at the player, the height of the player's chest it is centred on, how far
     // above the player's feet the floor it never cuts lies, and how fast it opens.
     static CUTAWAY_RADIUS :: 2.0f;
@@ -28,6 +48,12 @@ public:
     static CUTAWAY_HALF_LIFE :: 0.15f;
     cutawayStrength~ f32 = 0.0f;
 
+    // Turns the follow view by `turn` (-1 to 1, from the turn action) over `frameSeconds`. Positive turns right.
+    Turn~: (turn: f32, frameSeconds: f32) -> void {
+        guard follows;
+        yaw = yaw - turn * TURN_SPEED * frameSeconds;
+    }
+
     Place~: (target: lantern:::math:::Vec3, frameSeconds: f32) -> void {
         if !hasFocus {
             focus = target;
@@ -35,19 +61,43 @@ public:
         }
         amount := 1.0f - Math:::pow(0.5f, frameSeconds / FOLLOW_HALF_LIFE);
         focus = focus.Lerp(target, amount);
-        offset: lantern:::math:::Vec3 = { y: HEIGHT, z: BACK };
-        lantern:::camera:::SetFieldOfView(FIELD_OF_VIEW);
-        lantern:::camera:::LookAt(focus + offset, focus);
+        goal := follows ? 1.0f : 0.0f;
+        followAmount = followAmount + (goal - followAmount) * (1.0f - Math:::pow(0.5f, frameSeconds / VIEW_HALF_LIFE));
+        overheadEye := focus + lantern:::math:::Vec3 { y: HEIGHT, z: BACK };
+        followEye := focus + Behind(FOLLOW_BACK * figureScale, FOLLOW_HEIGHT * figureScale);
+        followTarget := focus + lantern:::math:::Vec3 { y: FOLLOW_LOOK_HEIGHT * figureScale };
+        lantern:::camera:::SetFieldOfView(FIELD_OF_VIEW + (FOLLOW_FIELD_OF_VIEW - FIELD_OF_VIEW) * followAmount);
+        lantern:::camera:::LookAt(overheadEye.Lerp(followEye, followAmount), focus.Lerp(followTarget, followAmount));
         // Placing the camera clears the cut, so it is set again every frame, after LookAt.
         cutawayStrength = cutawayStrength + (1.0f - cutawayStrength) * (1.0f - Math:::pow(0.5f, frameSeconds / CUTAWAY_HALF_LIFE));
-        chest: lantern:::math:::Vec3 = { x: target.x, y: target.y + CHEST_HEIGHT, z: target.z };
-        lantern:::camera:::SetCutawayFocus(chest, CUTAWAY_RADIUS, cutawayStrength, target.y + FLOOR_CLEARANCE);
+        chest: lantern:::math:::Vec3 = { x: target.x, y: target.y + CHEST_HEIGHT * figureScale, z: target.z };
+        lantern:::camera:::SetCutawayFocus(chest, CUTAWAY_RADIUS * figureScale, cutawayStrength, target.y + FLOOR_CLEARANCE);
     }
 
-    // Jumps straight to the target, for entering an area.
-    Snap~: (target: lantern:::math:::Vec3) -> void {
+    // Where the follow view's eye sits from the focus: `back` metres behind it, against the way the camera looks, and
+    // `height` up.
+    Behind :: (back: f32, height: f32) -> lantern:::math:::Vec3 {
+        return { x: Math:::sin(yaw) * back, y: height, z: Math:::cos(yaw) * back };
+    }
+
+    // Jumps straight to the target, for entering an area, in the view `followsHere` asks for.
+    Snap~: (target: lantern:::math:::Vec3, followsHere: bool) -> void {
         focus = target;
         hasFocus = true;
+        follows = followsHere;
+        followAmount = followsHere ? 1.0f : 0.0f;
         cutawayStrength = 0.0f;
+    }
+
+    // The neighbouring tile a stick at (stickX, stickY) asks for, up being away from the camera: in the overhead view
+    // (and the follow view looking north) up is north. The stronger axis wins, so it is always one of the four.
+    TileStepFor :: (stickX: f32, stickY: f32) -> lantern:::math:::Vec3 {
+        angle := follows ? yaw : 0.0f;
+        sine := Math:::sin(angle);
+        cosine := Math:::cos(angle);
+        worldX := cosine * stickX - sine * stickY;
+        worldZ := -sine * stickX - cosine * stickY;
+        guard Math:::abs(worldX) < Math:::abs(worldZ) return { x: worldX > 0.0f ? 1.0f : -1.0f };
+        return { z: worldZ > 0.0f ? 1.0f : -1.0f };
     }
 }
