@@ -7366,3 +7366,29 @@ from the generator pass `german_home_no_sparring.py` in project files `collector
 
 **Why:** region 1 is the home hub; nothing there should open the old battle screen, and with battles gone an inn is a
 place to spend time, not to heal. All writing is placeholder. Not reviewed by Dean.
+
+## D-576: The gym, the school's lessons and the area word games are parked in region 1 while the Schatten is hidden (provisional)
+
+**Context:** Story R3 of the design audit (D-573), audit findings O4 to O6. Steinburg's gym (Frau Steiner's gate, the
+trainers Jan and Klara with sight 5, the Shadow milestone) was reachable in region 1, and the Lindentown school's three
+gap-fill lessons were its requirement. Every region 1 outdoor map also had a word quiz, a sort and a Satzbau host
+(D-314), and some villagers (Farmer Klaus, Marta, Opa Willi, Otto the watchman, the museum visitor, the shops' second
+cashier) ran a word game too. None of it fits the home town routine (D-520): the desk teaches at home and the class
+drills in Sternheim (D-558).
+
+**Decision:** park, don't delete. The pack lists what the player can't reach while `selfShown` is false:
+`parkedPlaces` (an area and the sign on its door) and `parkedPeople` (a map, a character on it, and an optional dialog).
+The content library reads them only while the self is hidden, so a pack played as a collector, or with `selfShown` on,
+parks nothing. A parked place's door works like a closed shop in the city week: E reads its sign and walking in keeps the
+player outside. A parked person without a dialog isn't on the map; one with a dialog stays and says only that, with no
+challenge, sight range or after-dialog. Parked now: the Steinburg gym and the Lindentown school; the word game hosts on
+the Field Lane, Meadow Path, Darkwood, Lindentown and Steinburg, the Satzbau cashiers in both shops, the school's
+teachers and pupils, and Jan, Klara and Rosa in the gym. Farmer Klaus, Marta, Opa Willi, Otto and the museum visitor stay
+with a plain English line. The content check reports a parked place that isn't an area or has no sign, and a parked
+person who isn't on their map or whose dialog doesn't exist. Content comes from the generator pass
+`german_parked_old_design.py` in project files `collector/tools`.
+
+**Why:** players in region 1 should meet only the current design, and parking keeps everything for Dean to bring back:
+he may want some word games back as activities that cost a part of the day (question on R3). The thorn bushes on the
+Meadow Path and in Darkwood still need schneiden, which the gym teaches; their locked line is left for R5. All writing is
+placeholder. Not reviewed by Dean.

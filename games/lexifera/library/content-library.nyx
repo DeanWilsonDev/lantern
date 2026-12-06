@@ -59,6 +59,8 @@ VaultOffer :: import VaultOffer;
 Pack :: import Pack;
 Phrase :: import Phrase;
 PackRegion :: import PackRegion;
+ParkedPerson :: import ParkedPerson;
+ParkedPlace :: import ParkedPlace;
 TopicShortName :: import TopicShortName;
 TopicIcon :: import TopicIcon;
 Requirement :: import Requirement;
@@ -117,6 +119,10 @@ public:
     // Read once by Load.
     hiddenSelfId~ string = "";
     hiddenWording~ Dictionary<string, string> = {};
+    // While the self is hidden: each parked place's sign by its area id, and each parked person by "<map id>/<character
+    // id>" (D-576). Read once by Load.
+    parkedSigns~ Dictionary<string, string> = {};
+    parkedPeople~ Dictionary<string, ParkedPerson> = {};
 
     static BAKED_CONTENT_FILE :: "content.json";
     static LEXICON_TYPE :: "Lexicon";
@@ -174,10 +180,45 @@ public:
         written := ReadPackAsWritten();
         hiddenSelfId = written.HidesSelf() ? written.selfDefinitionId : "";
         hiddenWording = {};
+        parkedSigns = {};
+        parkedPeople = {};
         guard hiddenSelfId != "";
         for wording in written.selfHiddenWording {
             hiddenWording[wording.shown] = wording.hidden;
         }
+        for place in written.parkedPlaces {
+            parkedSigns[place.areaId] = place.sign;
+        }
+        for person in written.parkedPeople {
+            parkedPeople[`${person.mapId}/${person.characterId}`] = person;
+        }
+    }
+
+    // The sign on the door into `areaId` while the self is hidden and the pack parks that place (D-576); "" otherwise.
+    ParkedSign :: (areaId: string) -> string {
+        guard HidesSelf() && parkedSigns.containsKey(areaId) return "";
+        sign: string = parkedSigns[areaId];
+        return sign;
+    }
+
+    // The map's people as the player meets them: while the self is hidden, a parked person is left out, or keeps only
+    // their parked dialog (D-576).
+    WithParkedPeople :: (map: TileMap) -> TileMap {
+        guard HidesSelf() && parkedPeople.length() > 0 return map;
+        parts := map.path.split("/");
+        mapId := parts[parts.length() - 1];
+        characters~ Array<MapCharacter> = [];
+        for character in map.characters {
+            key := `${mapId}/${character.id}`;
+            if !parkedPeople.containsKey(key) {
+                characters.add(character);
+                continue;
+            }
+            parked: ParkedPerson = parkedPeople[key];
+            guard parked.dialogId != "" continue;
+            characters.add({ ...character, dialogId: parked.dialogId, challengeId: "", sightRange: 0, afterDialogId: "" });
+        }
+        return { ...map, characters: characters };
     }
 
     // Whether the player never meets the pack's self (D-526). A pack played as a collector has no self to hide.
@@ -495,6 +536,18 @@ public:
         for wording in JsonRead:::Objects(value, "selfHiddenWording") {
             selfHiddenWording.add({ shown: JsonRead:::Text(wording, "shown", ""), hidden: JsonRead:::Text(wording, "hidden", "") });
         }
+        parkedPlaces~ Array<ParkedPlace> = [];
+        for place in JsonRead:::Objects(value, "parkedPlaces") {
+            parkedPlaces.add({ areaId: JsonRead:::Text(place, "areaId", ""), sign: JsonRead:::Text(place, "sign", "") });
+        }
+        parkedPeople~ Array<ParkedPerson> = [];
+        for person in JsonRead:::Objects(value, "parkedPeople") {
+            parkedPeople.add({
+                mapId: JsonRead:::Text(person, "mapId", ""),
+                characterId: JsonRead:::Text(person, "characterId", ""),
+                dialogId: JsonRead:::Text(person, "dialogId", "")
+            });
+        }
         return {
             id: packId,
             displayName: JsonRead:::Text(value, "displayName", packId),
@@ -520,7 +573,9 @@ public:
             healthName: JsonRead:::Text(value, "healthName", "HP"),
             loseLine: JsonRead:::Text(value, "loseLine", ""),
             selfShown: JsonRead:::Flag(value, "selfShown", false),
-            selfHiddenWording: selfHiddenWording
+            selfHiddenWording: selfHiddenWording,
+            parkedPlaces: parkedPlaces,
+            parkedPeople: parkedPeople
         };
     }
 
@@ -837,7 +892,7 @@ public:
             indoors: JsonRead:::Flag(value, "indoors", false),
             look: ReadLook(value)
         };
-        return WithExtras(map, ExtrasFor(path));
+        return WithParkedPeople(WithExtras(map, ExtrasFor(path)));
     }
 
     // Every MapExtras file laid over the map at `path`, merged into one.
