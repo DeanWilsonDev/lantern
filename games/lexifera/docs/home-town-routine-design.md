@@ -127,6 +127,10 @@ The player's phone is how the pen pal reaches them, and the first screen of the 
   learned by sight.
 - **Built as a game screen** (a Chaos UI in the field guide's look family, but a phone shape), not a field guide page,
   so it can open anywhere, including while walking.
+- **Built (H2, H11).** The phone opens with P or the pad's View button over the world, with Messages and Social
+  (D-529). The Review app shows each due word, reveals its English and an example, and the player says whether they
+  knew it; nothing moves the clock (D-530). The app names, the phone's title included, turn German once the flag
+  `moved:deutschland` is set: Nachrichten, Wiederholen, and Social stays Social (D-531).
 
 ## The pen pal's texts
 
@@ -146,8 +150,12 @@ of the school in Deutschland (something similar is coming), and they are written
 - **They react.** A text answers the player's reply and what they did ("You went to the cinema? What did you see?").
 - **They carry the story.** The texts are the player's first picture of Sternheim, and they plant the idea of moving.
 - **Photos.** Friends send pictures now and then: photos of Sternheim, selfies, their cat or their dog. The social app's
-  feed has photo posts too. Photos need pictures for the phone (a bubble or a post that holds an image), so they come
-  in a slice after H2; the first friend's text-only posts and texts come first.
+  feed has photo posts too. A text or post line `photo: <shoot> | <caption>` shows as a captioned print (D-532), and
+  each pen pal has one photo post to start.
+- **Rendered by the engine (Dean).** A photo is a shoot staged in the game world: a `PhotoShoot` in
+  `content/packs/german/photos/` names the area, the part of the day, the camera and the people in frame.
+  `engine/tools/render-lexifera-photos.sh` renders each one through the photo studio mode and the picture bake turns it
+  into `photos/<shoot>` for the phone (D-542). Pets wait for animal models.
 
 ### Replying
 
@@ -294,6 +302,7 @@ runs the whole suite). Stories on the board (epic `lexifera-home-town-daily-rout
 | H8 | The idea, the decision, the Moving checklist | S |
 | H9 | Conversations at home: English talks with most people, German with Mrs Summer and Mia | M |
 | H10 | The schools, applying, the wait, the acceptance, the ticket, the goodbyes, the train | M |
+| H11 | Phone extras: the Review app, German app names after the move, photo posts, photos rendered by the engine | M |
 
 Order: H1, H2, then H3 and H4 (the German), H5 to H7 (the life), H8 to H10 (the move).
 
