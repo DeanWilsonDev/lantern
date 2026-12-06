@@ -29,6 +29,7 @@ Screen :: import Screen;
 TeamCardView :: import TeamCardView;
 TeamDetailView :: import TeamDetailView;
 TextWrap :: import TextWrap;
+TalkRowView :: import TalkRowView;
 TileRowView :: import TileRowView;
 TitleOptionView :: import TitleOptionView;
 UiSound :: import UiSound;
@@ -79,6 +80,10 @@ public:
     @signal backChoice~ ChoiceView = {};
     @signal battlePage~ string = "";
     @signal battleHints~ Array<KeyHint> = [];
+    @signal talkSpeaker~ string = "";
+    @signal talkRows~ Array<TalkRowView> = [];
+    @signal talkHeading~ string = "";
+    @signal talkShown~ bool = false;
     @signal choices~ Array<string> = [];
     @signal choiceKinds~ Array<string> = [];
 
@@ -202,6 +207,8 @@ public:
     static BATTLE_ROW_CHARACTERS :: 62;
     static MENU_PROMPT_CHARACTERS :: 30;
     static PROMPT_CHARACTERS :: 52;
+    static TALK_ROW_CHARACTERS :: 36;
+    static TALK_PROMPT_CHARACTERS :: 34;
     static DETAIL_CHARACTERS :: 96;
     static MENU_DETAIL_CHARACTERS :: 72;
     static ABILITY_DETAIL_CHARACTERS :: 44;
@@ -318,6 +325,7 @@ public:
     // A "back" option is taken out of the grid and drawn small in the bottom corner, where Esc also presses it.
     SetBattleBody~: (prompt: string, detail: string, text: string, options: Array<ChoiceView>, page: string, hints: Array<KeyHint>) -> void {
         layout := Layout(options);
+        talkShown = false;
         battleLayout = layout;
         battlePromptRows = Wrapped(prompt, layout == "menu" ? MENU_PROMPT_CHARACTERS : PROMPT_CHARACTERS);
         battleDetailRows = Wrapped(detail, layout == "menu" ? MENU_DETAIL_CHARACTERS : DETAIL_CHARACTERS);
@@ -342,6 +350,63 @@ public:
         battlePage = page;
         keyboardBattleHints = hints;
         battleHints = Shown(hints);
+    }
+
+    // The battle screen as a conversation (`layout` "talk"): what the other person last said (`said`) in a speech bubble,
+    // the word asked about highlighted (written in brackets by the rule set: "Ich wohne in [Ahornbach]."), and the player's
+    // turn in the panel below with the choices beside it. A prompt that starts with the speaker's name ("Lena: ...") only
+    // repeats the bubble, so the panel shows the line under it instead.
+    SetBattleTalk~: (speaker: string, said: string, prompt: string, detail: string, options: Array<ChoiceView>, hints: Array<KeyHint>) -> void {
+        heard := prompt.startsWith(`${speaker}: `);
+        SetBattleBody(heard ? detail : prompt, heard ? "" : detail, "", options, "", hints);
+        battleLayout = "talk";
+        talkShown = true;
+        battlePromptRows = Wrapped(heard ? detail : prompt, TALK_PROMPT_CHARACTERS);
+        battleDetailRows = Wrapped(heard ? "" : detail, MENU_DETAIL_CHARACTERS);
+        talkHeading = heard ? (detail.startsWith("What does") || detail.contains("mean?") ? "The new word" : "Your turn") : "Your turn";
+        choiceRows = Rows(ShownOf(options), Layout(options) == "list" ? 1 : 2);
+        talkSpeaker = speaker;
+        talkRows = TalkRows(said);
+    }
+
+    // The speech bubble as text, the highlighted word in brackets: "Lena: Ich [wohne] in Lindenstadt.", for the tests.
+    TalkText :: () -> string {
+        guard talkRows.length() > 0 return "";
+        said~ string = `${talkSpeaker}:`;
+        for row in talkRows {
+            marked := row.word == "" ? "" : "[" + row.word + "]";
+            said = `${said} ${row.before}${marked}${row.after}`;
+        }
+        return said;
+    }
+
+    // Forgets the speech bubble, for the start of a new conversation.
+    ClearTalk~: () -> void {
+        talkSpeaker = "";
+        talkRows = [];
+    }
+
+    static TalkRows :: (sentence: string) -> Array<TalkRowView> {
+        rows~ Array<TalkRowView> = [];
+        for row in Wrapped(sentence, TALK_ROW_CHARACTERS) {
+            opening := row.indexOf("[", 0);
+            closing := opening >= 0 ? row.indexOf("]", opening) : -1;
+            if opening >= 0 && closing > opening {
+                rows.add({ before: row.substring(0, opening), word: row.substring(opening + 1, closing - opening - 1), after: row.substring(closing + 1, row.length() - closing - 1) });
+            } else {
+                rows.add({ before: row });
+            }
+        }
+        return rows;
+    }
+
+    static ShownOf :: (options: Array<ChoiceView>) -> Array<ChoiceView> {
+        shown~ Array<ChoiceView> = [];
+        for option in options {
+            guard option.kind != "back" continue;
+            shown.add({ ...option, note: "", size: option.label.codePointCount() > BIG_LABEL_CHARACTERS ? "small" : "" });
+        }
+        return shown;
     }
 
     // The table screen, for a word game: who is hosting it and what it is called, the tally as pips (`rounds` holds

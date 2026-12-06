@@ -242,6 +242,8 @@ are fixed only once Dean is happy with region 1; then the changes are pushed out
 - C3 (screen), C4 (phrases), C5 (Maplebrook), C6 (trainers), C7 (Sonder) and C12 (topics) are built for region 1's
   people and places only.
 - C8 (Shadow milestones), C9 (wild encounters) and C11 (regions 2 to 12) wait until region 1 is settled.
+- No random encounters any more (Dean, 2026-12-06): the player talks to people they can see in the world, which is moving
+  to a free-moving 3D camera. C9's wild encounters retire; a conversation starts by walking up to someone.
 - C10 (retiring levels, experience, stats and word slots) may be done early if region 1 needs it. Until the later
   regions move to conversations it breaks their monster battles: trainers there would fight with no levels or stats
   behind them. That is accepted.
@@ -252,7 +254,7 @@ are fixed only once Dean is happy with region 1; then the changes are pushed out
 | --- | --- | --- | --- |
 | C1 | Sentence index: function-word forms, a content tool that tokenizes every German sentence the pack has, `Sentence` in the contract, a content check that every token resolves | M | Yes: content and a tool only, nothing plays differently |
 | C2 | The `conversation` rule set, content-neutral: exchanges, Fassung, Understanding, N unknown words, repair, the outcome; one test challenge | M | Yes, behind a rule set no content names yet |
-| C3 | The conversation screen (Chaos): speech bubbles, the gap, line cards, the two bars; screenshots | M | After C2 |
+| C3 | The conversation screen (Chaos): speech bubbles, the gap, line cards, the two bars; screenshots. Built 2026-12-06 (D-501): bubble and talk panel; the "You said" card waits for C4 | M | After C2 |
 | C4 | Phrases: the content type, the phrasebook (save format, next free version), its field guide page, repair phrases | M | After Dean's answers on C4 |
 | C5 | Maplebrook grows: the map, six phrase quests, taught conversations, the gate | M | After Dean's answers on C5 |
 | C6 | Region 1's trainers become conversations (written scripts per situation, a conversion script for the challenges) | L | After C2 to C5 |
