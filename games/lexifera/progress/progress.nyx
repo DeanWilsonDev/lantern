@@ -36,6 +36,8 @@ TalkTemper :: import TalkTemper;
 //   card missed drops one step and waits to be relearnt; a right use the same day relearns it for tomorrow.
 //   `lastPlayedDay` is the real day the game was last saved, and `daysAway` (not saved) how many real days had passed
 //   since then when it was loaded: three or more is a break, and the warm-up takes the cards most at risk first.
+//   `reviewsPassed` and `reviewsMissed` count the real-day reviews passed and missed on each real day (keyed by the
+//   day's number), wherever they happened, for the Review app's line about how much the player kept this week.
 //   `partsPerDay` (not saved) is how many parts Sonder's day has, set by the game, for in-game steps.
 // - `memoryStamps` counts the days every due word was passed in the vault (`lastStampDay` the last one), `vaultVisits`
 //   how often the vault was entered, and `practiceFloorsPaid` how many practice floors paid on `practiceDay`.
@@ -64,6 +66,7 @@ public:
     static RECYCLING_SETTING :: "newCardsBeforeRecycling";
     static NEW_CARDS_BEFORE_RECYCLING :: 25;
     static BREAK_DAYS :: 3;
+    static KEPT_REVIEW_DAYS :: 14;
     packId~ string = "";
     instances~ Array<OwnedInstance> = [];
     party~ Array<i32> = [];
@@ -77,6 +80,8 @@ public:
     phraseSources~ Dictionary<string, string> = {};
     wordLandings~ Dictionary<string, f32> = {};
     memoryCards~ Dictionary<string, MemoryCard> = {};
+    reviewsPassed~ Dictionary<string, f32> = {};
+    reviewsMissed~ Dictionary<string, f32> = {};
     partsPerDay~ i32 = 4;
     lastPlayedDay~ i32 = -1;
     daysAway~ i32 = 0;
@@ -530,13 +535,13 @@ public:
     // A due card was used right: its review for the day passes, or a lapsed one is relearnt (MemoryLadder:::Passed).
     PassCard~: (cardId: string) -> void {
         guard card := Card(cardId);
-        memoryCards[cardId] = MemoryLadder:::Passed(card, RealDay());
+        Record(card, MemoryLadder:::Passed(card, RealDay()));
     }
 
     // A due card was missed (MemoryLadder:::Missed).
     MissCard~: (cardId: string) -> void {
         guard card := Card(cardId);
-        memoryCards[cardId] = MemoryLadder:::Missed(card, RealDay());
+        Record(card, MemoryLadder:::Missed(card, RealDay()));
     }
 
     // Every card due today, of every kind, oldest due first.
@@ -563,12 +568,65 @@ public:
         guard card := Card(cardId) return false;
         day := RealDay();
         if MemoryLadder:::IsDue(card, day) {
-            memoryCards[cardId] = right ? MemoryLadder:::Passed(card, day) : MemoryLadder:::Missed(card, day);
+            Record(card, right ? MemoryLadder:::Passed(card, day) : MemoryLadder:::Missed(card, day));
             return true;
         }
         guard MemoryLadder:::IsInGameDue(card, day, dayPart) return false;
         memoryCards[cardId] = right ? MemoryLadder:::InGamePassed(card, dayPart, partsPerDay) : MemoryLadder:::InGameMissed(card, dayPart);
         return true;
+    }
+
+    // Keeps a card's new schedule, and counts it as the day's review passed or missed when it is the card's first review
+    // today: relearning a card missed earlier the same day doesn't count again.
+    Record~: (before: MemoryCard, after: MemoryCard) -> void {
+        memoryCards[after.id] = after;
+        day := RealDay();
+        guard after.lastReviewDay == day && before.lastReviewDay != day;
+        key := `${day:d}`;
+        if after.lapsed {
+            reviewsMissed[key] = (reviewsMissed.containsKey(key) ? reviewsMissed[key] : 0.0f) + 1.0f;
+        } else {
+            reviewsPassed[key] = (reviewsPassed.containsKey(key) ? reviewsPassed[key] : 0.0f) + 1.0f;
+        }
+    }
+
+    // The share of the real-day reviews in the last `days` real days (today included) that were passed, from 0 to 100,
+    // or -1 when nothing came back in that time.
+    RememberedPercent :: (days: i32) -> i32 {
+        passed := ReviewsInLast(reviewsPassed, days);
+        missed := ReviewsInLast(reviewsMissed, days);
+        guard passed + missed > 0.0f return -1;
+        return i32(Math:::round(passed * 100.0f / (passed + missed)));
+    }
+
+    ReviewsInLast :: (counts: Dictionary<string, f32>, days: i32) -> f32 {
+        day := RealDay();
+        total~ f32 = 0.0f;
+        for key in counts.keys() {
+            counted := Calendar:::WholeNumber(key);
+            if counted > day - days && counted <= day {
+                total += counts[key];
+            }
+        }
+        return total;
+    }
+
+    // The last fortnight of review counts, which is all a save keeps.
+    Recent :: (counts: Dictionary<string, f32>) -> Dictionary<string, f32> {
+        day := RealDay();
+        kept~ Dictionary<string, f32> = {};
+        for key in counts.keys() {
+            if Calendar:::WholeNumber(key) > day - KEPT_REVIEW_DAYS {
+                kept[key] = counts[key];
+            }
+        }
+        return kept;
+    }
+
+    // A word used right in the Review app counts as one more landing of it, for the collection and topic ranks.
+    CountLanding~: (wordId: string) -> void {
+        guard HasCollected(wordId);
+        wordLandings[wordId] = WordLandings(wordId) + 1.0f;
     }
 
     // Cards still learning that have come round again in this sitting, the longest waiting first: what the world, the

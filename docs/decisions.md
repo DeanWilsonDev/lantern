@@ -7079,7 +7079,106 @@ an after-line once won. Their later talks belong to DL8 (Sternheim people talk G
 **Why:** D-554's two flatmates, one to hear German from every day and one to share being new with. Names and writing
 are placeholder. Not reviewed by Dean.
 
-## D-563: Every interior is seen in the third-person follow view, with low capped walls
+## D-563: The Review app asks: recognise at a card's first step, recall after, a grammar card's gap sentence
+
+**Decision:** the phone's Review app no longer shows a card and asks the player whether they knew it. It asks
+(`game/review-questions.nyx`): a word or phrase at step 0 (its first real-day review) shows the German and four
+meanings in English; from step 1 it shows the English and four German choices, a noun with its article. A grammar card
+asks one of its point's gap sentences with that sentence's own choices, a different sentence each day. The three wrong
+choices are the player's own collected words or phrases first (a word of the same kind first), then the pack's; the
+order is shuffled from the card and the real day, so a card asks the same way all day. The queue is every card due for
+real, the most at risk first, then the cards learnt in this sitting that have come round in game. Every pick is the
+card's use through `LexiferaGame.UseCard`, so a right answer is its review (or an in-game step) like a right use
+anywhere; a wrong one is a miss, the card is asked once more at the end, and getting it right then relearns it. A word
+answered right also counts a landing. From step 2 (the 7-day review on) the player types the answer with the phone's
+on-screen keyboard or their own: the German for the English, a noun with its article, a phrase whole, or a grammar
+sentence's missing word. Case, punctuation at the ends and umlauts written out (ae, oe, ue, ss) don't matter; the
+article does. While a typed answer is open every key types, so P doesn't put the phone away; Esc leaves the review.
+
+**Why:** the plan's three review kinds (D-550), with "the first steps" read as step 0 only so a card meets recall at its
+3-day review and typing at its 7-day one. Self-grading let the player pass what they half knew; picking from four keeps
+it quick and honest. Still free and never required (D-521). Provisional, not reviewed by Dean.
+
+## D-564: The retention line counts every real-day review of the last seven days, wherever it happened
+
+**Decision:** `Progress` counts each card's first real-day review of a day as passed or missed, by real day, in
+`reviewsPassed` and `reviewsMissed` (saved without a new format version; a save keeps the last 14 days). The Review app
+ends with "This week you remembered N% of what came back.": passed over all, in the last seven real days, today
+included. A review in a talk, a reply or the vault counts the same as one in the app; relearning a card missed the same
+day doesn't count again. With nothing reviewed that week the line isn't shown.
+
+**Why:** D-553's success measure is how much of unit 1 Dean keeps after a real week, and every use counts as a review
+(D-550), so the line has to count the world's reviews too, not only the app's. Provisional, not reviewed by Dean.
+
+## D-565: A class is a mode that plays a course class in six steps, entered by joining class at your school
+
+**Decision:** joining the class at the player's school (talking to someone in class there, the existing "Join the
+class?" question) plays the next course class the player hasn't had, in `ClassMode` (`modes/class-mode.nyx`, logic in
+`game/school-class.nyx`): warm-up, scene, notice, practice, use, homework (D-549). The warm-up asks up to four of the
+player's due cards (six after a break of three real days), the most at risk first, then those come round in this sitting
+(`Progress.WarmUpCards`); a word or phrase is asked German to English with four choices, a grammar point by one of its
+cards' gap sentences; every answer is a use of the card (`LexiferaGame.UseCard`), so the warm-up is its review when it
+is due, and with nothing due the class starts with the scene. The scene comes a line at a time with the class's new
+words named and the English a button away. The class teaches its words, phrases (source `class:<unit>`) and grammar
+card when the scene ends, so practice and the talk already use them. Each drill is played on its own rule set at the
+study table with the teacher hosting; the Use step is a topic talk with a classmate (the school's first classmate by
+id) on the unit's `talkTopics`; mistakes cost nothing and the class goes on whatever the result. Homework is set as
+the flag `homework:<class>` for DL5, and the class is marked `course:<class>`. Pack up takes the part of the day and
+counts as a shared experience with the people in the room. Class drills and talks set no `won:` flags. A player who
+has had every class gets the old part-of-day class. Placeholders: the player is "Sam" (setting `playerName`) and
+`{playerHome}` is Maplebrook until Dean answers the story's questions on the board.
+
+**Why:** the plan's six steps, reusing what exists: Sonder already puts the class and its people in the school at its
+part of the day, and the rule sets already play the drills. Provisional, not reviewed by Dean.
+
+## D-566: The schools teach the class their way: a rule tip at the academy, no English at the immersion school
+
+**Decision:** at Akademie Grammatica the Notice step adds a tip (the grammar point's first card's explanation) and the
+teacher says the point's rule as a page before each drill. At the Sprachhaus the scene has no English button from the
+course's second unit. The Volkshochschule teaches as written.
+
+**Why:** D-548's table, with the smallest change that makes each school feel different in class. Provisional, not
+reviewed by Dean.
+
+## D-567: The city week: the Sunday train, opening hours with signs, the week's plan on the fridge, the routine in Sternheim
+
+**Decision:** the train to Sternheim leaves Maplebrook halt on Sunday mornings only, so the player always arrives on a
+Sunday afternoon, with the shops shut and the first class the next day (Mrs Signal's line `moving-halt-sunday` on any
+other day or later on a Sunday). A save made on the journey card, before stepping off in Sternheim, can board again.
+Sternheim's shops and offices have opening hours by part of the day (`CityWeek:::AllHours`, `game/city-week.nyx`): the
+Kaufhaus shuts on Sundays, the bakery opens on Sunday mornings only, the Rathaus on weekday mornings and afternoons, the
+library and the schools on weekdays, the museum shuts on Mondays, and everything shuts at night. A shut door doesn't let
+the player in and shows its sign, in German with the English after it ("Sonntags geschlossen. (Closed on Sundays.)")
+and its hours; nothing else explains Sunday. The week's plan hangs on the WG's fridge (`sternheim-wg-wochenplan`): the
+class at the player's school, the hours of the places the player needs, the Saturday market and the quiet Sunday. Once
+the player has arrived, the routine of the home hub runs in Sternheim too (`LexiferaGame.LivesHere`): the HUD clock (in
+German, "Sonntag, Nachmittag", like the needs' names), the needs and their mild effects, falling asleep (waking in the
+WG) and the evening looks. A talk in German in the city fills social twice as much as a talk at home (0.25: the plan's one
+change to the needs, "The week").
+
+Signposts show the way between the WG, the schools, the Marktviertel, Mitte and the station (DL7b): Sternheim's old
+signs, some still about nets and arenas, now name the quarters' places and the way to them, in German with the
+English directions in brackets, and new signs stand by the WG's door, the café (the Sprachhaus upstairs) and the
+Rathaus. The quarters stay joined by exits until the true-3D work joins them. Content tool `german_city_week.py`.
+
+Work and rent (DL7c): the Café am Markt takes the player on for Greta on Tuesday and Thursday afternoons, the same
+shift as Mr Becker's at home (game/cafe-shift.nyx), but the orders are German with the English after them and the
+plates are named in German, so the player matches the word they hear. Lotte collects the rent, 30 coins a week, when
+the player talks to her on a Sunday at least a week after arriving (dialog `sternheim-wg-lotte-miete`, effect
+`payRent`, flag `rent:paid:<day>`); a player short of money pays what they have and the rest is forgotten. The
+fridge's plan lists both.
+
+The Anmeldung (DL7d): registering the address is a conversation with Frau Siegel at the Rathaus's Bürgeramt
+(challenge `sternheim-anmeldung`, speaker "official", so up to three new words a sentence) in the Sie-form, using the
+phrases the player already has (Guten Tag, Ich heiße, Ich komme aus, Ich wohne in). It is open when the Rathaus is
+(weekday mornings and afternoons). Once won, her desk is the Bürgeramt's job board again; until then the fridge's plan
+lists it. Nothing is locked behind it yet.
+
+**Why:** the slice's day 0 is a Sunday (D-553), and arriving on a Sunday is the design's small lesson: the player finds
+the closed door themselves. Gating the train rather than skipping time keeps every in-game day the player's own, and
+real days never block play. The German clock follows Dean's rule for app and need names: familiar slots, labels
+switched once the player has moved. Not reviewed by Dean.
+## D-568: Every interior is seen in the third-person follow view, with low capped walls
 
 **Decision:** every interior is walked in the follow view, Maplebrook's included, not only Sternheim's (Dean,
 2026-12-06: "Yes all interiors are 3rd person"). Outdoors, region 1 and Sternheim follow as before and other regions

@@ -1,0 +1,272 @@
+ContentLibrary :: import ContentLibrary;
+Course :: import Course;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+MemoryLadder :: import MemoryLadder;
+Progress :: import Progress;
+RandomNumbers :: import RandomNumbers;
+
+// One question the phone's Review app asks about a due memory card (D-550, DL2). `prompt` is what the card shows (a
+// German word, its English, or a sentence with a gap), `ask` the line under the app's title, `choices` what the player
+// picks from (none when the answer is typed), `answer` the right one and `accepted` every answer that counts as right.
+// `back` is shown after the answer: what the card means, its example, or the
+// whole sentence and why.
+ReviewQuestion :: data {
+    cardId: string = "";
+    kind: string = "";
+    prompt: string = "";
+    ask: string = "";
+    choices: Array<string> = [];
+    answer: string = "";
+    accepted: Array<string> = [];
+    back: Array<string> = [];
+}
+
+// Builds the Review app's questions. A card's review gets harder as it climbs the ladder (D-563):
+// - recognise, at step 0 (its first real-day review): the German, and four meanings in English to pick from;
+// - recall, from step 1: the English, and four German words or phrases to pick from;
+// - typed, from step 2 (its 7-day review on): the English, and the player types the German, a noun with its article;
+// - a grammar card asks one of its gap sentences, a different one each day, with its own four choices until step 2 and
+//   typed from then.
+// A typed answer is checked leniently: case, the punctuation at its ends and umlauts written out (ae, oe, ue, ss) don't
+// matter.
+//
+// The four choices are the card's answer and three others of the same kind, the player's own collected words or phrases
+// first, so the wrong ones are things they have met. The order is shuffled from the card and the day, so the same card
+// asks the same way all day and differently tomorrow.
+ReviewQuestions :: namespace {
+    CHOICES :: 4;
+    RECOGNISE :: "recognise";
+    RECALL :: "recall";
+    TYPED :: "typed";
+    GRAMMAR :: "grammar";
+    TYPED_STEP :: 2;
+    GAP :: "___";
+    PLACEHOLDER :: "{word}";
+    LETTERS :: "abcdefghijklmnopqrstuvwxyz0123456789-_:";
+    ENDS :: ".,!?¿¡;:";
+
+    // The kind of question a card at `step` gets.
+    KindFor :: (cardId: string, step: i32) -> string {
+        guard step < TYPED_STEP return TYPED;
+        guard !cardId.startsWith(MemoryLadder:::GRAMMAR) return GRAMMAR;
+        return step <= 0 ? RECOGNISE : RECALL;
+    }
+
+    // Whether the player types this question's answer rather than picking it.
+    IsTyped :: (question: ReviewQuestion) -> bool {
+        return question.choices.length() == 0;
+    }
+
+    // Whether `given` is a right answer: one of the accepted answers, leniently (Folded).
+    Accepts :: (question: ReviewQuestion, given: string) -> bool {
+        folded := Folded(given);
+        guard folded != "" return false;
+        for accepted in question.accepted {
+            if Folded(accepted) == folded {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // An answer as it is compared: lower case, umlauts and ß written out, the punctuation at its ends and doubled spaces
+    // left out.
+    Folded :: (text: string) -> string {
+        folded~ string = text.toLower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss").replace("…", "").trim();
+        while folded.length() > 0 && ENDS.indexOf(folded.substring(folded.length() - 1, 1), 0) >= 0 {
+            folded = folded.substring(0, folded.length() - 1).trim();
+        }
+        while folded.length() > 0 && ENDS.indexOf(folded.substring(0, 1), 0) >= 0 {
+            folded = folded.substring(1, folded.length() - 1).trim();
+        }
+        while folded.indexOf("  ", 0) >= 0 {
+            folded = folded.replace("  ", " ");
+        }
+        return folded;
+    }
+
+    // The question for a card on real day `day`, or null when the pack no longer has what it names.
+    Ask :: (library: ContentLibrary, progress: Progress, cardId: string, day: i32) -> ReviewQuestion? {
+        step := progress.Card(cardId)?.step ?? 0;
+        kind := KindFor(cardId, step);
+        random~ RandomNumbers = new RandomNumbers(Seed(`${cardId}:${day:d}`));
+        if cardId.startsWith(MemoryLadder:::WORD) {
+            return WordQuestion(library, progress, cardId, Id(cardId, MemoryLadder:::WORD), kind, random);
+        }
+        if cardId.startsWith(MemoryLadder:::PHRASE) {
+            return PhraseQuestion(library, progress, cardId, Id(cardId, MemoryLadder:::PHRASE), kind, random);
+        }
+        if cardId.startsWith(MemoryLadder:::GRAMMAR) {
+            return GrammarQuestion(library, cardId, Id(cardId, MemoryLadder:::GRAMMAR), day + step, kind == TYPED, random);
+        }
+        return null;
+    }
+
+    // A word as a card shows it: a noun with its article ("der Reis").
+    WrittenWord :: (library: ContentLibrary, wordId: string) -> string {
+        guard word := library.Raw("Action", wordId) return wordId;
+        displayName := JsonRead:::Text(word, "displayName", wordId);
+        article := JsonRead:::Text(word, "article", "");
+        return JsonRead:::Text(word, "kind", "") == "noun" && article != "" ? `${article} ${displayName}` : displayName;
+    }
+
+    WordMeaning :: (library: ContentLibrary, wordId: string) -> string {
+        guard word := library.Raw("Action", wordId) return "";
+        return JsonRead:::Text(word, "english", "");
+    }
+
+    WordQuestion :: (library: ContentLibrary, progress: Progress, cardId: string, wordId: string, kind: string, random~ RandomNumbers) -> ReviewQuestion? {
+        guard word := library.Raw("Action", wordId) return null;
+        wordKind := JsonRead:::Text(word, "kind", "");
+        meaning := WordMeaning(library, wordId);
+        written := WrittenWord(library, wordId);
+        recognising := kind == RECOGNISE;
+        back~ Array<string> = [recognising ? `${written}: ${meaning}` : `${meaning}: ${written}`];
+        if example := Json:::get(word, "example") {
+            sentence := JsonRead:::Text(example, "de", "");
+            if sentence != "" {
+                back.add(`${sentence} (${JsonRead:::Text(example, "en", "")})`);
+            }
+        }
+        others~ Array<string> = [];
+        for otherId in OtherWords(library, progress, wordId, wordKind) {
+            option := recognising ? WordMeaning(library, otherId) : WrittenWord(library, otherId);
+            if option != "" && option != (recognising ? meaning : written) && !others.contains(option) {
+                others.add(option);
+            }
+        }
+        answer := recognising ? meaning : written;
+        typedAsk := wordKind == "noun" ? "Type it in German, with der, die or das." : "Type it in German.";
+        return ReviewQuestion {
+            cardId: cardId,
+            kind: kind,
+            prompt: recognising ? written : meaning,
+            ask: recognising ? "What does this mean?" : (kind == TYPED ? typedAsk : "How do you say this in German?"),
+            choices: kind == TYPED ? [] : Choices(answer, others, random),
+            answer: answer,
+            accepted: [answer],
+            back: back
+        };
+    }
+
+    // Words to pick wrong choices from: the player's collected words of the same kind, then their other collected
+    // words, then the pack's words of the same kind.
+    OtherWords :: (library: ContentLibrary, progress: Progress, wordId: string, wordKind: string) -> Array<string> {
+        sameKind~ Array<string> = [];
+        otherKind~ Array<string> = [];
+        for otherId in progress.collectedWords {
+            guard otherId != wordId continue;
+            guard other := library.Raw("Action", otherId) continue;
+            if JsonRead:::Text(other, "kind", "") == wordKind {
+                sameKind.add(otherId);
+            } else {
+                otherKind.add(otherId);
+            }
+        }
+        packWords~ Array<string> = [];
+        for otherId in library.IdsOf("Action") {
+            guard otherId != wordId && !progress.collectedWords.contains(otherId) continue;
+            guard other := library.Raw("Action", otherId) continue;
+            if JsonRead:::Text(other, "kind", "") == wordKind && JsonRead:::Text(other, "english", "") != "" {
+                packWords.add(otherId);
+            }
+        }
+        return [...sameKind, ...otherKind, ...packWords];
+    }
+
+    PhraseQuestion :: (library: ContentLibrary, progress: Progress, cardId: string, phraseId: string, kind: string, random~ RandomNumbers) -> ReviewQuestion? {
+        guard phrase := library.FindPhrase(phraseId) return null;
+        german := Shown(phrase.german);
+        english := Shown(phrase.english);
+        others~ Array<string> = [];
+        for otherId in [...progress.collectedPhrases, ...library.IdsOf(ContentLibrary:::PHRASE_TYPE)] {
+            guard otherId != phraseId continue;
+            guard other := library.FindPhrase(otherId) continue;
+            option := Shown(kind == RECOGNISE ? other.english : other.german);
+            if option != "" && option != english && option != german && !others.contains(option) {
+                others.add(option);
+            }
+        }
+        answer := kind == RECOGNISE ? english : german;
+        return ReviewQuestion {
+            cardId: cardId,
+            kind: kind,
+            prompt: kind == RECOGNISE ? german : english,
+            ask: kind == RECOGNISE ? "What does this phrase mean?" : (kind == TYPED ? "Type it in German." : "How do you say this in German?"),
+            choices: kind == TYPED ? [] : Choices(answer, others, random),
+            answer: answer,
+            accepted: [answer],
+            back: [`${german}: ${english}`]
+        };
+    }
+
+    // One of a grammar point's sentences, a different one each day (`turn`), with its own choices.
+    GrammarQuestion :: (library: ContentLibrary, cardId: string, grammarId: string, turn: i32, typed: bool, random~ RandomNumbers) -> ReviewQuestion? {
+        guard grammar := Course:::FindGrammar(library, grammarId) return null;
+        guard grammar.cards.length() > 0 return null;
+        sentence := grammar.cards[turn % grammar.cards.length()];
+        guard sentence.answers.length() > 0 return null;
+        answer := sentence.answers[0];
+        others~ Array<string> = [];
+        for choice in sentence.choices {
+            if !sentence.answers.contains(choice) && !others.contains(choice) {
+                others.add(choice);
+            }
+        }
+        back~ Array<string> = [`${sentence.sentence.replace(GAP, answer)} (${sentence.english})`];
+        if sentence.why != "" {
+            back.add(sentence.why);
+        }
+        return ReviewQuestion {
+            cardId: cardId,
+            kind: typed ? TYPED : GRAMMAR,
+            prompt: sentence.sentence,
+            ask: typed ? `${grammar.title}. ${sentence.english} Type the missing word.` : `${grammar.title}. ${sentence.english}`,
+            choices: typed ? [] : Choices(answer, others, random),
+            answer: answer,
+            accepted: sentence.answers,
+            back: back
+        };
+    }
+
+    // Where the answer is among the choices, from 1.
+    AnswerNumber :: (question: ReviewQuestion) -> i32 {
+        for index~ i32 = 0; index < question.choices.length(); index++ {
+            if question.choices[index] == question.answer {
+                return index + 1;
+            }
+        }
+        return 0;
+    }
+
+    // The answer and up to three others, in a shuffled order.
+    Choices :: (answer: string, others: Array<string>, random~ RandomNumbers) -> Array<string> {
+        picked~ Array<string> = [answer];
+        for other in others {
+            guard picked.length() < CHOICES break;
+            picked.add(other);
+        }
+        return random.Shuffled(picked);
+    }
+
+    // A phrase as the app shows it: where the speaker puts their own word, a gap.
+    Shown :: (text: string) -> string {
+        return text.replace(PLACEHOLDER, "…");
+    }
+
+    Id :: (cardId: string, prefix: string) -> string {
+        return cardId.substring(prefix.length(), cardId.length() - prefix.length());
+    }
+
+    // A number from a card and a day, the same on every machine, for the shuffle.
+    Seed :: (key: string) -> i64 {
+        seed~ i64 = 5381;
+        lower := key.toLower();
+        for index~ i32 = 0; index < lower.length(); index++ {
+            letter := LETTERS.indexOf(lower.substring(index, 1), 0);
+            seed = (seed * 33 + i64(letter + 2)) % 2147483647;
+        }
+        return seed;
+    }
+}

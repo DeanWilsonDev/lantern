@@ -1,0 +1,198 @@
+Arrival :: import Arrival;
+ContentLibrary :: import ContentLibrary;
+Progress :: import Progress;
+Schools :: import Schools;
+
+// When one of Sternheim's places is open: for each weekday from Monday, the parts of the day it is open, as letters
+// ("m" morning, "a" afternoon, "e" evening, "n" night). A day with no letters is a day it is shut.
+OpeningHours :: data {
+    areaId: string = "";
+    days: Array<string> = [];
+}
+
+// The city week in Sternheim (story DL7, games/lexifera/docs/deutschland-loop-design.md, "The week"): once the player
+// lives in the city, the days have a shape. Classes on weekdays at the school's part of the day, shops and offices
+// with opening hours, and a quiet Sunday when the shops are shut. The game never explains Sunday: the player finds a
+// closed door with a sign on it.
+//
+// The week's plan hangs on the WG's fridge (the sign whose dialog is PLAN_DIALOG), and the clock and the needs carry on
+// as they did at home, under German names.
+CityWeek :: namespace {
+    PLAN_DIALOG :: "sternheim-wg-wochenplan";
+
+    SATURDAY :: 5;
+    SUNDAY :: 6;
+    TUESDAY :: 1;
+    THURSDAY :: 3;
+
+    // The rent for the player's room in the WG, a week's worth, which Lotte collects on Sundays from the first Sunday
+    // after the player arrives. Gentle on purpose: a player who can't pay it all pays what they have, and the rest is
+    // forgotten. Money is a push to take shifts, never a trap.
+    RENT :: 30;
+    RENT_DIALOG :: "sternheim-wg-lotte-miete";
+    RENT_PAID_PREFIX :: "rent:paid:";
+    LANDLADY :: "lotte";
+
+    // The Anmeldung (registering the address at the Rathaus): a talk with Frau Siegel, on the plan until it is won.
+    ANMELDUNG_CHALLENGE :: "sternheim-anmeldung";
+
+    PART_LETTERS :: "maen";
+
+    // A social need fills twice as fast from a talk in German in the city as from a talk at home (D-523's one change).
+    SOCIAL_PER_GERMAN_TALK :: 0.25f;
+
+    WEEKDAYS_SHORT :: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+    WEEKDAYS :: ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+    PARTS :: ["Morgen", "Nachmittag", "Abend", "Nacht"];
+    PARTS_ENGLISH :: ["morning", "afternoon", "evening", "night"];
+
+    // Whether the player lives in Sternheim and is in it now: the city week, its clock and the needs run here.
+    LivesIn :: (areaId: string, progress: Progress) -> bool {
+        return Arrival:::InSternheim(areaId) && Arrival:::HasArrived(progress);
+    }
+
+    // Whether the café takes the player on for a shift on `weekday`: Tuesdays and Thursdays, in the afternoon.
+    IsCafeShiftDay :: (weekday: i32) -> bool {
+        return weekday == TUESDAY || weekday == THURSDAY;
+    }
+
+    // The day the player stepped off the train, or -1 before then.
+    ArrivalDay :: (progress: Progress) -> i64 {
+        for flag in progress.flags {
+            prefix := Arrival:::ARRIVED_PREFIX;
+            if flag.startsWith(prefix) {
+                return i64(WholeNumber(flag.substring(prefix.length(), flag.length() - prefix.length())));
+            }
+        }
+        return -1;
+    }
+
+    WholeNumber :: (text: string) -> i32 {
+        value~ i32 = 0;
+        for index~ i32 = 0; index < text.length(); index++ {
+            digit := "0123456789".indexOf(text.substring(index, 1), 0);
+            guard digit >= 0 continue;
+            value = value * 10 + digit;
+        }
+        return value;
+    }
+
+    // Whether Lotte asks for the rent today (`today` counted from 0, Monday): a Sunday at least a week after the
+    // player arrived, not yet paid.
+    RentDue :: (progress: Progress, today: i64) -> bool {
+        arrived := ArrivalDay(progress);
+        guard arrived >= 0 && today % 7 == i64(SUNDAY) && today >= arrived + 7 return false;
+        return !progress.HasFlag(`${RENT_PAID_PREFIX}${today:d}`);
+    }
+
+    // The player pays the week's rent, or what they have of it. How much they paid.
+    PayRent :: (progress~ Progress, today: i64) -> i32 {
+        paid := progress.coins < RENT ? (progress.coins > 0 ? progress.coins : 0) : RENT;
+        progress.coins -= paid;
+        progress.SetFlag(`${RENT_PAID_PREFIX}${today:d}`);
+        return paid;
+    }
+
+    // The HUD clock in the city, in German: "Sonntag, Nachmittag".
+    ClockLine :: (weekday: i32, part: i32) -> string {
+        return `${WEEKDAYS[weekday % 7]}, ${PARTS[part % 4]}`;
+    }
+
+    AllHours :: () -> Array<OpeningHours> {
+        return [
+            { areaId: "sternheim-kaufhaus", days: ["mae", "mae", "mae", "mae", "mae", "mae", ""] },
+            { areaId: "sternheim-baeckerei", days: ["ma", "ma", "ma", "ma", "ma", "ma", "m"] },
+            { areaId: "sternheim-rathaus", days: ["ma", "ma", "ma", "ma", "ma", "", ""] },
+            { areaId: "sternheim-bibliothek", days: ["mae", "mae", "mae", "mae", "mae", "m", ""] },
+            { areaId: "sternheim-museum", days: ["", "ma", "ma", "ma", "ma", "ma", "ma"] },
+            { areaId: "sternheim-schule", days: ["ma", "ma", "ma", "ma", "ma", "", ""] },
+            { areaId: "sternheim-vhs", days: ["ae", "ae", "ae", "ae", "ae", "", ""] },
+            { areaId: "sternheim-cafe", days: ["mae", "mae", "mae", "mae", "mae", "mae", "mae"] }
+        ];
+    }
+
+    HoursOf :: (areaId: string) -> OpeningHours? {
+        for hours in AllHours() {
+            if hours.areaId == areaId {
+                return hours;
+            }
+        }
+        return null;
+    }
+
+    // Whether the place `areaId` lets the player in on `weekday` (from 0, Monday) at `part`. A place without opening
+    // hours is always open; it is the doors into Sternheim's shops and offices that close.
+    IsOpen :: (areaId: string, weekday: i32, part: i32) -> bool {
+        guard hours := HoursOf(areaId) return true;
+        return hours.days[weekday % 7].contains(PART_LETTERS.substring(part % 4, 1));
+    }
+
+    // What the sign on a shut door says, or "" when the place is open: why it is shut, in German with the English after
+    // it, and its opening hours.
+    ClosedSign :: (areaId: string, placeName: string, weekday: i32, part: i32) -> string {
+        guard hours := HoursOf(areaId) return "";
+        guard !IsOpen(areaId, weekday, part) return "";
+        return `${placeName}: ${WhyShut(hours.days[weekday % 7], weekday)} Öffnungszeiten (opening hours): ${HoursLine(hours)}`;
+    }
+
+    WhyShut :: (today: string, weekday: i32) -> string {
+        guard today == "" return "Jetzt geschlossen. (Closed now.)";
+        guard weekday != SUNDAY return "Sonntags geschlossen. (Closed on Sundays.)";
+        return "Heute geschlossen. (Closed today.)";
+    }
+
+    // The opening hours of `areaId`, or "" for a place that is always open.
+    HoursLineOf :: (areaId: string) -> string {
+        guard hours := HoursOf(areaId) return "";
+        return HoursLine(hours);
+    }
+
+    // The opening hours as a sign gives them, with days that keep the same hours run together:
+    // "Mo–Sa: morning to evening · So: closed".
+    HoursLine :: (hours: OpeningHours) -> string {
+        line~ string = "";
+        start~ i32 = 0;
+        while start < 7 {
+            end~ i32 = start;
+            while end + 1 < 7 && hours.days[end + 1] == hours.days[start] {
+                end++;
+            }
+            days := end == start ? WEEKDAYS_SHORT[start] : `${WEEKDAYS_SHORT[start]}–${WEEKDAYS_SHORT[end]}`;
+            part := `${days}: ${PartsLine(hours.days[start])}`;
+            line = line == "" ? part : `${line} · ${part}`;
+            start = end + 1;
+        }
+        return line;
+    }
+
+    // "morning to evening", "morning", "closed".
+    PartsLine :: (letters: string) -> string {
+        guard letters != "" return "geschlossen (closed)";
+        first := PART_LETTERS.indexOf(letters.substring(0, 1), 0);
+        last := PART_LETTERS.indexOf(letters.substring(letters.length() - 1, 1), 0);
+        guard first != last return PARTS_ENGLISH[first];
+        return `${PARTS_ENGLISH[first]} to ${PARTS_ENGLISH[last]}`;
+    }
+
+    // The week's plan on the WG's fridge, a line a page: the class at the player's school, and when the places the
+    // player needs are open.
+    PlanLines :: (progress: Progress, library: ContentLibrary) -> Array<string> {
+        lines~ Array<string> = [];
+        if school := Schools:::Find(progress, library) {
+            part := school.classTime != "" ? school.classTime : "morning";
+            lines.add(`Mo–Fr, ${part}: Deutschkurs at the ${school.displayName}. (German class.)`);
+        } else {
+            lines.add("Mo–Fr: Deutschkurs. (German class: you haven't picked a school yet.)");
+        }
+        if !progress.HasFlag(`won:${ANMELDUNG_CHALLENGE}`) {
+            lines.add("Diese Woche (this week): Anmeldung im Rathaus, bei Frau Siegel. (Register your address at the town hall.) Mo–Fr, morning or afternoon.");
+        }
+        lines.add("Di und Do (Tuesday and Thursday), afternoon: Schicht im Café am Markt (your shift at the café). Ask Greta.");
+        lines.add(`Sonntag (Sunday): Miete an Lotte, ${RENT:d} coins. (The rent, to Lotte.)`);
+        lines.add(`Rathaus (town hall): ${HoursLineOf("sternheim-rathaus")}.`);
+        lines.add(`Bäckerei (bakery): ${HoursLineOf("sternheim-baeckerei")}.`);
+        lines.add(`Kaufhaus (department store): ${HoursLineOf("sternheim-kaufhaus")}.`);
+        lines.add("Samstag (Saturday): Wochenmarkt on the square in the morning. Sonntag (Sunday): Ruhetag, a quiet day.");
+        return lines;
+    }
+}

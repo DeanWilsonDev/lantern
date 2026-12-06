@@ -1,0 +1,382 @@
+Challenge :: import Challenge;
+ContentLibrary :: import ContentLibrary;
+Course :: import Course;
+CourseClass :: import CourseClass;
+CourseDrill :: import CourseDrill;
+CourseUnit :: import CourseUnit;
+DeskStudy :: import DeskStudy;
+GrammarPoint :: import GrammarPoint;
+Json :: import standard:::Json;
+MemoryLadder :: import MemoryLadder;
+PenPals :: import PenPals;
+Progress :: import Progress;
+School :: import School;
+SchoolPerson :: import SchoolPerson;
+Schools :: import Schools;
+
+// Who and where the placeholders of a class's German stand for (contract/course-class.nyx), for the player's school.
+ClassNames :: data {
+    teacher: string = "";
+    classmate: string = "";
+    classmateId: string = "";
+    player: string = "";
+    playerHome: string = "";
+    classmateHome: string = "";
+    friend: string = "";
+}
+
+// One warm-up question: a memory card asked back, German to English for a word or phrase, a gap to fill for a grammar
+// point.
+ClassQuestion :: data {
+    cardId: string = "";
+    asked: string = "";
+    answer: string = "";
+    choices: Array<string> = [];
+    right: i32 = 0;
+    why: string = "";
+}
+
+SchoolClass :: namespace {
+    ATTENDED_PREFIX :: "course:";
+    HOMEWORK_PREFIX :: "homework:";
+    SOURCE_PREFIX :: "class:";
+    DRILL_PREFIX :: "class-drill:";
+    TALK_PREFIX :: "class-talk:";
+    WARM_UP_CARDS :: 4;
+    BREAK_WARM_UP_CARDS :: 6;
+    IMMERSION :: "immersion";
+    ACADEMY :: "academy";
+    PLAYER_NAME_SETTING :: "playerName";
+    DEFAULT_PLAYER_NAME :: "Sam";
+    DEFAULT_PLAYER_HOME :: "Maplebrook";
+    SPARE_ENGLISH :: ["to go", "the house", "thank you", "the city", "good", "to eat", "the friend", "today"];
+
+    AttendedFlag :: (courseClass: CourseClass) -> string {
+        return `${ATTENDED_PREFIX}${courseClass.id}`;
+    }
+
+    HomeworkFlag :: (courseClass: CourseClass) -> string {
+        return `${HOMEWORK_PREFIX}${courseClass.id}`;
+    }
+
+    // The next class the player hasn't had: the first of the course, in unit order and the week's order, without its
+    // flag. Null once the course is done.
+    Next :: (progress: Progress, library: ContentLibrary) -> CourseClass? {
+        for unit in Course:::Units(library) {
+            for courseClass in Course:::ClassesOf(library, unit) {
+                guard !progress.HasFlag(AttendedFlag(courseClass)) continue;
+                return courseClass;
+            }
+        }
+        return null;
+    }
+
+    Attended :: (progress: Progress) -> i32 {
+        count~ i32 = 0;
+        for flag in progress.flags {
+            if flag.startsWith(ATTENDED_PREFIX) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // The player's classmate in class: the first of their school's classmates by id, or a stand-in before a school.
+    Classmate :: (progress: Progress, library: ContentLibrary) -> ClassNames {
+        classmates := Schools:::Classmates(progress, library).sort((a: SchoolPerson, b: SchoolPerson) -> a.id < b.id);
+        guard classmates.length() > 0 return { classmate: "Ida", classmateHome: "Polen" };
+        first := classmates[0];
+        return { classmate: first.displayName, classmateId: first.id, classmateHome: HomeOf(first.headline) };
+    }
+
+    // Where a school person is from, by the end of their headline ("cook from Hanoi" is Hanoi).
+    HomeOf :: (headline: string) -> string {
+        at := headline.indexOf(" from ", 0);
+        guard at >= 0 return "Polen";
+        start := at + 6;
+        return headline.substring(start, headline.length() - start).trim();
+    }
+
+    Names :: (progress: Progress, library: ContentLibrary) -> ClassNames {
+        teacher~ string = "Frau Weber";
+        if school := Schools:::Find(progress, library) {
+            if person := library.FindSchoolPerson(school.teacherId) {
+                teacher = person.displayName;
+            }
+        }
+        return {
+            ...Classmate(progress, library),
+            teacher: teacher,
+            player: progress.settings.containsKey(PLAYER_NAME_SETTING) ? progress.settings[PLAYER_NAME_SETTING] : DEFAULT_PLAYER_NAME,
+            playerHome: DEFAULT_PLAYER_HOME,
+            friend: PenPals:::Find(progress, library)?.displayName ?? "Paulina"
+        };
+    }
+
+    Fill :: (text: string, names: ClassNames) -> string {
+        return text
+            .replace("{teacher}", names.teacher)
+            .replace("{classmateHome}", names.classmateHome)
+            .replace("{classmate}", names.classmate)
+            .replace("{playerHome}", names.playerHome)
+            .replace("{player}", names.player)
+            .replace("{friend}", names.friend);
+    }
+
+    // Who says a scene line, by its role.
+    Speaker :: (role: string, names: ClassNames) -> string {
+        return when role {
+            "teacher" -> names.teacher,
+            "classmate" -> names.classmate,
+            "player" -> "You",
+            "official" -> "Official",
+            default -> role
+        };
+    }
+
+    UnitOf :: (courseClass: CourseClass, library: ContentLibrary) -> CourseUnit? {
+        return Course:::FindUnit(library, courseClass.unit);
+    }
+
+    // Whether the scene keeps its English out of reach: the immersion school, from the course's second unit.
+    HidesEnglish :: (school: School?, unit: CourseUnit?) -> bool {
+        guard chosen := school return false;
+        guard shownUnit := unit return false;
+        return chosen.kind == IMMERSION && shownUnit.order >= 2;
+    }
+
+    // Whether the school gives an extra rule tip in Notice and Practice: the grammar academy.
+    GivesTips :: (school: School?) -> bool {
+        guard chosen := school return false;
+        return chosen.kind == ACADEMY;
+    }
+
+    // The new words of the class that a scene line says, written as the pack writes them ("der Kurs").
+    NewWordsIn :: (line: string, courseClass: CourseClass, library: ContentLibrary) -> Array<string> {
+        lowered := line.toLower();
+        found~ Array<string> = [];
+        for wordId in courseClass.words {
+            written := library.WordWritten(wordId);
+            parts := written.split(" ");
+            stem := parts[parts.length() - 1].toLower();
+            guard stem.length() > 2 && lowered.contains(stem) continue;
+            found.add(written);
+        }
+        return found;
+    }
+
+    // Puts the class's new German in the player's collection and on the memory schedule: its words and phrases (source
+    // "class:<unit>") and its grammar point. A card taught before keeps its schedule.
+    Teach :: (progress~ Progress, courseClass: CourseClass) -> void {
+        source := `${SOURCE_PREFIX}${courseClass.unit}`;
+        for phraseId in courseClass.phrases {
+            progress.CollectPhrase(phraseId, source);
+        }
+        for wordId in courseClass.words {
+            progress.Collect(wordId, source);
+        }
+        if courseClass.grammar != "" {
+            progress.TeachCard(GrammarCardId(courseClass.grammar));
+        }
+    }
+
+    GrammarCardId :: (grammarId: string) -> string {
+        return `${MemoryLadder:::GRAMMAR}${grammarId}`;
+    }
+
+    // A drill of the class as a challenge its rule set plays at the study table, hosted by the teacher, with the
+    // placeholders filled and, at the academy, the rule as a tip before it.
+    DrillChallenge :: (courseClass: CourseClass, drillIndex: i32, names: ClassNames, tip: string) -> Challenge {
+        drill := courseClass.drills[drillIndex];
+        return {
+            id: `${DRILL_PREFIX}${courseClass.id}:${drillIndex:d}`,
+            displayName: drill.title,
+            opponentName: names.teacher,
+            ruleSetId: drill.ruleSetId,
+            parameters: FilledParameters(drill, names, tip)
+        };
+    }
+
+    FilledParameters :: (drill: CourseDrill, names: ClassNames, tip: string) -> Json:::Value {
+        text~ string = "{}";
+        if parameters := drill.parameters {
+            text = Json:::toString(parameters);
+        }
+        filled := Fill(text, Escaped(names));
+        guard tip != "" return Json:::parseString(filled);
+        pages := `"lessonPages": [${Json:::toString(Json:::fromString(tip))}]`;
+        body := filled.trim();
+        guard body.length() > 2 return Json:::parseString(`{${pages}}`);
+        return Json:::parseString(`{${pages}, ${body.substring(1, body.length() - 1)}`);
+    }
+
+    // The names as they go inside a JSON string.
+    Escaped :: (names: ClassNames) -> ClassNames {
+        return {
+            teacher: Inside(names.teacher),
+            classmate: Inside(names.classmate),
+            classmateId: names.classmateId,
+            player: Inside(names.player),
+            playerHome: Inside(names.playerHome),
+            classmateHome: Inside(names.classmateHome),
+            friend: Inside(names.friend)
+        };
+    }
+
+    Inside :: (text: string) -> string {
+        quoted := Json:::toString(Json:::fromString(text));
+        return quoted.substring(1, quoted.length() - 2);
+    }
+
+    // The Use step: a topic talk with the classmate on the unit's topics, at the easiest German in the game.
+    TalkChallenge :: (courseClass: CourseClass, unit: CourseUnit?, names: ClassNames) -> Challenge? {
+        guard shownUnit := unit return null;
+        guard shownUnit.talkTopics.length() > 0 return null;
+        topics~ Array<string> = [];
+        for topic in shownUnit.talkTopics {
+            topics.add(Json:::toString(Json:::fromString(topic)));
+        }
+        listed := Joined(topics, ", ");
+        intro := Json:::toString(Json:::fromString(`${names.classmate} turns to you. Talk about ${shownUnit.topic} with the German you have.`));
+        return Challenge {
+            id: `${TALK_PREFIX}${courseClass.id}`,
+            displayName: `Talking with ${names.classmate}`,
+            opponentName: names.classmate,
+            ruleSetId: "topic-talk",
+            parameters: Json:::parseString(`{"speaker": "learner", "topics": [${listed}], "fassung": 3, "repairs": 2, "turns": 8, "introPages": [${intro}]}`)
+        };
+    }
+
+    // The warm-up: the player's due cards (the most at risk first, then those come round in this sitting) as questions.
+    WarmUp :: (progress: Progress, library: ContentLibrary, names: ClassNames) -> Array<ClassQuestion> {
+        count := progress.IsBackFromBreak() ? BREAK_WARM_UP_CARDS : WARM_UP_CARDS;
+        questions~ Array<ClassQuestion> = [];
+        for cardId in progress.WarmUpCards(count) {
+            guard question := Question(cardId, progress, library, names) continue;
+            questions.add(question);
+        }
+        return questions;
+    }
+
+    Question :: (cardId: string, progress: Progress, library: ContentLibrary, names: ClassNames) -> ClassQuestion? {
+        if cardId.startsWith(MemoryLadder:::WORD) {
+            wordId := cardId.substring(MemoryLadder:::WORD.length(), cardId.length() - MemoryLadder:::WORD.length());
+            english := library.WordEnglish(wordId);
+            guard english != "" return null;
+            return Choosing(cardId, library.WordWritten(wordId), english, WordEnglishPool(progress, library), "");
+        }
+        if cardId.startsWith(MemoryLadder:::PHRASE) {
+            phraseId := cardId.substring(MemoryLadder:::PHRASE.length(), cardId.length() - MemoryLadder:::PHRASE.length());
+            guard phrase := library.FindPhrase(phraseId) return null;
+            return Choosing(cardId, DeskStudy:::Written(phrase), DeskStudy:::WrittenEnglish(phrase), PhraseEnglishPool(progress, library), "");
+        }
+        if cardId.startsWith(MemoryLadder:::GRAMMAR) {
+            grammarId := cardId.substring(MemoryLadder:::GRAMMAR.length(), cardId.length() - MemoryLadder:::GRAMMAR.length());
+            guard point := Course:::FindGrammar(library, grammarId) return null;
+            guard point.cards.length() > 0 return null;
+            step := progress.Card(cardId)?.step ?? 0;
+            card := point.cards[step % point.cards.length()];
+            guard card.answers.length() > 0 && card.choices.contains(card.answers[0]) return null;
+            choices~ Array<string> = [];
+            for choice in card.choices {
+                choices.add(Fill(choice, names));
+            }
+            right~ i32 = 0;
+            for index~ i32 = 0; index < card.choices.length(); index++ {
+                if card.choices[index] == card.answers[0] {
+                    right = index;
+                }
+            }
+            return ClassQuestion {
+                cardId: cardId,
+                asked: Fill(card.sentence, names),
+                answer: Fill(card.answers[0], names),
+                choices: choices,
+                right: right,
+                why: card.why
+            };
+        }
+        return null;
+    }
+
+    // A German-to-English question with up to three wrong answers from `pool`, the right one at a place that depends
+    // only on the card.
+    Choosing :: (cardId: string, asked: string, answer: string, pool: Array<string>, why: string) -> ClassQuestion {
+        wrong~ Array<string> = [];
+        candidates~ Array<string> = pool;
+        for spare in SPARE_ENGLISH {
+            candidates.add(spare);
+        }
+        for step~ i32 = 0; step < candidates.length() && wrong.length() < 3; step++ {
+            candidate := candidates[(cardId.length() * 3 + step * 7) % candidates.length()];
+            guard candidate != answer && !wrong.contains(candidate) continue;
+            wrong.add(candidate);
+        }
+        for spare in SPARE_ENGLISH {
+            guard wrong.length() < 3 break;
+            guard spare != answer && !wrong.contains(spare) continue;
+            wrong.add(spare);
+        }
+        right := cardId.length() % (wrong.length() + 1);
+        choices~ Array<string> = [];
+        for slot~ i32 = 0; slot <= wrong.length(); slot++ {
+            choices.add(slot == right ? answer : wrong[slot < right ? slot : slot - 1]);
+        }
+        return { cardId: cardId, asked: asked, answer: answer, choices: choices, right: right, why: why };
+    }
+
+    WordEnglishPool :: (progress: Progress, library: ContentLibrary) -> Array<string> {
+        pool~ Array<string> = [];
+        for wordId in progress.collectedWords {
+            english := library.WordEnglish(wordId);
+            if english != "" && !pool.contains(english) {
+                pool.add(english);
+            }
+        }
+        return pool;
+    }
+
+    PhraseEnglishPool :: (progress: Progress, library: ContentLibrary) -> Array<string> {
+        pool~ Array<string> = [];
+        for phraseId in progress.collectedPhrases {
+            guard phrase := library.FindPhrase(phraseId) continue;
+            english := DeskStudy:::WrittenEnglish(phrase);
+            if !pool.contains(english) {
+                pool.add(english);
+            }
+        }
+        return pool;
+    }
+
+    Joined :: (parts: Array<string>, separator: string) -> string {
+        joined~ string = "";
+        for part in parts {
+            joined = joined == "" ? part : `${joined}${separator}${part}`;
+        }
+        return joined;
+    }
+
+    // The grammar point's table as lines, its rule and its examples.
+    NoticeLines :: (point: GrammarPoint, names: ClassNames) -> Array<string> {
+        lines~ Array<string> = [];
+        for row in point.table {
+            lines.add(`${row.left} = ${row.right}`);
+        }
+        for example in point.examples {
+            lines.add(`${Fill(example.german, names)} (${Fill(example.english, names)})`);
+        }
+        return lines;
+    }
+
+    // The homework the teacher sets, as they say it in English.
+    HomeworkLines :: (courseClass: CourseClass) -> Array<string> {
+        lines~ Array<string> = [];
+        for drill in courseClass.homework {
+            lines.add(`At your desk: ${drill.title}.`);
+        }
+        if courseClass.task.goal != "" {
+            lines.add(`In the city: ${courseClass.task.goal}`);
+        }
+        return lines;
+    }
+}
