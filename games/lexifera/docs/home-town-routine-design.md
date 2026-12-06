@@ -108,10 +108,12 @@ The player's phone is how the pen pal reaches them, and the first screen of the 
   - **Social** (a general social media app; working name): on day 1 you sign up (a woman or a man, as the agency
     asked before) and it suggests four people as your first friend, the four pen pals, who all happen to live in
     Sternheim (D-439). Choosing one adds them as a friend and opens your conversation in Messages. It replaces the
-    agency's start screen. As relationships grow (Sonder), you unlock other people's handles and can follow them, and
-    a **feed** shows what has been happening in their lives: since Sonder changes people's lives over time, the feed is
-    how the player keeps up with people at home and, later, from Deutschland. The feed starts with the first friend's
-    posts (text first, photo posts later); other people's handles come with friendship in later slices.
+    agency's start screen. A person's handle unlocks as soon as you MEET them, whatever the relationship (even a bad
+    one), and a **feed** shows what has been happening in their lives: since Sonder changes people's lives over time,
+    the feed is how the player keeps up with people at home and, later, from Deutschland, and sees how things have
+    affected them. Whether a person posts in English or German depends on who they are and, for a student, where they
+    are in their own language learning. The feed starts with the first friend's posts (text first, photo posts later);
+    other people's handles come with meeting them in later slices.
   - **Review** (a flashcard app over the memory vault's spaced repetition, which already exists): what is due today,
     reviewed in a minute or two anywhere, on the bus or waiting for a shift. It only brings back what the player has
     already learned; new German still comes from the desk. Reviewing is free (Dean): it takes no part of the day, so a
@@ -320,8 +322,9 @@ Still open, each on its story with a recommendation:
 9. **The acceptance: email or letter?** Answered (Dean): a paper letter (a keepsake). The player checks in at the
    post office each day until it arrives; the pen pal doesn't know when it will come. (H10)
 10. **Arriving.** Answered (Dean): an end card for now. A later design session covers Deutschland, where the game opens up and becomes the main loop; get the starter area working well first. (H10)
-11. **The social app's name, and what unlocks a handle.** Recommended: a working name for now ("Social"), and a
-    person's handle unlocks at friend in Sonder's relationship scale; their posts follow Sonder's life changes. (H2,
-    later slices)
+11. **The social app's name, and what unlocks a handle.** Answered (Dean): "Social" is fine. A handle unlocks as
+    soon as you meet the person, so even with a negative relationship you can check in on their life and see how
+    things have affected them; their posts follow Sonder's life changes. Posts are in English or German depending on
+    who the person is and, for a student, where they are in their language learning. (H2, later slices)
 12. **The Review app's cost.** Answered (Dean): free. Reviews take no part of the day, whenever the player likes,
     however many are due; new German comes only from the desk. (H4)
