@@ -171,6 +171,78 @@ lantern:::host :: namespace {
             }
             CreateScriptMesh(context, state, lantern:::renderer:::Gem(radius, height));
         });
+        meshes->Function("BeginTerrain", "(columns: i32, rows: i32, cellSize: f32) -> void", new (context: lantern:::nyx:::CallContext~*) -> void [state] {
+            columns: u32 = PositiveCount(context, 0);
+            rows: u32 = PositiveCount(context, 1);
+            cellSize: f32 = context->F32(2);
+            if Stopped(context) {
+                return;
+            }
+            if !lantern:::terrain:::TerrainDraft:::IsValidSize(columns, rows, cellSize) {
+                message: string! = `a terrain of ${columns} by ${rows} vertices ${cellSize} metres apart is not one Lantern builds`;
+                Invalid(context, message);
+                delete message;
+                return;
+            }
+            unsafe {
+                delete state->terrainDraft;
+                state->terrainDraft = new lantern:::terrain:::TerrainDraft(columns, rows, cellSize);
+            }
+        });
+        meshes->Function("SetTerrainVertex", "(column: i32, row: i32, height: f32, color: string) -> void", new (context: lantern:::nyx:::CallContext~*) -> void [state] {
+            column: i32 = context->I32(0);
+            row: i32 = context->I32(1);
+            height: f32 = context->F32(2);
+            color: lantern:::core:::Color = ColorArgument(context, 3);
+            if Stopped(context) {
+                return;
+            }
+            unsafe {
+                if state->terrainDraft == null {
+                    Invalid(context, "no terrain begun; call BeginTerrain first");
+                    return;
+                }
+                guard draft ~= state->terrainDraft return;
+                if column < 0 || row < 0 || u32(column) >= draft->columns || u32(row) >= draft->rows {
+                    message: string! = `vertex ${column},${row} is outside the terrain`;
+                    Invalid(context, message);
+                    delete message;
+                    return;
+                }
+                draft->SetVertex(u32(column), u32(row), height, Vec4 { x: color.r, y: color.g, z: color.b, w: color.a });
+            }
+        });
+        meshes->Function("FinishTerrain", "() -> Array<i64>", new (context: lantern:::nyx:::CallContext~*) -> void [state] {
+            unsafe {
+                if state->terrainDraft == null {
+                    Invalid(context, "no terrain begun; call BeginTerrain first");
+                    return;
+                }
+                guard draft ~= state->terrainDraft return;
+                chunkMeshes~ Array<i64>! = [];
+                for chunkRow~ u32 = 0; chunkRow < draft->ChunkRows(); chunkRow++ {
+                    for chunkColumn~ u32 = 0; chunkColumn < draft->ChunkColumns(); chunkColumn++ {
+                        mesh: lantern:::renderer:::MeshData*! = draft->BuildChunk(chunkColumn, chunkRow);
+                        created := state->renderBackend->CreateMesh(mesh);
+                        delete mesh;
+                        when created! {
+                            Result:::Ok(handle) -> {
+                                state->scriptMeshes.push(handle);
+                                chunkMeshes.push(HandleToScript<lantern:::renderer:::MeshTag>(handle));
+                            },
+                            Result:::Err(message) -> {
+                                Invalid(context, message);
+                                delete message;
+                            }
+                        }
+                    }
+                }
+                delete state->terrainDraft;
+                state->terrainDraft = null;
+                context->ReturnI64Array(chunkMeshes);
+                delete chunkMeshes;
+            }
+        });
         failure = FirstFailure(failure!, meshes->Finish());
         delete meshes;
         files := new HostNamespace(runtime, "lantern::files");
