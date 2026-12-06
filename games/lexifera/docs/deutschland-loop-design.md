@@ -7,11 +7,16 @@ This plan is the main loop of the game: life in Sternheim after the train. The h
 `home-town-routine-design.md`) teaches how the game is played in English; Deutschland is where the player lives in
 German, goes to school, works, meets people and keeps what they learn. It covers the city's day, how a class is built,
 how classes feed conversations, the phrasebook and the words, how spaced repetition makes the German stick, the
-difficulty ramp from zero German, and the first slice to build. Decisions D-547 to D-554 record it; all are provisional
-until Dean has played it.
+difficulty ramp from zero German, and the first slice to build. Decisions D-547 to D-554 record it.
 
-Scope: Sternheim and one small day-trip area beside it, A1 German, region-1 style (small, fast slices; later regions
-may break). Not covered: regions 2 to 12, the Schatten (hidden), the endgame, the house in the Brunnengasse.
+Dean approved it (2026-12-06): "Everything is sounding good ... lets do it." He accepted the five recommendations
+(answers at the end) with one change of emphasis: the game must be fun and immersive, never a chore, so real days must
+never block or slow the player's progress (below, "Real days never block play"). The target is a real week of content
+at one in-game day per real day, as an MVP he plays for a week and then iterates on.
+
+Scope: Deutschland is the second hub and much larger than the home town (Dean): a big city with surrounding areas. The
+MVP is Sternheim's existing quarters and A1 week one; the surroundings and the rest of the course grow from it. Region-1
+style (small, fast slices; later regions may break). Not covered: regions 2 to 12, the Schatten (hidden), the endgame, the house in the Brunnengasse.
 
 ## The test this design has to pass
 
@@ -46,8 +51,9 @@ a certificate.
    due to review, and the next unit's words for the Leerstelle (D-551). A conversation is a review.
 4. **Nothing is gated by grinding.** Skipping class, homework or reviews makes life harder (more unknown words, a
    cooler teacher, a worse test) and never locks the story.
-5. **Binge-safe.** A player can play many in-game days in one sitting, but memory works on real days, so the game
-   caps how much new German one real day teaches (D-550).
+5. **Real days never block play.** Memory is scheduled on real days, but nothing waits for one: classes always teach,
+   the story always moves. A long sitting is turned into spaced practice inside the game, and a long break is met with
+   an honest but gentle catch-up (D-550).
 6. **Time is still the currency** (D-521): the day has four parts to spend, and class, work and homework all want them.
 7. **Same systems as home.** The phone, needs, the desk, conversations, the phrasebook and Sonder all carry over. What
    changes is the language: German takes over the conversation mechanic, the app and need names switch to German
@@ -195,10 +201,33 @@ one sitting, and only then do reviews start. Five correct answers in ten minutes
 - **Grammar cards** are short sentences to complete or change ("Ich ___ aus Polen." → komme; "der Tisch → Ich sehe
   ___ Tisch." → den), several per grammar point, one asked per review.
 
-**The new-card cap (binge-safe).** A real day takes at most about 25 new cards (a setting, tunable). Once the player
-has met it, the next class is a **Wiederholung**: the teacher runs a review class (warm-up, practice and use on what's
-due and recent, no new German), and the desk says the player has learnt enough for today. The story and the calendar
-go on; only new German waits for tomorrow. A player who plays one in-game day per real day never sees the cap.
+### Real days never block play
+
+Dean (2026-12-06): "I want the game to be fun, something you can just immerse yourself into and enjoy, not a chore in
+video game form. If I play for 5 hours in one sitting and then don't come back for a week, I do need my due words to
+reflect that but I'm hoping this ends up being more efficient than just regular SRS." So the real-day schedule only
+decides *what comes back*, never *whether the player may go on*.
+
+- **No cap, no waiting.** Every class teaches its new German whenever the player gets to it, however many in-game days
+  they play in one sitting. There is no review class forced by a count, and no screen that says "come back tomorrow".
+- **A long sitting is spaced inside the game.** Until a new card's first real-day review, it has **in-game steps**: it
+  comes back in the next part of the day and the next in-game day, through the world (a person says it, the reply bar
+  offers it, the class warm-up asks it). Five hours of play is many in-game days, so the day's new German is used again
+  and again in context before the player stops. Those in-game steps don't move the real-day ladder; they make the
+  first real-day review much more likely to pass.
+- **The real days stay honest.** Whatever was learnt in the sitting is due on the real days the ladder says. After a
+  week away, what's due is what is really at risk.
+- **Coming back after a break is gentle.** The first class back opens with a short "where were we" warm-up of the
+  cards most at risk, and the city's people lean on due German for the first in-game day or two, so most of the
+  backlog is cleared by playing. The Review app shows the honest number, takes the most at-risk cards first, and is
+  never required: nothing in the story asks the queue to be empty.
+- **Why this beats plain SRS.** A plain flashcard deck reviews a card only in the deck. Here every use counts: a word
+  understood in a talk, a phrase said to a flatmate or a line in homework is that card's review, in context, with no
+  extra time spent. And the game previews the next class's words as Leerstellen before class names them. So most
+  reviews happen while playing, and the Review app only mops up what the world didn't bring back.
+- **Too much new at once is softened, not stopped.** When a sitting has taught a lot (about 25 new cards since the last
+  real-day boundary, a setting), the world leans harder on the day's German, and the teacher's homework turns to using
+  it; new classes still teach. The number tunes how much the game recycles, never what the player may do.
 
 **The Review app** (free, D-521) grows from today's self-graded cards into the three review kinds above, takes phrases
 and grammar cards too, and adds one line of truth for
@@ -275,7 +304,7 @@ real week of it, an in-game day a real day, and the Review app on the eighth day
 
 What the slice needs:
 
-- **The memory model** (cards on real days, learning steps, the new-card cap) and the phone's **Review app** asking
+- **The memory model** (cards on real days, in-game steps for a long sitting, the gentle return) and the phone's **Review app** asking
   instead of self-grading.
 - **The course unit** as content (classes with their scene, grammar point, words, phrases, drills, homework), and unit 1
   written: five classes, about 35 words, 8 phrases, 4 grammar points.
@@ -313,10 +342,10 @@ branches from `nox-proto`, each running only its affected tests (the reviewer ru
 | Story | Slice | Size |
 | --- | --- | --- |
 | DL0 | This plan, the cards, D-547 to D-554 | S |
-| DL1 | Memory cards on real days: words, phrases and grammar points, learning steps, reviews counted once a day, the new-card cap, save format bump | M |
+| DL1 | Memory cards on real days: words, phrases and grammar points, in-game steps until the first real-day review, reviews counted once a real day, at-risk order for a return, never blocking, save format bump | M |
 | DL2 | The Review app grows: phrases and grammar cards, the three review kinds (recognise, recall, typed) in place of self-grading, the retention line | M |
 | DL3 | Course units as content (`CourseUnit`, `CourseClass`, `GrammarPoint`), the content check, unit 1 written | M |
-| DL4 | The class: the six steps at the school, at the school's part of the day, the Wiederholung class at the cap | L |
+| DL4 | The class: the six steps at the school, at the school's part of the day, the "where were we" warm-up after a break | L |
 | DL5 | Homework: the page at the desk, the city tasks, handing it in | M |
 | DL6 | The arrival: the platform, the friend, the WG and two flatmates, replacing the end card | M |
 | DL7 | The city week: Sternheim's open hub, the schedule, Sunday, rent, the café shift in German | M |
@@ -326,22 +355,27 @@ branches from `nox-proto`, each running only its affected tests (the reviewer ru
 | DL11 | Certificates at each half-level | S |
 | DL12 | The day-trip area and weekend outings | M |
 
-Order: DL1 and DL3 first (they can run side by side), then DL2 and DL4, then DL5 to DL9. DL10 to DL12 wait for Dean's
-verdict on the slice.
+Order, at most three build threads at once:
 
-## Questions only Dean can settle
+- **Wave 1, in parallel:** DL1 (memory cards; game/progress code), DL3 (course content types and unit 1; contract and
+  content) and DL6 (the arrival and the WG; Sternheim maps, people and the end of the move chain). They touch
+  different files.
+- **Wave 2:** DL2 after DL1 (the Review app reads the cards), DL4 after DL3 (the class plays the units; it reads due
+  cards from DL1 if merged, else stubs the warm-up), DL7 after DL6 (the city week builds on the arrival's flags).
+- **Wave 3:** DL5 and DL9 after DL4; DL8 after DL1 and DL3 (its line choice needs cards and unit 1's words).
 
-Everything else above is decided provisionally (D-547 to D-554) and can change from playing it.
+DL10 to DL12 wait for Dean's week with the slice.
 
-1. **How do you plan to play it?** Recommended: about one in-game day per real day (20 to 30 minutes), so a unit is a
-   real week and the new-card cap of about 25 a day is never felt. If you'd rather play long sessions, the cap holds
-   the new German back to what you can keep; say if 25 is too few or too many.
-2. **Can you test out of a unit?** You're past A1 grammar, and unit 1 will be easy for you. You said no placement
-   check at home. Recommended for Deutschland: still no skipping, but a unit's Friday test can be taken on Monday; a
-   pass at 90% or more marks its cards as learnt (they still come back for review) and moves you to the next unit.
-3. **Where do you live first?** Recommended: a WG room with two flatmates (one German, one learner), for daily
-   German at home and a cheap first home; the Brunnengasse house stays for later.
-4. **Where do you meet your friend?** Recommended: they meet you on the platform when you arrive, so the first day is
-   held by someone you know. The alternative keeps the meeting for a later story moment and has a flatmate meet you.
-5. **Typing.** Recommended: typed answers from the 7-day step of a card and in homework from unit 2, with the on-screen
-   keyboard. Say if you'd rather type from the start, or never.
+## Dean's answers (2026-12-06)
+
+Dean approved the plan and accepted the recommendations: "lets do it".
+
+1. **How he plays.** About one in-game day per real day to start, and a real week of content as the MVP, which he plays
+   for a week and iterates on. Long sittings and long breaks must both work: real days never block play (above).
+2. **Testing out of a unit.** No skipping, but a unit's Friday test can be taken on Monday; 90% or more marks its cards
+   learnt (they still come back for review) and moves the player on.
+3. **First home.** A WG room with two flatmates (one German, one learner); the Brunnengasse house later.
+4. **The friend.** They meet the player on the platform when they arrive.
+5. **Typing.** From a card's 7-day step and in homework from unit 2, with the on-screen keyboard.
+6. **The size of Deutschland.** A new hub much larger than the home town: a big city with surrounding areas. The MVP
+   is Sternheim's quarters for week one; the city and its surroundings grow from there.
