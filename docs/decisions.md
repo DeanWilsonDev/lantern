@@ -6952,3 +6952,56 @@ flatmate talks happen. The house in the Brunnengasse (D-456) stays for later.
 
 **Why:** daily German at home with patient speakers, and a cheap, believable first home for a language student. Not
 reviewed by Dean.
+
+## D-555: One card store keyed by kind, and a missed card relearnt the same day comes back tomorrow (DL1a)
+
+**Context:** D-550 puts words, phrases and grammar on one schedule. The game kept word reviews in three maps
+(`wordReviewDue`, `wordReviewStep`, `wordReviewLapsed`) and phrases had none. A word relearnt after a miss came back after
+its dropped step's gap (three days for a word dropped to step 1).
+
+**Decision:** `Progress.memoryCards` holds one `MemoryCard` (progress/memory-card.nyx) per thing learnt, keyed
+`word:<id>`, `phrase:<id>` or `grammar:<id>`, with its step, real due day, taught day, last review day, whether it is
+lapsed, and its in-game step for DL1b. `MemoryLadder` holds the rules: gaps 1, 3, 7, 14, 30, 60, then every 120 days;
+mastered from step 5 (past the 30-day review); a pass moves up one step; a miss drops one, keeps the card due and marks it
+lapsed; a right use the same day relearns it for tomorrow without a step; only the first review of a card on a real day
+counts. The word review calls the vault, the Review app and the team screen use read word cards, so they kept working.
+A collected phrase is taught at once. Words are still taught when landings master them, until DL1c. Save format 15
+writes the cards; a format 14 save's word reviews become cards at the same step and due day, and its phrases are taught
+the day it loads.
+
+**Why:** one schedule for everything learnt, as D-550 asks, without a second source of truth for words; "due again
+tomorrow" is D-550's rule for a miss. Old saves keep their reviews. Not reviewed by Dean.
+
+## D-556: In-game steps until the first real review, risk order after a break, and a soft new-card count (DL1b)
+
+**Context:** D-550 says real days never block play: a long sitting is spaced inside the game, a break is met with a
+gentle catch-up, and past about 25 new cards the world recycles harder without refusing anything.
+
+**Decision:** a card still learning (no real-day review yet, not due) has in-game steps counted in Sonder's parts of the
+day: it comes round the next part of the day after it is taught, and after each right use the next in-game day (a wrong
+one brings it back the next part). `Progress.UseCard(cardId, right)` is the one entry for a use anywhere: a card due for
+real takes its review for the day, a learning card come round takes an in-game step, anything else is practice.
+`InGameDueCards` lists what the world, the reply bar and the warm-up should bring back. Due cards are ordered by risk:
+a lapsed card first, then days overdue divided by the gap it last had to hold, then oldest due. A save keeps the real day
+it was last played (`lastPlayedDay`, no format bump); three or more days away is a break, and `WarmUpCards` takes the most
+at risk first, then the in-game due. `RecyclesHard` is true past the `newCardsBeforeRecycling` setting (25 cards taught
+today); it only tells the world to lean on the day's German.
+
+**Why:** the in-game steps make the first real review likely to pass without moving the real ladder, so the real days
+stay honest. A one-day card a week overdue is far more forgotten than a two-week card a week overdue. Not reviewed by
+Dean.
+
+## D-557: Collecting teaches a card, and every right use is its review (DL1c)
+
+**Context:** D-550: landings no longer decide the schedule, and a review is any right use on or after the due day.
+Until DL1c a word went on the schedule only once five landings mastered it.
+
+**Decision:** collecting a word or a phrase (a talk, the desk, a lesson) teaches its card, first review tomorrow. A
+word used right anywhere (landed in a talk or a practice, known in the Review app) goes through `Progress.UseCard`, as
+does a phrase said again in a talk that is already in the phrasebook and a learnt phrase sent as a phone reply: a due
+card takes its review for the day, a learning card come round takes an in-game step, anything else is practice. Landings
+still count for mastery in the collection and for topic ranks. Grammar cards use the same calls once class content
+(DL3/DL4) teaches them.
+
+**Why:** the world, not a deck, does most of the reviewing, which is why this should beat plain flashcards. Not
+reviewed by Dean.
