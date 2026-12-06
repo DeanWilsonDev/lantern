@@ -6117,7 +6117,7 @@ Story C4 of the conversation design (D-486), region 1 first:
   rule set, puts the phrase in the player's phrasebook (`Progress.collectedPhrases`, with the talk it came from) when the
   talk ends, won or lost: the player used it.
 - The save keeps the phrasebook (`collectedPhrases`, format 14); an older save loads with an empty one.
-- The field guide has a Phrases tab after Words (`modes/phrasebook-mode.nyx`, on the notes' screen): the phrases said,
+- The field guide has a Phrases tab, last after People (`modes/phrasebook-mode.nyx`, on the notes' screen): the phrases said,
   grouped by when they are said in a conversation's order from hello to goodbye, each with its English, its words and
   the talk it came from. A gap shows as `___`.
 - The phrasebook doesn't yet change what the player may say: moves are still offered by the topic. Phrases taught by
