@@ -6128,3 +6128,15 @@ answer".
 
 **Why:** the quickest way to put real ground under region 1 for Dean to steer, with rules, tests and content untouched.
 Hand-designed hills and valleys come later, as does free movement (V3).
+
+## D-506: In the follow view houses are drawn 0.6 times as tall
+
+**Context:** at world scale 2 (D-505) the doors stood twice the player's height; Dean: "the houses will need adjusting a
+little".
+
+**Decision:** `AreaScene.buildingHeightScale`, set to `LexiferaGame.BUILDING_HEIGHT_SCALE` (0.6) in the follow view,
+scales storey heights, doors and windows (the roof by 0.8). Footprints stay on their tiles, so exits and rules are
+untouched. The tile view keeps 1.
+
+**Why:** a door a little taller than the half-size player, with the least change. Street lamps and other tall pieces are
+left for a later pass.
