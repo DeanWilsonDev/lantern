@@ -319,7 +319,7 @@ Still open, each on its story with a recommendation:
 8. **Does Mum know German?** Answered (Dean): no. (H6)
 9. **The acceptance: email or letter?** Answered (Dean): a paper letter (a keepsake). The player checks in at the
    post office each day until it arrives; the pen pal doesn't know when it will come. (H10)
-10. **Arriving.** Recommended: an end card for now. (H10)
+10. **Arriving.** Answered (Dean): an end card for now. A later design session covers Deutschland, where the game opens up and becomes the main loop; get the starter area working well first. (H10)
 11. **The social app's name, and what unlocks a handle.** Recommended: a working name for now ("Social"), and a
     person's handle unlocks at friend in Sonder's relationship scale; their posts follow Sonder's life changes. (H2,
     later slices)
