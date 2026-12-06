@@ -108,10 +108,12 @@ The player's phone is how the pen pal reaches them, and the first screen of the 
   - **Social** (a general social media app; working name): on day 1 you sign up (a woman or a man, as the agency
     asked before) and it suggests four people as your first friend, the four pen pals, who all happen to live in
     Sternheim (D-439). Choosing one adds them as a friend and opens your conversation in Messages. It replaces the
-    agency's start screen. As relationships grow (Sonder), you unlock other people's handles and can follow them, and
-    a **feed** shows what has been happening in their lives: since Sonder changes people's lives over time, the feed is
-    how the player keeps up with people at home and, later, from Deutschland. The feed starts with the first friend's
-    posts (text first, photo posts later); other people's handles come with friendship in later slices.
+    agency's start screen. A person's handle unlocks as soon as you MEET them, whatever the relationship (even a bad
+    one), and a **feed** shows what has been happening in their lives: since Sonder changes people's lives over time,
+    the feed is how the player keeps up with people at home and, later, from Deutschland, and sees how things have
+    affected them. Whether a person posts in English or German depends on who they are and, for a student, where they
+    are in their own language learning. The feed starts with the first friend's posts (text first, photo posts later);
+    other people's handles come with meeting them in later slices.
   - **Review** (a flashcard app over the memory vault's spaced repetition, which already exists): what is due today,
     reviewed in a minute or two anywhere, on the bus or waiting for a shift. It only brings back what the player has
     already learned; new German still comes from the desk. Reviewing is free (Dean): it takes no part of the day, so a
@@ -228,13 +230,13 @@ Conversations use the conversation screen (C3), in the world where the person st
 | Step | When (at the earliest) | What happens |
 | --- | --- | --- |
 | 1. The idea | day 4 or 5 | The pen pal: "Why don't you come to Sternheim? There are language schools here." |
-| 2. The decision | that evening, or any later evening | At dinner the player tells Mum: "I want to go" or "Not yet" (asked again later). The Moving checklist goes on the pinboard. |
+| 2. The decision | whenever the player chooses | Nobody asks: the player goes to Mum and tells her they want to go (Dean). That starts the Moving checklist on the pinboard. Until then the game waits. |
 | 3. The schools | the next day | The three schools' brochures (today's school screen, moved here from a new game's start). |
 | 4. Applying | any time | A short form, paid from savings, sent. |
 | 5. The wait | three days | Life goes on. The pen pal is excited. People hear the news and talk about it. |
-| 6. The acceptance | the morning after the wait | The letter of acceptance. A keepsake. |
-| 7. The ticket | any time after | The ticket office sells a ticket only to someone with the acceptance letter. |
-| 8. Goodbyes | the last evening | People the player got close to say goodbye. |
+| 6. The acceptance | after the wait | The letter of acceptance, a keepsake. The player checks in at the post office each day until it has arrived (Dean); nobody else knows when it will come. |
+| 7. The ticket | whenever the player chooses | The ticket office sells a ticket only to someone with the acceptance letter. Buying it is the second choice the player makes (Dean): it starts the moving events. |
+| 8. Goodbyes | after the ticket | The moving events and a going-away party; people the player got close to say goodbye. |
 | 9. The train | the morning after | The train leaves for Sternheim. The slice ends here with a card for now. |
 
 No road is closed: the player can walk anywhere in the hub; the train is simply the only way to Deutschland, and it
@@ -248,7 +250,7 @@ needs the acceptance.
 | 2, Tuesday | First shift. Texts through the day. Evening: first lesson. | **Hallo, ich heiße ...**, **Tschüss**; two words |
 | 3, Wednesday | Shift. A free afternoon somewhere in the hub. Mrs Summer shows some German. | **Guten Morgen**, **Gute Nacht**; `ja`, `nein` |
 | 4, Thursday | Shift. A photo from Sternheim. | **Wie geht's? Gut, danke. Und dir?** |
-| 5, Friday | Shift, pay for the week. The idea of moving; the decision at dinner. | **Ich komme aus ...** |
+| 5, Friday | Shift, pay for the week. The idea of moving; the player can tell Mum when they're ready. | **Ich komme aus ...** |
 | 6 onward | The weekend, the schools, the wait, the acceptance, the train | **Danke**, **Bitte**, **Ich möchte ...**, **Ich verstehe nicht**, **Auf Wiedersehen** |
 
 ## What is kept, parked or breaks
@@ -308,15 +310,21 @@ Still open, each on its story with a recommendation:
 3. **How finely is time spent?** Answered (Dean): whole parts of the day to start; Deutschland may change the
    schedule (hours on a day planner, or other parts). (H7)
 4. **Replies.** Answered (Dean): lines from learnt phrases or English, no free typing. (H4)
-5. **Which one or two people know German?** Recommended: Mrs Summer and Mia. (H9)
-6. **How soon the idea of moving comes.** Recommended: day 4 or 5; a three-day wait for the acceptance. (H8, H10)
-7. **Saying "Not yet".** Recommended: allowed; asked again at dinner every other day. (H8)
-8. **Does Mum know German?** Recommended: no. (H6)
-9. **The acceptance: email or letter?** Recommended: a paper letter by post (a keepsake), announced by a text from the
-   pen pal. (H10)
-10. **Arriving.** Recommended: an end card for now. (H10)
-11. **The social app's name, and what unlocks a handle.** Recommended: a working name for now ("Social"), and a
-    person's handle unlocks at friend in Sonder's relationship scale; their posts follow Sonder's life changes. (H2,
-    later slices)
+5. **Which one or two people know German?** Answered (Dean): Mrs Summer and Mia. Idea for later: a scripted
+   event where Mia eventually moves to the city too, so a friend from home turns up in Deutschland. (H9)
+6. **How soon the idea of moving comes.** Answered (Dean): start with day 4 or 5 and a three-day wait for the
+   acceptance, then tune by playtesting. It can be very slow: with enough content the prologue in the home town could
+   run a whole in-game month, and how fast it goes may depend on the player's choices. (H8, H10)
+7. **Who starts the move.** Answered (Dean): the player. Nobody asks; the player tells Mum they want to go, which
+   starts the Moving checklist. Later, buying the ticket is what starts the moving events and the going-away party.
+   (H8, H10)
+8. **Does Mum know German?** Answered (Dean): no. (H6)
+9. **The acceptance: email or letter?** Answered (Dean): a paper letter (a keepsake). The player checks in at the
+   post office each day until it arrives; the pen pal doesn't know when it will come. (H10)
+10. **Arriving.** Answered (Dean): an end card for now. A later design session covers Deutschland, where the game opens up and becomes the main loop; get the starter area working well first. (H10)
+11. **The social app's name, and what unlocks a handle.** Answered (Dean): "Social" is fine. A handle unlocks as
+    soon as you meet the person, so even with a negative relationship you can check in on their life and see how
+    things have affected them; their posts follow Sonder's life changes. Posts are in English or German depending on
+    who the person is and, for a student, where they are in their language learning. (H2, later slices)
 12. **The Review app's cost.** Answered (Dean): free. Reviews take no part of the day, whenever the player likes,
     however many are due; new German comes only from the desk. (H4)

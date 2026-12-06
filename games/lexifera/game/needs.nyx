@@ -1,0 +1,173 @@
+Math :: import standard:::Math;
+TalkTemper :: import TalkTemper;
+
+// The player's needs in the home hub (D-523): sleep, hunger, fun and social. Each is a level from 0 (empty) to 1 (full)
+// that runs down as parts of the day go by, and fills when the player sleeps, eats, has fun or spends time with someone.
+// They give the routine its reasons: go to bed, eat, get out of the house, see people. They are gentle: nothing in the
+// game needs a need to be full, and an empty need has one mild effect, never a game over.
+NeedLevels :: data {
+    sleep: f32 = 1.0f;
+    hunger: f32 = 1.0f;
+    fun: f32 = 1.0f;
+    social: f32 = 1.0f;
+}
+
+// One need as the HUD shows it: its icon, its name, how many of its pips are full, and whether it is low.
+HudNeedView :: data {
+    id: string = "";
+    icon: string = "";
+    name: string = "";
+    filled: Array<bool> = [];
+    full: i32 = 0;
+    low: bool = false;
+}
+
+Needs :: namespace {
+    // The needs by id, in the order the HUD shows them.
+    SLEEP :: "sleep";
+    HUNGER :: "hunger";
+    FUN :: "fun";
+    SOCIAL :: "social";
+
+    // How much of a need each part of the day uses up (Dean, 2026-12-06: hunger and sleep empty in about a day, fun and
+    // social in about two; a day has four parts). Tune by playing.
+    SLEEP_PER_PART :: 0.25f;
+    HUNGER_PER_PART :: 0.25f;
+    FUN_PER_PART :: 0.125f;
+    SOCIAL_PER_PART :: 0.125f;
+
+    // How much talking with someone fills social. A real talk, not a long evening out.
+    SOCIAL_PER_TALK :: 0.125f;
+
+    // How much an evening out with someone fills social and fun.
+    SOCIAL_PER_OUTING :: 0.5f;
+    FUN_PER_OUTING :: 0.25f;
+
+    // How much of its fun an activity gives while social is empty.
+    LONELY_FUN :: 0.5f;
+
+    // At or below this a need is low: its pips turn the warning colour.
+    LOW :: 0.25f;
+
+    // How many pips a need has on the HUD.
+    PIPS :: 4;
+
+    Ids :: () -> Array<string> {
+        return [SLEEP, HUNGER, FUN, SOCIAL];
+    }
+
+    // The progress flag set when the player arrives in Deutschland: from then on the needs have their German names.
+    MOVED_FLAG :: "moved:deutschland";
+
+    // A need's name as the player reads it: English at home, German once they have moved, all at once (Dean, 2026-12-06),
+    // under the icon they already know.
+    Name :: (needId: string, moved: bool) -> string {
+        guard moved return when needId {
+            "sleep" -> "Sleep",
+            "hunger" -> "Hunger",
+            "fun" -> "Fun",
+            "social" -> "Social",
+            default -> needId
+        };
+        return when needId {
+            "sleep" -> "Schlaf",
+            "hunger" -> "Hunger",
+            "fun" -> "Spaß",
+            "social" -> "Kontakte",
+            default -> needId
+        };
+    }
+
+    // A need's icon. Stand-ins from the topic icons until the needs have drawings of their own.
+    Icon :: (needId: string) -> string {
+        return when needId {
+            "sleep" -> "german/zuhause",
+            "hunger" -> "german/essen",
+            "fun" -> "german/freizeit",
+            "social" -> "german/menschen",
+            default -> ""
+        };
+    }
+
+    Level :: (levels: NeedLevels, needId: string) -> f32 {
+        return when needId {
+            "sleep" -> levels.sleep,
+            "hunger" -> levels.hunger,
+            "fun" -> levels.fun,
+            "social" -> levels.social,
+            default -> 0.0f
+        };
+    }
+
+    // The levels with `needId` changed by `amount` (more when positive), kept between 0 and 1.
+    // With social empty, fun fills at half the rate: fun is less fun alone (the mild effect of an empty social).
+    Changed :: (levels: NeedLevels, needId: string, amount: f32) -> NeedLevels {
+        funAmount := amount > 0.0f && levels.social <= 0.0f ? amount * LONELY_FUN : amount;
+        return when needId {
+            "sleep" -> ({ ...levels, sleep: Kept(levels.sleep + amount) }),
+            "hunger" -> ({ ...levels, hunger: Kept(levels.hunger + amount) }),
+            "fun" -> ({ ...levels, fun: Kept(levels.fun + funAmount) }),
+            "social" -> ({ ...levels, social: Kept(levels.social + amount) }),
+            default -> levels
+        };
+    }
+
+    // The levels after `parts` parts of the day spent awake: every need runs down.
+    Awake :: (levels: NeedLevels, parts: i32) -> NeedLevels {
+        passed := f32(Math:::max(parts, 0));
+        return {
+            sleep: Kept(levels.sleep - SLEEP_PER_PART * passed),
+            hunger: Kept(levels.hunger - HUNGER_PER_PART * passed),
+            fun: Kept(levels.fun - FUN_PER_PART * passed),
+            social: Kept(levels.social - SOCIAL_PER_PART * passed),
+        };
+    }
+
+    // The levels after sleeping through `parts` parts of the day: sleep is full again, and the rest run down as they do
+    // awake, so the player wakes hungry.
+    Slept :: (levels: NeedLevels, parts: i32) -> NeedLevels {
+        rested := Awake(levels, parts);
+        return { ...rested, sleep: 1.0f };
+    }
+
+    Kept :: (level: f32) -> f32 {
+        return Math:::clamp(level, 0.0f, 1.0f);
+    }
+
+    IsEmpty :: (levels: NeedLevels, needId: string) -> bool {
+        return Level(levels, needId) <= 0.0f;
+    }
+
+    // How a talk goes on an empty stomach (the mild effect of an empty hunger): one wrong answer's worth less Fassung,
+    // and the talk's first page says why.
+    Hungry :: (temper: TalkTemper) -> TalkTemper {
+        hungry := "you are hungry: less Fassung";
+        guard temper.name != "" return { ...temper, name: "You", what: "are hungry: less Fassung", extraFassung: temper.extraFassung - 1 };
+        return { ...temper, what: temper.what == "" ? hungry : `${temper.what}; ${hungry}`, extraFassung: temper.extraFassung - 1 };
+    }
+
+    // The needs for the HUD, a pip for each quarter of a need, rounded up so a need shows empty only when it is.
+    HudViews :: (levels: NeedLevels, moved: bool) -> Array<HudNeedView> {
+        views~ Array<HudNeedView> = [];
+        for needId in Ids() {
+            level := Level(levels, needId);
+            full := i32(Math:::ceil(level * f32(PIPS) - 0.001f));
+            filled~ Array<bool> = [];
+            for pip~ i32 = 0; pip < PIPS; pip++ {
+                filled.add(pip < full);
+            }
+            views.add({ id: needId, icon: Icon(needId), name: Name(needId, moved), filled: filled, full: full, low: level <= LOW });
+        }
+        return views;
+    }
+
+    // The levels as the debug value Lexifera/Needs shows them, in hundredths: "sleep 100|hunger 75|fun 88|social 88".
+    Describe :: (levels: NeedLevels) -> string {
+        line~ string = "";
+        for needId in Ids() {
+            part := `${needId} ${i32(Math:::round(Level(levels, needId) * 100.0f)):d}`;
+            line = line == "" ? part : `${line}|${part}`;
+        }
+        return line;
+    }
+}

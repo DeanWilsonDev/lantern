@@ -6451,9 +6451,11 @@ fits into that mechanic, since German takes it over in Deutschland. There is no 
 talking works and build the relationships the player may come back to. Two people know some German and offer a few words
 and phrases inside a talk (recommended: Mrs Summer, who lived in Germany, and Mia, who is learning it at school); the
 talks that are taught in German today mostly become English. The pen pal brings up the idea of moving on day 4 or 5;
-the player tells Mum at dinner ("Not yet" allowed, asked again later), which puts a Moving checklist on the pinboard.
+nobody asks the player to decide: the player goes to Mum and says they want to go (Dean), which puts a Moving checklist
+on the pinboard.
 The schools' brochures move from a new game's start to the day after the decision; applying, a three-day wait, the
-acceptance letter (a keepsake), then the ticket office sells a ticket only to someone holding it; goodbyes; the train,
+acceptance letter (a keepsake), then the ticket office sells a ticket only to someone holding it, and buying it (the player's second choice) starts
+the moving events and a going-away party; the train,
 and an end card for now.
 
 **Why:** Dean's direction; who the German speakers are, the timings and the end card are recommendations, not reviewed
@@ -6517,9 +6519,29 @@ on brings every line back as it was. Test: `the-schatten-stays-hidden-while-its-
 original lines in their files instead of rewriting them. Rejected: deleting the Schatten (Dean said not to), and a
 second set of hidden lines in every content file (more to maintain than one list in the pack). Not reviewed by Dean.
 
-**Why:** Dean's direction; the timings and the end card are recommendations, not reviewed by Dean.
+## D-527: The book and the pause list have no Team
 
-## D-527: The phone is a mode over the world, and the social app replaces the pen-pal agency's screen
+**Context:** there is no team any more, since there is no combat (Dean, 2026-12-06), but the book's top row (D-525) and
+the pause list still opened with Team.
+
+**Decision:** the sections are Bag, Journal, World, You and Settings, and the pause list's lines follow them (the bag is
+its first line). Q and E wrap from the settings round to the bag. The team page is left in the code: Tab and the inn still
+open it, without the book's tabs, until the team is retired for good.
+
+**Why:** the smallest change that takes Team out of what the player sees in the book. Removing the team page, Tab and the
+inn's team screen is its own piece of work. Not reviewed by Dean.
+
+## D-528: The Words page leaves out "Known by" while the Schatten is hidden
+
+**Context:** with the Schatten hidden (D-526) a word's details on the Words page still ended "Known by Schatten (level 1)",
+since the line names whichever of the player's monsters know the word.
+
+**Decision:** while the pack hides its self, the line is left out. The word's level already shows beside its status
+("Learning   word level 1 of 3"), so nothing the player needs goes with it. A pack played as a collector keeps the line.
+
+**Why:** the plainest wording is none: without a team there is nobody to name. Not reviewed by Dean.
+
+## D-529: The phone is a mode over the world, and the social app replaces the pen-pal agency's screen
 
 **Context:** D-521 (Dean, 2026-12-06): the pen pal texts on a phone, and the agency becomes a general social media app
 where the player signs up and picks one of four people from Sternheim as a first friend.
@@ -6538,7 +6560,7 @@ gone; showcases use `phone[:app[:sex[:n]]]`.
 **Why:** the smallest phone that carries Dean's direction. Texts arriving over the day, replies and photos are later
 slices (H3, H4). Not reviewed by Dean.
 
-## D-528: The phone's Review app (H11)
+## D-530: The phone's Review app (H11)
 
 The phone gains a third app, Review, over the memory vault's spaced repetition (Dean, 2026-12-06: offer the SRS as an
 app, and make it free). Its home row shows how many words are due today, with a badge. It asks them one card at a time:
@@ -6552,7 +6574,7 @@ still comes from the desk. It takes no part of the day and can be used anywhere 
 **Why:** the vault's review engine already decides what is due; the app is a quicker way to the same reviews, self-graded
 like a flashcard deck rather than typed, so it stays a minute's work on the bus. Not reviewed by Dean.
 
-## D-529: The phone's app names turn German when the player has moved (H11)
+## D-531: The phone's app names turn German when the player has moved (H11)
 
 Each app keeps its icon. Its name is English at home and switches to German when the player has moved: Messages
 becomes Nachrichten, Review becomes Wiederholen, and "Your phone" becomes "Dein Handy". The switch happens all at
@@ -6564,7 +6586,7 @@ HUD clock.
 **Why:** the player already knows each app by its icon, so the swapped name teaches the German word with no lesson. Not
 reviewed by Dean.
 
-## D-530: Photos in the phone are captioned prints, written as "photo:" lines (H11)
+## D-532: Photos in the phone are captioned prints, written as "photo:" lines (H11)
 
 A pen pal's text or post written as `photo: <picture> | <caption>` shows as a photo: a white-bordered print with the
 caption under it. The picture is named for the pictures atlas. Until the photos are drawn, the print shows a placeholder.
@@ -6574,8 +6596,17 @@ home texts are written (H3).
 
 **Why:** a line convention keeps texts and posts as plain lists, which the home texts work is also extending. The print
 works whatever the art turns out to be. Not reviewed by Dean.
+## D-533: The pad's debug HUD toggle moves to the left stick click
 
-## D-531: The first friend's home texts arrive by the clock and echo the player's German (H3)
+The engine bound the gamepad's Back (View) button to the debug HUD, and the phone (D-529) takes Back to open, so on a pad
+the phone opened with the HUD over it. The engine's pad toggle is now a click of the left stick, which no game uses; F1
+and the backquote stay. The phone also counts as input for the play clock, and Enter on the phone picks the phone's own
+cursor row, which wraps, rather than the UI focus.
+
+**Why:** CodeRabbit's review of #446. The phone is a player control and the HUD is a debug one. Not reviewed by Dean.
+
+
+## D-534: The first friend's home texts arrive by the clock and echo the player's German (H3)
 
 Each pen pal has a run of home texts (`homeTexts` on the PenPal, `game/phone-texts.nyx`): two or three a day for the
 first eight days, each set to a day (1 is the day the player added them) and a part of the day. A text arrives when
@@ -6593,11 +6624,115 @@ the same German, and a photo of Sternheim on day 4. The explicit invitation to m
 **Why:** the pen pal is the reason to learn, so their texts are the hook and the echo is the reward, while keeping the
 German at the player's own pace. Not reviewed by Dean.
 
-## D-532: The bedroom desk teaches eight lessons, one a part of the day (H4)
+## D-535: Region 1 is one open hub: no gates, the border north of Steinburg, and a new game wakes in the bedroom (provisional)
+
+**Context:** D-520 (Dean, 2026-12-06): region 1 becomes one open home hub with no closed roads, the train is the only
+way out and only with the acceptance letter, and a new game starts in the bedroom (story H6).
+
+**Decision:** Maplebrook's village gate is gone (its tile is the path north; the gate and its locked dialog are
+deleted), so every area of the hub is open from day one. Steinburg's road north to the Bergpass ends at the trees and
+its sign says the border has no road across: the train from Maplebrook halt (the moving chain, H10) is the only way out.
+Steinburg's guard gate and its locked dialog are deleted; its challenge stays as unplaced content, as does Herr Ahorn's
+greetings challenge. Mum's German greetings quest goes (Mum knows no German, D-524); her talk is plain English. Packs
+gain an optional `wakeAreaId`: a player's new game wakes there (the bedroom), with the bad-day wake-up there too, while
+the tests keep starting at `startAreaId` unless `LEXIFERA_WAKE_AT_HOME` is set. A new game no longer opens the schools'
+letters: they move into the moving chain (`LEXIFERA_SCHOOL` still asks for them). The content changes are made by
+project files collector/tools/german_open_hub.py. Test: `region-one-is-one-open-hub-and-a-new-game-wakes-at-home`; the
+village gate's and Steinburg gate's tests are gone with them.
+
+**Why:** the smallest change that opens the hub without touching the people, conversations or the move, which other
+stories own. Rejected: changing `startAreaId` to the bedroom (over a hundred tests walk from Maplebrook's spawn), and
+a "road closed" sign north of Steinburg (Dean: no closed roads). Not reviewed by Dean.
+
+## D-536: Work is a weekday-morning shift at Mr Becker's café, a few English orders (provisional)
+
+**Context:** D-522 (Dean, 2026-12-06): work is a café shift or some other task, not important yet (story H5).
+
+**Decision:** on a weekday morning (Monday to Friday) in region 1, talking to Mr Becker on Maplebrook's square offers
+the day's shift before anything else he has to say; "Not now" leaves it for later that morning. A shift
+(`CafeShiftMode`, games/lexifera/modes/cafe-shift-mode.nyx, over game/cafe-shift.nyx) is three English orders read
+out in the dialog box; the player brings each a plate from three, and the right plate earns a 5 coin tip on top of the
+30 coin pay. The shift ends with the pay, the flag `cafe:worked:<day>` and `LexiferaGame.PassTime(1, …)`, which takes
+the morning (and, with H7, runs the needs down). The day's orders come round a fixed list by day number, kept in code
+rather than the pack while the task may still change. A missed shift simply isn't paid. Test:
+`a-weekday-morning-shift-at-the-cafe-pays-and-takes-the-morning`.
+
+**Why:** the smallest job that spends the player's time and pays, built on screens that exist. Not reviewed by Dean.
+
+## D-537: Needs are levels from 0 to 1 that run down per part of the day, shown as pips under the clock
+
+**Context:** story H7 (D-522, D-523). Dean (2026-12-06): sleep, hunger, fun and social to start; hunger and sleep empty
+in about a day, fun and social in about two, tuned by playing; time is spent in whole parts of the day.
+
+**Decision:** `game/needs.nyx` keeps each need as a level from 0 to 1 on the progress (`needs`, saved without a new
+format version: a save without it has every need full). Each part of the day spent awake (`LexiferaGame.PassTime`) uses
+up a quarter of sleep and hunger and an eighth of fun and social; sleeping until morning fills sleep and runs the others
+down through the night, so the player wakes hungry; a talk that counts (`TalkWith`) gives back an eighth of social. When
+sleep runs out in the home hub the player falls asleep and wakes at home the next morning. The HUD shows the four needs
+under the clock while the player walks the home hub, each with an icon, its name and four pips that turn red when it is
+low. The names are English at home and German (Schlaf, Hunger, Spaß, Kontakte) once the progress has
+`moved:deutschland`; the icons are topic-atlas stand-ins until the needs are drawn. Test:
+`the-home-hub-needs-run-down-with-the-day-and-sleep-fills-up`.
+
+**Why:** levels per part of the day follow the clock the routine already runs on, so whatever takes time (a shift, a
+lesson, an evening out) uses up needs without knowing about them. Four pips read at a glance and don't suggest a
+precision the rates don't have. Rejected: draining needs in real time while walking (walking and talking cost no time,
+D-522), and a meter bar (a pip row is simpler to draw in the field guide look). Not reviewed by Dean.
+
+## D-538: Activities are a dialog effect, `spend`, that says what it costs before the player commits
+
+**Context:** story H7 (D-522): each activity costs a part of the day and says so before the player commits; meals, fun
+places and going out fill needs, and meals and fun cost coins (D-523).
+
+**Decision:** a dialog effect `spend` with `label` (the yes button and the question: "Play a game? It takes the
+evening."), `parts` (0 takes no time), `coins` (paid as `buy` is, so a player who can't pay is told and nothing
+happens), `needs` (each need filled by its amount) and `line` (the toast). The needs fill first, then the time goes by
+and uses them up as any time does (D-537). The first two are in the player's house: the kitchen table gives something
+to eat (half of hunger, no time) and the shelf of old games a game (half of fun, a part of the day), from the post-pass
+`collector/tools/german_home_needs.py`. Going out with someone fills half of social and a quarter of fun. A player whose
+sleep runs out while it is already morning sleeps into the afternoon, not round to the next morning. The showcase
+`area:<id>:<x>:<z>:<parts>` lets that much time go by first. Test:
+`the-home-hub-activities-say-what-they-cost-and-fill-needs`.
+
+**Why:** content places activities wherever the hub needs them (the open hub, the café, the cinema) without new code,
+and the question always says what time and money it takes, as D-522 asks. Rejected: an activity content type of its own
+(a second place to look for what a sign does, for no gain yet). Not reviewed by Dean.
+
+## D-539: Each empty need has one mild effect: hungry talks, lonely fun, too bored to study, falling asleep
+
+**Context:** D-523 gives each need one mild effect at empty, never a game over.
+
+**Decision:** in the home hub, with hunger empty a talk starts with one wrong answer's worth less Fassung, and its first
+pages say "you are hungry" (`LexiferaGame.TalkTemperFor`, `Needs:::Hungry`); with social empty an activity fills fun at
+half its amount (`Needs:::Changed`); with fun empty `LexiferaGame.TooBoredToStudy` is true, for the desk (H4) to turn a
+lesson down ("You're too bored to study. Go and do something fun first."); with sleep empty the player falls asleep
+(D-537). Test: `the-home-hub-s-empty-needs-have-mild-effects`.
+
+**Why:** each effect points at the routine that fixes it (eat, see people, have fun, sleep) without blocking anything
+in the move. Not reviewed by Dean.
+
+## D-540: Every area of the home hub has a place to spend time, each a spot with a `spend` dialog (provisional)
+
+**Context:** D-520 (Dean, 2026-12-06): region 1 is one open hub where each area gets a use in the routine, and time is
+something to spend (story H6). H7 gives dialogs a `spend` effect that says what an activity costs.
+
+**Decision:** eight places in region 1's outdoor areas, each a sign entry with a `dialogId` on a sign, a bench or a
+new sign in front of a building, so the hint names the activity and E opens a page and the cost question:
+Lindentown's Picture House (a film: a part of the day, 6 coins, fun), the Linden Inn (a meal: a part, 5 coins, hunger
+and social), the shop (a pretzel: no time, 2 coins, hunger) and a bench by the park (a part, free, fun and a little
+social); Field Lane (a walk: a part, fun); Meadow Path (a picnic by the stream: a part, 3 coins, hunger and fun);
+Darkwood (exploring: a part, fun); Steinburg's museum (a part, 4 coins, fun). Maplebrook keeps home, the café (H5)
+and the halt. The places are made by project files collector/tools/german_hub_places.py. The prices and amounts are a
+first guess, to tune by playing. Test: `every-area-of-the-home-hub-has-something-to-spend-time-on`.
+
+**Why:** reuses H7's activity effect and the usable-sign spots the home already has, with no new code. Not reviewed
+by Dean.
+
+## D-541: The bedroom desk teaches eight lessons, one a part of the day (H4)
 
 Sitting at the desk (the dialog effect `study`, modes/study-mode.nyx) offers the next lesson (`StudyLesson`, the pack's
 `lessons/` folder) and says what it costs: "Study until afternoon? This takes the morning." A lesson is a phrase or two
-and two or three words, in the order the pen pal's home texts bring them up (D-531): names and Tschüss, Guten Morgen
+and two or three words, in the order the pen pal's home texts bring them up (D-534): names and Tschüss, Guten Morgen
 and Gute Nacht, Wie geht's, Ich komme aus, Danke and Bitte, Ich möchte, Ich verstehe nicht, Auf Wiedersehen. It shows
 the German with its English, then drills each piece as a three-way choice, then puts the phrases in the phrasebook
 and the words in the player's words (source "desk"), sets `studied:<lessonId>` and takes one part of the day through
@@ -6607,14 +6742,14 @@ end costs nothing. A `{word}` gap shows as "…" for now.
 **Why:** Dean (2026-12-06): the day's German comes from studying in your room, for the pen pal. The drill is a plain
 choice for now, not the memory vault's engine; the phone's Review app brings the words back later. Not reviewed by Dean.
 
-## D-533: Replying to the first friend: learnt phrases or English, once a part of the day (H4)
+## D-542: Replying to the first friend: learnt phrases or English, once a part of the day (H4)
 
 A conversation whose newest text is the friend's ends with a Reply button (a list at the end of a scroll can't be kept
 in view while the first button has focus). Reply opens the choices: a casual English line for the part of the day,
 then the last three phrases the player has collected, the newest last and picked first. No typing (Dean,
 2026-12-06). A `{word}` gap is filled with Maplebrook for "Ich komme aus", "einen Kaffee" for "Ich möchte" and "…"
 otherwise. A reply is the flag `phone:reply:<friend>:<dayPart>:<choice>`, so the conversation shows it in place, and
-a German reply also sets `phone:said:<phrase>:<dayPart>`, which the friend's later texts echo (D-531). The friend
+a German reply also sets `phone:said:<phrase>:<dayPart>`, which the friend's later texts echo (D-534). The friend
 answers a German reply at once: warmly, or with a gentle correction for Guten Morgen after the morning or Gute Nacht
 in the day. One reply a part of the day.
 

@@ -32,6 +32,7 @@ JsonRead :: import JsonRead;
 JourneyMap :: import JourneyMap;
 Math :: import standard:::Math;
 MemoryVault :: import MemoryVault;
+Needs :: import Needs;
 OwnedInstance :: import OwnedInstance;
 Pack :: import Pack;
 PenPals :: import PenPals;
@@ -116,8 +117,12 @@ public:
     hasTitleMenu~ bool = false;
     // False in the tests: a new game then takes Paulina as its pen pal, as a save from before the agency does.
     opensAgency~ bool = true;
-    // False in the tests: a game then plays without a school, and no rival turns up (game/schools.nyx).
+    // False unless LEXIFERA_SCHOOL asks for one: a game then plays without a school, and no rival turns up
+    // (game/schools.nyx).
     opensSchools~ bool = true;
+    // False in the tests: a new game then starts at the pack's start area, where they expect it, instead of waking in
+    // the pack's wake area (the bedroom at home).
+    wakesAtHome~ bool = true;
     wantsTitleMenu~ bool = false;
     // The field guide tab a guide page asked for as it closed ("" for none): see modes/guide.nyx.
     guideRequest~ string = "";
@@ -246,6 +251,9 @@ public:
             }
         } else {
             NewProgress();
+            if wakesAtHome {
+                WakeAtHome();
+            }
             if saveNewAtOnce {
                 Save();
             }
@@ -330,6 +338,15 @@ public:
             guard definition := library.FindDefinition(definitionId) continue;
             progress.Add(definition, pack.startingLevel, "start", true);
         }
+    }
+
+    // A new game wakes in the pack's wake area, its spawn tile, which is also where the player wakes after a bad day.
+    WakeAtHome~: () -> void {
+        guard pack.wakeAreaId != "";
+        progress.currentAreaId = pack.wakeAreaId;
+        progress.tileX = -1;
+        progress.tileZ = -1;
+        progress.healAreaId = pack.wakeAreaId;
     }
 
     // Builds an area and puts the player on tile (x, z), or on the map's spawn tile when x is below 0 or (x, z) is now a
@@ -953,6 +970,7 @@ public:
     TalkWith~: (personId: string, intensity: f32, inEnglish: bool = false) -> void {
         relationships.SetBadges(BadgesWon().length());
         guard relationships.Talk(progress, personId, intensity);
+        ChangeNeed(Needs:::SOCIAL, Needs:::SOCIAL_PER_TALK);
         if progress.selfDefinitionId != "" {
             SelfPersonality:::Note(progress, SelfPersonality:::TALK, 1.0f);
             SelfPersonality:::Note(progress, `${SelfPersonality:::PERSON_PREFIX}${personId}`, 1.0f);
@@ -988,10 +1006,18 @@ public:
 
     // How the person whose talk is `challengeId` will take it (Relationships.Temper), or nothing for a talk nobody on
     // this map holds.
+    // An empty stomach in the home hub takes some Fassung (Needs:::Hungry).
     TalkTemperFor~: (challengeId: string) -> TalkTemper {
         personId := PersonForChallenge(challengeId);
-        guard personId != "" return {};
-        return relationships.Temper(personId);
+        temper: TalkTemper = personId != "" ? relationships.Temper(personId) : {};
+        guard InHomeHub() && Needs:::IsEmpty(progress.needs, Needs:::HUNGER) return temper;
+        return Needs:::Hungry(temper);
+    }
+
+    // Whether the player is too bored to study (the mild effect of an empty fun): fun has run out in the home hub. The
+    // desk asks this before a lesson, and says "You're too bored to study. Go and do something fun first."
+    TooBoredToStudy :: () -> bool {
+        return InHomeHub() && Needs:::IsEmpty(progress.needs, Needs:::FUN);
     }
 
     // The Sonder person standing on this map whose talk is `challengeId`, or "" when nobody here holds it.
@@ -1124,9 +1150,15 @@ public:
 
     // `parts` parts of the day go by (game/relationships.nyx): people go where their schedules say, and a toast tells the
     // time, after `what` happened.
-    PassTime~: (parts: i32, what: string) -> void {
+    // When `tiring`, a player whose sleep runs out in the home hub falls asleep (the showcase's time jumps aren't).
+    PassTime~: (parts: i32, what: string, tiring: bool = true) -> void {
         textsBefore := FriendTextsArrived();
         relationships.PassTime(progress, parts);
+        progress.needs = Needs:::Awake(progress.needs, parts);
+        if tiring && InHomeHub() && Needs:::IsEmpty(progress.needs, Needs:::SLEEP) {
+            FallAsleep();
+            return;
+        }
         RebuildScene();
         BuildPeople();
         ShowToast(`${what} It is ${relationships.Now()} now.${TextNews(textsBefore)}`);
@@ -1144,6 +1176,59 @@ public:
         return arrived == 1 ? ` ${friend.displayName} texted you.` : ` ${friend.displayName} sent you ${arrived:d} texts.`;
     }
 
+    // What an activity costs, for the question before it: "It takes the evening." or "It takes no time. It costs 4
+    // coins, and you have 20."
+    CostLine :: (parts: i32, coins: i32) -> string {
+        world := relationships.world;
+        time := when parts {
+            0 -> "It takes no time.",
+            1 -> `It takes the ${world.calendar.dayPartNames[world.PartOfDay()]}.`,
+            default -> `It takes ${parts:d} parts of the day.`
+        };
+        guard coins > 0 return time;
+        return `${time} It costs ${coins:d} coins, and you have ${progress.coins:d}.`;
+    }
+
+    // The player spends time on an activity (the dialog effect `spend`): they pay, its needs fill, and `parts` parts of
+    // the day go by, using up needs as time does. `line` says what happened.
+    Spend~: (parts: i32, coins: i32, needs: Dictionary<string, f32>, line: string) -> void {
+        progress.coins -= coins;
+        for needId in needs.keys() {
+            ChangeNeed(needId, needs[needId]);
+        }
+        if parts > 0 {
+            PassTime(parts, line);
+        } else {
+            ShowToast(line);
+        }
+    }
+
+    // Changes one of the player's needs (game/needs.nyx) by `amount`: a meal fills hunger, a shift uses up fun.
+    ChangeNeed~: (needId: string, amount: f32) -> void {
+        progress.needs = Needs:::Changed(progress.needs, needId, amount);
+    }
+
+    // Sleep ran out in the home hub: the player can't keep their eyes open, and wakes at home the next morning, or in the
+    // afternoon when they stayed up until morning.
+    FallAsleep~: () -> void {
+        EnterArea(progress.healAreaId != "" ? progress.healAreaId : pack.startAreaId, progress.healX, progress.healZ);
+        world := relationships.world;
+        SleepFor(world.PartOfDay() == 0 ? 1 : SonderTime:::PartsUntil(world.dayPart, 0, world.calendar));
+        ShowToast(`You can't keep your eyes open any longer. You wake at home on ${relationships.Now()}.`);
+    }
+
+    // Sleeps until the next morning: sleep is full again, and the other needs run down through the night.
+    SleepUntilMorning~: () -> void {
+        SleepFor(SonderTime:::PartsUntil(relationships.world.dayPart, 0, relationships.world.calendar));
+    }
+
+    SleepFor~: (parts: i32) -> void {
+        relationships.PassTime(progress, parts);
+        progress.needs = Needs:::Slept(progress.needs, parts);
+        RebuildScene();
+        BuildPeople();
+    }
+
     // `personId` asked the player out and the player said yes: a date, which takes a part of the day. The news says
     // when it makes them a couple.
     GoOut~: (personId: string) -> void {
@@ -1151,6 +1236,8 @@ public:
         relationships.GoOut(progress, personId, true);
         news := relationships.TakeNews();
         name := relationships.world.people[personId].displayName;
+        ChangeNeed(Needs:::SOCIAL, Needs:::SOCIAL_PER_OUTING);
+        ChangeNeed(Needs:::FUN, Needs:::FUN_PER_OUTING);
         PassTime(1, news != "" ? `You went out with ${name}. ${news}` : `You went out with ${name}.`);
     }
 
@@ -1203,9 +1290,7 @@ public:
         progress.healX = walker.tileX;
         progress.healZ = walker.tileZ;
         textsBefore := FriendTextsArrived();
-        relationships.SleepUntilMorning(progress);
-        RebuildScene();
-        BuildPeople();
+        SleepUntilMorning();
         ShowToast(`You sleep at home until ${relationships.Now()}. Your ${pack.healthName} is whole again.${TextNews(textsBefore)}`);
     }
 
@@ -1383,6 +1468,7 @@ public:
         shownSeconds := Math:::min(frameSeconds, LONGEST_SHOWN_FRAME_SECONDS);
         TickLocation(exploring, shownSeconds);
         ui.SetClock(exploring || ui.screen == Screen:::Phone ? ClockLine() : "");
+        ui.SetNeeds(exploring && InHomeHub() ? Needs:::HudViews(progress.needs, progress.HasFlag(Needs:::MOVED_FLAG)) : []);
         TickTips(exploring, shownSeconds);
         relationships.LiveAway(progress, SONDER_MILLISECONDS_PER_FRAME);
         ui.SetGamepad(lantern:::input:::UsingGamepad());
