@@ -6145,3 +6145,24 @@ starts by walking up to someone you can see:
 
 **Why:** region 1 needs a way into conversations now that nothing jumps out of the grass, and the Field Lane's people
 are the first the player meets after Maplebrook. Not reviewed by Dean.
+
+## D-514: A talk with someone on the map moves how they feel (provisional)
+
+Story C7 of the conversation design (D-486), region 1 only. A conversation with someone the player walked up to is now a
+Sonder event between them, on top of the small talk that starting it already counts:
+
+- A finished talk tells the game how much was understood: `BattleOutcome.understanding`, right answers over questions
+  asked (0 to 1), from both the `conversation` and the `topic-talk` rule sets; -1 for anything that isn't a talk.
+- A talk kept to the end is a Conversation with that person, its intensity from a wrong reply's 0.35 to a right reply's
+  1.0 by how much was understood (`Relationships.Conversed`).
+- A talk that falls apart (Fassung ran out) is an awkward moment: a Conflict at 0.3. Sonder already makes an impatient
+  person (a high stress response) take it harder, so nothing extra is needed for that. The person can be talked to again.
+- The person is found from the challenge: the map character holding it, as their scheduled person or as the map's own
+  Sonder person. A taught or test talk with nobody on the map holding it moves nobody.
+- The talk's last page says how it went ("You understood each other. Lena feels closer.", "That was awkward. Lena seems a
+  little cooler towards you."), or the relationship news when the talk changed what the two are.
+
+Patience for repair and tiers deciding situations, the rest of C7, are left for later slices.
+
+**Why:** Sonder and the word collection replace the RPG elements (D-486), so a talk has to count with the person it was
+with. Not reviewed by Dean.
