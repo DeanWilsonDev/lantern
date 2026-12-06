@@ -34,6 +34,8 @@ TalkTemper :: import TalkTemper;
 //   "phrase:<id>" or "grammar:<id>". A collected phrase is taught at once; a lexicon word still once it is mastered by
 //   landings. A word due for review doesn't count as mastered until it is landed again, which passes its review. A due
 //   card missed drops one step and waits to be relearnt; a right use the same day relearns it for tomorrow.
+//   `lastPlayedDay` is the real day the game was last saved, and `daysAway` (not saved) how many real days had passed
+//   since then when it was loaded: three or more is a break, and the warm-up takes the cards most at risk first.
 // - `memoryStamps` counts the days every due word was passed in the vault (`lastStampDay` the last one), `vaultVisits`
 //   how often the vault was entered, and `practiceFloorsPaid` how many practice floors paid on `practiceDay`.
 //   `keepsakes` is the vault's own currency, earned from its memories and spent at its shop.
@@ -58,6 +60,9 @@ TalkTemper :: import TalkTemper;
 Progress :: class {
 public:
     static MASTERY_SETTING :: "masteryLandings";
+    static RECYCLING_SETTING :: "newCardsBeforeRecycling";
+    static NEW_CARDS_BEFORE_RECYCLING :: 25;
+    static BREAK_DAYS :: 3;
     packId~ string = "";
     instances~ Array<OwnedInstance> = [];
     party~ Array<i32> = [];
@@ -71,6 +76,8 @@ public:
     phraseSources~ Dictionary<string, string> = {};
     wordLandings~ Dictionary<string, f32> = {};
     memoryCards~ Dictionary<string, MemoryCard> = {};
+    lastPlayedDay~ i32 = -1;
+    daysAway~ i32 = 0;
     memoryStamps~ i32 = 0;
     lastStampDay~ i32 = -1;
     vaultVisits~ i32 = 0;
@@ -541,6 +548,87 @@ public:
     SortedByDueDay :: (cardIds: Array<string>) -> Array<string> {
         cards := memoryCards;
         return cardIds.sort((first: string, second: string) -> cards[first].dueDay < cards[second].dueDay || (cards[first].dueDay == cards[second].dueDay && first < second));
+    }
+
+    // A card was used, right or wrong, anywhere: the Review app, a talk, a reply, the desk. A card due for real takes
+    // its review for the day; a card still learning and come round in game takes an in-game step; anything else is only
+    // practice. True when it counted as a review or an in-game step.
+    UseCard~: (cardId: string, right: bool, partsPerDay: i32) -> bool {
+        guard card := Card(cardId) return false;
+        day := RealDay();
+        if MemoryLadder:::IsDue(card, day) {
+            memoryCards[cardId] = right ? MemoryLadder:::Passed(card, day) : MemoryLadder:::Missed(card, day);
+            return true;
+        }
+        guard MemoryLadder:::IsInGameDue(card, day, dayPart) return false;
+        memoryCards[cardId] = right ? MemoryLadder:::InGamePassed(card, dayPart, partsPerDay) : MemoryLadder:::InGameMissed(card, dayPart);
+        return true;
+    }
+
+    // Cards still learning that have come round again in this sitting, the longest waiting first: what the world, the
+    // reply bar and the class warm-up bring back before their first real-day review.
+    InGameDueCards :: () -> Array<string> {
+        day := RealDay();
+        due~ Array<string> = [];
+        for cardId in memoryCards.keys() {
+            if MemoryLadder:::IsInGameDue(memoryCards[cardId], day, dayPart) {
+                due.add(cardId);
+            }
+        }
+        cards := memoryCards;
+        return due.sort((first: string, second: string) -> cards[first].inGameDuePart < cards[second].inGameDuePart || (cards[first].inGameDuePart == cards[second].inGameDuePart && first < second));
+    }
+
+    // Cards due for real, the most at risk first (MemoryLadder:::Risk), then oldest due, then by id.
+    AtRiskFirst :: (cardIds: Array<string>) -> Array<string> {
+        day := RealDay();
+        cards := memoryCards;
+        return cardIds.sort((first: string, second: string) -> bool {
+            firstRisk := MemoryLadder:::Risk(cards[first], day);
+            secondRisk := MemoryLadder:::Risk(cards[second], day);
+            guard firstRisk == secondRisk return firstRisk > secondRisk;
+            guard cards[first].dueDay == cards[second].dueDay return cards[first].dueDay < cards[second].dueDay;
+            return first < second;
+        });
+    }
+
+    // What a warm-up asks first, up to `count`: the due cards most at risk, then those come round in game. Nothing has
+    // to be cleared; it is only the order the game brings German back in.
+    WarmUpCards :: (count: i32) -> Array<string> {
+        picked~ Array<string> = [];
+        for cardId in AtRiskFirst(DueCards()) {
+            guard picked.length() < count break;
+            picked.add(cardId);
+        }
+        for cardId in InGameDueCards() {
+            guard picked.length() < count break;
+            picked.add(cardId);
+        }
+        return picked;
+    }
+
+    // Whether the player has come back after a break of BREAK_DAYS real days or more.
+    IsBackFromBreak :: () -> bool {
+        return daysAway >= BREAK_DAYS;
+    }
+
+    // How many cards were taught today, real day.
+    NewCardsToday :: () -> i32 {
+        day := RealDay();
+        taught~ i32 = 0;
+        for cardId in memoryCards.keys() {
+            if memoryCards[cardId].taughtDay == day {
+                taught++;
+            }
+        }
+        return taught;
+    }
+
+    // Whether today has taught so much (the newCardsBeforeRecycling setting, 25) that the world should lean harder on
+    // the day's German. Nothing is ever refused for it: classes still teach (D-550).
+    RecyclesHard :: () -> bool {
+        limit := settings.containsKey(RECYCLING_SETTING) ? Calendar:::WholeNumber(settings[RECYCLING_SETTING]) : NEW_CARDS_BEFORE_RECYCLING;
+        return NewCardsToday() >= Math:::max(1, limit);
     }
 
     // Puts a card on the schedule as due today after `step` reviews passed, for tests and the debug settings. `lapsed`
