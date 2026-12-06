@@ -2405,6 +2405,8 @@ reviewed by Dean.
 
 ## D-304: The German pack is "Der Weg nach Steinburg", written by a script
 
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 The German pack is a first-gym adventure on the scale of a classic monster game's first gym, but denser: six areas
 (Ahornbach, the Feldweg, Lindenstadt, the Wiesenpfad, the Dunkelwald, Steinburg) and twelve interiors, 18 monsters
 (three per topic: Essen, Tiere, Natur, Stadt, Zuhause, Menschen), 161 German words as moves, 13 trainers, a school with
@@ -2456,6 +2458,8 @@ haben or sein, separable verbs, case after prepositions and clothes or body. Pro
 
 ## D-310: The German pack is "Der Weg nach Uhrenberg": three regions and three gyms
 
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 The pack grows past Steinburg: a guard holds the road north until Frau Steiner is beaten and his quiz is passed. Region 2
 is the Bergpass, Quellbad (baths with three minigames), the Uferweg and Nadelstadt (a school with the accusative, Perfekt
 and possessive lessons, a café, a clothes shop and Herr Faden's gym, 45 words and three lessons). Region 3, behind
@@ -2467,6 +2471,8 @@ Provisional (2026-12-02): not reviewed by Dean.
 
 ## D-311: Collector figures face the engine's forward, walking doesn't stop at each tile, and nets catch
 
+> **Superseded (audit 2026-12-06, D-573):** There are no nets, no catching and no random encounters; you talk to the people you can see (D-502). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 Three playtest fixes. Figures were built facing +z, but `Vec3.Yaw` turns -z (the engine's forward) towards a direction,
 so everyone faced backwards, which showed in battle as the opponent's back and the player's monster's face; figures are
 now built facing -z. A step that arrives while a direction is held starts the next one on the same fixed update,
@@ -2476,6 +2482,8 @@ carrying the leftover time, so walking no longer stutters at every tile. A catch
 Provisional (2026-12-02): not reviewed by Dean.
 
 ## D-312: More battles are placed by the generator, and every word has sentences for the opponent
+
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 The German pack's generator now adds, after the hand-placed world: two trainers in every outdoor area's tall grass
 (except Ahornbach, where the player has no team yet), with teams from that area's own wild table a level or more above it
@@ -2487,6 +2495,8 @@ one sentence a word to 1,223 in all. `COLLECTOR_TEAM` ("brotling:32") starts a g
 screenshots. Provisional (2026-12-02): not reviewed by Dean.
 
 ## D-313: A fourth region past Uhrenberg teaches the past, two-way prepositions and feelings
+
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 The German pack grows a fourth region behind a gate east of Uhrenberg (Wächterin Ilka, who wants Frau Glocke's badge and
 a five-question quiz): the Fernweg, the Herzsee, the Wolkenhang and the harbour town Möwenhafen, whose gym (Kapitänin
@@ -2558,6 +2568,8 @@ share, practice experience, the master bonus) are first guesses, not reviewed by
 
 ## D-318: A challenge can award a badge
 
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 **Decision:** a Challenge has an optional `badge` (its display name). The first win of such a challenge adds a line to
 the battle's messages and a toast, the world HUD counts badges once the pack has any, and the team screen's subtitle says
 how many of the pack's badges are won. A badge is won when `won:<challenge>` is set, so old saves keep theirs. The toast
@@ -2580,6 +2592,8 @@ many would be 40 MB of Calamus. Measured with 20,000 lexicon words: startup abou
 script loading to the first frame), the bake 0.4 s longer.
 
 ## D-320: Region 5 speaks only German, and its monsters learn from the lexicon
+
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 Past the Möwenhafen gate (Wächter Konrad, who needs Kapitänin Welle's badge) the German pack's fifth region,
 Gelehrtenpfad, Ratswiese and the town Weisenburg, has no English in what people say. Its lessons (der Genitiv, das
@@ -2626,6 +2640,8 @@ keeps a family likeness and its evolutions gain a feature or a bigger plan.
 
 ## D-323: A steep ramp, and each region's gate examines its grammar
 
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 **Decision:** in the German pack every wild monster and every opponent gets extra levels by region (none in region 1,
 then 2, 4, 7 and 10), on top of the hand-written levels, and trainer rewards follow. A region's gate now wants, besides
 the gym badge, the region's sentence-building games (including its cave's) and more words used right in battle (25,
@@ -2640,6 +2656,8 @@ harder sentences as they learn more structures, and players who don't understand
 and learn them before continuing.
 
 ## D-324: Every outdoor area gets three more trainers and its own Satzbau
+
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 **Decision:** `collector/tools/german_density.py` adds three trainers to every outdoor area with wild monsters, after
 the hand-placed and route trainers. Their teams grow with the region (two monsters in region 1, up to five in region
@@ -2733,6 +2751,8 @@ seen, learning and learnt, based on their level on your monsters".
 
 ## D-329: Twelve regions, one per half CEFR level; German-only speech grows from region 5
 
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 **Decision:** the German pack is planned as twelve regions, each half a CEFR level (region 1 A1.1 up to region 12
 C2.2). Region 5 (B1.1) is no longer entirely German.
 
@@ -2752,6 +2772,8 @@ couple npc's speaking entirely in simple german", "random NPC's spread throughou
 and "after region 5, the npc's should gradually talk more in german and get more difficult to understand".
 
 ## D-330: Region 6 (B1.2) is a winter region whose monsters learn level 3 and 4 lexicon words
+
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 **Decision:** the German pack's region 6 lies east of Weisenburg, behind Wächterin Frieda's gate (Feder-Abzeichen, a
 gap quiz, then a Satzbau exam of region 5's grammar with its three area Satzbau games and 180 words used right).
@@ -2773,6 +2795,8 @@ after region 5, and earlier asked to stop adding words, so later regions reuse t
 
 ## D-331: Region 7 (B2.1) teaches in German only, and its monsters learn level 4 and 5 lexicon words
 
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 **Decision:** the German pack's region 7 lies north of Hammerstadt, behind Wächter Gerold's gate (Hammer-Abzeichen, a
 gap quiz, then a Satzbau exam of region 6's grammar with its three area Satzbau games and 220 words used right).
 
@@ -2792,6 +2816,8 @@ difficult to understand" after region 5.
 
 ## D-332: Region 8 (B2.2) is the North Sea coast, where about seven in ten people speak only German
 
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 **Decision:** the German pack's region 8 lies north of Kelterburg, behind Wächterin Helga's gate (Trauben-Abzeichen, a
 gap quiz, then a Satzbau exam of region 7's grammar with its three area Satzbau games and 260 words used right).
 
@@ -2808,6 +2834,8 @@ gap quiz, then a Satzbau exam of region 7's grammar with its three area Satzbau 
 difficult to understand" after region 5.
 
 ## D-333: Region 9 (C1.1) is inland along the railway, and nearly everyone there speaks only German
+
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 **Decision:** the German pack's region 9 lies west of Leuchtenburg, behind Wächter Bertram's gate (Leuchtturm-Abzeichen,
 a gap quiz, then a Satzbau exam of region 8's grammar with its three area Satzbau games and 300 words used right).
@@ -2829,6 +2857,8 @@ difficult to understand" after region 5. The reviewer asked for the hosts' Engli
 
 ## D-334: Region 10 (C1.2) is the spa country, and everyone there speaks only German
 
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 **Decision:** the German pack's region 10 lies west of Gastheim, behind Wächterin Brunhilde's gate (Löffel-Abzeichen, a
 gap quiz, then a Satzbau exam of region 9's grammar with its three area Satzbau games and 340 words used right).
 
@@ -2846,6 +2876,8 @@ gap quiz, then a Satzbau exam of region 9's grammar with its three area Satzbau 
 difficult to understand" after region 5; from C1.2 on, nobody translates.
 
 ## D-335: Region 11 (C2.1) is the lake country and the court town, and everyone there speaks only German
+
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 **Decision:** the German pack's region 11 lies west of Heilbrunn, behind Wächter Leberecht's gate on Heilbrunn's west
 road (Quellen-Abzeichen, a gap quiz, then a Satzbau exam of region 10's grammar with its three area Satzbau games and
@@ -2867,6 +2899,8 @@ road (Quellen-Abzeichen, a gap quiz, then a Satzbau exam of region 10's grammar 
 
 ## D-336: Region 12 (C2.2), the last, is the old road and the capital
 
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 **Decision:** region 12 lies west of Rechtsburg, behind Wächterin Irmentraud's gate on Rechtsburg's west road
 (Waage-Abzeichen, a gap quiz, then a Satzbau exam of region 11's grammar with its three area Satzbau games and 420 words
 used right).
@@ -2887,6 +2921,8 @@ used right).
 
 ## D-337: Gym leaders' teams go up with their region too
 
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 **Decision:** `REGION_BUMP` now also raises the team of each gym leader, found through the gym's gate. The leaders'
 hand-set rewards stay. Before, only opponents who stand on a map were raised, so from region 2 on each leader was
 weaker than the trainers in their own gym (Kurärztin Salvia's team was level 84 to 86 behind trainers of level 110).
@@ -2895,6 +2931,8 @@ weaker than the trainers in their own gym (Kurärztin Salvia's team was level 84
 hangs off a gate, not a character.
 
 ## D-338: Sternheim is the hub city, reached early, with roads into six regions
+
+> **Superseded (audit 2026-12-06, D-573):** Sternheim is Deutschland's hub, reached by train after the move (D-547). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 **Decision:** Sternheim, the capital and the last gym's town, is rebuilt as a big city of four quarters (Mitte with the
 gym, the town hall, the theatre and the school; the Marktviertel; the Bahnhofsviertel; the Hafenviertel) and is the
@@ -2932,6 +2970,8 @@ talk to. Maybe give them a booth" and "now that we have some vertically, it woul
 represented in the main city too". `german_city.py` adds its road levels and quarter profiles to the terrain pass's
 tables itself.
 ## D-339: Field words open the world, and region 8 is the water region
+
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 **Decision:** The collector gets a content type for things the player can do out in the world, `FieldSkill`
 (`contract/field-skill.nyx`, `skills/` in a pack), and every legend entry a `needs` field naming one. A skill is
@@ -3138,6 +3178,8 @@ at the collector's camera distance.
 
 ## D-350: The team screen lists every word a monster learns
 
+> **Parked (audit 2026-12-06, D-573):** There is no team (D-527). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 Dean (2026-12-03) asked for a list on the monster's summary page of every word it can learn and at what level, with
 locked words hidden as ???, so the player can see how far away the next word is and when a monster won't learn any
 more.
@@ -3244,6 +3286,8 @@ gives the answer away: the player reads the English instead of working out the G
 
 ## D-357: Level cap 100, and a monster's words hold its level back
 
+> **Parked (audit 2026-12-06, D-573):** There is no team (D-527). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 Dean (2026-12-03) approved the plan from the learnset-list analysis (D-350, D-351): one level cap for every monster, with
 mastery holding levels back, rather than a cap per monster. Player monsters stopped at Lv 50 while the German pack went
 to Lv 157, so a quarter of the learnset words were never learned and almost half the evolution lines couldn't evolve.
@@ -3313,6 +3357,8 @@ closed; play time would let a word stay "fresh" for months between sessions.
 
 ## D-361: Words hold evolution, not levels
 
+> **Parked (audit 2026-12-06, D-573):** There is no team (D-527). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 Dean (2026-12-03, after playing D-357): a monster held at Lv 4 until it mastered 3 words couldn't keep up with the
 first area's Lv 7s. He chose, on a card, to move the gate: a monster now levels freely up to its evolve level whatever
 its words, and waits there, neither growing nor evolving, until every learnset word it has is mastered
@@ -3370,6 +3416,8 @@ The fixes to the overflows the D-365 audit found (`games/collector/docs/ui-audit
   detail pane keeps its room in a narrow window.
 
 ## D-362: Towns are safe havens
+
+> **Parked (audit 2026-12-06, D-573):** The monster adventure's regions, gyms, badges, trainers and field words are not part of the current game; regions 2 to 12 wait (D-496, D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 Dean (2026-12-03, playtest): trainer battles in towns kept him from resting his monsters. Towns and cities are safe
 havens; the battles belong on the routes and in the caves.
@@ -3816,6 +3864,8 @@ the five-tile alert distance, the half-volume duck for the guide, and which weat
 
 ## D-386: A monster's actions are a menu on it, and the team page is short
 
+> **Parked (audit 2026-12-06, D-573):** There is no team (D-527). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 Dean (2026-12-04): "finish everything that was started", the team page slice of the collector UX plan. Card
 `menus-instead-of-shortcuts/.../team-page-action-menu-and-summary`.
 
@@ -3891,6 +3941,8 @@ LZ77 matches over a 32 KiB window (`engine/src/renderer/Deflate.nox`). A sketch 
 **Why:** baked pictures and stand-ins are committed. Not reviewed by Dean.
 
 ## D-391: Stand-in monster sketches are the monsters' own figures, drawn in the inked look
+
+> **Parked (audit 2026-12-06, D-573):** There is no team (D-527). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 Card `bake-a-field-sketch-for-every-monster`. Dean draws the final sketches himself; until then each monster's sketch is
 its in-game figure (`Figures:::Monster`, from its `look`) rendered by the sketch studio (`COLLECTOR_SHOWCASE=sketches`,
@@ -3991,6 +4043,8 @@ short, and input never waits for them.
 reviewed by Dean: the lengths.
 
 ## D-397: The battle and the table say each thing once
+
+> **Parked (audit 2026-12-06, D-573):** There are no battles; talks happen in the world (D-486, D-519). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 Dean (2026-12-04): "finish everything that was started", the battle and dialog tidy of the collector UX plan. Card
 `menus-instead-of-shortcuts/.../battle-and-dialog-tidy`.
@@ -4099,6 +4153,8 @@ the 60 s idle limit, and the field guide (team, words, map) counting as play.
 
 ## D-403: The pack's onboarding is a schedule of introductions
 
+> **Superseded (audit 2026-12-06, D-573):** The home town teaches through English talks and the bedroom desk (D-520, D-541, D-543). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 Dean (2026-12-04): region 1 dumped everything on the player at once. Spread the mechanics and explanations over the
 first regions, assume zero German, and make region 1 very hand-holding; more minigames will come later, so gating has to
 be data. Plan: `games/collector/docs/onboarding-design.md`. Epic `collector-onboarding-teach-before-you-test`.
@@ -4127,6 +4183,8 @@ Until "sentence-meaning" opens, the opponent's word is a plain meaning question.
 Dean: level 2 as the point the tip fades.
 
 ## D-405: Minigames have shapes, and region 1 plays only the simplest
+
+> **Superseded (audit 2026-12-06, D-573):** The home town teaches through English talks and the bedroom desk (D-520, D-541, D-543). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 Dean (2026-12-04): keep every idea simple at the start, repurpose the minigames that don't fit, have A1.1 done by
 Dunkelwald, and let harder grammar bring new shapes of minigame in later regions. He clarified that the field-skill
@@ -4230,9 +4288,11 @@ layout sends A as Enter and B as Escape, so there A still confirms and B opens t
 would, this should be cancel in menus and run in the world".
 ## D-412: The memory vault builds each floor from the due words
 
+> **Parked (audit 2026-12-06, D-573):** The vault dungeon waits for an endgame; daily review is the Review app and the class warm-up (D-530, D-550). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 Dean (2026-12-04): a dungeon in the hub city that only spawns monsters for the words due for review, different every
 time, 24 due words a floor with stairs down to fresh floors ("this place is intentionally a grind"), a missed word
-drops a step, open from reaching Sternheim. Design in `games/lexifera/docs/endgame-design.md`, Part 2; cards under
+drops a step, open from reaching Sternheim. Design in `games/lexifera/docs/archive/endgame-design.md`, Part 2; cards under
 `collector-endgame`.
 
 - **Generated content.** `game/memory-vault.nyx` builds each floor's area, tile map and challenges at run time and puts
@@ -4265,6 +4325,8 @@ past the vault's edge being black.
 
 ## D-413: A practice floor in the vault takes the words of jobs under way first
 
+> **Parked (audit 2026-12-06, D-573):** The vault dungeon waits for an endgame; daily review is the Review app and the class warm-up (D-530, D-550). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 Dean (2026-12-05): a job's words must be reviewable in the vault too, not only at the job's practice. Card
 `collector-endgame.../job-words-come-back-in-the-vault-like-any-collected-word`.
 
@@ -4277,6 +4339,8 @@ Dean (2026-12-05): a job's words must be reviewable in the vault too, not only a
 whole floor when a job has 24 or more left.
 
 ## D-414: The player goes into the memory vault alone, with Fokus
+
+> **Parked (audit 2026-12-06, D-573):** The vault dungeon waits for an endgame; daily review is the Review app and the class warm-up (D-530, D-550). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 Dean (2026-12-05): the vault must not give experience, or a player could over-level the whole game; it should be its own
 zone with its own rules, without the player's monsters. Feature
@@ -4304,6 +4368,8 @@ Fokus 10, a parry every other turn, waking in the library rather than at the vau
 
 ## D-415: In the memory vault the player types the word, with an on-screen keyboard
 
+> **Parked (audit 2026-12-06, D-573):** The vault dungeon waits for an endgame; daily review is the Review app and the class warm-up (D-530, D-550). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 Dean (2026-12-05): typing a word teaches more than picking it, but controller players need a keyboard; a noun needs its
 article, and in a sentence that wants the accusative or dative, the article in that case. Story
 `type-the-word-to-attack-with-an-on-screen-keyboard-for-controllers`.
@@ -4328,6 +4394,8 @@ a lapse. Not reviewed by Dean: the near-miss rules, and that meaning parries sta
 
 ## D-416: The memory vault pays keepsakes, spent at its own shop
 
+> **Parked (audit 2026-12-06, D-573):** The vault dungeon waits for an endgame; daily review is the Review app and the class warm-up (D-530, D-550). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 Dean (2026-12-05): the vault earns its own currency, and a shop there sells unique clothing, word packs and some
 late-game monsters that start at level 1, fairly expensive. Story `the-vault-pays-its-own-currency-and-has-its-own-shop`.
 
@@ -4345,6 +4413,8 @@ late-game monsters that start at level 1, fairly expensive. Story `the-vault-pay
 currency's name, the prices, which monsters, and clothing waiting for the customisation epic.
 
 ## D-417: A memory regains its colour a strand at a time, and the old memory path goes
+
+> **Parked (audit 2026-12-06, D-573):** The vault dungeon waits for an endgame; daily review is the Review app and the class warm-up (D-530, D-550). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 Stories `memories-fade-in-strands-one-per-word` and the cleanup D-414 left open.
 
@@ -4612,6 +4682,8 @@ boards'. The late generator reads the middle file and drops any word it uses.
 
 ## D-432: Paulina's letters are jobs on the next badge town's board
 
+> **Superseded (audit 2026-12-06, D-573):** The pen-pal agency became the phone's social app, and the first friend texts (D-529, D-534). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 The pen pal from the quest plan is Paulina from Sternheim. After each badge a letter from her is posted on the board of
 the town the player reaches next, as a `Brief` job (order 100 plus its number, `opensWhen` the badge's
 `won:gym-<id>`), so it waits there like any other job. Its words are picked with the late boards' and never repeat a
@@ -4738,6 +4810,8 @@ a question word and its look-alikes are asked without a lesson first.
 
 ## D-436: Battles are fought in front of a backdrop that suits where they started
 
+> **Parked (audit 2026-12-06, D-573):** There are no battles; talks happen in the world (D-486, D-519). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 Dean (2026-12-05): more fight backgrounds, made to suit the environment the player was in when the battle started, all
 of them. Every arena battle had been on one round meadow ringed with trees, even in a cave, on the water, in a gym and
 in the memory vault. Epic `lexifera-battle-backdrops-that-match-where-the-fight-started`.
@@ -4812,7 +4886,9 @@ Not reviewed by Dean: the tab's name and place, and the stand-in drawing.
 
 ## D-439: A pen-pal agency picks who writes the letters
 
-The story doc (`games/lexifera/docs/story-and-world-design.md`) makes the pen pal why the player moves to Sternheim, and
+> **Superseded (audit 2026-12-06, D-573):** The pen-pal agency became the phone's social app, and the first friend texts (D-529, D-534). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
+The story doc (`games/lexifera/docs/archive/story-and-world-design.md`) makes the pen pal why the player moves to Sternheim, and
 Dean asked for a pen-pal agency at the start that offers a few people to write to. Feature
 `a-pen-pal-agency-and-the-pen-pals-letters`.
 
@@ -4833,6 +4909,8 @@ journey a person at the end of it. Not reviewed by Dean: the agency's name and w
 man", the three new people, and asking at the very start rather than after the first town.
 
 ## D-440: Letters follow the chosen pen pal and teach the same words
+
+> **Superseded (audit 2026-12-06, D-573):** The pen-pal agency became the phone's social app, and the first friend texts (D-529, D-534). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 - A Job names its pen pal (`penPal`). A notice board lists a letter only when it is from the player's pen pal; one
   already taken stays.
@@ -4855,6 +4933,8 @@ man", the three new people, and asking at the very start rather than after the f
 that is already about a person. Not reviewed by Dean: the three runs' German and stories.
 
 ## D-441: Letters greet the player by their sex
+
+> **Superseded (audit 2026-12-06, D-573):** The pen-pal agency became the phone's social app, and the first friend texts (D-529, D-534). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 A letter's reading can hold `{Liebe Freundin|Lieber Freund}`. The game shows the first form to a woman and the second to
 a man, and both ("Liebe Freundin, lieber Freund") to a save from before the agency, which is what Paulina's second letter
@@ -4890,7 +4970,9 @@ the teacher suggestions, and the German of the example sentences.
 
 ## D-445: The German pack plays one self, der Schatten
 
-Slice S1 of `games/lexifera/docs/technical-plan-schatten-and-sonder.md`. Story
+> **Parked (audit 2026-12-06, D-573):** The Schatten is hidden behind `selfShown` (D-526). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
+Slice S1 of `games/lexifera/docs/archive/technical-plan-schatten-and-sonder.md`. Story
 `s1-a-party-of-one-the-schatten-replaces-the-starter`.
 
 - **A pack can name a self** (`selfDefinitionId`) and how many travel with the player (`partySize`, default 6). The German
@@ -4921,6 +5003,8 @@ first words, the lab's lines, keeping the example pack a collector (plan questio
 
 ## D-446: A self picks up a word from each opponent it beats
 
+> **Parked (audit 2026-12-06, D-573):** The Schatten is hidden behind `selfShown` (D-526). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 Without catching, the 427 words that only monster learnsets taught (Apfel, laufen, Baum, most of the A1 core) had no way
 to reach the player. A self that beats an opponent now picks up the first word of the opponent's learnset, up to the
 opponent's level, that it doesn't know yet ("Schatten picked up a word from Hoppelhas: springen!"), with the move check's
@@ -4932,6 +5016,8 @@ Leerstellen is what grows the vocabulary, as catching different monsters did.
 Provisional, not reviewed by Dean: one word per opponent, and the first one in learnset order.
 
 ## D-447: A self's band grows with its level until topic ranks take over
+
+> **Parked (audit 2026-12-06, D-573):** The Schatten is hidden behind `selfShown` (D-526). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 A monster's lexicon band was one step per ten levels plus one per evolution stage. A self never evolves, so its band is
 one step per seven levels (`Growth:::SELF_BAND_LEVELS`), about as fast, and covers the collected words of every topic. A
@@ -5049,6 +5135,8 @@ idioms from the Trickster and proverbs from the Wise Old Man. Story
 game teaches the language itself. Not reviewed by Dean: which idioms and proverbs, their gaps and the German meanings.
 ## D-448: Three language schools, chosen by letter after the pen-pal agency
 
+> **Superseded (audit 2026-12-06, D-573):** The school is chosen in the moving chain and taught in Sternheim (D-524, D-544, D-548). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 A new game asks, after the pen-pal agency, which of three language schools in Sternheim the player applies to: the
 Volkshochschule Sternheim (evening classes, community-minded), the Akademie Grammatica (strict grammar) or the Sprachhaus
 am Markt (German only). Their letters are English, on the notice board's screen, and name each school's teacher, the
@@ -5070,6 +5158,8 @@ Sternheim café until it has a building (provisional).
 
 ## D-450: The rival meets the player on the Field Lane and returns after badges
 
+> **Superseded (audit 2026-12-06, D-573):** The school is chosen in the moving chain and taught in Sternheim (D-524, D-544, D-548). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 The rival of the player's school stands on the Field Lane, the first road out of Maplebrook, and speaks first when the
 player arrives there. A new `showFlag` on map characters shows them to that school's players only; they leave the road
 once the first badge is won. Later scenes play on the next arrival after badges 1, 3, 6, 9 and 12, anywhere. The latest
@@ -5088,7 +5178,7 @@ the Schatten's first slice had landed, as agreed with that thread, so the two di
 takes both from the school when a battle begins.
 ## D-455: The residence permit is three notice-board jobs, all in flags
 
-The story direction (`games/lexifera/docs/story-and-world-design.md`, "The paperwork") puts the residence permit around
+The story direction (`games/lexifera/docs/archive/story-and-world-design.md`, "The paperwork") puts the residence permit around
 the sixth milestone (B1). Feature `the-residence-permit-and-a-home-in-sternheim`. Every word of the lexicon was already
 in a job, so the paperwork brings fifteen new Behörden words (Ausländerbehörde, Aufenthaltstitel, Bürgeramt, Passfoto,
 Reisepass, Wartenummer, Sachbearbeiterin, Familienstand, Meldeadresse, stempeln, Bescheid, bewilligen,
@@ -5147,7 +5237,7 @@ reviewed by Dean: the room, the pictures standing in for each keepsake's look, a
 the Schatten lands.
 ## D-458: Every German definition stands in for a Leerstelle
 
-Slice S4's content pass in `games/lexifera/docs/technical-plan-schatten-and-sonder.md`. Story
+Slice S4's content pass in `games/lexifera/docs/archive/technical-plan-schatten-and-sonder.md`. Story
 `s4-content-leerstelle-names-and-descriptions-for-every-definition`. Dean settled on 2026-12-05 (item 5) that the
 existing monsters stay as placeholders for the Leerstellen, the "wild silences" where the player's German runs out, and
 that none is deleted.
@@ -5172,7 +5262,9 @@ that slice to code. Not reviewed by Dean: every name and description (all placeh
 lines to situations.
 ## D-460: The Schatten goes into the memory vault
 
-Slice E1 of `games/lexifera/docs/technical-plan-schatten-and-sonder.md` (Track C). Dean (2026-12-05): the vault stays as
+> **Parked (audit 2026-12-06, D-573):** The vault dungeon waits for an endgame; daily review is the Review app and the class warm-up (D-530, D-550). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
+Slice E1 of `games/lexifera/docs/archive/technical-plan-schatten-and-sonder.md` (Track C). Dean (2026-12-05): the vault stays as
 the flashcard engine, but stops assuming a party of monsters now that the player is one Schatten. Story
 `e1-the-vault-without-monsters`.
 
@@ -5192,6 +5284,8 @@ showing the Schatten makes it the player's own descent. Provisional, not reviewe
 Fassung, and memories at the Schatten's level.
 
 ## D-461: The German memory vault rewards without monsters
+
+> **Parked (audit 2026-12-06, D-573):** The vault dungeon waits for an endgame; daily review is the Review app and the class warm-up (D-530, D-550). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 Same story. A pack with a self catches nothing and takes no monster along.
 
@@ -5215,6 +5309,8 @@ stamp rewards (card question q2), and that the shop has nothing in place of the 
 
 ## D-465: A self's band in each topic comes from the words of it mastered
 
+> **Parked (audit 2026-12-06, D-573):** The Schatten is hidden behind `selfShown` (D-526). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 A self no longer has one band from its level (D-447). Its band in a topic is 1, and one step more at 20, 60, 140 and 260
 mastered words of that topic (`Growth:::SELF_BAND_STEPS`), up to band 5. Every collected word of any topic within that
 topic's band is the self's to use (`Progress.ShareLexicon`, `UsableWordsOfAnyTopic`), and a word scroll collects each
@@ -5229,6 +5325,8 @@ never open their band 2. Provisional, not reviewed by Dean: the step sizes.
 
 ## D-466: A self fights with four words, and one more per milestone, from an ability list
 
+> **Parked (audit 2026-12-06, D-573):** The Schatten is hidden behind `selfShown` (D-526). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 A self has four word slots and one more for each milestone passed, up to 16 (`Growth:::SlotsOf`, kept as its
 `wordSlots` number). Until the Shadow milestones exist, a milestone is a badge won. When it gains slots they fill with
 its words; after that the player chooses them on the team page as before. In battle, Fight shows a self's words as an
@@ -5238,6 +5336,8 @@ word's detail (`battle-ability-panel.chaos`). The number keys still pick the fir
 **Why:** Dean (2026-12-05): word slots past four, shown in a Persona-like list, four plus one a milestone up to sixteen.
 
 ## D-467: A self's stats are Fassung, Ausdruck, Verständnis and Tempo
+
+> **Parked (audit 2026-12-06, D-573):** The Schatten is hidden behind `selfShown` (D-526). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 A self's summary names its stats Ausdruck (attack), Verständnis and Tempo (speed); health is Fassung (D-445).
 Verständnis is new: a definition's `understanding` attribute, growing an eighth a level like attack, and a word aimed at
@@ -5253,7 +5353,9 @@ not reviewed by Dean: the Verständnis formula and the Schatten's base 6.
 
 ## D-442: The road from the English land: English names that fade into German
 
-The story direction (`games/lexifera/docs/story-and-world-design.md`) has the player grow up in an English-speaking land
+> **Superseded (audit 2026-12-06, D-573):** Region 1 is the English home town and regions 2 and 3 are parked (D-520, D-535). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
+The story direction (`games/lexifera/docs/archive/story-and-world-design.md`) has the player grow up in an English-speaking land
 and travel north into the German land. Feature `the-road-from-the-english-land`.
 
 - **Places in the English land have English names that translate the German ones.** In English text a place has its
@@ -5356,6 +5458,8 @@ language being learned can only get as close as the weaker speaker allows, and y
 them, a moment. Not reviewed by Dean: sessions per step, the intensity for a real conversation, and which tier counts.
 ## D-468: A self's form comes from how the player played
 
+> **Parked (audit 2026-12-06, D-573):** The Schatten is hidden behind `selfShown` (D-526). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 A self has no evolution line. Its form (`game/self-form.nyx`) is worked out from play whenever the collection or the
 milestones change:
 
@@ -5381,7 +5485,9 @@ parts each topic adds (a placeholder until his art), the accent stages and the t
 test compare forms without playing that far.
 ## D-473: Archetypes in the memory vault's depths teach idioms and proverbs
 
-Slice E4 of `games/lexifera/docs/technical-plan-schatten-and-sonder.md` (Track C). Dean (2026-12-05): idioms and proverbs
+> **Parked (audit 2026-12-06, D-573):** The vault dungeon waits for an endgame; daily review is the Review app and the class warm-up (D-530, D-550). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
+Slice E4 of `games/lexifera/docs/archive/technical-plan-schatten-and-sonder.md` (Track C). Dean (2026-12-05): idioms and proverbs
 come from archetypes in the vault's depths, fought as a self, which teach them on their defeat. Story
 `e4-archetypes-in-the-vault-s-depths`.
 
@@ -5446,7 +5552,9 @@ clock moves in the game yet (P3's integration), so feelings don't fade between v
 
 ## D-469: Wild opponents of a self are Leerstellen, overcome by beating them, and the German pack has no nets
 
-2026-12-05, slice S4 of the Schatten (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`).
+> **Superseded (audit 2026-12-06, D-573):** There are no nets, no catching and no random encounters; you talk to the people you can see (D-502). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
+2026-12-05, slice S4 of the Schatten (`games/lexifera/docs/archive/technical-plan-schatten-and-sonder.md`).
 
 - **No catching:** a self can't catch. A catch item used in a self battle is refused ("A Leerstelle can't be caught.
   Beat it and it is overcome.") and isn't spent. A wild battle a self wins hands back each opponent as overcome
@@ -5472,7 +5580,9 @@ names show in the compendium first.
 
 ## D-474: Every trainer of the German pack fights as one Schatten
 
-2026-12-05, slice S5 of the Schatten (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`).
+> **Parked (audit 2026-12-06, D-573):** The Schatten is hidden behind `selfShown` (D-526). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
+2026-12-05, slice S5 of the Schatten (`games/lexifera/docs/archive/technical-plan-schatten-and-sonder.md`).
 
 - **Contract:** a challenge opponent may be a self definition with `words`, the actions it speaks in place of its
   learnset. It fights under the trainer's name ("Lisa's Schatten"), the player's self picks up a word from those
@@ -5530,7 +5640,9 @@ sleep move time, and the busy line. All the writing is placeholder.
 
 ## D-476: A self pack's party is the Schatten alone: no inn storage, no lead, no swapping
 
-2026-12-05, slice S6 of the Schatten (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`).
+> **Parked (audit 2026-12-06, D-573):** There is no team (D-527). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
+2026-12-05, slice S6 of the Schatten (`games/lexifera/docs/archive/technical-plan-schatten-and-sonder.md`).
 
 - **The party paths stay, guarded by the pack's `partySize`.** The team screen opened as an inn's storage lists only the
   party when `partySize` is 1, and its action menu has no Make lead or Bring along. A battle already offers no switch
@@ -5546,7 +5658,9 @@ removed, while the example pack keeps its monster party. Not reviewed by Dean: k
 
 ## D-477: The Schatten's personality grows from play, and shared English is a temptation it notices
 
-2026-12-05, slice S7 of the Schatten (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`).
+> **Parked (audit 2026-12-06, D-573):** The Schatten is hidden behind `selfShown` (D-526). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
+2026-12-05, slice S7 of the Schatten (`games/lexifera/docs/archive/technical-plan-schatten-and-sonder.md`).
 
 - **A digest of play.** The progress keeps a digest (`game/self-personality.nyx`), saved with Sonder (`sonder.digest`,
   `sonder.digestDay`) without a new save version, since a save without it reads an empty one. It counts finished
@@ -5574,6 +5688,8 @@ actually does in German, and the easy way out of English is there to be chosen o
 dimensions picked and how they are read, the daily fade, the B1.1 bar for offering English, the English reply's weight,
 and the temperament words. All the writing is placeholder.
 ## D-478: One ally who helps in fights, by the kind of the relationship
+
+> **Superseded (audit 2026-12-06, D-573):** There are no fights (D-486). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 Slice P5 of the Schatten and Sonder plan, on P2 (D-472) and the schools (D-448..D-451). Story
 `p5-one-ally-slot-in-battle`. Two questions answered provisionally with the recommendation: help is offered after a talk
@@ -5605,7 +5721,7 @@ than chosen from the People page, and the lines. All the writing is placeholder.
 
 ## D-479: People teach their specialist fields once the two are close enough
 
-2026-12-05, slice E2 of the endgame (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`, Track C). D-478 is
+2026-12-05, slice E2 of the endgame (`games/lexifera/docs/archive/technical-plan-schatten-and-sonder.md`, Track C). D-478 is
 held by the allies slice (P5).
 
 - **`Person.teaches`** (`contract/field-teaching.nyx`) names a field lexicon whose `teacher` is `person`, the
@@ -5663,7 +5779,7 @@ and the lines. All the writing is placeholder.
 
 ## D-481: Close friends and partners teach the words that come from closeness
 
-2026-12-05, slice E3 of the endgame (`games/lexifera/docs/technical-plan-schatten-and-sonder.md`, Track C), after E2
+2026-12-05, slice E3 of the endgame (`games/lexifera/docs/archive/technical-plan-schatten-and-sonder.md`, Track C), after E2
 (D-479) and P6 (D-480). Story `e3-words-that-come-from-closeness`; its questions q1 to q6 are answered provisionally with
 the recommendations.
 
@@ -5771,6 +5887,8 @@ while the player is away, which a later slice works toward with a per-frame time
 the two-strangers cap, and the headline. All the writing is placeholder.
 ## D-485: Twelve parts of the Shadow replace the gyms, set off by the old gym leaders
 
+> **Parked (audit 2026-12-06, D-573):** The Schatten is hidden (D-526) and badges are gone; milestones will come from the school (Dean, 2026-12-06). See `games/lexifera/docs/design-audit-2026-12-06.md`.
+
 2026-12-05, feature `shadow-milestones-replace-gyms-and-badges` (story M1). The story doc's open question 1, answered
 provisionally with placeholder writing (Dean asked for building to go on with placeholders; all of it is his to rewrite).
 
@@ -5799,6 +5917,8 @@ leader and faced alone; reusing the word battle builds it now without a new rule
 parts and their order, who sets off which, that the confrontation is the word battle, that the buildings stay.
 
 ## D-483: A milestone is faced alone, and the certificate comes by post once the player moves on
+
+> **Parked (audit 2026-12-06, D-573):** The Schatten is hidden (D-526) and badges are gone; milestones will come from the school (Dean, 2026-12-06). See `games/lexifera/docs/design-audit-2026-12-06.md`.
 
 2026-12-05, story M2.
 
@@ -7174,6 +7294,14 @@ phrases the player already has (Guten Tag, Ich heiße, Ich komme aus, Ich wohne 
 (weekday mornings and afternoons). Once won, her desk is the Bürgeramt's job board again; until then the fridge's plan
 lists it. Nothing is locked behind it yet.
 
+The Stammtisch and the Wochenmarkt (DL7e): some of Sternheim's people come only at set times, kept as a table in
+game/city-week.nyx (`AllPresence`, the same weekday letters as the opening hours) and added to who is away while the
+player lives in the city. The Wochenmarkt's stalls stand on the square on Saturday mornings, and its shops sell at 75
+percent (a shop effect's new `pricePercent`). The Stammtisch meets at a reserved table in the Café am Markt on
+Wednesday evenings: the first evening is a talk with Uschi, who speaks simply (speaker "learner", three repairs), and
+after that sitting with them is a `spend` that costs an evening and 4 coins and fills social and fun. Tomasz, a learner
+from Kraków, sits with her. The sign on the table and the fridge's plan say when.
+
 **Why:** the slice's day 0 is a Sunday (D-553), and arriving on a Sunday is the design's small lesson: the player finds
 the closed door themselves. Gating the train rather than skipping time keeps every in-game day the player's own, and
 real days never block play. The German clock follows Dean's rule for app and need names: familiar slots, labels
@@ -7190,6 +7318,97 @@ player until its eye stands over open floor, so it never sits inside a wall or a
 
 **Why:** Dean's answer to the question after D-561. Full-height, tile-thick walls boxed the camera in small rooms and
 the talk camera clipped into them. Not reviewed by Dean.
+## D-569: Interiors are laid into their host map and stay areas of their own
+
+**Decision:** An interior's area names the area its building stands in and where it goes (`hostAreaId`, `hostX`,
+`hostZ`, `hostFloor`). Building the host lays each interior's tiles, people, signs, displays and pickups into the host's grid in one
+scene (`world/interior-layout.nyx`); doors between the host and its interiors become doorways (floor). Each interior
+stays an area with its own map file: the area the player is in follows the square they stand on (the innermost interior
+holding it, else the host), and crossing a doorway changes area without a load (Sonder's arrival, look, music, camera
+tilt). Saves keep the area and the square in that area's own map, so the save format, the wake area, Sonder's schedules
+and every `area:<interior>:x:z` keep their meaning. Plan: `games/lexifera/docs/seamless-interiors-plan.md`.
+
+**Why:** Dean (2026-12-06) wants interiors in third person in the same open-world scene, loaded only near them. Keeping
+interiors as areas changes the least: authoring, saves, Sonder and tests keep their names. Provisional, not reviewed by Dean.
+
+## D-570: Interiors are redrawn to fit their buildings
+
+**Decision:** An interior laid into the world is its building's footprint: its outer walls are the building's walls.
+Interiors are redrawn at their building's size, and buildings grow where the rooms need it. Maplebrook's house becomes
+9 by 5 squares, the kitchen below and the bedroom above.
+
+**Why:** today's interiors are much bigger than their houses (Maplebrook's kitchen alone is 10 by 8 squares against a
+5 by 3 house). Provisional, not reviewed by Dean.
+
+## D-571: An interior's pieces are built near its building and cleared far from it
+
+**Decision:** An interior's tiles are always part of the host map. Its pieces (furniture, low walls, floor) are built
+into a shape group of their own when the player is within 6 squares of its building and cleared beyond 10, and the
+building's closed box hides while the player is inside it. The first slice builds a near interior at once; a per-frame
+budget comes with towns that need it (story I2).
+
+**Why:** Dean asked for interiors to load only when the player gets close. Provisional, not reviewed by Dean.
+
+## D-572: Upper storeys are laid over the ground floor while the player is on them
+
+**Decision:** An interior with `hostFloor` above 0 is an upper storey over the ground floor's squares. Only the storey
+the player is on is laid into the scene; an exit between storeys becomes a staircase square that swaps the storeys
+without building the scene again. The upper storey's squares are raised by one storey's height (`Terrain.Lift`), and the
+floor below shows as a solid block under it. Maplebrook's bedroom stays upstairs, over the kitchen.
+
+**Why:** the tile map holds one floor per square. Dean chose to keep the bedroom upstairs (decision card, 2026-12-06).
+
+
+## D-573: Outdated designs are archived with a line saying what replaced them, and old board epics move to a second board
+
+**Context:** Dean (2026-12-06) found the old battle screen in his build and asked for a sweep of the settled design
+against what is built, and an audit that archives outdated designs, because threads kept reading monster-collector
+documents, decisions and cards as if they were current.
+
+**Decision:** `games/lexifera/docs/design-audit-2026-12-06.md` records what of the old design a player can still reach,
+what of the current design is built, and what is outdated. Outdated Lexifera documents move to
+`games/lexifera/docs/archive/`, each opening with an "Archived … superseded" line naming what replaced it. Decisions keep
+their numbers and places, since code and tests cite them; a superseded or parked one gets a first line saying so and
+what to read instead. Superseded epics and features move to `docs/kanban-archive/`, a second board read with
+`cairn --root docs/kanban-archive`, because Cairn has no archived status and `cairn next` would otherwise keep offering
+their open cards. The cleanup of what players can still reach is epic
+`lexifera-retire-the-old-design-from-what-players-reach` (stories R1 to R7, decisions D-574 to D-579 reserved for them).
+
+**Why:** a second board keeps every card and its history while taking it out of what threads pick up, with no Cairn
+change. Not reviewed by Dean.
+## D-580: Region 1's outdoor areas are laid into one open-world map; areas stay logical zones
+
+**Decision:** an outdoor area with a `worldId` belongs to that open world. When the game builds an area of a world, it
+builds the whole world as one map (`world/world-layout.nyx`): each area's map, with its interiors already laid in
+(D-569), is placed by the exit pair that joins it to an area already placed, so stepping off one map's edge lands on
+the other's; those exits become path. The first area by id is placed first and the world is shifted so its north-west
+corner is (0, 0). Areas stay what the rules, saves and Sonder use: the area is the one whose map holds the player's
+square (`TileMap.parts`, `PlaceAt`), and crossing into another changes it without a load (`CrossInto`, as for
+interiors). Saves keep the area and the square in that area's own map, so no save format change. Pickup flags keep
+the map they were placed on (`MapPickup.mapName`), and cleared-square flags name the area and its own square. Debug
+`Lexifera/Tile` is now the square in the area's own map and `Lexifera/SceneTile` the square in the scene. The world is
+"home"; the first slice puts Maplebrook and the Field Lane in it, the rest of region 1 follows (D-582).
+
+**Why:** Dean's playtest (2026-12-06): "it should be 1 whole open world for the first area and a new map for
+deutschland which is a larger open world". The exit pairs already agree (D-500), and keeping each area's file and
+squares means authoring, saves, Sonder schedules, showcases and tests keep their names. Not reviewed by Dean.
+## D-581: A world's scenery streams by distance with a per-frame budget
+
+**Decision:** once region 1 is whole, the area the player stands in is built at once and its neighbours' scenery
+(pieces, people, ground chunks) is built when the player comes near and cleared when far, spending a budget of squares
+per frame. The first slice builds Maplebrook and the Field Lane at once, which is small enough not to need it.
+
+**Why:** region 1's six outdoor maps hold about 15,400 entities (the true-3D assessment); building them all at once
+would stall and draw far more than the camera sees. Provisional, not reviewed by Dean.
+## D-582: The gaps between a world's maps are woods at the nearest map's ground level
+
+**Decision:** the world is a rectangle and its maps aren't one, so squares no map covers are woods: walls with a tree,
+at the ground level of the nearest map square in their row, so no cliff opens beside a path. Lindentown, the Meadow
+Path, Darkwood and Steinburg join the home world in the next slice, with woods drawn sparse or merged so they don't
+cost a piece per square.
+
+**Why:** the edges of each map are already lines of trees, so the woods read as the same forest carrying on. Not
+reviewed by Dean.
 
 ## D-584: Conversations move along on their own, with a slimmer screen
 
@@ -7210,3 +7429,54 @@ does nothing at home until hunger gets another mild effect there.
 means nothing in an English talk, and Mia's talk already introduces the German mechanics, so English talks don't need
 to. Mr Maple's, Mrs Linden's and Mrs Penny's `ask` entries are left in their files for the thread rewriting the home
 talks to remove.
+
+## D-595: German people say the line the player can follow that brings back the most due cards
+
+**Decision:** a topic talk (`rules/topic-talk.nyx`) chooses among the lines that fit the player's move with
+`rules/talk-level.nyx`: only lines with at most the speaker's number of unknown words (as before); of those, the one with
+the most words whose memory cards are due today or have come round again in game, then the most unknown words up to
+that number, then the one whose unknown word the next class teaches (`SchoolClass:::Next`), then a word of that class's
+unit. With none to follow, the one with the fewest unknown words. The player's moves with a due phrase come first. A
+due word in a line the player understood counts as its review (landed, so `Progress.UseCard`). Little words never count
+either way. This is D-551 built for topic talks; scripted `conversation` talks keep their single written answers.
+
+**Why:** the Deutschland loop plan (D-551): the world brings back what the player is due to review, and meets them with the
+next class's word first. Provisional, not reviewed by Dean.
+
+## D-596: A German line's English fades per card
+
+**Decision:** in a topic talk the English under what the other person said shows only while any of its words is still
+learning: a card that hasn't passed its 3-day review (step below 2) or was missed and waits to be relearnt. Once every
+word of the line is past it, the line is German only. A move the player can say shows its English on the same rule.
+Nothing shows while a word is being worked out.
+
+**Why:** D-552, "glosses fade per card, not per region". Provisional, not reviewed by Dean.
+
+## D-597: English is a fallback in every German topic talk
+
+**Decision:** every turn of moves in a topic talk offers "In English: ...", the first offered move said in English (a
+gap filled with a word's meaning). It always works and costs no Fassung, and the other person answers as if the move
+had been said in German, but it puts no phrase in the phrasebook and lands no word. The talk's outcome carries the share
+of turns said in English (`englishShare`): it brings the person less close (half as close for a talk all in English,
+`TalkLevel:::EnglishCloseness`), and in Sternheim a talk fills social as a German talk does only when less than half of it
+was English, else as a talk at home. A class talk at a school whose classes are German only (the Sprachhaus from unit 2,
+`SchoolClass:::HidesEnglish`) offers no English.
+
+**Why:** D-552, "English is a fallback, never a wall". Provisional, not reviewed by Dean.
+
+## D-598: Anyone in Sternheim who speaks German starts a chat on what the course has reached
+
+**Decision:** once the player lives in Sternheim, talking to a Sonder person who has no talk of their own left (no
+challenge, or theirs is won) starts a chat in German (`game/street-talk.nyx`), when they speak any German and haven't
+chatted with the player today. It is a topic talk on the `streetTopics` of the course units the player has reached
+(their next class's unit and those before), at most two topics, the ones not yet had with this person first. What the
+speaker can talk about is their own German now, from Sonder: a learner covers four units per half-level they have
+(A1.1 is units 1 to 4), so a classmate has more to talk about as their classes go on; someone native has every topic. A
+native speaker leaves two unknown words a sentence from unit 2, a learner one; in unit 1 everyone leaves one. Where
+they're from comes from their people file's headline, else Sternheim. Flags `street:<personId>:<day>` and
+`street-topic:<personId>:<topicId>`. Nothing is written per person.
+
+**Why:** Dean (2026-12-06): every NPC lives their routine, their German changes, and what they talk about is the content
+the player learns from; build the system, not per-person content. D-551/D-552 give the line choice. Provisional, not
+reviewed by Dean.
+

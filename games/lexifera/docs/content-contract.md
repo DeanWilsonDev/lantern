@@ -545,7 +545,7 @@ A tree. Every node has a `kind` and an optional `description`, the line the gate
 
 Effects: `setFlag` (`flag`), `collect` (`definitionId`, `level`), `startChallenge` (`challengeId`), `heal` (the whole
 team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveGarment` (`itemId`: a Garment, added to the wardrobe once), `giveCoins` (`count`),
-`shop` (`itemIds` for sale), `team` (swap who travels with the player), `buy` (`count` coins for `label`, setting
+`shop` (`itemIds` for sale, at `pricePercent` of their prices, 100 by default, rounded down but never below 1 coin unless it is 0), `team` (swap who travels with the player), `buy` (`count` coins for `label`, setting
 `flag`; asked first, nothing runs when the player can't pay, and a dialog has at most one, with no `collect` or `startChallenge` beside it), `rest` (at home: the pack's health, Fassung for der Schatten,
 comes back, the player sleeps until the next morning, and this spot becomes where the player wakes), `attendClass` (the
 player joins the class going on here at their school, after a question, and a part of the day goes by; the game adds it
@@ -659,7 +659,19 @@ topic, the player picks a move and fills its gap with one of their own collected
 what was said. Its parameters are the conversation rule set's (`speaker`, `unknownWords`, `distractors`, `fassung`,
 `repairs`, `introPages`, `rewardCoins`) plus `topics` (ConversationTopic ids, in the order they come up) and `turns` (the
 most moves the player makes before the other person says goodbye, 12). Fassung, repair and the outcome are as in the
-conversation rule set. All its lines are written by hand; nothing is generated while playing.
+conversation rule set. All its lines are written by hand; nothing is generated while playing. `english` (true) offers
+"In English: ..." on every turn of moves, the first move said in English: it always works and costs no Fassung, but
+puts no phrase in the phrasebook, lands no word and brings the other person less close (`BattleOutcome.englishShare`,
+D-597); a class talk at a German-only school sets it false.
+
+Which line the other person says (`rules/talk-level.nyx`, D-595): among the lines that fit, those with at most
+`unknownWords` words the player hasn't collected; of those, the one with the most words whose memory cards are due (today
+or come round in game), then the most unknown words up to that number, then the one whose unknown word the next class
+teaches (then its unit). Write several `opening` lines and several lines per `after`, with different words, so there is
+something to choose from. Moves whose `phrase` is due are offered first. Understanding a line is the review of every due
+word in it. The line's English shows under it only while any of its words is still learning (not yet past the 3-day
+review), or is one the player has only just worked out or hasn't got; the same rule decides whether a move shows its
+English (D-596).
 
 A ConversationTopic (the German pack keeps them in `topics/`) has `opening` (lines the other person may open the topic
 with), `lines` and `moves`. A line has `german`, `english`, `simpler` (said again on "Wie bitte?"), `move` (the id of the
@@ -720,7 +732,7 @@ Content never writes a save. A save whose `packId` isn't the pack being played i
 
 Any file may carry fields the contract doesn't name. They are baked with the rest, and the game keeps each file's whole
 value (`Definition.source`, `ContentLibrary.Raw`) so a rule set can read them. A pack's added fields, and what reads
-them, belong in the pack's own notes; the German pack's are in `german-pack-extensions.md`.
+them, belong in the pack's own notes; the German pack's are in `archive/german-pack-extensions.md`.
 
 When a field turns out to be needed by more than one pack, it moves into this contract. `description` on definitions and
 requirements, `expectedChoice` on sessions, the `library` argument to `Begin` and `Apply`, and later levels, learnsets,

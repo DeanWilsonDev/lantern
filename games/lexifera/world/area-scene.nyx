@@ -2,6 +2,7 @@ AreaAtmosphere :: import AreaAtmosphere;
 AreaLook :: import AreaLook;
 LegendEntry :: import LegendEntry;
 MapBuilding :: import MapBuilding;
+MapInterior :: import MapInterior;
 Progress :: import Progress;
 Shapes :: import Shapes;
 TileKind :: import TileKind;
@@ -55,6 +56,35 @@ public:
     lowWalls~ bool = false;
 
     static GROUP :: "area";
+    // Interiors laid into the map (D-569, D-571) are built into groups of their own, "interior <area id>", when the player
+    // comes within NEAR squares of one, and cleared beyond FAR. Their walls are always low, since a building's closed box
+    // stands over them until the player walks in (ShowBuildings).
+    static NEAR_SQUARES :: 6;
+    static FAR_SQUARES :: 10;
+    buildGroup~ string = "area";
+    builtInterior~ string = "";
+    loadedInteriors~ Array<string> = [];
+    buildingEntities~ Array<Array<i64>> = [];
+    hiddenBuildings~ i32 = 0;
+    // The interior the player is in, as ShowBuildings was last told: its building's closed box stays hidden.
+    insideAreaId~ string = "";
+    // An open world (TileMap.parts, D-580) is too big to build at once, so its squares are built in chunks of CHUNK_SQUARES
+    // by CHUNK_SQUARES, each a group of its own ("chunk <column>,<row>"), when the player comes within NEAR_CHUNK_SQUARES
+    // of one, and cleared beyond FAR_CHUNK_SQUARES (D-581). StreamNear builds at most `budget` missing chunks each call,
+    // nearest first, so walking on spreads the building over frames; entering an area builds every near chunk at once.
+    static CHUNK_SQUARES :: 4;
+    static NEAR_CHUNK_SQUARES :: 24;
+    static FAR_CHUNK_SQUARES :: 32;
+    streaming~ bool = false;
+    loadedChunks~ Array<i32> = [];
+    chunkFromX~ i32 = 0;
+    chunkFromZ~ i32 = 0;
+    chunkToX~ i32 = 0;
+    chunkToZ~ i32 = 0;
+    buildingChunk~ bool = false;
+    streamedX~ i32 = -1;
+    streamedZ~ i32 = -1;
+    chunksPending~ bool = false;
     static LOW_WALL_HEIGHT :: 1.1f;
     static WALL_CAP_HEIGHT :: 0.04f;
     static WALL_CAP_COLOR :: "3A3430";
@@ -109,23 +139,185 @@ public:
     // Spawns the area. A gate the player has opened (`opened:<gateId>` in the progress) isn't built.
     Build~: (map: TileMap, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         shapes.Clear(GROUP);
+        for loaded in loadedInteriors {
+            shapes.Clear(InteriorGroup(loaded));
+        }
+        for chunk in loadedChunks {
+            shapes.Clear(ChunkGroup(chunk));
+        }
+        loadedInteriors = [];
+        loadedChunks = [];
+        chunksPending = false;
+        streamedX = -1;
+        streamedZ = -1;
+        buildingEntities = [];
+        hiddenBuildings = 0;
         gateEntities = {};
         pickupEntities = {};
         look = map.look;
+        buildGroup = GROUP;
+        builtInterior = "";
+        streaming = map.parts.length() > 0;
+        if streaming {
+            for building in map.buildings {
+                buildingEntities.add([]);
+            }
+            return;
+        }
         for z~ i32 = 0; z < map.Height(); z++ {
             BuildRow(map, z, progress, shapes, atmosphere);
         }
         for building in map.buildings {
+            first := shapes.Count(GROUP);
             BuildBuilding(map, building, shapes);
+            buildingEntities.add(shapes.EntitiesFrom(GROUP, first));
         }
         for pickup in map.pickups {
-            if !progress.HasFlag(map.PickedFlag(pickup.id)) {
+            if !progress.HasFlag(map.PickedFlag(pickup)) {
                 BuildPickup(pickup.id, pickup.x, pickup.z, shapes);
             }
         }
         // Everything in the area may be cut away where it hides the player, the ground included: the cut never reaches
         // below the player's feet, so only ground that rises in front of them (a hillside, a terrace) opens up.
         shapes.Cutaway(GROUP);
+    }
+
+    static InteriorGroup :: (areaId: string) -> string {
+        return `interior ${areaId}`;
+    }
+
+    // Builds the interiors within NEAR squares of (x, z) that aren't built yet, and clears those now beyond FAR.
+    LoadInteriorsNear~: (map: TileMap, x: i32, z: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
+        for interior in map.interiors {
+            distance := SquaresAway(interior, x, z);
+            loaded := loadedInteriors.contains(interior.areaId);
+            if !loaded && distance <= NEAR_SQUARES {
+                BuildInterior(map, interior, progress, shapes, atmosphere);
+                loadedInteriors.add(interior.areaId);
+            } else if loaded && distance > FAR_SQUARES {
+                shapes.Clear(InteriorGroup(interior.areaId));
+                kept~ Array<string> = [];
+                for loadedId in loadedInteriors {
+                    if loadedId != interior.areaId {
+                        kept.add(loadedId);
+                    }
+                }
+                loadedInteriors = kept;
+            }
+        }
+    }
+
+    // The height of an upper storey's floor above the ground floor's, as the building's box draws it.
+    StoreyHeight :: () -> f32 {
+        return FIRST_STOREY * buildingHeightScale;
+    }
+
+    // Builds the interiors near (x, z) again from scratch, after a storey was laid in or taken away.
+    ReloadInteriors~: (map: TileMap, x: i32, z: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
+        for loaded in loadedInteriors {
+            shapes.Clear(InteriorGroup(loaded));
+        }
+        loadedInteriors = [];
+        LoadInteriorsNear(map, x, z, progress, shapes, atmosphere);
+    }
+
+    // Hides the closed box of the building whose interior `areaId` is, so its rooms show; every other building shows.
+    ShowBuildings~: (map: TileMap, areaId: string) -> void {
+        insideAreaId = areaId;
+        hiddenBuildings = 0;
+        for index~ i32 = 0; index < buildingEntities.length() && index < map.buildings.length(); index++ {
+            hidden := IsBuildingOpen(map, map.buildings[index]);
+            if hidden {
+                hiddenBuildings++;
+            }
+            for entity in buildingEntities[index] {
+                lantern:::world:::SetVisible(entity, !hidden);
+            }
+        }
+    }
+
+    // Whether `building`'s closed box is hidden because the player is inside one of its interiors.
+    IsBuildingOpen :: (map: TileMap, building: MapBuilding) -> bool {
+        guard placement := map.FindInterior(insideAreaId) return false;
+        return placement.x >= building.x && placement.x < building.x + building.width && placement.z >= building.z && placement.z < building.z + building.depth;
+    }
+
+    // A chunk is numbered column + row * CHUNK_KEY_ROW, its north-west square at (column, row) * CHUNK_SQUARES.
+    static CHUNK_KEY_ROW :: 10000;
+
+    static ChunkGroup :: (chunk: i32) -> string {
+        return `chunk ${chunk % CHUNK_KEY_ROW:d},${chunk / CHUNK_KEY_ROW:d}`;
+    }
+
+    static ChunkFromX :: (chunk: i32) -> i32 {
+        return (chunk % CHUNK_KEY_ROW) * CHUNK_SQUARES;
+    }
+
+    static ChunkFromZ :: (chunk: i32) -> i32 {
+        return (chunk / CHUNK_KEY_ROW) * CHUNK_SQUARES;
+    }
+
+    // In an open world, builds the chunks within NEAR_CHUNK_SQUARES of (x, z) that aren't built yet, nearest first and
+    // at most `budget` of them (every one when `budget` is below 0), and clears those now beyond FAR_CHUNK_SQUARES.
+    // Returns how many it built.
+    StreamNear~: (map: TileMap, x: i32, z: i32, budget: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> i32 {
+        guard streaming return 0;
+        guard budget < 0 || chunksPending || x != streamedX || z != streamedZ return 0;
+        streamedX = x;
+        streamedZ = z;
+        kept~ Array<i32> = [];
+        for chunk in loadedChunks {
+            if ChunkSquaresAway(chunk, x, z) > FAR_CHUNK_SQUARES {
+                shapes.Clear(ChunkGroup(chunk));
+                ForgetChunk(map, chunk);
+            } else {
+                kept.add(chunk);
+            }
+        }
+        loadedChunks = kept;
+        wanted~ Array<i32> = [];
+        columns := (map.Width() + CHUNK_SQUARES - 1) / CHUNK_SQUARES;
+        rows := (map.Height() + CHUNK_SQUARES - 1) / CHUNK_SQUARES;
+        for row~ i32 = 0; row < rows; row++ {
+            for column~ i32 = 0; column < columns; column++ {
+                chunk := column + row * CHUNK_KEY_ROW;
+                guard !loadedChunks.contains(chunk) continue;
+                guard ChunkSquaresAway(chunk, x, z) <= NEAR_CHUNK_SQUARES continue;
+                wanted.add(chunk);
+            }
+        }
+        nearest := wanted.sort((first: i32, second: i32) -> ChunkSquaresAway(first, x, z) < ChunkSquaresAway(second, x, z));
+        built~ i32 = 0;
+        chunksPending = false;
+        for chunk in nearest {
+            if budget >= 0 && built >= budget {
+                chunksPending = true;
+                return built;
+            }
+            BuildChunk(map, chunk, progress, shapes, atmosphere);
+            loadedChunks.add(chunk);
+            built++;
+        }
+        return built;
+    }
+
+    // The rows of chunks built, "first-last" ("" when none, or the scene isn't streamed), for tests.
+    BuiltChunkRows :: () -> string {
+        guard streaming && loadedChunks.length() > 0 return "";
+        first~ i32 = loadedChunks[0] / CHUNK_KEY_ROW;
+        last~ i32 = first;
+        for chunk in loadedChunks {
+            row := chunk / CHUNK_KEY_ROW;
+            first = row < first ? row : first;
+            last = row > last ? row : last;
+        }
+        return `${first:d}-${last:d}`;
+    }
+
+    // Whether the chunk holding square (x, z) is built, for tests: an open world's far chunks aren't.
+    IsSquareBuilt :: (x: i32, z: i32) -> bool {
+        guard streaming return true;
+        return loadedChunks.contains(x / CHUNK_SQUARES + (z / CHUNK_SQUARES) * CHUNK_KEY_ROW);
     }
 
     // Hides a pickup's bag, for the moment it is taken.
@@ -209,15 +401,132 @@ public:
     }
 
 private:
+    static SquaresAway :: (interior: MapInterior, x: i32, z: i32) -> i32 {
+        awayX := x < interior.x ? interior.x - x : (x >= interior.x + interior.width ? x - (interior.x + interior.width - 1) : 0);
+        awayZ := z < interior.z ? interior.z - z : (z >= interior.z + interior.depth ? z - (interior.z + interior.depth - 1) : 0);
+        return awayX > awayZ ? awayX : awayZ;
+    }
+
+    // Builds one chunk of an open world: its squares outside the interiors, and the buildings and pickups whose square
+    // is in it, into the chunk's own group.
+    BuildChunk~: (map: TileMap, chunk: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
+        group := ChunkGroup(chunk);
+        chunkFromX = ChunkFromX(chunk);
+        chunkFromZ = ChunkFromZ(chunk);
+        chunkToX = chunkFromX + CHUNK_SQUARES;
+        chunkToZ = chunkFromZ + CHUNK_SQUARES;
+        buildingChunk = true;
+        buildGroup = group;
+        for z~ i32 = chunkFromZ; z < chunkToZ && z < map.Height(); z++ {
+            BuildRow(map, z, progress, shapes, atmosphere);
+        }
+        for index~ i32 = 0; index < map.buildings.length(); index++ {
+            building := map.buildings[index];
+            guard InChunk(building.x, building.z) continue;
+            first := shapes.Count(group);
+            BuildBuilding(map, building, shapes);
+            entities := shapes.EntitiesFrom(group, first);
+            if index < buildingEntities.length() {
+                buildingEntities[index] = entities;
+            }
+            if IsBuildingOpen(map, building) {
+                for entity in entities {
+                    lantern:::world:::SetVisible(entity, false);
+                }
+            }
+        }
+        for pickup in map.pickups {
+            if InChunk(pickup.x, pickup.z) && !progress.HasFlag(map.PickedFlag(pickup)) {
+                BuildPickup(pickup.id, pickup.x, pickup.z, shapes);
+            }
+        }
+        shapes.Cutaway(group);
+        buildingChunk = false;
+        buildGroup = GROUP;
+    }
+
+    // A cleared chunk's buildings have no entities left to show or hide.
+    ForgetChunk~: (map: TileMap, chunk: i32) -> void {
+        fromX := ChunkFromX(chunk);
+        fromZ := ChunkFromZ(chunk);
+        for index~ i32 = 0; index < map.buildings.length() && index < buildingEntities.length(); index++ {
+            building := map.buildings[index];
+            if building.x >= fromX && building.x < fromX + CHUNK_SQUARES && building.z >= fromZ && building.z < fromZ + CHUNK_SQUARES {
+                buildingEntities[index] = [];
+            }
+        }
+    }
+
+    InChunk :: (x: i32, z: i32) -> bool {
+        return x >= chunkFromX && x < chunkToX && z >= chunkFromZ && z < chunkToZ;
+    }
+
+    // How many squares (x, z) is from the nearest square of `chunk` ("column,row"), the larger of across and along.
+    static ChunkSquaresAway :: (chunk: i32, x: i32, z: i32) -> i32 {
+        fromX := ChunkFromX(chunk);
+        fromZ := ChunkFromZ(chunk);
+        awayX := x < fromX ? fromX - x : (x >= fromX + CHUNK_SQUARES ? x - (fromX + CHUNK_SQUARES - 1) : 0);
+        awayZ := z < fromZ ? fromZ - z : (z >= fromZ + CHUNK_SQUARES ? z - (fromZ + CHUNK_SQUARES - 1) : 0);
+        return awayX > awayZ ? awayX : awayZ;
+    }
+
+    BuildInterior~: (map: TileMap, interior: MapInterior, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
+        wasLow := lowWalls;
+        lowWalls = true;
+        buildGroup = InteriorGroup(interior.areaId);
+        builtInterior = interior.areaId;
+        for z~ i32 = interior.z; z < interior.z + interior.depth; z++ {
+            BuildRow(map, z, progress, shapes, atmosphere);
+        }
+        if interior.floor > 0 {
+            StoreyBelow(map, interior, shapes);
+        }
+        shapes.Cutaway(buildGroup);
+        buildGroup = GROUP;
+        builtInterior = "";
+        lowWalls = wasLow;
+    }
+
+    // Under an upper storey: its floor, and the storey below it as one solid block, the way a cutaway drawing shows
+    // the floor the player isn't on.
+    StoreyBelow~: (map: TileMap, interior: MapInterior, shapes~ Shapes) -> void {
+        floorColor~ string = "";
+        for z~ i32 = interior.z; z < interior.z + interior.depth && floorColor == ""; z++ {
+            for x~ i32 = interior.x; x < interior.x + interior.width && floorColor == ""; x++ {
+                if map.TileAt(x, z).kind == TileKind:::Floor {
+                    floorColor = GroundColor(map, map.TileAt(x, z));
+                }
+            }
+        }
+        for z~ i32 = interior.z; z < interior.z + interior.depth; z++ {
+            for x~ i32 = interior.x; x < interior.x + interior.width; x++ {
+                floorY := terrain.GroundY(x, z);
+                baseY := floorY - terrain.LiftAt(x, z);
+                Slab(shapes, `storey below ${x:d},${z:d}`, x, x, z, (baseY + floorY) * 0.5f - FLOOR_THICKNESS * 0.5f, floorY - baseY - FLOOR_THICKNESS, STOREY_BELOW_COLOR);
+                Slab(shapes, `upper floor ${x:d},${z:d}`, x, x, z, floorY - FLOOR_THICKNESS * 0.5f, FLOOR_THICKNESS, floorColor);
+            }
+        }
+    }
+    static FLOOR_THICKNESS :: 0.1f;
+    static STOREY_BELOW_COLOR :: "4A4038";
+
+    // Whether (x, z) is built in the pass under way: the outdoor pass builds every square outside the interiors, and an
+    // interior's pass only its own.
+    InPass :: (map: TileMap, x: i32, z: i32) -> bool {
+        guard !buildingChunk || (x >= chunkFromX && x < chunkToX && z >= chunkFromZ && z < chunkToZ) return false;
+        guard inside := map.InteriorAt(x, z) return builtInterior == "";
+        return inside.areaId == builtInterior;
+    }
+
     // One row: its ground runs, its merged runs (hedges, walls, water) and every tile's own piece.
     BuildRow~: (map: TileMap, z: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         width := map.Width();
         runStart~ i32 = 0;
         for x~ i32 = 1; x <= width; x++ {
             ending := x == width || GroundColor(map, map.TileAt(x, z)) != GroundColor(map, map.TileAt(runStart, z))
-                || DrawnLevel(x, z) != DrawnLevel(runStart, z);
+                || DrawnLevel(x, z) != DrawnLevel(runStart, z) || InPass(map, x, z) != InPass(map, runStart, z);
             if ending {
-                if drawsGroundPieces {
+                if drawsGroundPieces && InPass(map, runStart, z) {
                     Ground(shapes, runStart, x - 1, z, GroundColor(map, map.TileAt(runStart, z)));
                 }
                 runStart = x;
@@ -226,13 +535,17 @@ private:
         pieceStart~ i32 = 0;
         for x~ i32 = 1; x <= width; x++ {
             first := map.TileAt(pieceStart, z);
-            ending := x == width || !SameRun(map.TileAt(x, z), first) || terrain.LevelAt(x, z) != terrain.LevelAt(pieceStart, z);
-            if ending {
+            ending := x == width || !SameRun(map.TileAt(x, z), first) || terrain.LevelAt(x, z) != terrain.LevelAt(pieceStart, z)
+                || InPass(map, x, z) != InPass(map, pieceStart, z);
+            if ending && InPass(map, pieceStart, z) {
                 BuildRun(map, first, pieceStart, x - 1, z, shapes);
+                pieceStart = x;
+            } else if ending {
                 pieceStart = x;
             }
         }
         for x~ i32 = 0; x < width; x++ {
+            guard InPass(map, x, z) continue;
             BuildPiece(map.TileAt(x, z), x, z, progress, shapes, atmosphere);
             if terrain.IsStairs(x, z) {
                 Steps(map.TileAt(x, z), x, z, shapes);
@@ -280,7 +593,7 @@ private:
                     if (x + z) % 3 == 0 {
                         top := terrain.Centre(x, z);
                         size := 1.2f + 0.6f * Variation(x, z, 80);
-                        shapes.Part(GROUP, `forest top ${x:d},${z:d}`, -1, shapes.cone, At(top, 0.0f, 2.5f, 0.0f), { x: size, y: size, z: size }, Pick(["2F6B3A", "377842", "2A5E34"], x, z, 81));
+                        shapes.Part(buildGroup, `forest top ${x:d},${z:d}`, -1, shapes.cone, At(top, 0.0f, 2.5f, 0.0f), { x: size, y: size, z: size }, Pick(["2F6B3A", "377842", "2A5E34"], x, z, 81));
                     }
                 }
             },
@@ -289,7 +602,7 @@ private:
                 for x~ i32 = fromX; x <= toX; x++ {
                     top := terrain.Centre(x, z);
                     lump := 0.7f + 0.6f * Variation(x, z, 90);
-                    shapes.Part(GROUP, `cliff top ${x:d},${z:d}`, -1, shapes.sphere, At(top, (Variation(x, z, 91) - 0.5f) * 0.4f, 2.8f, 0.0f), { x: 1.2f * lump, y: 0.7f * lump, z: 1.2f * lump }, Pick(["7A746A", "68625A", "857E72"], x, z, 92));
+                    shapes.Part(buildGroup, `cliff top ${x:d},${z:d}`, -1, shapes.sphere, At(top, (Variation(x, z, 91) - 0.5f) * 0.4f, 2.8f, 0.0f), { x: 1.2f * lump, y: 0.7f * lump, z: 1.2f * lump }, Pick(["7A746A", "68625A", "857E72"], x, z, 92));
                 }
             },
             "fence" -> {
@@ -305,14 +618,14 @@ private:
         left := TileSpace:::Centre(fromX, z);
         right := TileSpace:::Centre(toX, z);
         length := f32(toX - fromX + 1) * TileSpace:::TILE_SIZE;
-        return shapes.Part(GROUP, name, -1, shapes.cube, { x: (left.x + right.x) * 0.5f, y: centreY, z: left.z }, { x: length, y: height, z: TileSpace:::TILE_SIZE }, color);
+        return shapes.Part(buildGroup, name, -1, shapes.cube, { x: (left.x + right.x) * 0.5f, y: centreY, z: left.z }, { x: length, y: height, z: TileSpace:::TILE_SIZE }, color);
     }
 
     Rail~: (shapes~ Shapes, name: string, fromX: i32, toX: i32, z: i32, y: f32) -> void {
         left := TileSpace:::Centre(fromX, z);
         right := TileSpace:::Centre(toX, z);
         length := f32(toX - fromX + 1) * TileSpace:::TILE_SIZE;
-        shapes.Part(GROUP, name, -1, shapes.cube, { x: (left.x + right.x) * 0.5f, y: y, z: left.z }, { x: length, y: 0.07f, z: 0.06f }, "F2EEE4");
+        shapes.Part(buildGroup, name, -1, shapes.cube, { x: (left.x + right.x) * 0.5f, y: y, z: left.z }, { x: length, y: 0.07f, z: 0.06f }, "F2EEE4");
     }
 
     // The tile's own piece, for what isn't built as a run.
@@ -320,18 +633,18 @@ private:
         centre := terrain.Centre(x, z);
         guard !hiddenPieces.containsKey(`${x:d},${z:d}`);
         if tile.kind == TileKind:::Zone && tile.piece == "" {
-            Tufts(GROUP, shapes, centre, x, z);
+            Tufts(buildGroup, shapes, centre, x, z);
             return;
         }
         if tile.kind == TileKind:::Gate {
             guard !progress.HasFlag(`opened:${tile.gateId}`);
-            gate := shapes.Part(GROUP, `gate ${tile.gateId}`, -1, shapes.cube, At(centre, 0.0f, 0.8f, 0.0f), { x: 1.0f, y: 1.6f, z: 0.25f }, "C9A227");
+            gate := shapes.Part(buildGroup, `gate ${tile.gateId}`, -1, shapes.cube, At(centre, 0.0f, 0.8f, 0.0f), { x: 1.0f, y: 1.6f, z: 0.25f }, "C9A227");
             lantern:::world:::SetSurface(gate, 0.6f, 0.35f, "000000");
             gateEntities[tile.gateId] = gate;
             return;
         }
         if tile.piece == "fence" || !IsRunPiece(tile.piece) {
-            ScenePiece(GROUP, tile, x, z, centre, shapes, atmosphere);
+            ScenePiece(buildGroup, tile, x, z, centre, shapes, atmosphere);
         }
     }
 
@@ -343,6 +656,16 @@ public:
         name := `${tile.piece} ${x:d},${z:d}`;
         grow := 0.85f + 0.3f * Variation(x, z, 1);
         when tile.piece {
+            "staircase up" -> {
+                for step~ i32 = 0; step < 4; step++ {
+                    rise := 0.25f * f32(step + 1);
+                    shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, rise * 0.5f, 0.375f - 0.25f * f32(step)), { x: 0.9f, y: rise, z: 0.25f }, "8A6A4A");
+                }
+            },
+            "staircase down" -> {
+                shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, 0.01f, 0.0f), { x: 0.9f, y: 0.02f, z: 0.9f }, "2A2420");
+                shapes.Part(group, name, -1, shapes.cube, At(centre, 0.45f, 0.5f, 0.0f), { x: 0.05f, y: 0.06f, z: 0.9f }, "8A6A4A");
+            },
             "tree" -> {
                 shapes.Part(group, name, -1, shapes.capsule, At(centre, 0.0f, 0.6f, 0.0f), { x: 0.24f, y: 1.2f, z: 0.24f }, DARK_WOOD);
                 shapes.Part(group, name, -1, shapes.sphere, At(centre, 0.0f, 1.55f * grow, 0.0f), { x: 1.35f * grow, y: 1.2f * grow, z: 1.35f * grow }, Pick(Leaves(), x, z, 2));
@@ -612,11 +935,11 @@ private:
     Bridge~: (map: TileMap, x: i32, z: i32, shapes~ Shapes) -> void {
         centre := terrain.Centre(x, z);
         name := `bridge ${x:d},${z:d}`;
-        water := shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, -0.05f, 0.0f), { x: 1.0f, y: 0.06f, z: 1.0f }, look.water);
+        water := shapes.Part(buildGroup, name, -1, shapes.cube, At(centre, 0.0f, -0.05f, 0.0f), { x: 1.0f, y: 0.06f, z: 1.0f }, look.water);
         lantern:::world:::SetSurface(water, 0.0f, 0.08f, "000000");
-        shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 0.12f, 0.0f), { x: 1.0f, y: 0.08f, z: 1.0f }, WOOD);
+        shapes.Part(buildGroup, name, -1, shapes.cube, At(centre, 0.0f, 0.12f, 0.0f), { x: 1.0f, y: 0.08f, z: 1.0f }, WOOD);
         for index~ i32 = 0; index < 3; index++ {
-            shapes.Part(GROUP, name, -1, shapes.cube, At(centre, 0.0f, 0.165f, -0.33f + 0.33f * f32(index)), { x: 1.0f, y: 0.01f, z: 0.04f }, DARK_WOOD);
+            shapes.Part(buildGroup, name, -1, shapes.cube, At(centre, 0.0f, 0.165f, -0.33f + 0.33f * f32(index)), { x: 1.0f, y: 0.01f, z: 0.04f }, DARK_WOOD);
         }
         sideXs := [1, -1, 0, 0];
         sideZs := [0, 0, 1, -1];
@@ -625,8 +948,8 @@ private:
             offsetX := f32(sideXs[side]) * 0.46f;
             offsetZ := f32(sideZs[side]) * 0.46f;
             alongX := sideXs[side] == 0;
-            shapes.Part(GROUP, name, -1, shapes.cube, At(centre, offsetX, 0.5f, offsetZ), { x: alongX ? 1.0f : 0.07f, y: 0.07f, z: alongX ? 0.07f : 1.0f }, DARK_WOOD);
-            shapes.Part(GROUP, name, -1, shapes.capsule, At(centre, offsetX, 0.32f, offsetZ), { x: 0.08f, y: 0.4f, z: 0.08f }, DARK_WOOD);
+            shapes.Part(buildGroup, name, -1, shapes.cube, At(centre, offsetX, 0.5f, offsetZ), { x: alongX ? 1.0f : 0.07f, y: 0.07f, z: alongX ? 0.07f : 1.0f }, DARK_WOOD);
+            shapes.Part(buildGroup, name, -1, shapes.capsule, At(centre, offsetX, 0.32f, offsetZ), { x: 0.08f, y: 0.4f, z: 0.08f }, DARK_WOOD);
         }
     }
 
@@ -656,18 +979,18 @@ private:
         width := f32(building.width) * TileSpace:::TILE_SIZE;
         depth := f32(building.depth) * TileSpace:::TILE_SIZE;
         name := `building ${building.x:d},${building.z:d}`;
-        shapes.Part(GROUP, name, -1, shapes.cube, { x: centreX, y: base + wallHeight * 0.5f, z: centreZ }, { x: width - 0.1f, y: wallHeight, z: depth - 0.1f }, building.wallColor);
-        shapes.Part(GROUP, name, -1, shapes.roof, { x: centreX, y: base + wallHeight, z: centreZ }, { x: width + 0.3f, y: 1.3f * (0.5f + 0.5f * buildingHeightScale), z: depth + 0.4f }, building.roofColor);
+        shapes.Part(buildGroup, name, -1, shapes.cube, { x: centreX, y: base + wallHeight * 0.5f, z: centreZ }, { x: width - 0.1f, y: wallHeight, z: depth - 0.1f }, building.wallColor);
+        shapes.Part(buildGroup, name, -1, shapes.roof, { x: centreX, y: base + wallHeight, z: centreZ }, { x: width + 0.3f, y: 1.3f * (0.5f + 0.5f * buildingHeightScale), z: depth + 0.4f }, building.roofColor);
         for floor~ i32 = 1; floor < floors; floor++ {
-            shapes.Part(GROUP, name, -1, shapes.cube, { x: centreX, y: base + firstStorey + f32(floor - 1) * upperStorey, z: centreZ }, { x: width + 0.02f, y: 0.12f, z: depth + 0.02f }, Shade(building.wallColor, 0.8f));
+            shapes.Part(buildGroup, name, -1, shapes.cube, { x: centreX, y: base + firstStorey + f32(floor - 1) * upperStorey, z: centreZ }, { x: width + 0.02f, y: 0.12f, z: depth + 0.02f }, Shade(building.wallColor, 0.8f));
         }
         front := southEast.z + 0.5f * TileSpace:::TILE_SIZE;
         doorstepRow := building.z + building.depth;
         for x~ i32 = building.x; x < building.x + building.width; x++ {
             tileX := TileSpace:::Centre(x, doorstepRow).x;
-            isDoor := map.TileAt(x, doorstepRow).kind == TileKind:::Exit;
+            isDoor := map.TileAt(x, doorstepRow).kind == TileKind:::Exit || IsDoorway(map, x, doorstepRow - 1);
             if isDoor {
-                shapes.Part(GROUP, name, -1, shapes.cube, { x: tileX, y: base + 0.75f * buildingHeightScale, z: front }, { x: 0.7f * buildingHeightScale, y: 1.5f * buildingHeightScale, z: 0.08f }, "6A4A30");
+                shapes.Part(buildGroup, name, -1, shapes.cube, { x: tileX, y: base + 0.75f * buildingHeightScale, z: front }, { x: 0.7f * buildingHeightScale, y: 1.5f * buildingHeightScale, z: 0.08f }, "6A4A30");
             } else if (x - building.x) % 2 == 1 || building.width <= 3 {
                 Window(shapes, name, tileX, base + 1.4f * buildingHeightScale, front);
             }
@@ -679,6 +1002,12 @@ private:
         }
     }
 
+    // A walkable square of an interior in a building's south wall: a doorway out (world/interior-layout.nyx).
+    static IsDoorway :: (map: TileMap, x: i32, z: i32) -> bool {
+        guard map.InteriorAt(x, z) != null return false;
+        return map.TileAt(x, z).kind != TileKind:::Wall;
+    }
+
     static FRAME_COLOR :: "4A3424";
     static DISPLAY_TOP :: 0.76f;
     static DISPLAY_SPACING :: 0.3f;
@@ -687,24 +1016,24 @@ private:
         centre := terrain.Centre(x, z);
         name := `keepsake ${keepsakeId}`;
         picture := Pick(FlowerColors(), keepsakeId.codePointCount(), x + i32(offset * 10.0f), 41);
-        shapes.Part(GROUP, name, -1, shapes.cube, At(centre, offset, DISPLAY_TOP + 0.2f, 0.05f), { x: 0.27f, y: 0.4f, z: 0.05f }, FRAME_COLOR);
-        inner := shapes.Part(GROUP, name, -1, shapes.cube, At(centre, offset, DISPLAY_TOP + 0.2f, 0.08f), { x: 0.2f, y: 0.31f, z: 0.02f }, picture);
+        shapes.Part(buildGroup, name, -1, shapes.cube, At(centre, offset, DISPLAY_TOP + 0.2f, 0.05f), { x: 0.27f, y: 0.4f, z: 0.05f }, FRAME_COLOR);
+        inner := shapes.Part(buildGroup, name, -1, shapes.cube, At(centre, offset, DISPLAY_TOP + 0.2f, 0.08f), { x: 0.2f, y: 0.31f, z: 0.02f }, picture);
         lantern:::world:::SetGlow(inner, picture, 0.4f);
     }
 
     BuildPickup~: (pickupId: string, x: i32, z: i32, shapes~ Shapes) -> void {
         centre := terrain.Centre(x, z);
         name := `pickup ${pickupId}`;
-        bag := shapes.Part(GROUP, name, -1, shapes.sphere, At(centre, 0.0f, 0.28f, 0.0f), { x: 0.6f, y: 0.54f, z: 0.6f }, BAG_COLOR);
-        band := shapes.Part(GROUP, name, -1, shapes.sphere, At(centre, 0.0f, 0.36f, 0.0f), { x: 0.62f, y: 0.1f, z: 0.62f }, BAND_COLOR);
-        tie := shapes.Part(GROUP, name, -1, shapes.cone, At(centre, 0.0f, 0.5f, 0.0f), { x: 0.24f, y: 0.26f, z: 0.24f }, BAG_TIE_COLOR);
-        glint := shapes.Part(GROUP, name, -1, shapes.sphere, At(centre, 0.0f, 1.0f, 0.0f), { x: 0.2f, y: 0.2f, z: 0.2f }, GLINT_COLOR);
+        bag := shapes.Part(buildGroup, name, -1, shapes.sphere, At(centre, 0.0f, 0.28f, 0.0f), { x: 0.6f, y: 0.54f, z: 0.6f }, BAG_COLOR);
+        band := shapes.Part(buildGroup, name, -1, shapes.sphere, At(centre, 0.0f, 0.36f, 0.0f), { x: 0.62f, y: 0.1f, z: 0.62f }, BAND_COLOR);
+        tie := shapes.Part(buildGroup, name, -1, shapes.cone, At(centre, 0.0f, 0.5f, 0.0f), { x: 0.24f, y: 0.26f, z: 0.24f }, BAG_TIE_COLOR);
+        glint := shapes.Part(buildGroup, name, -1, shapes.sphere, At(centre, 0.0f, 1.0f, 0.0f), { x: 0.2f, y: 0.2f, z: 0.2f }, GLINT_COLOR);
         lantern:::world:::SetGlow(glint, GLINT_COLOR, 3.0f);
         pickupEntities[pickupId] = [bag, band, tie, glint];
     }
 
     Window~: (shapes~ Shapes, name: string, x: f32, y: f32, front: f32) -> void {
-        window := shapes.Part(GROUP, name, -1, shapes.cube, { x: x, y: y, z: front }, { x: 0.5f * buildingHeightScale, y: 0.5f * buildingHeightScale, z: 0.06f }, "BFD8E8");
+        window := shapes.Part(buildGroup, name, -1, shapes.cube, { x: x, y: y, z: front }, { x: 0.5f * buildingHeightScale, y: 0.5f * buildingHeightScale, z: 0.06f }, "BFD8E8");
         lantern:::world:::SetSurface(window, 0.0f, 0.1f, "000000");
     }
 
@@ -724,7 +1053,7 @@ private:
         left := TileSpace:::Centre(fromX, z);
         right := TileSpace:::Centre(toX, z);
         length := f32(toX - fromX + 1) * TileSpace:::TILE_SIZE;
-        shapes.Part(GROUP, `ground ${fromX:d},${z:d}`, -1, shapes.tileTop, { x: (left.x + right.x) * 0.5f, y: top, z: left.z }, { x: length, y: 1.0f, z: TileSpace:::TILE_SIZE }, color);
+        shapes.Part(buildGroup, `ground ${fromX:d},${z:d}`, -1, shapes.tileTop, { x: (left.x + right.x) * 0.5f, y: top, z: left.z }, { x: length, y: 1.0f, z: TileSpace:::TILE_SIZE }, color);
         bodyTop := top - BODY_GAP;
         if top <= 0.0f {
             Slab(shapes, `ground body ${fromX:d},${z:d}`, fromX, toX, z, bodyTop - 0.05f, 0.1f, color);
@@ -751,7 +1080,7 @@ private:
             height := top - foot + 0.05f;
             position: lantern:::math:::Vec3 = { x: f32(x) + (alongX ? offset : 0.0f), y: foot - 0.05f + height * 0.5f, z: f32(z) + (alongX ? 0.0f : offset) };
             size: lantern:::math:::Vec3 = { x: alongX ? stepDepth : 1.0f, y: height, z: alongX ? 1.0f : stepDepth };
-            shapes.Part(GROUP, `step ${x:d},${z:d}`, -1, shapes.cube, position, size, index % 2 == 0 ? color : Shade(color, 0.92f));
+            shapes.Part(buildGroup, `step ${x:d},${z:d}`, -1, shapes.cube, position, size, index % 2 == 0 ? color : Shade(color, 0.92f));
         }
     }
 
@@ -760,7 +1089,7 @@ private:
     Slope~: (map: TileMap, x: i32, z: i32, shapes~ Shapes) -> void {
         direction := terrain.SlopeAt(x, z);
         downhill: lantern:::math:::Vec3 = { x: f32(-Terrain:::DirectionX(direction)), z: f32(-Terrain:::DirectionZ(direction)) };
-        ramp := shapes.Part(GROUP, `slope ${x:d},${z:d}`, -1, shapes.wedge, { x: f32(x), y: terrain.GroundY(x, z) - 0.005f, z: f32(z) }, { x: 1.0f, y: Terrain:::LEVEL_HEIGHT + 0.005f, z: 1.0f }, GroundColor(map, map.TileAt(x, z)));
+        ramp := shapes.Part(buildGroup, `slope ${x:d},${z:d}`, -1, shapes.wedge, { x: f32(x), y: terrain.GroundY(x, z) - 0.005f, z: f32(z) }, { x: 1.0f, y: Terrain:::LEVEL_HEIGHT + 0.005f, z: 1.0f }, GroundColor(map, map.TileAt(x, z)));
         lantern:::world:::SetYaw(ramp, downhill.Yaw());
     }
 
@@ -777,7 +1106,7 @@ private:
             CornerPiece(map, x, z, mask == 5 ? 1 : 2, false, shapes);
             CornerPiece(map, x, z, mask == 5 ? 3 : 4, false, shapes);
         } else if mask == 15 {
-            shapes.Part(GROUP, `lift ${x:d},${z:d}`, -1, shapes.cube, { x: f32(x), y: terrain.GroundY(x, z) + Terrain:::LEVEL_HEIGHT * 0.5f - 0.0025f, z: f32(z) }, { x: 1.0f, y: Terrain:::LEVEL_HEIGHT + 0.005f, z: 1.0f }, GroundColor(map, map.TileAt(x, z)));
+            shapes.Part(buildGroup, `lift ${x:d},${z:d}`, -1, shapes.cube, { x: f32(x), y: terrain.GroundY(x, z) + Terrain:::LEVEL_HEIGHT * 0.5f - 0.0025f, z: f32(z) }, { x: 1.0f, y: Terrain:::LEVEL_HEIGHT + 0.005f, z: 1.0f }, GroundColor(map, map.TileAt(x, z)));
         }
     }
 
@@ -788,7 +1117,7 @@ private:
         cornerZ := Terrain:::CornerZ(corner);
         facing: lantern:::math:::Vec3 = { x: f32(cornerZ - cornerX) * 0.5f, z: -f32(cornerX + cornerZ) * 0.5f };
         model := inner ? shapes.cornerInner : shapes.cornerOuter;
-        piece := shapes.Part(GROUP, `corner ${x:d},${z:d},${corner:d}`, -1, model, { x: f32(x), y: terrain.GroundY(x, z) - 0.005f, z: f32(z) }, { x: 1.0f, y: Terrain:::LEVEL_HEIGHT + 0.005f, z: 1.0f }, GroundColor(map, map.TileAt(x, z)));
+        piece := shapes.Part(buildGroup, `corner ${x:d},${z:d},${corner:d}`, -1, model, { x: f32(x), y: terrain.GroundY(x, z) - 0.005f, z: f32(z) }, { x: 1.0f, y: Terrain:::LEVEL_HEIGHT + 0.005f, z: 1.0f }, GroundColor(map, map.TileAt(x, z)));
         lantern:::world:::SetYaw(piece, facing.Yaw());
     }
 

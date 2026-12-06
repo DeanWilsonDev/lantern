@@ -12,6 +12,9 @@ Math :: import standard:::Math;
 Progress :: import Progress;
 RandomNumbers :: import RandomNumbers;
 RuleSet :: import RuleSet;
+LineFit :: import LineFit;
+MemoryLadder :: import MemoryLadder;
+TalkLevel :: import TalkLevel;
 
 // A topic talk: a conversation with no script (games/lexifera/docs/conversation-design.md, "Dynamic conversations",
 // story C12). The other person brings a topic and opens with a line on it. The player chooses what to do (answer, ask
@@ -31,9 +34,10 @@ RuleSet :: import RuleSet;
 //   `slotKind` ("noun", "adjective", "verb"); `end` makes it a goodbye; `phrase` names the phrase it says
 //   (contract/phrase.nyx), which saying it puts in the player's phrasebook, as "Wie bitte?" does.
 //
-// The challenge's parameters: `topics` (topic ids, in order), `speaker` and `unknownWords`, `fassung`, `repairs`,
-// `distractors`, `introPages` and `rewardCoins` as in the conversation rule set, and `turns`, the most moves the player
-// makes before the other person says goodbye (12). How the person takes the talk (progress/talk-temper.nyx) adds or
+// The challenge's parameters: `topics` (topic ids, in order), `names` (what `{name}` in the topics' lines and moves
+// stands for, such as the class's "playerHome"), `speaker` and `unknownWords`, `fassung`, `repairs`, `distractors`,
+// `introPages` and `rewardCoins` as in the conversation rule set, and `turns`, the most moves the player makes before
+// the other person says goodbye (12). How the person takes the talk (progress/talk-temper.nyx) adds or
 // takes away a repair and can add Fassung, and an intro page says so.
 TopicLine :: data {
     after: string = "";
@@ -94,6 +98,14 @@ public:
     questionsAsked~ i32 = 0;
     rewardCoins~ i32 = 0;
     random~ RandomNumbers = new RandomNumbers(i64(1));
+    dueCardIds~ Dictionary<string, bool> = {};
+    learningCardIds~ Dictionary<string, bool> = {};
+    leerstelleRanks~ Dictionary<string, i32> = {};
+    heardDueWordIds~ Array<string> = [];
+    knownPhraseIds~ Array<string> = [];
+    englishOffered~ bool = true;
+    englishMoves~ i32 = 0;
+    germanMoves~ i32 = 0;
 }
 
 TopicTalk :: class {
@@ -120,6 +132,10 @@ public:
             talk.known[wordId] = true;
             talk.collected.add(wordId);
         }
+        talk.knownPhraseIds = progress.collectedPhrases;
+        talk.dueCardIds = TalkLevel:::DueCardIds(progress);
+        talk.learningCardIds = TalkLevel:::LearningCardIds(progress);
+        talk.leerstelleRanks = TalkLevel:::LeerstelleRanks(progress, library);
         if parameters := challenge.parameters {
             talk.introPages = JsonRead:::TextList(parameters, "introPages");
             talk.fassungMax = Math:::max(1, JsonRead:::Whole(parameters, "fassung", 4)) * Conversation:::WRONG_COST;
@@ -128,9 +144,11 @@ public:
             talk.turnsLeft = JsonRead:::Whole(parameters, "turns", 12);
             talk.unknownWords = JsonRead:::Whole(parameters, "unknownWords", Conversation:::UnknownWordsOf(JsonRead:::Text(parameters, "speaker", "learner")));
             talk.distractors = Json:::get(parameters, "distractors");
+            talk.englishOffered = JsonRead:::Flag(parameters, "english", true);
+            names := JsonRead:::Texts(parameters, "names");
             for topicId in JsonRead:::TextList(parameters, "topics") {
                 if topic := ReadTopic(topicId, library) {
-                    talk.topics.add(topic);
+                    talk.topics.add(Named(topic, names));
                 }
             }
         }
@@ -170,6 +188,9 @@ public:
         guard !talk.finished return outcome;
         picked := PickedIndex(talk, choice.id);
         if talk.step == "move" {
+            if picked == talk.offeredMoves.length() && talk.englishOffered {
+                return SpeakInEnglish(talk, talk.offeredMoves[0], library, outcome);
+            }
             guard picked >= 0 && picked < talk.offeredMoves.length() return outcome;
             return ChooseMove(talk, talk.offeredMoves[picked], library, outcome);
         }
@@ -225,6 +246,34 @@ public:
     }
 
 private:
+    // The topic with each `{name}` in its German and English replaced by `names[name]`, for a talk whose challenge
+    // names the people and places it is about (the class's classmate and the player's home).
+    static Named :: (topic: ConversationTopic, names: Dictionary<string, string>) -> ConversationTopic {
+        guard names.length() > 0 return topic;
+        return {
+            ...topic,
+            opening: topic.opening.map((line: TopicLine) -> NamedLine(line, names)),
+            lines: topic.lines.map((line: TopicLine) -> NamedLine(line, names)),
+            moves: topic.moves.map((move: TopicMove) -> NamedMove(move, names))
+        };
+    }
+
+    static NamedLine :: (line: TopicLine, names: Dictionary<string, string>) -> TopicLine {
+        return { ...line, german: Filled(line.german, names), english: Filled(line.english, names), simpler: Filled(line.simpler, names) };
+    }
+
+    static NamedMove :: (move: TopicMove, names: Dictionary<string, string>) -> TopicMove {
+        return { ...move, german: Filled(move.german, names), english: Filled(move.english, names) };
+    }
+
+    static Filled :: (text: string, names: Dictionary<string, string>) -> string {
+        filled~ string = text;
+        for name in names.keys() {
+            filled = filled.replace(`{${name}}`, names[name]);
+        }
+        return filled;
+    }
+
     static ReadLines :: (value: Json:::Value, key: string) -> Array<TopicLine> {
         lines~ Array<TopicLine> = [];
         for line in JsonRead:::Objects(value, key) {
@@ -264,26 +313,29 @@ private:
         return OpenTopic(talk, library, outcome);
     }
 
-    // Among `lines`, the one whose unknown words come closest to the speaker's number without passing it, or the one
-    // with the fewest when every line passes it. null when there are none.
+    // Among `lines`, the one the player can follow (at most the speaker's number of unknown words) that brings back the
+    // most due cards, then comes closest to the speaker's number, then whose Leerstelle the next class teaches (D-551).
+    // The one with the fewest unknown words when none can be followed; null when there are none.
     static Closest :: (talk: TopicTalkSession, lines: Array<TopicLine>, library: ContentLibrary) -> TopicLine? {
         guard lines.length() > 0 return null;
-        best~ i32 = -1;
-        bestCount~ i32 = -1;
-        fewest~ i32 = 0;
-        fewestCount~ i32 = 1000;
-        for index~ i32 = 0; index < lines.length(); index++ {
-            count := Conversation:::UnknownWordsAmong(lines[index].german, talk.known, library).length();
-            if count <= talk.unknownWords && count > bestCount {
-                best = index;
-                bestCount = count;
-            }
-            if count < fewestCount {
-                fewest = index;
-                fewestCount = count;
-            }
+        fits~ Array<LineFit> = [];
+        for line in lines {
+            fits.add(FitOf(talk, line.german, library));
         }
-        return lines[best >= 0 ? best : fewest];
+        return lines[TalkLevel:::Fits(fits, talk.unknownWords)];
+    }
+
+    static FitOf :: (talk: TopicTalkSession, german: string, library: ContentLibrary) -> LineFit {
+        unknown := Conversation:::UnknownWordsAmong(german, talk.known, library);
+        unknownIds~ Array<string> = [];
+        for leerstelle in unknown {
+            unknownIds.add(leerstelle.wordId);
+        }
+        return {
+            unknownWords: unknown.length(),
+            dueWords: TalkLevel:::DueWordsAmong(TalkLevel:::WordIdsOf(german, library), talk.known, talk.dueCardIds).length(),
+            leerstelleRank: TalkLevel:::BestLeerstelleRank(unknownIds, talk.leerstelleRanks)
+        };
     }
 
     // The other person says `line`, with the player's word in its gap: its Leerstellen are asked, then the player
@@ -313,6 +365,7 @@ private:
         sentence := talk.repaired && talk.theirSimpler != "" ? talk.theirSimpler : talk.theirGerman;
         talk.step = "ask";
         talk.opponentSaid = Conversation:::Marked(sentence, leerstelle.form);
+        talk.opponentSaidMeaning = "";
         talk.prompt = `${talk.opponentName}: ${talk.opponentSaid}`;
         talk.promptDetail = talk.repaired && talk.theirSimpler == "" && talk.theirEnglish != ""
             ? `(${talk.theirEnglish}) What does "${leerstelle.form}" mean?`
@@ -412,21 +465,99 @@ private:
             outcome.messages.add(`${talk.opponentName}: ${talk.theirGerman}`);
             return NextTopic(talk, library, outcome);
         }
+        NoteHeardDueWords(talk, library);
         talk.step = "move";
-        talk.offeredMoves = offered;
+        talk.offeredMoves = DuePhrasesFirst(talk, offered);
         labels~ Array<string> = [];
-        for move in offered {
+        for move in talk.offeredMoves {
             german := move.german.replace("{word}", "___");
             english := move.english.replace("{word}", "___");
-            labels.add(english != "" ? `${german}  (${english})` : german);
+            labels.add(MoveGlossShown(talk, move, library) ? `${german}  (${english})` : german);
+        }
+        if talk.englishOffered {
+            labels.add(`In English: ${EnglishOf(talk, talk.offeredMoves[0], library)}`);
         }
         talk.shownChoices = labels;
         talk.expectedChoice = 0;
         talk.opponentSaid = talk.theirGerman;
+        talk.opponentSaidMeaning = GlossOf(talk, talk.theirGerman, talk.theirEnglish, library);
         talk.prompt = `${talk.opponentName}: ${talk.opponentSaid}`;
         talk.promptDetail = "";
         ShowBars(talk);
         return outcome;
+    }
+
+    // The English under what they said, while any of its words or phrases is still learning (D-552).
+    // A word the player has only just worked out, or hasn't got at all, counts as learning.
+    static GlossOf :: (talk: TopicTalkSession, german: string, english: string, library: ContentLibrary) -> string {
+        guard english != "" return "";
+        wordIds := TalkLevel:::WordIdsOf(german, library);
+        for wordId in wordIds {
+            guard talk.known.containsKey(wordId) && !talk.understoodWordIds.contains(wordId) return english;
+        }
+        guard TalkLevel:::GlossShown(wordIds, [], talk.learningCardIds) return "";
+        return english;
+    }
+
+    // Whether a move the player may say shows its English: while it has a word or phrase the player hasn't got yet, or
+    // one still learning (D-596).
+    static MoveGlossShown :: (talk: TopicTalkSession, move: TopicMove, library: ContentLibrary) -> bool {
+        guard move.english != "" return false;
+        guard move.phrase == "" || talk.knownPhraseIds.contains(move.phrase) return true;
+        wordIds := TalkLevel:::WordIdsOf(move.german, library);
+        for wordId in wordIds {
+            guard talk.known.containsKey(wordId) return true;
+        }
+        return TalkLevel:::GlossShown(wordIds, move.phrase != "" ? [move.phrase] : [], talk.learningCardIds);
+    }
+
+    // The due words the player just understood in what the other person said: each one's review (D-551).
+    static NoteHeardDueWords :: (talk~ TopicTalkSession, library: ContentLibrary) -> void {
+        for wordId in TalkLevel:::DueWordsAmong(TalkLevel:::WordIdsOf(talk.theirGerman, library), talk.known, talk.dueCardIds) {
+            guard !talk.heardDueWordIds.contains(wordId) && !talk.understoodWordIds.contains(wordId) continue;
+            talk.heardDueWordIds.add(wordId);
+        }
+    }
+
+    // The moves with a due phrase first, the rest in the topic's order (D-551).
+    static DuePhrasesFirst :: (talk: TopicTalkSession, moves: Array<TopicMove>) -> Array<TopicMove> {
+        due~ Array<TopicMove> = [];
+        rest~ Array<TopicMove> = [];
+        for move in moves {
+            if move.phrase != "" && talk.dueCardIds.containsKey(`${MemoryLadder:::PHRASE}${move.phrase}`) {
+                due.add(move);
+            } else {
+                rest.add(move);
+            }
+        }
+        for move in rest {
+            due.add(move);
+        }
+        return due;
+    }
+
+    // What the player says when they answer in English: the move's English, its gap filled with a word's meaning.
+    static EnglishOf :: (talk~ TopicTalkSession, move: TopicMove, library: ContentLibrary) -> string {
+        english := move.english != "" ? move.english : move.german;
+        guard move.slotTopic != "" || move.slotKind != "" return english;
+        tiles := TilesFor(talk, move, library);
+        guard tiles.length() > 0 return english.replace("{word}", "...");
+        return english.replace("{word}", Conversation:::MeaningOf(tiles[0], library));
+    }
+
+    // The player answers in English (D-552): it always works and costs no Fassung, but says no German, so it raises no
+    // card and brings the other person less close. They answer in German as before.
+    static SpeakInEnglish :: (talk~ TopicTalkSession, move: TopicMove, library: ContentLibrary, outcome~ BattleOutcome) -> BattleOutcome {
+        wordId~ string = "";
+        if move.slotTopic != "" || move.slotKind != "" {
+            tiles := TilesFor(talk, move, library);
+            if tiles.length() > 0 {
+                wordId = tiles[0];
+            }
+        }
+        outcome.messages.add(`You: ${EnglishOf(talk, move, library)}`);
+        talk.englishMoves += 1;
+        return Answer(talk, move, wordId, library, outcome);
     }
 
     // A move with a gap asks for the word first; one without is said at once.
@@ -452,13 +583,20 @@ private:
     static Speak :: (talk~ TopicTalkSession, move: TopicMove, wordId: string, library: ContentLibrary, outcome~ BattleOutcome) -> BattleOutcome {
         wordForm := wordId != "" ? SlotForm(wordId, library) : "";
         outcome.messages.add(`You: ${move.german.replace("{word}", wordForm)}`);
-        talk.turnsLeft -= 1;
+        talk.germanMoves += 1;
         if wordId != "" && !talk.saidWordIds.contains(wordId) {
             talk.saidWordIds.add(wordId);
         }
         if move.phrase != "" && !talk.saidPhraseIds.contains(move.phrase) {
             talk.saidPhraseIds.add(move.phrase);
         }
+        return Answer(talk, move, wordId, library, outcome);
+    }
+
+    // The other person answers the player's move, by the word in its gap.
+    static Answer :: (talk~ TopicTalkSession, move: TopicMove, wordId: string, library: ContentLibrary, outcome~ BattleOutcome) -> BattleOutcome {
+        wordForm := wordId != "" ? SlotForm(wordId, library) : "";
+        talk.turnsLeft -= 1;
         if move.end {
             outcome.messages.add(`${talk.opponentName}: ${GOODBYE}`);
             return Finish(talk, outcome, true);
@@ -523,6 +661,11 @@ private:
                 }
             }
         }
+        for wordId in talk.heardDueWordIds {
+            guard !(won && talk.saidWordIds.contains(wordId)) continue;
+            landed.add({ wordId: wordId, landings: 1.0f });
+        }
+        moves := talk.englishMoves + talk.germanMoves;
         if talk.understoodWordIds.length() > 0 {
             outcome.messages.add(`Understood: ${talk.understoodWordIds.length():d} new ${talk.understoodWordIds.length() == 1 ? "word" : "words"}.`);
         }
@@ -538,7 +681,8 @@ private:
             landedWords: landed,
             seenWordIds: talk.missedWordIds,
             collectPhraseIds: talk.saidPhraseIds,
-            understanding: talk.questionsAsked > 0 ? f32(talk.rightAnswers) / f32(talk.questionsAsked) : (won ? 1.0f : 0.0f)
+            understanding: talk.questionsAsked > 0 ? f32(talk.rightAnswers) / f32(talk.questionsAsked) : (won ? 1.0f : 0.0f),
+            englishShare: moves > 0 ? f32(talk.englishMoves) / f32(moves) : 0.0f
         };
     }
 }

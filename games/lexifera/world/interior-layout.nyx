@@ -1,0 +1,168 @@
+LegendEntry :: import LegendEntry;
+MapCharacter :: import MapCharacter;
+MapDisplay :: import MapDisplay;
+MapInterior :: import MapInterior;
+MapPickup :: import MapPickup;
+MapSign :: import MapSign;
+RoutePoint :: import RoutePoint;
+TileKind :: import TileKind;
+TileMap :: import TileMap;
+
+// Lays interiors into the map of the area their building stands in, so the outdoors and the rooms are one scene and
+// walking in needs no load (D-569). An interior's area names its host and the square its north-west corner goes on
+// (Area.hostAreaId, hostX, hostZ); its map is redrawn to fit its building (D-570).
+//
+// - Every legend entry of the interior gets a symbol the host doesn't use, so the two legends can't clash, and its
+//   squares replace the host's under the building. Floor without a colour keeps the interior's ground colour.
+// - An exit that leads to the host, or to another interior of the same host, becomes a doorway: plain floor.
+// - The interior's floor takes the host's ground level in front of it (the square south of its south-west corner).
+// - People, signs, displays and pickups move with it; each person remembers the interior they stand in (MapCharacter.areaId),
+//   which is how Sonder knows them (game/world-people.nyx keys people by area and id).
+// - An upper storey (Area.hostFloor) is laid over the ground floor's squares only while the player is up there, and
+//   takes the place of the ground floor's people and signs; an exit between storeys becomes a staircase.
+// - The map keeps a MapInterior per interior, so the game can tell which area a square is in (TileMap.InteriorAt).
+InteriorLayout :: namespace {
+    SYMBOLS :: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!$%&()+,-/;<=>@[]^_{|}*#.:?~";
+
+    STAIRS_UP :: "staircase up";
+    STAIRS_DOWN :: "staircase down";
+
+    // `floors` holds the storey of every interior of the host, laid or not, so an exit to another storey becomes a
+    // staircase. Interiors are laid in the order given: an upper storey goes after the ground floor it covers.
+    Laid :: (host: TileMap, hostAreaId: string, floors: Dictionary<string, i32>, interiorMaps: Array<TileMap>, placements: Array<MapInterior>) -> TileMap {
+        laid~ TileMap = host;
+        for index~ i32 = 0; index < interiorMaps.length(); index++ {
+            laid = LaidOne(laid, hostAreaId, floors, interiorMaps[index], placements[index]);
+        }
+        return laid;
+    }
+
+    LaidOne :: (host: TileMap, hostAreaId: string, floors: Dictionary<string, i32>, interior: TileMap, placement: MapInterior) -> TileMap {
+        legend~ Array<LegendEntry> = host.legend;
+        renamed~ Dictionary<string, string> = {};
+        for entry in interior.legend {
+            symbol := FreeSymbol(legend, host.rows);
+            guard symbol != "" continue;
+            renamed[entry.symbol] = symbol;
+            legend.add({ ...Doorway(entry, hostAreaId, floors, placement.floor, interior.groundColor), symbol: symbol });
+        }
+        rows~ Array<string> = host.rows;
+        heights~ Array<string> = host.heights;
+        level := host.heights.length() > 0 ? LevelDigit(host, placement.x, placement.z + placement.depth) : "";
+        for z~ i32 = 0; z < interior.Height(); z++ {
+            hostZ := placement.z + z;
+            guard hostZ >= 0 && hostZ < rows.length() continue;
+            for x~ i32 = 0; x < interior.Width(); x++ {
+                hostX := placement.x + x;
+                symbol := interior.rows[z].substring(x, 1);
+                guard renamed.containsKey(symbol) continue;
+                rows[hostZ] = Replaced(rows[hostZ], hostX, renamed[symbol]);
+                if level != "" && hostZ < heights.length() {
+                    heights[hostZ] = Replaced(heights[hostZ], hostX, level);
+                }
+            }
+        }
+        covered := placement.floor > 0;
+        characters~ Array<MapCharacter> = [];
+        for character in host.characters {
+            if !covered || !Covers(placement, interior, character.x, character.z) {
+                characters.add(character);
+            }
+        }
+        for character in interior.characters {
+            route~ Array<RoutePoint> = [];
+            for point in character.route {
+                route.add({ x: point.x + placement.x, z: point.z + placement.z });
+            }
+            characters.add({ ...character, x: character.x + placement.x, z: character.z + placement.z, route: route, areaId: placement.areaId });
+        }
+        signs~ Array<MapSign> = [];
+        for sign in host.signs {
+            if !covered || !Covers(placement, interior, sign.x, sign.z) {
+                signs.add(sign);
+            }
+        }
+        for sign in interior.signs {
+            signs.add({ ...sign, x: sign.x + placement.x, z: sign.z + placement.z });
+        }
+        displays~ Array<MapDisplay> = [];
+        for display in host.displays {
+            if !covered || !Covers(placement, interior, display.x, display.z) {
+                displays.add(display);
+            }
+        }
+        for display in interior.displays {
+            displays.add({ ...display, x: display.x + placement.x, z: display.z + placement.z });
+        }
+        pickups~ Array<MapPickup> = host.pickups;
+        for pickup in interior.pickups {
+            pickups.add({ ...pickup, x: pickup.x + placement.x, z: pickup.z + placement.z, mapName: MapName(interior, pickup) });
+        }
+        interiors~ Array<MapInterior> = host.interiors;
+        interiors.add({ ...placement, width: interior.Width(), depth: interior.Height() });
+        return { ...host, legend: legend, rows: rows, heights: heights, characters: characters, signs: signs, displays: displays, pickups: pickups, interiors: interiors };
+    }
+
+    // The map a pickup was placed on, so its flag keeps naming it once laid into another map (TileMap.PickedFlag).
+    MapName :: (map: TileMap, pickup: MapPickup) -> string {
+        guard pickup.mapName == "" return pickup.mapName;
+        pathParts := map.path.split("/");
+        return pathParts[pathParts.length() - 1];
+    }
+
+    Covers :: (placement: MapInterior, interior: TileMap, x: i32, z: i32) -> bool {
+        return x >= placement.x && x < placement.x + interior.Width() && z >= placement.z && z < placement.z + interior.Height();
+    }
+
+    // An exit within the host becomes floor: a doorway on the same storey, a staircase (keeping where it leads) to another.
+    Doorway :: (entry: LegendEntry, hostAreaId: string, floors: Dictionary<string, i32>, floor: i32, groundColor: string) -> LegendEntry {
+        leadsWithin := entry.toAreaId == hostAreaId || floors.containsKey(entry.toAreaId);
+        otherFloor := floors.containsKey(entry.toAreaId) ? floors[entry.toAreaId] : 0;
+        if entry.kind == TileKind:::Exit && leadsWithin && otherFloor != floor {
+            staircase: LegendEntry = { symbol: entry.symbol, kind: TileKind:::Floor, piece: otherFloor > floor ? STAIRS_UP : STAIRS_DOWN, toAreaId: entry.toAreaId, color: groundColor };
+            return staircase;
+        }
+        if entry.kind == TileKind:::Exit && leadsWithin {
+            doorway: LegendEntry = { symbol: entry.symbol, kind: TileKind:::Floor, color: entry.color == "" ? groundColor : entry.color };
+            return doorway;
+        }
+        if entry.kind == TileKind:::Floor && entry.color == "" {
+            floor: LegendEntry = { ...entry, color: groundColor };
+            return floor;
+        }
+        return entry;
+    }
+
+    FreeSymbol :: (legend: Array<LegendEntry>, rows: Array<string>) -> string {
+        for index~ i32 = 0; index < SYMBOLS.length(); index++ {
+            symbol := SYMBOLS.substring(index, 1);
+            taken~ bool = false;
+            for entry in legend {
+                if entry.symbol == symbol {
+                    taken = true;
+                }
+            }
+            if !taken {
+                for row in rows {
+                    if row.contains(symbol) {
+                        taken = true;
+                    }
+                }
+            }
+            if !taken {
+                return symbol;
+            }
+        }
+        return "";
+    }
+
+    LevelDigit :: (map: TileMap, x: i32, z: i32) -> string {
+        level := map.LevelAt(x, z);
+        return TileMap:::LEVEL_DIGITS.substring(level, 1);
+    }
+
+    Replaced :: (row: string, x: i32, symbol: string) -> string {
+        guard x >= 0 && x < row.length() return row;
+        return `${row.substring(0, x)}${symbol}${row.substring(x + 1, row.length() - x - 1)}`;
+    }
+}
