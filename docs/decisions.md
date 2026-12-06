@@ -7430,7 +7430,7 @@ means nothing in an English talk, and Mia's talk already introduces the German m
 to. Mr Maple's, Mrs Linden's and Mrs Penny's `ask` entries are left in their files for the thread rewriting the home
 talks to remove.
 
-## D-591: German people say the line the player can follow that brings back the most due cards
+## D-595: German people say the line the player can follow that brings back the most due cards
 
 **Decision:** a topic talk (`rules/topic-talk.nyx`) chooses among the lines that fit the player's move with
 `rules/talk-level.nyx`: only lines with at most the speaker's number of unknown words (as before); of those, the one with
@@ -7443,7 +7443,7 @@ either way. This is D-551 built for topic talks; scripted `conversation` talks k
 **Why:** the Deutschland loop plan (D-551): the world brings back what the player is due to review, and meets them with the
 next class's word first. Provisional, not reviewed by Dean.
 
-## D-592: A German line's English fades per card
+## D-596: A German line's English fades per card
 
 **Decision:** in a topic talk the English under what the other person said shows only while any of its words is still
 learning: a card that hasn't passed its 3-day review (step below 2) or was missed and waits to be relearnt. Once every
@@ -7452,7 +7452,7 @@ Nothing shows while a word is being worked out.
 
 **Why:** D-552, "glosses fade per card, not per region". Provisional, not reviewed by Dean.
 
-## D-593: English is a fallback in every German topic talk
+## D-597: English is a fallback in every German topic talk
 
 **Decision:** every turn of moves in a topic talk offers "In English: ...", the first offered move said in English (a
 gap filled with a word's meaning). It always works and costs no Fassung, and the other person answers as if the move
@@ -7464,7 +7464,7 @@ was English, else as a talk at home. A class talk at a school whose classes are 
 
 **Why:** D-552, "English is a fallback, never a wall". Provisional, not reviewed by Dean.
 
-## D-594: Anyone in Sternheim who speaks German starts a chat on what the course has reached
+## D-598: Anyone in Sternheim who speaks German starts a chat on what the course has reached
 
 **Decision:** once the player lives in Sternheim, talking to a Sonder person who has no talk of their own left (no
 challenge, or theirs is won) starts a chat in German (`game/street-talk.nyx`), when they speak any German and haven't
