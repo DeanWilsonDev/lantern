@@ -7392,3 +7392,22 @@ person who isn't on their map or whose dialog doesn't exist. Content comes from 
 he may want some word games back as activities that cost a part of the day (question on R3). The thorn bushes on the
 Meadow Path and in Darkwood still need schneiden, which the gym teaches; their locked line is left for R5. All writing is
 placeholder. Not reviewed by Dean.
+
+## D-578: No battles or random encounters after the move while the Schatten is hidden: Sternheim's gym, region gates and vault door are parked (provisional)
+
+**Context:** Story R6 of the design audit (D-573), audit findings O16 to O19. Grass outside region 1 still rolled
+encounters (84 zones), Sternheim's gym had three `monster-battle` trainers behind an ordinary door, the inn had two
+practice fighters, the six region gates said "Look at … (locked)" and listed other regions' Prüfung battles, and the
+library led into the memory vault dungeon, which the Deutschland plan parks for the endgame.
+
+**Decision:** `RandomEncountersHere()` is false whenever the self is hidden, so no grass rolls anywhere in the German
+pack (D-502); the example pack and collector-mode tests keep their grass. R3's parking (D-576) grows a third list,
+`parkedGates` (a gate and its sign): while the self is hidden a parked gate stays shut and E reads its sign instead of
+its locked dialog and missing requirements, and its prompt is "Look at <gate>" without "(locked)". Sternheim's six gates
+read "Baustelle! Die Straße … ist gesperrt. (Roadworks: this road is closed for now.)". Parked places: `sternheim-gym`
+("Die Turnhalle ist geschlossen.") and `gedaechtnisgewoelbe`, the library's door to the vault ("Nur für Personal.").
+Parked people: the gym's three trainers and the inn's practice fighters Leni and Ole. The `door:` showcase still opens a
+gate's challenge directly, for the tests of the parked content.
+
+**Why:** after the move the player lives in the city and talks to people; nothing there should open the old battle
+screen. All writing is placeholder. Not reviewed by Dean.
