@@ -6262,6 +6262,12 @@ its slices are `games/lexifera/docs/sonder-in-nox-plan.md`.
 **Why:** the move to true 3D leaves less of each frame for the interpreter, and Dean wants towns to keep living while
 the player is away. Not reviewed by Dean.
 
+As built (N3 and N4, 2026-12-06): the game's `SonderWorld` keeps its people as the game added them and asks the engine
+for everything Sonder changes; an edge it returns is a copy. Settings are sent before any call that depends on them.
+Determinism comes from settling: every member of the host type that reads or changes people first lives the rounds
+still owed, so the per-frame budget only decides when the work is done, never what happens. The Nyx rules stay for now
+as the reference the port is tested against.
+
 ## D-515: Round pieces block only their middle when walking freely
 
 **Context:** with free walking (D-508) every wall tile stopped the player at its square edge, so a lamp post or a tree
@@ -6285,7 +6291,9 @@ the true 3D view the ground read as flat. Dean wants hills and valleys, authored
 many levels it adds and how far it reaches. The tool adds them to a map's heights, keeps the exits, the water, the
 buildings and the bike ramps at their levels, smooths so no walkable step climbs more than a level, and lifts the trees
 along the map's sides into wooded banks (two levels a tile away from the walkable ground). It rewrites only the map's
-`heights` rows; the Calamus file stays the source. Feldweg is first: five hills up to seven levels and banks up to ten.
+`heights` rows; the Calamus file stays the source. Feldweg is first: five hills up to seven levels and banks up to ten. Ahornbach (a knoll east of the square, and wooded banks) and the Wiesenpfad (seven hills on top of
+its generated relief) follow. The tool never lowers ground, so the generator's cliffs, stairs and banks stay as they
+were; Dunkelwald and the two towns keep their generated ground for now.
 In the follow view the camera's eye stays at least half a unit above the highest ground round it, and the ground is no
 longer cut away round the player, so a hill behind the player never opens a hole in the world. Walking round a round
 piece (D-515) also needs its tile to be within a step of the player's.
@@ -6333,3 +6341,22 @@ Patience for repair and tiers deciding situations, the rest of C7, are left for 
 
 **Why:** Sonder and the word collection replace the RPG elements (D-486), so a talk has to count with the person it was
 with. Not reviewed by Dean.
+
+## D-517: Someone's patience sets how often you can ask again, and friends give you more Fassung (provisional)
+
+The rest of story C7 (C7b), region 1 only. Before a talk with someone on the map starts, Sonder decides how they take it
+(`TalkTemper` in `progress/talk-temper.nyx`, worked out by `Relationships.Temper`):
+
+- **Patience for repair.** A person whose stress response is 0.7 or more (they fight) puts up with one "Wie bitte?"
+  fewer than the talk allows; one at 0.3 or less (they freeze, so they wait) puts up with one more. Never fewer than none.
+- **Closeness.** With a friend, a rival or a partner, the player is at ease and has one wrong answer's worth more
+  Fassung.
+- An intro page says so before the first choice ("Lena is impatient: one "Wie bitte?" fewer.").
+- Taught talks and talks nobody on the map holds are unchanged.
+
+"Tiers decide situations" from the design is read narrowly for now: closeness widens what a talk allows. Choosing topics
+by conversation tier waits until there are enough topics to choose from. Showcase `meet:<area>:<parts>:<character>:<times>`
+now gets to know the character over that many talks first.
+
+**Why:** the design asks that hard or impatient speakers make a talk harder and that relationships matter in talks
+(D-486); the numbers are placeholders to tune by playing. Not reviewed by Dean.

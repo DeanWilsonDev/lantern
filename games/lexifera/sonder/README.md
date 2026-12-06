@@ -1,8 +1,10 @@
 # Sonder in Lexifera
 
 Sonder is the social simulation from `fearless-hq/projects/sonder-social-simulation-engine`: people with personalities,
-how they feel about each other, and how that changes. This folder is its first prototype, in Nyx, kept apart from the
-game so it can later move out and be rewritten in Nox as an engine system.
+how they feel about each other, and how that changes. It began here as a prototype in Nyx, and now runs as an engine
+system in Nox (`engine/src/sonder/`, reached as the host type `lantern:::sonder:::World`, see `docs/game-api.md`). This
+folder holds the game's side of it: `SonderWorld`, which keeps the names the game has always used and asks the engine
+for everything, and the data types the game builds people and events from.
 
 ## Rules for this folder
 
@@ -18,14 +20,14 @@ game so it can later move out and be rewritten in Nox as an engine system.
 
 | File | What it holds |
 | --- | --- |
-| `sonder-world.nyx` | `SonderWorld`: everyone, their relationships, the clock, the active area. The one object a game talks to. |
+| `sonder-world.nyx` | `SonderWorld`: the one object a game talks to. Each call goes to the engine's world; it keeps the settings, the people as the game added them, and copies of the clock and the active area. |
 | `sonder-person.nyx` | `SonderPerson` and `SimulationTier` (active or dormant). |
 | `personality-profile.nyx` | `PersonalityProfile`, the nine dimensions every reaction is weighed by. |
 | `language-level.nyx` | `LanguageLevel` and `SonderLanguages:::SharedLevel`, how well two people can talk. |
 | `relationship-edge.nyx` | `RelationshipEdge` (affinity, trust, familiarity, exclusivity, kind, recent events) and `RelationshipKind`. |
 | `interaction-event.nyx` | `InteractionEvent` and `InteractionKind`, what the game fires when something happens. |
 | `conversation-tier.nyx` | `ConversationTier`: what a shared language level opens. |
-| `edge-mutation.nyx` | `SonderEdges`: how an event changes an edge, how feelings fade, which kinds the numbers allow. |
+| `edge-mutation.nyx` | `SonderEdges`: how an event changes an edge, how feelings fade, which kinds the numbers allow. The engine runs its own copy; this one is kept as the reference its port is checked against. |
 | `sonder-calendar.nyx` | `SonderCalendar` and `SonderTime`: parts of the day and weekdays, read off one counter. |
 | `scheduled-task.nyx` | `ScheduledTask` and `SonderSchedules`: a person's week, and which task covers a part of it. |
 | `sonder-flags.nyx` | `SonderFlags` and the rules for which parts can be on together. |
@@ -41,7 +43,11 @@ game so it can later move out and be rewritten in Nox as an engine system.
 4. `AdvanceDayPart`, `AdvanceDayParts` or `AdvanceTo` (sleep until morning) when the game's clock moves on, and
    `EnterArea` when the player changes area. Someone with no schedule lives at home and is listed by area rather than
    placed for every part of the week, so a world of a thousand townsfolk costs no more to place than its few with a
-   week. An area the player comes back to a day or more after leaving it lives one round of its own lives at once.
+   week. With people's own lives on, every area away from the player owes a round of them for each part of the day
+   that passes (at most a week), and `Step(budgetMilliseconds)`, called once a frame, lives a few at a time; anything
+   that asks about people lives the rest first, so the budget never changes what happens. What happens away is in
+   `TakeAwayLifeEvents()`. An area the player comes back to a day or more after it last lived (the clock skipped ahead,
+   or a save was loaded) lives one round of its own lives at once.
    People follow their schedules: `AreaNow`, `TaskNow` and `PeopleIn` say
    who is where, and `WillStopFor` whether someone would stop what they're doing to talk. After changing someone's
    schedule, call `ScheduleChanged` with their id. A task that `teaches` a language counts as a class: a person with
@@ -64,8 +70,15 @@ game so it can later move out and be rewritten in Nox as an engine system.
    `EndRelationship`.
 
 8. To save, copy what `AllEdges` returns (or the edges an event changed) into the game's own save, and put each back
-   with `RestoreEdge` after adding the people when a game loads. With lives of their own, keep each person's `guilt`,
-   `secrets` and `personality.partnerExclusivity` too, which straying changes.
+   with `RestoreEdge` after adding the people when a game loads (`RelaxEdge` lets it fade for the time since it was
+   kept). With lives of their own, keep each person's `GuiltOf`, `SecretsOf` and `ProfileOf(...).partnerExclusivity`
+   too, which straying changes, and put them back with `RestoreConscience` and `AddSecret`.
+
+9. What Sonder changes as time passes lives in the engine, so read it through `SonderWorld`, never from `people`:
+   `EdgeBetween` (a copy, so read it again after the world moves), `TierOf`, `LanguagesNow`, `ProfileOf`, `GuiltOf`,
+   `SecretsOf`, `PartnerOf`, `KnowPlayer()`. `people` holds each person as the game added them (name, home, week,
+   attraction). Settings are fields, as before, and are sent to the engine before any call whose answer depends on
+   them.
 
 ## How Lexifera uses it
 
@@ -81,21 +94,22 @@ offers after a talk to help in fights: the one ally, saved as `sonder.ally`, hel
 every battle but a milestone. Everyone's people file says whom they are drawn to; the player is read by the Schatten's
 personality alone, and a close friend who could fall for the player asks them out: three dates and they are a couple.
 A partner's changed taste is saved as `sonder.tastes`. The field guide's People page reads it, listing everyone in
-`knowPlayer`. Everyone else on the maps joins too (`game/world-people.nyx`): every map character who isn't a people-file
+`KnowPlayer()`. Everyone else on the maps joins too (`game/world-people.nyx`): every map character who isn't a people-file
 person or a creature becomes a Sonder person keyed `<area>/<character id>`, with a personality, attraction and languages
 generated from that key, and a starting web of the people beside them on their map, rebuilt on each load with the
 save's changes laid over it. Speaking to one is small talk that counts.
 
 ## What isn't here yet
 
-Away areas that keep living while the player is gone (today they live one round when the player comes back), the
-background and warming-up tiers, first meetings away from the player's area, saving who met whom among the
+Away areas living on a background job (they live a little each frame on the main thread today), strangers meeting away
+from the player, the background and warming-up tiers, saving who met whom among the
 people of the world, a sex or traits for the player, pen pals who could fall for the player, and propagation between
 towns. The plan is
 `games/lexifera/docs/technical-plan-schatten-and-sonder.md`.
 
 ## Tests
 
-`engine/tests/lexifera/sonder-*` run Sonder on a bare Nyx runtime with made-up people
-(`engine/tests/support/sonder-nyx`). One of them times a town of 300 people against a budget, and a thousand
-townsfolk who keep no week.
+`engine/tests/lexifera/sonder-*` run Sonder through `SonderWorld` on a bare Nyx runtime with the engine's Sonder host type
+registered, with made-up people (`engine/tests/support/sonder` and `sonder-nyx`). One of them times a town of 300 people against a
+budget, and a thousand townsfolk who keep no week. The `sonder-in-nox-*` tests check the Nox port: its rules against
+the Nyx ones kept here, the game's `SonderWorld` against the engine's world driven directly, and its time on its own.
