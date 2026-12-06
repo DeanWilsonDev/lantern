@@ -5734,7 +5734,7 @@ of the day, that the player's partner always risks being seen by the player, the
 asking rules while taken, and the day-part budget. All the writing is placeholder. Supersedes D-480 where it calls a
 date a promise of exclusivity.
 
-## D-485: Conversations replace word battles with people (provisional, design only)
+## D-486: Conversations replace word battles with people (provisional, design only)
 
 Dean (2026-12-06) asked for a combat overhaul: guided conversations instead of picking a word and naming its meaning,
 with Sonder and the word collection taking the place of the RPG elements. Design:
@@ -5753,9 +5753,9 @@ with Sonder and the word collection taking the place of the RPG elements. Design
 **Why:** Dean's direction above; comprehensible input one step past what the learner knows is how the game should teach.
 Not reviewed by Dean: the rule set split, the Understanding bar, the numbers, and the sentence index.
 
-## D-486: The game offers the player's lines; the player picks one (provisional)
+## D-487: The game offers the player's lines; the player picks one (provisional)
 
-From the conversation design (D-485), question 1 on story C2. The game offers two or three lines that fit the situation,
+From the conversation design (D-486), question 1 on story C2. The game offers two or three lines that fit the situation,
 built from the player's phrases and collected words, and the player picks one. A line that doesn't fit costs no Fassung
 but moves nothing. Later regions put a grammar gap (article, ending, case) in the player's own line, so the move check's
 question kinds and the introductions schedule still open in order.
@@ -5763,27 +5763,27 @@ question kinds and the introductions schedule still open in order.
 **Why:** Dean asked for moves chosen from known words and context; picking among a few keeps the player speaking.
 Not reviewed by Dean; the alternative is the game choosing the line outright.
 
-## D-487: Repair phrases are moves (provisional)
+## D-488: Repair phrases are moves (provisional)
 
-From the conversation design (D-485), question 5, on story C4. "Wie bitte?", "Noch einmal, bitte", "Langsamer, bitte"
+From the conversation design (D-486), question 5, on story C4. "Wie bitte?", "Noch einmal, bitte", "Langsamer, bitte"
 and "Was bedeutet ...?" are phrases the player learns in Maplebrook. Saying one makes the other person say it again more
 simply (the Leerstelle swapped for a known word or explained), costs a little Fassung (a tenth, against a quarter for a
 wrong guess) and some of the speaker's patience, from Sonder's personality.
 
 **Why:** asking again is the real skill a beginner needs with fast speakers. Not reviewed by Dean, nor the numbers.
 
-## D-488: Losing a conversation ends it where it happened (provisional)
+## D-489: Losing a conversation ends it where it happened (provisional)
 
-From the conversation design (D-485), question 6, on story C7. At zero Fassung the player falls silent and the talk ends
+From the conversation design (D-486), question 6, on story C7. At zero Fassung the player falls silent and the talk ends
 politely; there is no blackout to the last heal point. Words understood are still collected. Fassung comes back with
 rest, tea and time. A named person likes the player a little less (an awkward moment in Sonder, more with an impatient
 person); a stranger can be talked to again later.
 
 **Why:** Dean: failing someone who speaks over your head can hurt affection in Sonder. Not reviewed by Dean.
 
-## D-489: Maplebrook grows and teaches the first phrases (provisional)
+## D-490: Maplebrook grows and teaches the first phrases (provisional)
 
-From the conversation design (D-485), question 10, on story C5. Maplebrook (Ahornbach) grows by about half (a square,
+From the conversation design (D-486), question 10, on story C5. Maplebrook (Ahornbach) grows by about half (a square,
 a bakery, a train halt) and gets six phrase quests: Mum (greetings), Mrs Linden (names, ja and nein, the Schatten), Frau
 Sommer (how are you), the baker (please, thanks, ordering), Mr Maple (where is) and Mia (repair phrases). Each ends in a
 taught conversation with every word glossed. About 20 phrases and 30 words by the gate, which asks for the phrasebook's

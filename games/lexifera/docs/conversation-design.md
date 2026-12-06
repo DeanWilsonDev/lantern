@@ -12,12 +12,12 @@ just conversing and having Sonder and the collection of words take the place of 
 
 This note is the design for that: what a conversation is, how a turn works, where the sentences come from, how it maps
 onto what the game already has (the Schatten, Fassung, trainers, Leerstellen, the Shadow milestones, Sonder), the bigger
-first town, and the slices to build it in. **Nothing here is built.** The provisional choices are recorded as D-485 to
-D-489 in `docs/decisions.md`, the questions are on the stories of the epic
+first town, and the slices to build it in. **Nothing here is built.** The provisional choices are recorded as D-486 to
+D-490 in `docs/decisions.md`, the questions are on the stories of the epic
 `lexifera-conversations-replace-word-battles`, and building waits for Dean's approval.
 
 Written 2026-12-06 against `nox-proto` at `baf8532c` (save format 13, decisions up to D-482 merged; PR #407 holds
-D-482 and D-483 and PR #408 holds D-484).
+D-482 and D-483, PR #408 holds D-484 and PR #411 holds D-485).
 
 ## Why the word battle stops working
 
@@ -59,7 +59,7 @@ A conversation has:
 ### One exchange
 
 1. **The player's line.** The game offers two or three lines the player could say now, built from the phrases and
-   words they know and fitting the situation (D-486). The player picks one. Lines are German with the English under them
+   words they know and fitting the situation (D-487). The player picks one. Lines are German with the English under them
    while the phrase is new, then German only. A line that doesn't fit what was just said ("Tschüss!" when asked your
    name) is possible: it doesn't cost Fassung, but the other person is puzzled and Understanding doesn't move.
 2. **Their answer.** The other person answers in German. Every word the player has collected is shown plainly; the one
@@ -70,7 +70,7 @@ A conversation has:
    context ("Bäckerei: the bakery. She said: the bakery is over there."), and the conversation still moves on, so a
    mistake never blocks the story of the talk.
 4. **Repair.** Instead of guessing, the player can say a repair phrase they know: "Wie bitte?", "Noch einmal, bitte",
-   "Langsamer, bitte", "Was bedeutet ...?" (D-487). The other person says it again in a simpler way, with the
+   "Langsamer, bitte", "Was bedeutet ...?" (D-488). The other person says it again in a simpler way, with the
    Leerstelle swapped for a word the player knows or explained in other words. Repair costs a little Fassung, less than a
    wrong guess, and some people's patience (from Sonder's personality) runs out after a repair or two.
 
@@ -82,7 +82,7 @@ A conversation has:
 - **Lost** (Fassung reaches zero): the player falls silent and the talk ends politely ("Kein Problem. Tschüss!"). The
   words they did understand are still collected, so a lost conversation still teaches. The words they missed are
   **seen** (as words in a fight are today) and come back sooner. With a named person, Sonder records an awkward moment:
-  a small fall in liking, more with an impatient person (D-488). The player stays where they are; there is no blackout to
+  a small fall in liking, more with an impatient person (D-489). The player stays where they are; there is no blackout to
   the last heal point (the old "losing" was the monster battle's).
 - **Too many Leerstellen.** Some speakers say sentences with two or three unknown words. Each is asked in turn, so a
   sentence of three Leerstellen can cost three misses. Officials, fast natives and people in a hurry talk like this, which
@@ -135,7 +135,7 @@ them.
   situation. Phrases are collected the same way words are: taught by a person, or understood in a conversation and
   then used.
 - **The player's lines** in a conversation are the phrases that fit the situation, with their slots filled from words
-  the player has collected (D-486).
+  the player has collected (D-487).
 
 The existing word slots (four, plus one a milestone, up to sixteen) and the ability list stop mattering: the game picks
 from the whole collection by situation. The question is on story C10.
@@ -162,7 +162,7 @@ from the whole collection by situation. The question is on story C10.
 
 Maplebrook (Ahornbach) is where the player learns their first German, before the gate. Today it has Mum, Mr Maple,
 Mrs Linden, Mia, Frau Sommer next door and a shoemaker, the practice battle and Mr Maple's greetings gap-fill at the
-gate. The new version is a little bigger and is the phrasebook's first chapter (slice C5, D-489):
+gate. The new version is a little bigger and is the phrasebook's first chapter (slice C5, D-490):
 
 - **The map grows by about half**, with a small square, a bakery, a train halt and the road north. The English land
   stays English: the German comes from people who moved here from the German land, or who learnt German, and teach the
@@ -223,10 +223,10 @@ battle mode; don't run them together.
 
 ## Questions for Dean
 
-Each is also on its story. Questions 1 to 6 and 10 are answered provisionally with the recommendation (D-486 to D-489); questions 7, 8, 9, 11 and 12 (on C10, C9, C6 and C8) stay open with no provisional answer, because they retire or reshape things already built.
+Each is also on its story. Questions 1 to 6 and 10 are answered provisionally with the recommendation (D-487 to D-490); questions 7, 8, 9, 11 and 12 (on C10, C9, C6 and C8) stay open with no provisional answer, because they retire or reshape things already built.
 
 1. **Do players pick their line, or is it picked for them?** Recommended: the game offers two or three lines that fit,
-   and the player picks one (D-486). Picking keeps the player speaking and lets later regions test grammar on their own
+   and the player picks one (D-487). Picking keeps the player speaking and lets later regions test grammar on their own
    lines. Alternative: the game says the best line on its own and the player only works out the answers. (C2)
 2. **What a missing word asks.** Recommended: its meaning from four English choices in regions 1 and 2, then the German
    word itself from four German choices (which word fits the gap), then, in later regions, typed. (C2)
