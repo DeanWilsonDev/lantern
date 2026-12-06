@@ -6377,72 +6377,71 @@ they faced once the player leaves. Debug values `Lexifera/Whereabouts` and `Lexi
 **Why:** the cheapest change that makes the people feel alive in 3D. Walking off the tile grid, Sonder destinations
 and avoidance between people come in later V4 slices.
 
-## D-520: Lexifera starts as a slow daily routine in the home town (provisional)
+## D-520: Lexifera starts with a slow daily routine in one open home hub
 
-**Context:** Dean (2026-12-06) wants Maplebrook slow: the player lives an ordinary English life there for a while before
-moving to the German land even comes up, and the world may be cut down to the home town and its surroundings plus the
-big German city and its surroundings. For now, the home town only.
+**Context:** Dean (2026-12-06) wants the start slow: the player lives an ordinary English life at home for a while
+before moving to the German land comes up. His answers to the first draft: the game has two hubs, home and Deutschland;
+all of region 1 becomes one open-world home hub moved around freely (no separate errand area); no road is closed; the
+player leaves by train and later lives mostly in Deutschland, coming back now and then to check in on people.
 
-**Decision:** the start of the game is a home-town routine in Maplebrook and a new English area to its west (working
-name Willow End). The village gate stays shut ("the road north is closed"); the player leaves by train from the halt.
-Field Lane to Steinburg, regions 2 to 12 and the pen pals' later letters are parked, not deleted. Plan:
-`games/lexifera/docs/home-town-routine-design.md`; board epic `lexifera-home-town-daily-routine` (stories H0 to H10).
+**Decision:** region 1 (Maplebrook, Field Lane, Lindentown, Meadow Path, Darkwood, Steinburg and their interiors) is the
+home hub: all English, open from day 1 (the village gate's requirement goes), each area with a use in the routine
+(home, café and square; shops and fun in Lindentown; walks; the station). Joining the outdoor maps without loading stops
+is the true-3D plan's V5 (D-500). The train is the only way to Deutschland. Plan:
+`games/lexifera/docs/home-town-routine-design.md`; board epic `lexifera-home-town-daily-routine`.
 
-**Why:** Dean's direction; parking keeps everything built so far for when the surroundings and the city are planned.
-The train and the closed road are the recommended answers to open questions, not reviewed by Dean.
+**Why:** Dean's direction. The hub introduces every system the game keeps using in Deutschland.
 
-## D-521: The pen pal teaches the first German, one phrase a day (provisional)
+## D-521: The pen pal texts on a phone, and teaches the first German, one phrase a day
 
-**Context:** Dean (2026-12-06): the pen pal is the main source of early German, not random people in town.
+**Context:** Dean (2026-12-06): the pen pal is the main source of early German, and texts like a modern pen pal, so the
+game needs a phone and its mechanic.
 
-**Decision:** the pen-pal agency moves into the world (its letter is on the doormat on day 1, the same choice as
-D-439). Each pen pal gets a run of about eight **home letters** before their existing twelve: mostly English, one new
-phrase and two or three words each, glossed the first time, reusing what came before, and home letter N of every pen
-pal teaching the same German. The player writes back at the desk in their bedroom by choosing lines from the phrases
-they own (no free typing); writing a phrase collects it as saying one does (D-512). The next letter answers the reply
-and the day's errand, and the errand chooses which of a few words it teaches. Mum knows no German.
+**Decision:** the player has a phone, opened with a key over the world, with notifications and apps: Messages and the
+Sternheim Pen-Pal Agency's app (which replaces the agency's start screen: the same choice as D-439) first; more later.
+The pen pal sends **home texts** a few times a day at set parts of the day: mostly English, one new phrase and two or
+three words a day, glossed on demand, day N of every pen pal teaching the same German in their own voice. The player
+replies by choosing lines from phrases they own with gaps filled from owned words (no free typing); writing a phrase
+collects it as saying one does (D-512). The next texts react to the reply and to what the player did. Mum knows no
+German.
 
-**Why:** Dean's direction; one phrase a day keeps it slow, and tying the letters to the day makes the routine teach.
-The numbers and the reply builder are recommendations, not reviewed by Dean.
+**Why:** Dean's direction. The amounts and the reply bar are recommendations, not reviewed by Dean.
 
-## D-522: A day is four parts on Sonder's clock, moved by what the player does (provisional)
+## D-522: A day is four parts on Sonder's clock, moved by what the player does; work is a café shift
 
-**Decision:** the routine runs on Sonder's existing clock (morning, afternoon, evening, night; Monday to Sunday). On a
-weekday the morning is a shift at the village post office (sorting post, an English shape of the sort minigame; the pen
-pal's letter turns up in it; pay goes to savings), the afternoon is the delivery round with errands in the area west,
-the evening is free (the desk, people, Mum) and going to bed ends the day and saves. Weekends are free. Time moves only
-when a part's activity ends; walking and talking take none. Missing work only loses the pay. The player's bedroom is a
-second interior upstairs in the house (bed, desk, shelf, pinboard). Evening and night use the night look.
+**Decision:** the routine runs on Sonder's clock (morning, afternoon, evening, night; Monday to Sunday). Activities take
+a part of the day (a shift, a meal out, a film, studying, going out, sleeping to the next morning); walking, talking
+and texting take none. The job is a morning shift at the café on Maplebrook's square, a short English task, on working
+days (Monday to Friday to begin with); missing one loses its pay. The bedroom is a second interior upstairs (bed,
+desk, pinboard, shelf). A HUD line names the time, and evening and night use the night look.
 
-**Why:** Dean asked for routine mechanics on the scheduler; the clock, `PassTime` and sleeping until morning exist.
-The post office (over the bakery) and the weekly shape are recommendations, not reviewed by Dean.
+**Why:** Dean asked for routine mechanics on the scheduler, and for work to be some kind of task, a café or similar
+(not important yet). Not reviewed by Dean beyond that.
 
-## D-523: Stats come back as three routine stats (provisional)
+## D-523: The routine's stats are needs: sleep, hunger, fun and social
 
-**Context:** Dean (2026-12-06): the routine is where stats can possibly come back. Levels, experience and the four
-battle stats were left in place (C10 open).
+**Context:** Dean (2026-12-06): stats should be needs like sleep, hunger and fun, which give a reason to be social and
+keep a routine; balancing work and school adds to this later.
 
-**Decision:** three routine stats, each a German word with five ranks, shown on the You page: Verständnis (reading,
-studying), Ausdruck (writing replies, saying phrases) and Mut (talking to people, trying German out loud). Ranks open
-extras and make things easier (Mut makes Fassung bigger), never the way forward. Fassung stays the conversation meter;
-levels and experience stay as they are, parked.
+**Decision:** four needs shown as small meters on the HUD: sleep (filled by sleeping), hunger (meals), fun (the cinema
+or arcade, walks, games, photos) and social (talks, going out, a little from texting). Each runs down with the parts of
+the day and has one mild effect at empty, never a game over, and nothing in the move needs a need full. Levels,
+experience and the battle stats stay parked. Shifts pay coins; meals, fun and the ticket cost them.
 
-**Why:** gives the routine something to grow without making the move a grind. A recommendation, not reviewed by Dean.
+**Why:** Dean's direction. Which needs, their rates and effects are recommendations to tune by playing.
 
-## D-524: From the idea of moving to the train, with a villager phase in between (provisional)
+## D-524: From the idea of moving to the train, with a villager phase in between
 
-**Context:** Dean (2026-12-06): after a couple of days the idea of moving opens, leading to signing up at a school, a
-letter of acceptance after a while and the train to the city. On villagers: once the player has decided to move and
-before the acceptance, talks with people in town can turn to German, starting in plain English, which introduces the
-conversation mechanics and builds the relationships before leaving.
+**Context:** Dean (2026-12-06): after a couple of days the idea of moving opens, leading to signing up at a school and a
+letter of acceptance; then the train. Villagers: once the player has decided to move and before the acceptance, talks
+start in plain English and turn to German, introducing the conversation mechanics and building relationships. The
+train is allowed only with the acceptance letter.
 
-**Decision:** home letter 4 (day 5 at the earliest) brings the idea; the player tells Mum at dinner ("Not yet" is
-allowed and asked again later), which puts a Moving checklist on the bedroom pinboard and in the journal. From then on
-villagers can bring up the move: the talk starts as an English conversation on the conversation screen, then the
-villager tries their German as a taught conversation (D-510). Maplebrook's existing taught talks become these
-(Mrs Summer, Mr Becker, Mia, Mr Maple, Mrs Penny, Mrs Signal); only Mrs Signal's ticket is needed to leave. The schools'
-letters move from the start of a new game to the morning after the decision; applying is a form at the desk posted at
-the post office, then a three-day wait, the acceptance letter (a keepsake), the ticket, the goodbyes and the train. The
-slice ends with a card on the train; the city is the next plan.
+**Decision:** the pen pal brings up the idea on day 4 or 5; the player tells Mum at dinner ("Not yet" allowed, asked
+again later), which puts a Moving checklist on the pinboard. From then on people can bring up the move: an English
+conversation on the conversation screen that turns into a taught conversation (D-510). Maplebrook's existing taught
+talks and Field Lane's learners become these talks, all optional. The schools' brochures move from a new game's start
+to the day after the decision; applying, a three-day wait, the acceptance letter (a keepsake), then the ticket office
+sells a ticket only to someone holding it; goodbyes; the train, and an end card for now.
 
 **Why:** Dean's direction; the timings and the end card are recommendations, not reviewed by Dean.
