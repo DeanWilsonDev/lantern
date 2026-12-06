@@ -1,0 +1,320 @@
+InputSettings :: import InputSettings;
+KeyHint :: import KeyHint;
+LexiferaGame :: import LexiferaGame;
+Math :: import standard:::Math;
+PenPal :: import PenPal;
+PenPals :: import PenPals;
+PhoneBubbleView :: import PhoneBubbleView;
+PhoneRowView :: import PhoneRowView;
+Screen :: import Screen;
+UiSound :: import UiSound;
+
+// The player's phone (D-521), taken out with P (View on a pad) over the world and put away with P or Esc from its home
+// screen. It has two apps for now:
+// - Messages: a conversation with Mum, and one with the first friend once there is one. Their texts are in English.
+// - Social, a social media app (working name). A new game signs up here: the player says who they are (a woman or a
+//   man), the app suggests four people in Sternheim as a first friend, and adding one opens your conversation with them
+//   in Messages. After that the app shows the friend's profile and their feed of posts.
+//
+// It replaces the pen-pal agency's screen at the start of a game: the friend is kept as the pen pal was
+// (game/pen-pals.nyx), so a save holds nothing new. Unlike the agency, the phone can be put away before signing up;
+// the Social app keeps a badge until then.
+//
+// Up and down move the cursor, Enter or a number picks a row, a click on a row picks it, and Esc goes back a page.
+PhoneMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    page~ string = HOME;
+    cursor~ i32 = 0;
+    sex~ string = "";
+    // The suggested person shown in full, from 0, and the conversation open in Messages.
+    opened~ i32 = -1;
+    conversation~ string = "";
+    penPals~ Array<PenPal> = [];
+    actions~ Array<string> = [];
+
+    static HOME :: "home";
+    static MESSAGES :: "messages";
+    static CONVERSATION :: "conversation";
+    static SIGN_UP :: "sign-up";
+    static SUGGESTED :: "suggested";
+    static PERSON :: "person";
+    static FRIEND :: "friend";
+    static ADD :: "add";
+    static BACK :: "back";
+    static MUM :: "mum";
+    static APP_NAME :: "Social";
+
+    PhoneMode~: (owner~ LexiferaGame) {
+        game = owner;
+    }
+
+    OnEnter~: () -> void {
+        penPals = game.library.ReadPenPals();
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::PHONE) {
+            UiSound:::Play(UiSound:::BACK);
+            lantern:::modes:::Pop();
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            UiSound:::Play(UiSound:::BACK);
+            Back();
+            return;
+        }
+        tapped := game.ui.TakePick();
+        if tapped >= 0 && tapped < actions.length() {
+            Act(tapped);
+            return;
+        }
+        pressed := InputSettings:::PressedChoice();
+        if pressed >= 0 && pressed < actions.length() {
+            UiSound:::Play(UiSound:::SELECT);
+            Act(pressed);
+            return;
+        }
+        if actions.length() > 0 {
+            if lantern:::input:::IsPressed(InputSettings:::MENU_UP) {
+                UiSound:::Play(UiSound:::MOVE);
+                cursor = (cursor + actions.length() - 1) % actions.length();
+                Show();
+            }
+            if lantern:::input:::IsPressed(InputSettings:::MENU_DOWN) {
+                UiSound:::Play(UiSound:::MOVE);
+                cursor = (cursor + 1) % actions.length();
+                Show();
+            }
+            if lantern:::input:::IsPressed(InputSettings:::MENU_CONFIRM) {
+                UiSound:::Play(UiSound:::SELECT);
+                Act(Math:::clamp(cursor, 0, actions.length() - 1));
+            }
+        }
+    }
+
+    // For screenshots and tests: opens `app` ("messages", "social", or a conversation's id: "mum" or the friend's id).
+    // For "social" before signing up, `chosenSex` skips the first question and `suggested` (from 0) opens that person.
+    Open~: (app: string, chosenSex: string, suggested: i32) -> void {
+        penPals = game.library.ReadPenPals();
+        when app {
+            "messages" -> {
+                page = MESSAGES;
+            },
+            "social" -> {
+                OpenSocial();
+                if page == SIGN_UP && chosenSex != "" {
+                    sex = chosenSex;
+                    page = SUGGESTED;
+                    if suggested >= 0 && suggested < penPals.length() {
+                        opened = suggested;
+                        page = PERSON;
+                    }
+                }
+            },
+            "" -> { },
+            default -> {
+                conversation = app;
+                page = CONVERSATION;
+            }
+        }
+    }
+
+    // The phone as a new game opens it: at the social app's sign-up.
+    static AtSignUp :: (game~ LexiferaGame) -> PhoneMode {
+        phone ~= new PhoneMode(game);
+        phone.page = SIGN_UP;
+        return phone;
+    }
+
+    // How many texts wait unread: the friend's first texts until their conversation is opened once.
+    static Unread :: (game: LexiferaGame) -> i32 {
+        guard friend := PenPals:::Find(game.progress, game.library) return 0;
+        guard !game.progress.HasFlag(ReadFlag(friend.id)) return 0;
+        return friend.firstTexts.length();
+    }
+
+private:
+    Act~: (index: i32) -> void {
+        action := actions[index];
+        cursor = 0;
+        if action == BACK || page == CONVERSATION || page == FRIEND {
+            Back();
+            return;
+        }
+        if action == ADD {
+            Add();
+            return;
+        }
+        when page {
+            "home" -> {
+                if action == MESSAGES {
+                    page = MESSAGES;
+                } else {
+                    OpenSocial();
+                }
+            },
+            "messages" -> {
+                conversation = action;
+                page = CONVERSATION;
+            },
+            "sign-up" -> {
+                sex = action;
+                page = SUGGESTED;
+            },
+            "suggested" -> {
+                opened = index;
+                page = PERSON;
+            },
+            default -> { }
+        }
+        Show();
+    }
+
+    Back~: () -> void {
+        cursor = 0;
+        if page == HOME {
+            lantern:::modes:::Pop();
+            return;
+        }
+        page = when page {
+            "conversation" -> MESSAGES,
+            "person" -> SUGGESTED,
+            "suggested" -> SIGN_UP,
+            default -> HOME
+        };
+        Show();
+    }
+
+    OpenSocial~: () -> void {
+        page = PenPals:::IsWaiting(game.progress) ? SIGN_UP : FRIEND;
+    }
+
+    // Adds the suggested person as the first friend and opens your conversation with them.
+    Add~: () -> void {
+        penPal := penPals[opened];
+        PenPals:::Choose(game.progress, sex, penPal.id);
+        game.Save();
+        game.ShowToast(`You and ${penPal.displayName} are friends now.`);
+        conversation = penPal.id;
+        page = CONVERSATION;
+        Show();
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Phone);
+        game.ui.SetControls([]);
+        rows~ Array<PhoneRowView> = [];
+        bubbles~ Array<PhoneBubbleView> = [];
+        actions = [];
+        title~ string = "";
+        text~ string = "";
+        when page {
+            "home" -> {
+                title = "Your phone";
+                unread := Unread(game);
+                rows.add({ icon: "M", tone: "messages", label: "Messages", note: unread > 0 ? `${unread:d} new` : "Mum", badge: unread > 0 ? `${unread:d}` : "" });
+                actions.add(MESSAGES);
+                waiting := PenPals:::IsWaiting(game.progress);
+                rows.add({ icon: "S", tone: "social", label: APP_NAME, note: waiting ? "Finish signing up" : "Your friends and their posts", badge: waiting ? "1" : "" });
+                actions.add(FRIEND);
+            },
+            "messages" -> {
+                title = "Messages";
+                if friend := PenPals:::Find(game.progress, game.library) {
+                    unread := Unread(game);
+                    rows.add({ icon: Initial(friend.displayName), tone: "person", label: friend.displayName, note: Last(friend.firstTexts), badge: unread > 0 ? `${unread:d}` : "" });
+                    actions.add(friend.id);
+                }
+                rows.add({ icon: "M", tone: "person", label: "Mum", note: Last(MumTexts()) });
+                actions.add(MUM);
+            },
+            "conversation" -> {
+                if conversation == MUM {
+                    title = "Mum";
+                    for line in MumTexts() {
+                        bubbles.add({ text: line });
+                    }
+                } else if friend := game.library.FindPenPal(conversation) {
+                    title = friend.displayName;
+                    text = `${friend.age:d}, ${friend.headline}, in Sternheim`;
+                    for line in friend.firstTexts {
+                        bubbles.add({ text: line });
+                    }
+                    game.progress.SetFlag(ReadFlag(friend.id));
+                }
+            },
+            "sign-up" -> {
+                title = APP_NAME;
+                text = "Welcome! Tell us a little about yourself, and we'll suggest some people to follow.";
+                rows.add({ label: "I'm a woman" });
+                actions.add(PenPals:::WOMAN);
+                rows.add({ label: "I'm a man" });
+                actions.add(PenPals:::MAN);
+            },
+            "suggested" -> {
+                title = "People you might like";
+                text = "Pick your first friend. They all happen to live in Sternheim.";
+                for index~ i32 = 0; index < penPals.length(); index++ {
+                    penPal := penPals[index];
+                    rows.add({ icon: Initial(penPal.displayName), tone: "person", label: penPal.displayName, note: `${penPal.age:d}, ${penPal.headline}` });
+                    actions.add(penPal.id);
+                }
+                rows.add({ label: "Back" });
+                actions.add(BACK);
+            },
+            "person" -> {
+                penPal := penPals[opened];
+                title = penPal.displayName;
+                text = `${penPal.age:d}, ${penPal.headline}, in Sternheim`;
+                for line in penPal.profile {
+                    bubbles.add({ text: line });
+                }
+                rows.add({ label: `Add ${penPal.displayName} as a friend` });
+                actions.add(ADD);
+                rows.add({ label: "Back" });
+                actions.add(BACK);
+            },
+            default -> {
+                title = APP_NAME;
+                if friend := PenPals:::Find(game.progress, game.library) {
+                    text = `${friend.displayName}'s posts`;
+                    for post in friend.posts {
+                        bubbles.add({ who: friend.displayName, text: post });
+                    }
+                }
+            }
+        }
+        cursor = Math:::clamp(cursor, 0, Math:::max(rows.length() - 1, 0));
+        shown~ Array<PhoneRowView> = [];
+        for index~ i32 = 0; index < rows.length(); index++ {
+            shown.add({ ...rows[index], index: index, selected: index == cursor });
+        }
+        hints: Array<KeyHint> = rows.length() > 0
+            ? [{ key: "Enter", action: "open" }, { key: "Esc", action: page == HOME ? "put away" : "back" }]
+            : [{ key: "Esc", action: "back" }];
+        game.ui.SetPhone(title, text, shown, cursor, bubbles, hints);
+    }
+
+    static MumTexts :: () -> Array<string> {
+        return ["Morning, love! Breakfast's downstairs whenever you're up.", "Don't stay on that phone all day."];
+    }
+
+    static Initial :: (name: string) -> string {
+        return name == "" ? "" : name.substring(0, 1);
+    }
+
+    static Last :: (texts: Array<string>) -> string {
+        guard texts.length() > 0 return "";
+        return texts[texts.length() - 1];
+    }
+
+    static ReadFlag :: (penPalId: string) -> string {
+        return `phone:read:${penPalId}`;
+    }
+}

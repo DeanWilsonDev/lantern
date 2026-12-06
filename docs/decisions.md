@@ -6446,3 +6446,22 @@ the post office, then a three-day wait, the acceptance letter (a keepsake), the 
 slice ends with a card on the train; the city is the next plan.
 
 **Why:** Dean's direction; the timings and the end card are recommendations, not reviewed by Dean.
+
+## D-527: The phone is a mode over the world, and the social app replaces the pen-pal agency's screen
+
+**Context:** D-521 (Dean, 2026-12-06): the pen pal texts on a phone, and the agency becomes a general social media app
+where the player signs up and picks one of four people from Sternheim as a first friend.
+
+**Decision:** `PhoneMode` (games/lexifera/modes/phone-mode.nyx) opens over the world with P (View on a pad) and is put
+away with P, or Esc from its home screen. Its UI is its own screen (`Screen:::Phone`, ui/phone-screen.chaos), a
+handset on the right so the world stays in view, with the clock in its status bar. Two apps for now: Messages (Mum,
+and the first friend once added) and Social (working name: sign up as a woman or a man, four suggested people, a
+profile, "Add as a friend", then the friend's posts). A new game opens the phone at the sign-up instead of the
+agency's screen, and the phone can be put away before signing up; the app keeps a badge. The friend is stored as the
+pen pal was (`penpal:<id>`, `player:<sex>`), so saves are unchanged; reading the friend's first texts sets
+`phone:read:<id>`. Pen pals gain `firstTexts` and `posts` (English). Rows carry a round letter icon for now, so the
+German app names after the move can swap in under icons the player knows. The agency's mode and its showcase are
+gone; showcases use `phone[:app[:sex[:n]]]`.
+
+**Why:** the smallest phone that carries Dean's direction. Texts arriving over the day, replies and photos are later
+slices (H3, H4). Not reviewed by Dean.
