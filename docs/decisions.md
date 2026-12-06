@@ -6261,3 +6261,9 @@ its slices are `games/lexifera/docs/sonder-in-nox-plan.md`.
 
 **Why:** the move to true 3D leaves less of each frame for the interpreter, and Dean wants towns to keep living while
 the player is away. Not reviewed by Dean.
+
+As built (N3 and N4, 2026-12-06): the game's `SonderWorld` keeps its people as the game added them and asks the engine
+for everything Sonder changes; an edge it returns is a copy. Settings are sent before any call that depends on them.
+Determinism comes from settling: every member of the host type that reads or changes people first lives the rounds
+still owed, so the per-frame budget only decides when the work is done, never what happens. The Nyx rules stay for now
+as the reference the port is tested against.
