@@ -27,7 +27,9 @@ one offers Continue, Start over and Delete, and Start over and Delete each ask a
 save is still kept as `saves/<slot>-replaced.json`. A save from before the slots (`lexifera-<pack>.json`) moves into
 slot 1 the first time the menu opens. Saves are `saves/lexifera-<pack>-<n>.json` (`LANTERN_SAVE_DIRECTORY` moves them).
 
-Arrows or the left stick walk, E talks or reads, Tab opens the team, Esc saves and goes back to the title menu; with running shoes, Shift
+Arrows or the left stick walk (a light walk; running is a jog), moving the mouse looks around in the follow view (the cursor is held in the
+window while walking and freed on any screen), Q and R or the right stick turn the camera too, E talks or reads, Tab opens the team (the
+Journal's words, and C the phrasebook, while the pack hides its self), Esc saves and goes back to the title menu; with running shoes, Shift
 (X) runs, and with the bike, B (R1) gets on and off. In battle, 1 to 6 pick and
 Esc goes back out of a submenu. On the team screen, Up and Down choose, A and D turn the inn's pages, W chooses the selected monster's four
 words (Enter puts one in or takes it out), and I (Menu) opens the items to heal or boost it.
