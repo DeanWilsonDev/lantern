@@ -7094,6 +7094,11 @@ German, "Sonntag, Nachmittag", like the needs' names), the needs and their mild 
 WG) and the evening looks. A talk in German in the city fills social twice as much as a talk at home (0.25: the plan's one
 change to the needs, "The week").
 
+Signposts show the way between the WG, the schools, the Marktviertel, Mitte and the station (DL7b): Sternheim's old
+signs, some still about nets and arenas, now name the quarters' places and the way to them, in German with the
+English directions in brackets, and new signs stand by the WG's door, the café (the Sprachhaus upstairs) and the
+Rathaus. The quarters stay joined by exits until the true-3D work joins them. Content tool `german_city_week.py`.
+
 **Why:** the slice's day 0 is a Sunday (D-553), and arriving on a Sunday is the design's small lesson: the player finds
 the closed door themselves. Gating the train rather than skipping time keeps every in-game day the player's own, and
 real days never block play. The German clock follows Dean's rule for app and need names: familiar slots, labels
