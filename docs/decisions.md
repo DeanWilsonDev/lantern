@@ -6950,3 +6950,31 @@ flatmate talks happen. The house in the Brunnengasse (D-456) stays for later.
 
 **Why:** daily German at home with patient speakers, and a cheap, believable first home for a language student. Not
 reviewed by Dean.
+
+## D-558: The arrival in Sternheim: the journey card, the friend on Gleis 1 and the WG near the market
+
+**Decision:** the end card of the move becomes the journey: it ends with "Step off the train", which puts the player on
+a new platform area, Gleis 1 (`sternheim-gleis`), on the day they boarded and a part of the day later (morning train,
+afternoon arrival). Their first friend from the phone waits there (one map character per friend, shown by the
+`penpal:<id>` flag), welcomes them in English with their first German ("Hallo! Willkommen in Sternheim!") and walks them
+to the WG (the dialog effect `walkToTheWg`). The WG is a new area, `sternheim-wg`, behind a new door in the Marktviertel,
+not `sternheim-zuhause` as D-554 said: that is the interior of the Brunnengasse house (D-456), which stays for later.
+The WG is home from then on (where the player sleeps and wakes after a bad day). In the WG the friend introduces the
+flatmates and leaves. Every step is a progress flag (`arrived:sternheim:<day>`, `arrival:wg`, `arrival:wg:<friend>`,
+`arrival:settled`), as in the moving chain, so saves hold nothing new. Code: `game/arrival.nyx`; content tool
+`german_arrival.py` in the project files.
+
+**Why:** Dean asked for the friend on the platform and a WG (DL6, questions 3 and 4). A separate platform area keeps
+the arrival out of the station hall's existing people, and a separate WG area keeps the house for later. Arriving on a
+Sunday, as the slice's table says, needs the city week's calendar and is left to DL7. Not reviewed by Dean.
+
+## D-559: The flatmates are Lotte, who is German, and Arjun, who is learning
+
+**Decision:** Lotte (Brenner on the doorbell) is from Sternheim and speaks German at home: her first talk is a
+conversation in German with the English beside it, where the player works words out from context (Mitbewohner, Küche).
+Arjun (Rao) moved from Pune in the summer and is learning German too: his first talk is in English and hands the player
+the repair phrases (Wie bitte?, Noch einmal, bitte). Both are untaught conversation challenges in the WG's kitchen, with
+an after-line once won. Their later talks belong to DL8 (Sternheim people talk German) and unit 4's WG house meeting.
+
+**Why:** D-554's two flatmates, one to hear German from every day and one to share being new with. Names and writing
+are placeholder. Not reviewed by Dean.
