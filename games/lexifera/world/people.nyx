@@ -23,6 +23,9 @@ public:
     stepProgress~ f32 = 1.0f;
     routeIndex~ i32 = 0;
     waitSeconds~ f32 = 0.0f;
+    // Which way they face as drawn, and which way they mean to face: in the follow view they turn towards it smoothly.
+    yaw~ f32 = 0.0f;
+    targetYaw~ f32 = 0.0f;
 
     IsMoving :: () -> bool {
         return stepProgress < 1.0f;
@@ -38,6 +41,12 @@ public:
 // The people standing and walking in the area on screen. Someone with a `route` walks it one tile at a time, waiting a
 // moment at each point, and simply waits when the player or someone else is in the way: they never walk through anyone.
 // Everyone else stands still, facing the way content says, until the player talks to them.
+//
+// In region 1's follow view (`flowing`) they move more like people: a walker finds its way round whatever stands
+// between it and its next route point instead of waiting behind it, strolls at a walking pace, turns smoothly, and
+// waits while the freely walking player is close to where it is going. Someone standing still looks at the player when
+// the player comes near, and back the way they faced once the player has gone. The tiles still say where everyone is,
+// so talking, sight and Sonder work as before.
 People :: class {
 public:
     people~ Array<Person> = [];
@@ -48,6 +57,16 @@ public:
     static GROUP :: "people";
     static STEP_SECONDS :: 0.42f;
     static PAUSE_SECONDS :: 1.1f;
+    // The follow view: seconds a walker takes per tile, how fast anyone turns (radians a second), how near the player
+    // has to be for someone standing still to look at them, and how near the next tile's middle the player has to be
+    // for a walker to wait.
+    static FLOWING_STEP_SECONDS :: 0.8f;
+    static TURN_SPEED :: 8.0f;
+    static GREET_DISTANCE :: 2.5f;
+    static AVOID_DISTANCE :: 0.8f;
+
+    flowing~ bool = false;
+    playerPosition~ lantern:::math:::Vec3 = lantern:::math:::Vec3:::Zero();
 
     // Whether a character stands in the area now: not once the progress has their `hideFlag`, and only once it has their
     // `showFlag`.
@@ -84,6 +103,8 @@ public:
                 "west" -> Face(person, -1, 0),
                 default -> Face(person, 0, 1)
             }
+            person.yaw = person.targetYaw;
+            lantern:::world:::SetYaw(person.root, person.yaw);
             people.add(person);
         }
     }
@@ -92,6 +113,29 @@ public:
     CharacterIds :: () -> string {
         ids~ string = "";
         for person in people {
+            ids = ids == "" ? person.character.id : `${ids},${person.character.id}`;
+        }
+        return ids;
+    }
+
+    // Where everyone here stands, "id x,z" comma separated, for tests.
+    Whereabouts :: () -> string {
+        spots~ string = "";
+        for person in people {
+            spot := `${person.character.id} ${person.tileX:d},${person.tileZ:d}`;
+            spots = spots == "" ? spot : `${spots}, ${spot}`;
+        }
+        return spots;
+    }
+
+    // The ids of everyone standing still who has turned to look at the nearby player (in the follow view), for tests.
+    LookingAtPlayer :: () -> string {
+        ids~ string = "";
+        for person in people {
+            guard flowing && !person.IsMoving() && person.character.route.length() == 0 continue;
+            guard IsPlayerNear(person.tileX, person.tileZ, GREET_DISTANCE) continue;
+            toPlayer: lantern:::math:::Vec3 = { x: playerPosition.x - f32(person.tileX), z: playerPosition.z - f32(person.tileZ) };
+            guard Math:::abs(toPlayer.Yaw() - person.yaw) < 0.05f continue;
             ids = ids == "" ? person.character.id : `${ids},${person.character.id}`;
         }
         return ids;
@@ -158,8 +202,11 @@ public:
     // `playerFromZ`) to get out of the way.
     Advance~: (dt: f32, map: TileMap, playerX: i32, playerZ: i32, playerFromX: i32, playerFromZ: i32) -> void {
         for walker~ Person in people {
+            if flowing {
+                TurnTowardsLook(walker, dt);
+            }
             if walker.IsMoving() {
-                walker.stepProgress = Math:::min(1.0f, walker.stepProgress + dt / STEP_SECONDS);
+                walker.stepProgress = Math:::min(1.0f, walker.stepProgress + dt / (flowing ? FLOWING_STEP_SECONDS : STEP_SECONDS));
                 from := terrain.Centre(walker.fromX, walker.fromZ);
                 lantern:::world:::SetPosition(walker.root, from.Lerp(terrain.Centre(walker.tileX, walker.tileZ), walker.stepProgress));
                 continue;
@@ -173,13 +220,21 @@ public:
                 walker.waitSeconds = PAUSE_SECONDS;
                 continue;
             }
-            stepX := target.x > walker.tileX ? 1 : (target.x < walker.tileX ? -1 : 0);
-            stepZ := stepX != 0 ? 0 : (target.z > walker.tileZ ? 1 : -1);
+            stepX~ i32 = target.x > walker.tileX ? 1 : (target.x < walker.tileX ? -1 : 0);
+            stepZ~ i32 = stepX != 0 ? 0 : (target.z > walker.tileZ ? 1 : -1);
+            if flowing {
+                step := FirstStepTowards(map, walker.tileX, walker.tileZ, target.x, target.z);
+                if step.x != 0.0f || step.z != 0.0f {
+                    stepX = i32(step.x);
+                    stepZ = i32(step.z);
+                }
+            }
             nextX := walker.tileX + stepX;
             nextZ := walker.tileZ + stepZ;
             Face(walker, stepX, stepZ);
             blocked := IsBlocked(map, nextX, nextZ) || IsOccupied(nextX, nextZ) || !terrain.CanStep(walker.tileX, walker.tileZ, nextX, nextZ)
-                || (nextX == playerX && nextZ == playerZ) || (nextX == playerFromX && nextZ == playerFromZ);
+                || (nextX == playerX && nextZ == playerZ) || (nextX == playerFromX && nextZ == playerFromZ)
+                || (flowing && IsPlayerNear(nextX, nextZ, AVOID_DISTANCE));
             if blocked {
                 walker.waitSeconds = 0.3f;
                 continue;
@@ -217,11 +272,80 @@ public:
         return kind == TileKind:::Wall || kind == TileKind:::Gate || kind == TileKind:::Exit;
     }
 
-    static Face :: (person~ Person, directionX: i32, directionZ: i32) -> void {
+    // Turns someone to face along (directionX, directionZ): at once, or in the follow view smoothly (TurnTowardsLook).
+    Face :: (person~ Person, directionX: i32, directionZ: i32) -> void {
         guard directionX != 0 || directionZ != 0;
         person.facingX = directionX;
         person.facingZ = directionZ;
         direction: lantern:::math:::Vec3 = { x: f32(directionX), z: f32(directionZ) };
-        lantern:::world:::SetYaw(person.root, direction.Yaw());
+        person.targetYaw = direction.Yaw();
+        guard !flowing;
+        person.yaw = person.targetYaw;
+        lantern:::world:::SetYaw(person.root, person.yaw);
+    }
+
+    // Turns someone a little towards where they look: the player, while they stand still and the player is near, else
+    // the way they face.
+    TurnTowardsLook :: (person~ Person, dt: f32) -> void {
+        goal~ f32 = person.targetYaw;
+        if !person.IsMoving() && person.character.route.length() == 0 && IsPlayerNear(person.tileX, person.tileZ, GREET_DISTANCE) {
+            toPlayer: lantern:::math:::Vec3 = { x: playerPosition.x - f32(person.tileX), z: playerPosition.z - f32(person.tileZ) };
+            goal = toPlayer.Yaw();
+        }
+        difference~ f32 = goal - person.yaw;
+        while difference > Math:::PI {
+            difference = difference - 2.0f * Math:::PI;
+        }
+        while difference < -Math:::PI {
+            difference = difference + 2.0f * Math:::PI;
+        }
+        guard Math:::abs(difference) > 0.001f;
+        most := TURN_SPEED * dt;
+        person.yaw = person.yaw + Math:::max(-most, Math:::min(most, difference));
+        lantern:::world:::SetYaw(person.root, person.yaw);
+    }
+
+    // Whether the player stands within `distance` of tile (x, z)'s middle, across the ground.
+    IsPlayerNear :: (x: i32, z: i32, distance: f32) -> bool {
+        awayX := playerPosition.x - f32(x);
+        awayZ := playerPosition.z - f32(z);
+        return awayX * awayX + awayZ * awayZ < distance * distance;
+    }
+
+    // The first step (one of the four neighbours, as x and z) of the shortest way from (fromX, fromZ) to (toX, toZ) over
+    // ground a walker can cross, ignoring people; zero when there is no way.
+    FirstStepTowards :: (map: TileMap, fromX: i32, fromZ: i32, toX: i32, toZ: i32) -> lantern:::math:::Vec3 {
+        width := map.Width();
+        depth := map.Height();
+        guard toX >= 0 && toZ >= 0 && toX < width && toZ < depth return lantern:::math:::Vec3:::Zero();
+        cameFrom~ Array<i32> = [];
+        for index~ i32 = 0; index < width * depth; index++ {
+            cameFrom.add(-1);
+        }
+        goal := toZ * width + toX;
+        cameFrom[goal] = goal;
+        frontier~ Array<i32> = [goal];
+        head~ i32 = 0;
+        start := fromZ * width + fromX;
+        while head < frontier.length() && cameFrom[start] < 0 {
+            current := frontier[head];
+            head++;
+            currentX := current % width;
+            currentZ := current / width;
+            for direction~ i32 = 0; direction < 4; direction++ {
+                nextX := currentX + (direction == 0 ? 1 : (direction == 1 ? -1 : 0));
+                nextZ := currentZ + (direction == 2 ? 1 : (direction == 3 ? -1 : 0));
+                guard nextX >= 0 && nextZ >= 0 && nextX < width && nextZ < depth continue;
+                next := nextZ * width + nextX;
+                guard cameFrom[next] < 0 continue;
+                guard next == start || !IsBlocked(map, nextX, nextZ) continue;
+                guard terrain.CanStep(nextX, nextZ, currentX, currentZ) continue;
+                cameFrom[next] = current;
+                frontier.add(next);
+            }
+        }
+        guard cameFrom[start] >= 0 && start != goal return lantern:::math:::Vec3:::Zero();
+        step := cameFrom[start];
+        return { x: f32(step % width - fromX), z: f32(step / width - fromZ) };
     }
 }
