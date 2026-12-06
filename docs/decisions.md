@@ -6516,3 +6516,23 @@ on brings every line back as it was. Test: `the-schatten-stays-hidden-while-its-
 **Why:** one switch keeps the whole Schatten (code, content, saves) ready to come back, and a wording table keeps the
 original lines in their files instead of rewriting them. Rejected: deleting the Schatten (Dean said not to), and a
 second set of hidden lines in every content file (more to maintain than one list in the pack). Not reviewed by Dean.
+
+## D-528: Needs are levels from 0 to 1 that run down per part of the day, shown as pips under the clock
+
+**Context:** story H7 (D-522, D-523). Dean (2026-12-06): sleep, hunger, fun and social to start; hunger and sleep empty
+in about a day, fun and social in about two, tuned by playing; time is spent in whole parts of the day.
+
+**Decision:** `game/needs.nyx` keeps each need as a level from 0 to 1 on the progress (`needs`, saved without a new
+format version: a save without it has every need full). Each part of the day spent awake (`LexiferaGame.PassTime`) uses
+up a quarter of sleep and hunger and an eighth of fun and social; sleeping until morning fills sleep and runs the others
+down through the night, so the player wakes hungry; a talk that counts (`TalkWith`) gives back an eighth of social. When
+sleep runs out in the home hub the player falls asleep and wakes at home the next morning. The HUD shows the four needs
+under the clock while the player walks the home hub, each with an icon, its name and four pips that turn red when it is
+low. The names are English at home and German (Schlaf, Hunger, Spaß, Kontakte) once the progress has
+`moved:deutschland`; the icons are topic-atlas stand-ins until the needs are drawn. Test:
+`the-home-hub-needs-run-down-with-the-day-and-sleep-fills-up`.
+
+**Why:** levels per part of the day follow the clock the routine already runs on, so whatever takes time (a shift, a
+lesson, an evening out) uses up needs without knowing about them. Four pips read at a glance and don't suggest a
+precision the rates don't have. Rejected: draining needs in real time while walking (walking and talking cost no time,
+D-522), and a meter bar (a pip row is simpler to draw in the field guide look). Not reviewed by Dean.

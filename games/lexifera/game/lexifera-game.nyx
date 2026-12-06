@@ -31,6 +31,7 @@ JsonRead :: import JsonRead;
 JourneyMap :: import JourneyMap;
 Math :: import standard:::Math;
 MemoryVault :: import MemoryVault;
+Needs :: import Needs;
 OwnedInstance :: import OwnedInstance;
 Pack :: import Pack;
 PenPals :: import PenPals;
@@ -46,6 +47,7 @@ SelfForms :: import SelfForms;
 SelfPersonality :: import SelfPersonality;
 ShadowMilestones :: import ShadowMilestones;
 Shapes :: import Shapes;
+SonderTime :: import SonderTime;
 SoundDirector :: import SoundDirector;
 SoundSettings :: import SoundSettings;
 StudyTable :: import StudyTable;
@@ -950,6 +952,7 @@ public:
     TalkWith~: (personId: string, intensity: f32, inEnglish: bool = false) -> void {
         relationships.SetBadges(BadgesWon().length());
         guard relationships.Talk(progress, personId, intensity);
+        ChangeNeed(Needs:::SOCIAL, Needs:::SOCIAL_PER_TALK);
         if progress.selfDefinitionId != "" {
             SelfPersonality:::Note(progress, SelfPersonality:::TALK, 1.0f);
             SelfPersonality:::Note(progress, `${SelfPersonality:::PERSON_PREFIX}${personId}`, 1.0f);
@@ -1121,11 +1124,38 @@ public:
 
     // `parts` parts of the day go by (game/relationships.nyx): people go where their schedules say, and a toast tells the
     // time, after `what` happened.
-    PassTime~: (parts: i32, what: string) -> void {
+    // When `tiring`, a player whose sleep runs out in the home hub falls asleep (the showcase's time jumps aren't).
+    PassTime~: (parts: i32, what: string, tiring: bool = true) -> void {
         relationships.PassTime(progress, parts);
+        progress.needs = Needs:::Awake(progress.needs, parts);
+        if tiring && InHomeHub() && Needs:::IsEmpty(progress.needs, Needs:::SLEEP) {
+            FallAsleep();
+            return;
+        }
         RebuildScene();
         BuildPeople();
         ShowToast(`${what} It is ${relationships.Now()} now.`);
+    }
+
+    // Changes one of the player's needs (game/needs.nyx) by `amount`: a meal fills hunger, a shift uses up fun.
+    ChangeNeed~: (needId: string, amount: f32) -> void {
+        progress.needs = Needs:::Changed(progress.needs, needId, amount);
+    }
+
+    // Sleep ran out in the home hub: the player can't keep their eyes open, and wakes at home the next morning.
+    FallAsleep~: () -> void {
+        EnterArea(progress.healAreaId != "" ? progress.healAreaId : pack.startAreaId, progress.healX, progress.healZ);
+        SleepUntilMorning();
+        ShowToast(`You can't keep your eyes open any longer. You wake at home on ${relationships.Now()}.`);
+    }
+
+    // Sleeps until the next morning: sleep is full again, and the other needs run down through the night.
+    SleepUntilMorning~: () -> void {
+        nightParts := SonderTime:::PartsUntil(relationships.world.dayPart, 0, relationships.world.calendar);
+        relationships.SleepUntilMorning(progress);
+        progress.needs = Needs:::Slept(progress.needs, nightParts);
+        RebuildScene();
+        BuildPeople();
     }
 
     // `personId` asked the player out and the player said yes: a date, which takes a part of the day. The news says
@@ -1186,9 +1216,7 @@ public:
         progress.healAreaId = area.id;
         progress.healX = walker.tileX;
         progress.healZ = walker.tileZ;
-        relationships.SleepUntilMorning(progress);
-        RebuildScene();
-        BuildPeople();
+        SleepUntilMorning();
         ShowToast(`You sleep at home until ${relationships.Now()}. Your ${pack.healthName} is whole again.`);
     }
 
@@ -1366,6 +1394,7 @@ public:
         shownSeconds := Math:::min(frameSeconds, LONGEST_SHOWN_FRAME_SECONDS);
         TickLocation(exploring, shownSeconds);
         ui.SetClock(exploring ? ClockLine() : "");
+        ui.SetNeeds(exploring && InHomeHub() ? Needs:::HudViews(progress.needs, progress.HasFlag(Needs:::MOVED_FLAG)) : []);
         TickTips(exploring, shownSeconds);
         relationships.LiveAway(progress, SONDER_MILLISECONDS_PER_FRAME);
         ui.SetGamepad(lantern:::input:::UsingGamepad());
