@@ -235,6 +235,19 @@ and Lena's test talk `feldweg-plaudern-lena`; until C3 the moves and tiles show 
 
 ## Slices
 
+**Region 1 first (Dean, 2026-12-06).** While the design is still moving, every slice is built for region 1 only (the
+English road and Maplebrook up to the first German conversations), in small, fast steps. Later regions may break and
+are fixed only once Dean is happy with region 1; then the changes are pushed out region by region. So:
+
+- C3 (screen), C4 (phrases), C5 (Maplebrook), C6 (trainers), C7 (Sonder) and C12 (topics) are built for region 1's
+  people and places only.
+- C8 (Shadow milestones), C9 (wild encounters) and C11 (regions 2 to 12) wait until region 1 is settled.
+- C10 (retiring levels, experience, stats and word slots) may be done early if region 1 needs it. Until the later
+  regions move to conversations it breaks their monster battles: trainers there would fight with no levels or stats
+  behind them. That is accepted.
+- Nothing built so far breaks a later region: the conversation rule sets sit beside the monster battle, and no content
+  outside the test talks uses them yet.
+
 | Slice | What | Size | Can start before approval? |
 | --- | --- | --- | --- |
 | C1 | Sentence index: function-word forms, a content tool that tokenizes every German sentence the pack has, `Sentence` in the contract, a content check that every token resolves | M | Yes: content and a tool only, nothing plays differently |
