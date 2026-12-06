@@ -12,8 +12,9 @@ TileMap :: import TileMap;
 // walking in needs no load (D-569). An interior's area names its host and the square its north-west corner goes on
 // (Area.hostAreaId, hostX, hostZ); its map is redrawn to fit its building (D-570).
 //
-// - Every legend entry of the interior gets a symbol the host doesn't use, so the two legends can't clash, and its
-//   squares replace the host's under the building. Floor without a colour keeps the interior's ground colour.
+// - Every legend entry of the interior gets a symbol the host doesn't use, so the two legends can't clash, unless the
+//   host already has an entry that lays down the same square, whose symbol it shares; its squares replace the host's
+//   under the building. Floor without a colour keeps the interior's ground colour.
 // - An exit that leads to the host, or to another interior of the same host, becomes a doorway: plain floor.
 // - The interior's floor takes the host's ground level in front of it (the square south of its south-west corner).
 // - People, signs, displays and pickups move with it; each person remembers the interior they stand in (MapCharacter.areaId),
@@ -47,11 +48,14 @@ InteriorLayout :: namespace {
         walls~ Array<string> = [];
         wallColor~ string = "";
         for entry in interior.legend {
-            symbol := FreeSymbol(legend, host.rows);
+            laidEntry := Doorway(entry, hostAreaId, floors, placement.floor, interior.groundColor);
+            same := SameSymbol(legend, laidEntry);
+            symbol := same != "" ? same : FreeSymbol(legend, host.rows);
             guard symbol != "" continue;
             renamed[entry.symbol] = symbol;
-            laidEntry := Doorway(entry, hostAreaId, floors, placement.floor, interior.groundColor);
-            legend.add({ ...laidEntry, symbol: symbol });
+            if same == "" {
+                legend.add({ ...laidEntry, symbol: symbol });
+            }
             if entry.kind == TileKind:::Exit && laidEntry.kind == TileKind:::Floor && laidEntry.piece == "" {
                 doorways.add(entry.symbol);
             }
@@ -60,14 +64,16 @@ InteriorLayout :: namespace {
                 wallColor = wallColor == "" ? entry.color : wallColor;
             }
         }
-        edgeFloor := FreeSymbol(legend, host.rows);
-        if edgeFloor != "" {
-            legend.add({ symbol: edgeFloor, kind: TileKind:::Floor, color: interior.groundColor });
+        edgeEntry: LegendEntry = { kind: TileKind:::Floor, color: interior.groundColor };
+        sameEdge := SameSymbol(legend, edgeEntry);
+        edgeFloor := sameEdge != "" ? sameEdge : FreeSymbol(legend, host.rows);
+        if edgeFloor != "" && sameEdge == "" {
+            legend.add({ ...edgeEntry, symbol: edgeFloor });
         }
         doors~ Array<RoutePoint> = [];
         rows~ Array<string> = host.rows;
         heights~ Array<string> = host.heights;
-        level := host.heights.length() > 0 ? LevelDigit(host, placement.x, placement.z + placement.depth) : "";
+        level := host.heights.length() > 0 ? LevelDigit(host, placement.x, placement.z + interior.Height()) : "";
         for z~ i32 = 0; z < interior.Height(); z++ {
             hostZ := placement.z + z;
             guard hostZ >= 0 && hostZ < rows.length() continue;
@@ -160,6 +166,17 @@ InteriorLayout :: namespace {
             return floor;
         }
         return entry;
+    }
+
+    // The symbol of an entry already in `legend` that lays down the same square as `entry`, or "": rooms that share a
+    // floor, a wall or a piece share its symbol, so a street with many rooms doesn't run out of symbols.
+    SameSymbol :: (legend: Array<LegendEntry>, entry: LegendEntry) -> string {
+        for known in legend {
+            if known.kind == entry.kind && known.piece == entry.piece && known.color == entry.color && known.zoneId == entry.zoneId && known.gateId == entry.gateId && known.toAreaId == entry.toAreaId && known.toX == entry.toX && known.toZ == entry.toZ && known.needs == entry.needs {
+                return known.symbol;
+            }
+        }
+        return "";
     }
 
     FreeSymbol :: (legend: Array<LegendEntry>, rows: Array<string>) -> string {
