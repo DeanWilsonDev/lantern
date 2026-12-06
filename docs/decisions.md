@@ -6625,3 +6625,23 @@ the same German, and a photo of Sternheim on day 4. The explicit invitation to m
 
 **Why:** the pen pal is the reason to learn, so their texts are the hook and the echo is the reward, while keeping the
 German at the player's own pace. Not reviewed by Dean.
+
+## D-528: Region 1 is one open hub: no gates, the border north of Steinburg, and a new game wakes in the bedroom (provisional)
+
+**Context:** D-520 (Dean, 2026-12-06): region 1 becomes one open home hub with no closed roads, the train is the only
+way out and only with the acceptance letter, and a new game starts in the bedroom (story H6).
+
+**Decision:** Maplebrook's village gate is gone (its tile is the path north; the gate and its locked dialog are
+deleted), so every area of the hub is open from day one. Steinburg's road north to the Bergpass ends at the trees and
+its sign says the border has no road across: the train from Maplebrook halt (the moving chain, H10) is the only way out.
+Steinburg's guard gate and its locked dialog are deleted; its challenge stays as unplaced content, as does Herr Ahorn's
+greetings challenge. Mum's German greetings quest goes (Mum knows no German, D-524); her talk is plain English. Packs
+gain an optional `wakeAreaId`: a player's new game wakes there (the bedroom), with the bad-day wake-up there too, while
+the tests keep starting at `startAreaId` unless `LEXIFERA_WAKE_AT_HOME` is set. A new game no longer opens the schools'
+letters: they move into the moving chain (`LEXIFERA_SCHOOL` still asks for them). The content changes are made by
+project files collector/tools/german_open_hub.py. Test: `region-one-is-one-open-hub-and-a-new-game-wakes-at-home`; the
+village gate's and Steinburg gate's tests are gone with them.
+
+**Why:** the smallest change that opens the hub without touching the people, conversations or the move, which other
+stories own. Rejected: changing `startAreaId` to the bedroom (over a hundred tests walk from Maplebrook's spawn), and
+a "road closed" sign north of Steinburg (Dean: no closed roads). Not reviewed by Dean.
