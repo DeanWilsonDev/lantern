@@ -232,7 +232,7 @@ Conversations use the conversation screen (C3), in the world where the person st
 | 3. The schools | the next day | The three schools' brochures (today's school screen, moved here from a new game's start). |
 | 4. Applying | any time | A short form, paid from savings, sent. |
 | 5. The wait | three days | Life goes on. The pen pal is excited. People hear the news and talk about it. |
-| 6. The acceptance | the morning after the wait | The letter of acceptance. A keepsake. |
+| 6. The acceptance | after the wait | The letter of acceptance, a keepsake. The player checks in at the post office each day until it has arrived (Dean); nobody else knows when it will come. |
 | 7. The ticket | whenever the player chooses | The ticket office sells a ticket only to someone with the acceptance letter. Buying it is the second choice the player makes (Dean): it starts the moving events. |
 | 8. Goodbyes | after the ticket | The moving events and a going-away party; people the player got close to say goodbye. |
 | 9. The train | the morning after | The train leaves for Sternheim. The slice ends here with a card for now. |
@@ -317,8 +317,8 @@ Still open, each on its story with a recommendation:
    starts the Moving checklist. Later, buying the ticket is what starts the moving events and the going-away party.
    (H8, H10)
 8. **Does Mum know German?** Answered (Dean): no. (H6)
-9. **The acceptance: email or letter?** Recommended: a paper letter by post (a keepsake), announced by a text from the
-   pen pal. (H10)
+9. **The acceptance: email or letter?** Answered (Dean): a paper letter (a keepsake). The player checks in at the
+   post office each day until it arrives; the pen pal doesn't know when it will come. (H10)
 10. **Arriving.** Recommended: an end card for now. (H10)
 11. **The social app's name, and what unlocks a handle.** Recommended: a working name for now ("Social"), and a
     person's handle unlocks at friend in Sonder's relationship scale; their posts follow Sonder's life changes. (H2,
