@@ -1,0 +1,350 @@
+ContentLibrary :: import ContentLibrary;
+Course :: import Course;
+CourseClass :: import CourseClass;
+CourseDrill :: import CourseDrill;
+CourseUnit :: import CourseUnit;
+GrammarCardSentence :: import GrammarCardSentence;
+GrammarPoint :: import GrammarPoint;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+WordForms :: import WordForms;
+
+// What the course has taught by some class: the words and phrases of every class up to it, the folded words of those
+// phrases (a phrase is learned whole, so its words are understood in it), and the names the units so far use.
+CourseKnowledge :: class {
+public:
+    words~ Array<string> = [];
+    phrases~ Array<string> = [];
+    phraseForms~ Array<string> = [];
+    names~ Array<string> = [];
+}
+
+// The content check for the language course (contract/course-unit.nyx, course-class.nyx, grammar-point.nyx, D-556).
+// Beyond the references, it holds the course to its promise to a player with no German: every German sentence a class
+// shows uses only little words, numbers, names, placeholders and German taught by that class or before it.
+CourseCheck :: namespace {
+    PLACEHOLDERS :: ["teacher", "classmate", "player", "playerHome", "classmateHome", "friend"];
+    SPEAKERS :: ["teacher", "classmate", "player", "official"];
+    CLASSES_PER_UNIT :: 5;
+    CHOICES_PER_QUESTION :: 4;
+
+    Problems :: (library: ContentLibrary) -> Array<string> {
+        problems~ Array<string> = [];
+        knowledge ~= new CourseKnowledge();
+        listedClasses~ Array<string> = [];
+        usedGrammar~ Array<string> = [];
+        orders~ Array<i32> = [];
+        for unit in Course:::Units(library) {
+            owner := `course unit ${unit.id}`;
+            if orders.contains(unit.order) {
+                problems.add(`${owner} shares its order ${unit.order:d} with another unit`);
+            }
+            orders.add(unit.order);
+            if unit.title == "" || unit.english == "" || unit.level == "" || unit.topic == "" {
+                problems.add(`${owner} needs a title, its English, a level and a topic`);
+            }
+            if unit.classes.length() != CLASSES_PER_UNIT {
+                problems.add(`${owner} has ${unit.classes.length():d} classes, not ${CLASSES_PER_UNIT:d}`);
+            }
+            if unit.testQuestions <= 0 {
+                problems.add(`${owner}: its Friday test asks no questions`);
+            }
+            for topicId in unit.talkTopics {
+                if !library.Has("ConversationTopic", topicId) {
+                    problems.add(`${owner} opens talk topic '${topicId}', which doesn't exist`);
+                }
+            }
+            for name in unit.names {
+                knowledge.names.add(WordForms:::Folded(name));
+            }
+            for index~ i32 = 0; index < unit.classes.length(); index++ {
+                classId := unit.classes[index];
+                if listedClasses.contains(classId) {
+                    problems.add(`${owner} lists class ${classId}, which another unit lists too`);
+                }
+                listedClasses.add(classId);
+                if Course:::FindClass(library, classId) == null {
+                    problems.add(`${owner} lists class ${classId}, which doesn't exist`);
+                }
+                guard courseClass := Course:::FindClass(library, classId) continue;
+                if courseClass.unit != unit.id {
+                    problems.add(`class ${classId} says it is in unit '${courseClass.unit}', but unit ${unit.id} lists it`);
+                }
+                if courseClass.number != index + 1 {
+                    problems.add(`class ${classId} is number ${courseClass.number:d} but comes ${(index + 1):d} in its unit`);
+                }
+                if courseClass.grammar != "" {
+                    if usedGrammar.contains(courseClass.grammar) {
+                        problems.add(`class ${classId} teaches grammar point ${courseClass.grammar}, which another class teaches`);
+                    }
+                    usedGrammar.add(courseClass.grammar);
+                }
+                for problem in ClassProblems(library, courseClass, knowledge) {
+                    problems.add(problem);
+                }
+            }
+        }
+        for classId in library.IdsOf(Course:::CLASS_TYPE) {
+            if !listedClasses.contains(classId) {
+                problems.add(`class ${classId} is in no course unit`);
+            }
+        }
+        for grammarId in library.IdsOf(Course:::GRAMMAR_TYPE) {
+            if !usedGrammar.contains(grammarId) {
+                problems.add(`grammar point ${grammarId} is taught by no class`);
+            }
+        }
+        return problems;
+    }
+
+    // A class's own problems. It adds what the class teaches to `knowledge` first, so its own German counts as known.
+    ClassProblems :: (library: ContentLibrary, courseClass: CourseClass, knowledge~ CourseKnowledge) -> Array<string> {
+        problems~ Array<string> = [];
+        owner := `class ${courseClass.id}`;
+        if courseClass.title == "" || courseClass.english == "" || courseClass.setting == "" {
+            problems.add(`${owner} needs a title, its English and a setting`);
+        }
+        for wordId in courseClass.words {
+            if library.WordEnglish(wordId) == "" {
+                problems.add(`${owner} teaches ${wordId}, which is no word with English`);
+            }
+            if knowledge.words.contains(wordId) {
+                problems.add(`${owner} teaches ${wordId}, which an earlier class taught`);
+            }
+            knowledge.words.add(wordId);
+        }
+        for phraseId in courseClass.phrases {
+            if library.FindPhrase(phraseId) == null {
+                problems.add(`${owner} teaches ${phraseId}, which is no phrase`);
+            }
+            guard phrase := library.FindPhrase(phraseId) continue;
+            if knowledge.phrases.contains(phraseId) {
+                problems.add(`${owner} teaches phrase ${phraseId}, which an earlier class taught`);
+            }
+            knowledge.phrases.add(phraseId);
+            for written in phrase.german.split(" ") {
+                knowledge.phraseForms.add(WordForms:::Folded(written));
+            }
+        }
+        if courseClass.scene.length() == 0 {
+            problems.add(`${owner} has no input scene`);
+        }
+        for line in courseClass.scene {
+            if !SPEAKERS.contains(line.speaker) {
+                problems.add(`${owner}: scene speaker '${line.speaker}' is no role`);
+            }
+            if line.german == "" || line.english == "" {
+                problems.add(`${owner}: a scene line needs its German and its English`);
+            }
+            for problem in GermanProblems(library, owner, line.german, knowledge) {
+                problems.add(problem);
+            }
+        }
+        if courseClass.grammar != "" && Course:::FindGrammar(library, courseClass.grammar) == null {
+            problems.add(`${owner} teaches grammar point ${courseClass.grammar}, which doesn't exist`);
+        }
+        if grammar := Course:::FindGrammar(library, courseClass.grammar) {
+            for problem in GrammarProblems(library, owner, grammar, knowledge) {
+                problems.add(problem);
+            }
+        }
+        if courseClass.drills.length() == 0 {
+            problems.add(`${owner} has no drills to practise with`);
+        }
+        for drill in courseClass.drills {
+            for problem in DrillProblems(library, owner, drill, knowledge) {
+                problems.add(problem);
+            }
+        }
+        if courseClass.homework.length() == 0 {
+            problems.add(`${owner} sets no homework page`);
+        }
+        for drill in courseClass.homework {
+            for problem in DrillProblems(library, `${owner} homework`, drill, knowledge) {
+                problems.add(problem);
+            }
+        }
+        task := courseClass.task;
+        if task.id == "" || task.goal == "" || task.count < 1 {
+            problems.add(`${owner}: its city task needs an id, a goal and a count`);
+        }
+        if library.FindPhrase(task.phrase) == null {
+            problems.add(`${owner}: its city task asks for phrase '${task.phrase}', which doesn't exist`);
+        }
+        if task.areaId != "" && !library.Has("Area", task.areaId) {
+            problems.add(`${owner}: its city task is in area '${task.areaId}', which doesn't exist`);
+        }
+        return problems;
+    }
+
+    GrammarProblems :: (library: ContentLibrary, owner: string, grammar: GrammarPoint, knowledge: CourseKnowledge) -> Array<string> {
+        problems~ Array<string> = [];
+        where := `${owner} grammar ${grammar.id}`;
+        if grammar.title == "" || grammar.rule == "" || grammar.table.length() == 0 {
+            problems.add(`${where} needs a title, a rule and a table`);
+        }
+        if grammar.examples.length() == 0 {
+            problems.add(`${where} has no examples`);
+        }
+        for example in grammar.examples {
+            for problem in GermanProblems(library, where, example.german, knowledge) {
+                problems.add(problem);
+            }
+        }
+        if grammar.cards.length() < 3 {
+            problems.add(`${where} has ${grammar.cards.length():d} card sentences; a review needs at least 3 to pick from`);
+        }
+        for card in grammar.cards {
+            if problem := QuestionProblem(where, card.sentence, card.answers, card.choices) {
+                problems.add(problem);
+            }
+            for problem in GermanProblems(library, where, card.sentence, knowledge) {
+                problems.add(problem);
+            }
+        }
+        return problems;
+    }
+
+    // A drill is one of the rule sets a class can play, with that rule set's parameters in the shape it reads.
+    DrillProblems :: (library: ContentLibrary, owner: string, drill: CourseDrill, knowledge: CourseKnowledge) -> Array<string> {
+        problems~ Array<string> = [];
+        where := `${owner} drill '${drill.title}'`;
+        if drill.title == "" {
+            problems.add(`${owner}: a drill has no title`);
+        }
+        if drill.parameters == null {
+            problems.add(`${where} has no parameters`);
+        }
+        guard parameters := drill.parameters return problems;
+        when drill.ruleSetId {
+            "gap-fill" -> {
+                questions := JsonRead:::Objects(parameters, "questions");
+                if questions.length() == 0 {
+                    problems.add(`${where} asks no questions`);
+                }
+                for question in questions {
+                    sentence := JsonRead:::Text(question, "sentence", "");
+                    answers := JsonRead:::TextList(question, "answers");
+                    choices := JsonRead:::TextList(question, "choices");
+                    if problem := QuestionProblem(where, sentence, answers, choices) {
+                        problems.add(problem);
+                    }
+                    for problem in GermanProblems(library, where, sentence, knowledge) {
+                        problems.add(problem);
+                    }
+                }
+            },
+            "sequence" -> {
+                rounds := JsonRead:::Objects(parameters, "rounds");
+                if rounds.length() == 0 {
+                    problems.add(`${where} has no rounds`);
+                }
+                for round in rounds {
+                    pieces := JsonRead:::TextList(round, "pieces");
+                    if pieces.length() < 2 || JsonRead:::Text(round, "meaning", "") == "" {
+                        problems.add(`${where}: a round needs two pieces or more and its meaning`);
+                    }
+                    for piece in pieces {
+                        for problem in GermanProblems(library, where, piece, knowledge) {
+                            problems.add(problem);
+                        }
+                    }
+                }
+            },
+            "sort" -> {
+                bins := JsonRead:::TextList(parameters, "bins");
+                items := JsonRead:::Objects(parameters, "items");
+                if bins.length() < 2 || items.length() == 0 {
+                    problems.add(`${where} needs two bins or more and something to sort`);
+                }
+                for item in items {
+                    text := JsonRead:::Text(item, "text", "");
+                    bin := JsonRead:::Text(item, "bin", "");
+                    if !bins.contains(bin) {
+                        problems.add(`${where}: '${text}' goes in bin '${bin}', which it doesn't have`);
+                    }
+                    for problem in GermanProblems(library, where, text, knowledge) {
+                        problems.add(problem);
+                    }
+                }
+            },
+            default -> {
+                problems.add(`${where} uses rule set '${drill.ruleSetId}', which a class can't play`);
+            }
+        }
+        return problems;
+    }
+
+    QuestionProblem :: (where: string, sentence: string, answers: Array<string>, choices: Array<string>) -> string? {
+        if !sentence.contains("___") {
+            return `${where}: '${sentence}' has no gap`;
+        }
+        if answers.length() == 0 || choices.length() != CHOICES_PER_QUESTION {
+            return `${where}: '${sentence}' needs an answer and ${CHOICES_PER_QUESTION:d} choices`;
+        }
+        for answer in answers {
+            if !choices.contains(answer) {
+                return `${where}: '${sentence}' accepts '${answer}', which isn't a choice`;
+            }
+        }
+        return null;
+    }
+
+    // The words of a German sentence a player who has had the course so far wouldn't know, one problem each.
+    GermanProblems :: (library: ContentLibrary, where: string, german: string, knowledge: CourseKnowledge) -> Array<string> {
+        problems~ Array<string> = [];
+        for written in german.split(" ") {
+            guard !IsUnderstood(library, written, knowledge) continue;
+            problems.add(`${where}: '${written}' in "${german}" isn't taught by then`);
+        }
+        return problems;
+    }
+
+    IsUnderstood :: (library: ContentLibrary, written: string, knowledge: CourseKnowledge) -> bool {
+        if written.contains("___") {
+            return true;
+        }
+        start := written.indexOf("{", 0);
+        if start >= 0 {
+            end := written.indexOf("}", start);
+            guard end > start return false;
+            return PLACEHOLDERS.contains(written.substring(start + 1, end - start - 1));
+        }
+        form := WordForms:::Folded(written);
+        if form.toUpper() == form {
+            return true;
+        }
+        if library.IsPlainWord(form) || knowledge.names.contains(form) || knowledge.phraseForms.contains(form) {
+            return true;
+        }
+        if knowledge.words.contains(form) {
+            return true;
+        }
+        word := library.WordOf(form);
+        return word != "" && knowledge.words.contains(word);
+    }
+
+    // The words a German line uses that class `classId` and the classes before it haven't taught, joined with ", ", or
+    // "ok" when there are none. Tests use it to show the check at work on a line of their own.
+    LineProbe :: (library: ContentLibrary, classId: string, german: string) -> string {
+        knowledge ~= new CourseKnowledge();
+        for unit in Course:::Units(library) {
+            for name in unit.names {
+                knowledge.names.add(WordForms:::Folded(name));
+            }
+            for courseClass in Course:::ClassesOf(library, unit) {
+                ClassProblems(library, courseClass, knowledge);
+                guard courseClass.id == classId continue;
+                unknown~ Array<string> = [];
+                for written in german.split(" ") {
+                    if !IsUnderstood(library, written, knowledge) {
+                        unknown.add(written);
+                    }
+                }
+                guard unknown.length() > 0 return "ok";
+                return unknown.reduce((all: string, word: string) -> all == "" ? word : `${all}, ${word}`, "");
+            }
+        }
+        return `no class ${classId}`;
+    }
+}

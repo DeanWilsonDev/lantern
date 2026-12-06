@@ -6950,3 +6950,47 @@ flatmate talks happen. The house in the Brunnengasse (D-456) stays for later.
 
 **Why:** daily German at home with patient speakers, and a cheap, believable first home for a language student. Not
 reviewed by Dean.
+
+## D-555: The language course is content: units, classes and grammar points, with drills in the existing rule sets
+
+**Context:** the Deutschland loop (D-549) builds every class from a course unit, and the class, homework, the Friday
+test and the memory cards (D-550) all need to read the same course.
+
+**Decision:** three content types in `content/packs/german/course/`. A `CourseUnit` has its order, half-level, German
+title and English, topic, the talk topics it opens, the week's errand, the names its German may use, five class ids and
+how many questions its Friday test asks. A `CourseClass` has its unit and number (1 Monday to 5 Friday), a setting and an
+input scene of lines, each with a speaker role (teacher, classmate, player, official) and German and English; at most
+one grammar point; the words and phrases it teaches; drills; a homework page of drills; and a city task (say a phrase to
+N different people, optionally in one area). A `GrammarPoint` has a title, a rule in English, a small table, examples
+and card sentences in the gap-fill question shape, which a grammar card's reviews ask. A drill is a rule set id
+(gap-fill, sequence, sort) plus that rule set's own parameters, so the class plays it with the rule sets the game has.
+Scene and drill German names people with placeholders ({teacher}, {classmate}, {player}, {playerHome},
+{classmateHome}, {friend}) that the class fills in, so one curriculum serves all three schools (D-548). Read through
+`library/course-reader.nyx` (`Course:::Units`, `FindClass`, `FindGrammar`).
+
+**Why:** the class (DL4), homework (DL5), the Friday test (DL9) and the cards (DL1) can be built in parallel against one
+shape, and drills reuse tested rule sets instead of new minigames. Provisional, not reviewed by Dean.
+
+## D-556: A class's German uses only what the course has taught by then
+
+**Decision:** the content check (`library/course-check.nyx`) walks the course in order and refuses any German in a
+scene, drill or grammar sentence that isn't a little word, a number, a name the unit lists, a placeholder, a word of a
+phrase taught so far, or a form (by the pack's WordForms) of a word taught by that class or an earlier one. It also
+checks references, five classes a unit, a word or phrase taught only once, each grammar point taught by one class, four
+choices a question with the answers among them, and the city task's phrase and area. A test probe
+(`LEXIFERA_COURSE_LINE_PROBE`, "class id|German line") shows what a line would need.
+
+**Why:** the course promises a player with no German that class 1 works from zero and that every class is i+1. A
+checker keeps that true as units 2 to 8 are written. Provisional, not reviewed by Dean.
+
+## D-557: Unit 1's shape: four grammar points over four days, Friday for people and the test
+
+**Decision:** unit 1, "Hallo! Ich bin …" (Kennenlernen, A1.1): Monday sein; Tuesday W-questions with the verb second;
+Wednesday regular verbs (ich, du, er/sie, Sie); Thursday du or Sie, as a role play of the Anmeldung, so the week's
+errand is rehearsed in class first. Friday teaches no new grammar: introducing other people (friend, flatmates), then
+the test. Seven words a class (35), nine phrases including the three repair phrases (Wie bitte?, Noch einmal, bitte,
+Langsamer, bitte) by Thursday, three new phrase files (Ich wohne in …, Guten Tag!, Langsamer, bitte). The card's
+"verb second" is folded into the W-question point, and du/Sie gets its own point because the Rathaus needs it.
+
+**Why:** the plan's unit 1 row, fitted to the week's story: the player meets people on Monday and needs Sie at the
+Rathaus. Writing is placeholder quality until Dean reviews it. Provisional, not reviewed by Dean.
