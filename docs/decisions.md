@@ -6360,3 +6360,19 @@ now gets to know the character over that many talks first.
 
 **Why:** the design asks that hard or impatient speakers make a talk harder and that relationships matter in talks
 (D-486); the numbers are placeholders to tune by playing. Not reviewed by Dean.
+
+## D-518: In region 1's follow view people stroll, find their way and look at the player
+
+**Context:** V4 asks for people who move like people once the player walks freely (D-508). They still stepped a tile at
+a time like the player used to, stopped behind anything on the straight line to their next route point, snapped round
+in quarter turns and stood with their backs to a player walking up to them.
+
+**Decision:** a first slice, with the tiles still saying where everyone is (so talking, trainer sight and Sonder are
+unchanged). In the follow view a walker takes the shortest way over walkable ground to its next route point (a search
+over the tiles, ignoring people), strolls at 0.8 seconds a tile, turns smoothly, and waits while the player is within
+0.8 of the tile it is heading for. Someone standing still turns to look at the player within 2.5 tiles and back the way
+they faced once the player leaves. Debug values `Lexifera/Whereabouts` and `Lexifera/LookingAtPlayer`. Test:
+`people-in-region-one-stroll-their-routes-and-look-at-the-player`.
+
+**Why:** the cheapest change that makes the people feel alive in 3D. Walking off the tile grid, Sonder destinations
+and avoidance between people come in later V4 slices.
