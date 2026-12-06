@@ -228,13 +228,13 @@ Conversations use the conversation screen (C3), in the world where the person st
 | Step | When (at the earliest) | What happens |
 | --- | --- | --- |
 | 1. The idea | day 4 or 5 | The pen pal: "Why don't you come to Sternheim? There are language schools here." |
-| 2. The decision | that evening, or any later evening | At dinner the player tells Mum: "I want to go" or "Not yet" (asked again later). The Moving checklist goes on the pinboard. |
+| 2. The decision | whenever the player chooses | Nobody asks: the player goes to Mum and tells her they want to go (Dean). That starts the Moving checklist on the pinboard. Until then the game waits. |
 | 3. The schools | the next day | The three schools' brochures (today's school screen, moved here from a new game's start). |
 | 4. Applying | any time | A short form, paid from savings, sent. |
 | 5. The wait | three days | Life goes on. The pen pal is excited. People hear the news and talk about it. |
 | 6. The acceptance | the morning after the wait | The letter of acceptance. A keepsake. |
-| 7. The ticket | any time after | The ticket office sells a ticket only to someone with the acceptance letter. |
-| 8. Goodbyes | the last evening | People the player got close to say goodbye. |
+| 7. The ticket | whenever the player chooses | The ticket office sells a ticket only to someone with the acceptance letter. Buying it is the second choice the player makes (Dean): it starts the moving events. |
+| 8. Goodbyes | after the ticket | The moving events and a going-away party; people the player got close to say goodbye. |
 | 9. The train | the morning after | The train leaves for Sternheim. The slice ends here with a card for now. |
 
 No road is closed: the player can walk anywhere in the hub; the train is simply the only way to Deutschland, and it
@@ -248,7 +248,7 @@ needs the acceptance.
 | 2, Tuesday | First shift. Texts through the day. Evening: first lesson. | **Hallo, ich heiße ...**, **Tschüss**; two words |
 | 3, Wednesday | Shift. A free afternoon somewhere in the hub. Mrs Summer shows some German. | **Guten Morgen**, **Gute Nacht**; `ja`, `nein` |
 | 4, Thursday | Shift. A photo from Sternheim. | **Wie geht's? Gut, danke. Und dir?** |
-| 5, Friday | Shift, pay for the week. The idea of moving; the decision at dinner. | **Ich komme aus ...** |
+| 5, Friday | Shift, pay for the week. The idea of moving; the player can tell Mum when they're ready. | **Ich komme aus ...** |
 | 6 onward | The weekend, the schools, the wait, the acceptance, the train | **Danke**, **Bitte**, **Ich möchte ...**, **Ich verstehe nicht**, **Auf Wiedersehen** |
 
 ## What is kept, parked or breaks
@@ -313,7 +313,9 @@ Still open, each on its story with a recommendation:
 6. **How soon the idea of moving comes.** Answered (Dean): start with day 4 or 5 and a three-day wait for the
    acceptance, then tune by playtesting. It can be very slow: with enough content the prologue in the home town could
    run a whole in-game month, and how fast it goes may depend on the player's choices. (H8, H10)
-7. **Saying "Not yet".** Recommended: allowed; asked again at dinner every other day. (H8)
+7. **Who starts the move.** Answered (Dean): the player. Nobody asks; the player tells Mum they want to go, which
+   starts the Moving checklist. Later, buying the ticket is what starts the moving events and the going-away party.
+   (H8, H10)
 8. **Does Mum know German?** Answered (Dean): no. (H6)
 9. **The acceptance: email or letter?** Recommended: a paper letter by post (a keepsake), announced by a text from the
    pen pal. (H10)

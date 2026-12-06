@@ -6451,9 +6451,11 @@ fits into that mechanic, since German takes it over in Deutschland. There is no 
 talking works and build the relationships the player may come back to. Two people know some German and offer a few words
 and phrases inside a talk (recommended: Mrs Summer, who lived in Germany, and Mia, who is learning it at school); the
 talks that are taught in German today mostly become English. The pen pal brings up the idea of moving on day 4 or 5;
-the player tells Mum at dinner ("Not yet" allowed, asked again later), which puts a Moving checklist on the pinboard.
+nobody asks the player to decide: the player goes to Mum and says they want to go (Dean), which puts a Moving checklist
+on the pinboard.
 The schools' brochures move from a new game's start to the day after the decision; applying, a three-day wait, the
-acceptance letter (a keepsake), then the ticket office sells a ticket only to someone holding it; goodbyes; the train,
+acceptance letter (a keepsake), then the ticket office sells a ticket only to someone holding it, and buying it (the player's second choice) starts
+the moving events and a going-away party; the train,
 and an end card for now.
 
 **Why:** Dean's direction; who the German speakers are, the timings and the end card are recommendations, not reviewed
