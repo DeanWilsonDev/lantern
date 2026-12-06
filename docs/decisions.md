@@ -5693,3 +5693,43 @@ the recommendations.
 **Why:** the plan's E3 says the same mechanism as E2, keyed on the relationship's kind, so the words can't be farmed.
 Not reviewed by Dean: the thresholds, that a partner also teaches the close-friend fields, the smallest-share rule and
 its tie order, mildest-first order, and no content setting.
+
+## D-482: A promise is not a guarantee: partners can stray, feel guilt and break up
+
+Dean's correction (2026-12-06) to P6, which treated a date (Sonder's Commitment) as a promise of exclusivity: Sonder is
+meant to allow people who would cheat on a partner. When it is in their personality and a moment arises, they can; it
+changes them a little (guilt, for those predisposed), it can end the relationship, and it knocks on to everyone involved,
+so the people the player knows change through their own lives. Story `p7-partners-can-stray-temptation-guilt-discovery-and-breakups`.
+
+- **Lives of their own** (`sonder/sonder-lives.nyx`, flag `enableLivesOfTheirOwn`, on in Lexifera). When the clock
+  moves, people in the player's area who know each other may spend the part of the day together: friends, partners and
+  rivals anywhere, acquaintances only when there for the same thing. Free friends who could fall for each other go out
+  (Commitment), and become a couple once both sides allow it. Each person spends a part of the day with one other at
+  most, and has a moment with only the first two they know, so a crowded area costs no more than a small one.
+- **Temptation.** Someone with a partner, with someone else they could fall for (who could fall for them, and is free
+  or keeps to their own partner loosely), may stray: temptation = attraction x (1 - partnerExclusivity) x
+  (0.5 + riskTolerance) x (1 - guilt) x (1.5 - liking for the partner). Strictly faithful people and people weighed down
+  by guilt are never tempted.
+- **What straying does.** Time together for both, a secret kept, guilt up by 0.6 x (1 - selfishness), and how strictly
+  they keep to one partner moves: up by guilt, down by selfishness, so the guilty firm up and the self-serving find it
+  easier each time. Guilt fades 2% a part of the day.
+- **Finding out.** A partner in the same place catches them half the time (the player is always there); otherwise guilt
+  may make them confess later. The betrayed partner feels a Breach (softer when told), resents the lover if they know
+  them, and ends it when their trust or liking falls under 0.3. Their friends who know the one who strayed think less of
+  them. A partner who ends it falls back to friend, rival or acquaintance by the numbers.
+- **The player.** The player's partner can stray. When the player catches them or they confess, the toast says so, the
+  People page says the player hasn't said what they'll do, and the next talk asks to be forgiven: forgiven, they stay
+  together; "It's over" ends it. Someone free who doesn't mind may ask out a player who is taken, and someone tempted
+  may ask though they have a partner; a date then is straying, and the player's partner finds out when they know the
+  other person, or by chance. News of couples forming, ending and straying found out reaches the player when they know
+  someone involved.
+- **Saved** without a new save format: guilt, faithfulness and secrets as `sonder.consciences`; the edges between
+  people that a life event touched go in `sonder.relationships` beside the player's.
+- **Timing.** The timing town now has attraction, couples and lives on; a part of the day took about 4.3 ms on a
+  four-core cloud machine (it was 1.9 before attraction), so its budget went from 4 to 8 ms, twice that as before.
+
+**Why:** Dean's rule above. Not reviewed by Dean: every number, the shape of the temptation formula, that
+acquaintances only keep company at a shared task, that only the first two people someone knows get a moment each part
+of the day, that the player's partner always risks being seen by the player, the forgiveness choice and its lines, the
+asking rules while taken, and the day-part budget. All the writing is placeholder. Supersedes D-480 where it calls a
+date a promise of exclusivity.
