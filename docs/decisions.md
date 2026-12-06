@@ -7776,3 +7776,23 @@ authored with a `#` ring, so content and its checks don't change.
 **Why:** story I5. With whole 2 m wall squares, a 7 by 5 building held a 5 by 3 room, and the front wall hid the room's
 front row. Thin walls give the room the building's whole footprint, with no change to the area files. Doors that swing
 open wait. Provisional, not reviewed by Dean.
+
+## D-602: Both ends of the move are station platforms laid into their hub's open world, built to look like different places
+
+**Decision:** Maplebrook's halt and Sternheim's Gleis 1 are part of their hub's map, walked in the follow view with no
+load. Maplebrook's map gains two rows at its south edge for a village halt: one track on wooden sleepers with rusty
+rails and weeds, a low platform of weathered slabs with an old stone edge and a painted yellow safety line, a timber
+shelter, flower boxes, a white name board and the timetable sign. Sternheim's station quarter (`sternheim-bahnhof`)
+gains ten rows at its north edge for a city station: two tracks on concrete sleepers under a contact wire on masts, a
+red train standing on track 1, a high concrete platform with a white line and a ribbed guide strip, a long steel roof,
+a departure board, a clock, a ticket machine, cool white lamps and a level crossing where the Auenwald road crosses.
+The `sternheim-gleis` scene is gone: the friend waits on the new platform (`Arrival:::PLATFORM_AREA`), the hall's far
+door opens onto it, and everything pointing into the station quarter moved ten rows south. A save standing on the old
+Gleis 1 loads on the new platform. The railway's pieces live in `games/lexifera/world/station-pieces.nyx`; the
+platform roof stands 4.4 high, above the train and the follow view's eye, so the camera looks along the platform under
+it instead of cutting a hole through it.
+
+**Why:** Dean (2026-12-06) asked for the platforms at both ends to exist in each hub's open world and to look different,
+so getting off the train feels like having travelled. Saves standing elsewhere in the station quarter are not moved ten
+rows (that would need a save-format bump); they wake ten rows north of where they were, still in the quarter.
+Provisional, not reviewed by Dean.
