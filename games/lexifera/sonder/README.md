@@ -43,7 +43,11 @@ for everything, and the data types the game builds people and events from.
 4. `AdvanceDayPart`, `AdvanceDayParts` or `AdvanceTo` (sleep until morning) when the game's clock moves on, and
    `EnterArea` when the player changes area. Someone with no schedule lives at home and is listed by area rather than
    placed for every part of the week, so a world of a thousand townsfolk costs no more to place than its few with a
-   week. An area the player comes back to a day or more after leaving it lives one round of its own lives at once.
+   week. With people's own lives on, every area away from the player owes a round of them for each part of the day
+   that passes (at most a week), and `Step(budgetMilliseconds)`, called once a frame, lives a few at a time; anything
+   that asks about people lives the rest first, so the budget never changes what happens. What happens away is in
+   `TakeAwayLifeEvents()`. An area the player comes back to a day or more after it last lived (the clock skipped ahead,
+   or a save was loaded) lives one round of its own lives at once.
    People follow their schedules: `AreaNow`, `TaskNow` and `PeopleIn` say
    who is where, and `WillStopFor` whether someone would stop what they're doing to talk. After changing someone's
    schedule, call `ScheduleChanged` with their id. A task that `teaches` a language counts as a class: a person with
@@ -97,8 +101,8 @@ save's changes laid over it. Speaking to one is small talk that counts.
 
 ## What isn't here yet
 
-Away areas that keep living while the player is gone (today they live one round when the player comes back), the
-background and warming-up tiers, first meetings away from the player's area, saving who met whom among the
+Away areas living on a background job (they live a little each frame on the main thread today), strangers meeting away
+from the player, the background and warming-up tiers, saving who met whom among the
 people of the world, a sex or traits for the player, pen pals who could fall for the player, and propagation between
 towns. The plan is
 `games/lexifera/docs/technical-plan-schatten-and-sonder.md`.

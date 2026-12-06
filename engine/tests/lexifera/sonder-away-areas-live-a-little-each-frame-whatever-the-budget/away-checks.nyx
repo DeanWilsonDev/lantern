@@ -1,0 +1,152 @@
+AttractionProfile :: import AttractionProfile;
+PersonalityProfile :: import PersonalityProfile;
+RelationshipEdge :: import RelationshipEdge;
+RelationshipKind :: import RelationshipKind;
+SonderCheck :: import SonderCheck;
+SonderLifeEvent :: import SonderLifeEvent;
+SonderLifeEventKind :: import SonderLifeEventKind;
+SonderPerson :: import SonderPerson;
+SonderTestCast :: import SonderTestCast;
+SonderWorld :: import SonderWorld;
+
+// Four towns of eight people who know each other, with couples and a few who keep to their partner loosely, and the
+// player living alone in a fifth. Nobody keeps a week, so everyone stays in their own town.
+AwayChecks :: namespace {
+    TOWNS :: 4;
+    PER_TOWN :: 8;
+
+    Id :: (town: i32, index: i32) -> string {
+        return `town-${town}/folk-${index}`;
+    }
+
+    Person :: (town: i32, index: i32) -> SonderPerson {
+        wiring: PersonalityProfile = { socialDrive: f32(index % 4) / 3.0f, partnerExclusivity: index % 3 == 0 ? 0.0f : 0.8f, riskTolerance: f32(index % 5) / 4.0f, selfishness: f32(index % 2) };
+        person ~= SonderTestCast:::MakePerson(Id(town, index), `town-${town}`, wiring, SonderTestCast:::Speaks("xx", 12));
+        person.sex = index % 2 == 0 ? "woman" : "man";
+        voice: AttractionProfile = {
+            traits: ["memorable-voice"],
+            preferences: [{ tag: "memorable-voice", weight: 1.0f }],
+            generalReceptivity: 1.0f,
+            romanticInterest: [index % 2 == 0 ? "man" : "woman"]
+        };
+        person.attraction = voice;
+        return person;
+    }
+
+    Restore :: (world~ SonderWorld, fromId: string, toId: string, kind: RelationshipKind) -> void {
+        edge ~= new RelationshipEdge();
+        edge.fromId = fromId;
+        edge.toId = toId;
+        edge.kind = kind;
+        edge.affinity = 0.6f;
+        edge.trust = 0.5f;
+        edge.familiarity = 0.8f;
+        edge.exclusivity = kind == RelationshipKind:::Romantic ? 0.6f : 0.0f;
+        world.RestoreEdge(edge);
+    }
+
+    World :: () -> SonderWorld {
+        world ~= new SonderWorld();
+        world.flags.enableRomanticRelationships = true;
+        world.flags.enableSocialAttractionSystem = true;
+        world.flags.enableLivesOfTheirOwn = true;
+        world.playerLanguages = SonderTestCast:::Speaks("xx", 12);
+        for town~ i32 = 0; town < TOWNS; town++ {
+            for index~ i32 = 0; index < PER_TOWN; index++ {
+                world.AddPerson(Person(town, index));
+            }
+        }
+        for town~ i32 = 0; town < TOWNS; town++ {
+            for index~ i32 = 0; index < PER_TOWN; index++ {
+                for other~ i32 = 0; other < PER_TOWN; other++ {
+                    if other != index {
+                        couple := index / 2 == other / 2;
+                        Restore(world, Id(town, index), Id(town, other), couple ? RelationshipKind:::Romantic : RelationshipKind:::Acquaintance);
+                    }
+                }
+            }
+        }
+        world.EnterArea("home");
+        return world;
+    }
+
+    KindText :: (kind: RelationshipKind) -> string {
+        return when kind {
+            RelationshipKind:::Romantic -> "romantic",
+            RelationshipKind:::Friend -> "friend",
+            RelationshipKind:::Acquaintance -> "acquaintance",
+            default -> "other"
+        };
+    }
+
+    LifeKindText :: (kind: SonderLifeEventKind) -> string {
+        return when kind {
+            SonderLifeEventKind:::Friends -> "friends",
+            SonderLifeEventKind:::Together -> "together",
+            SonderLifeEventKind:::Strayed -> "strayed",
+            SonderLifeEventKind:::Caught -> "caught",
+            SonderLifeEventKind:::Confessed -> "confessed",
+            default -> "ended"
+        };
+    }
+
+    // Everything the world says about everyone, as one text to compare.
+    Reading :: (world~ SonderWorld) -> string {
+        parts~ Array<string> = [world.Now()];
+        for edge in world.AllEdges() {
+            parts.add(`${edge.fromId}>${edge.toId}:${KindText(edge.kind)}:${edge.affinity:.4f}:${edge.trust:.4f}:${edge.familiarity:.4f}:${edge.significantEventLog.length()}`);
+        }
+        for id in world.PersonIds() {
+            parts.add(`${id}:${world.GuiltOf(id):.4f}:${world.SecretsOf(id).length()}:${world.PartnerOf(id)}`);
+        }
+        return parts.reduce((all: string, part: string) -> `${all}|${part}`, "");
+    }
+
+    Described :: (events: Array<SonderLifeEvent>) -> string {
+        return events.reduce((all: string, event: SonderLifeEvent) -> `${all}|${LifeKindText(event.kind)}:${event.personId}:${event.otherId}:${event.thirdId}`, "");
+    }
+
+    // Three days, a part at a time, each followed by `frames` frames of `budget` milliseconds.
+    Live :: (world~ SonderWorld, frames: i32, budget: f32) -> string {
+        happened~ string = "";
+        for part~ i32 = 0; part < 12; part++ {
+            world.AdvanceDayPart();
+            for frame~ i32 = 0; frame < frames; frame++ {
+                world.Step(budget);
+            }
+            happened = `${happened}${Described(world.TakeAwayLifeEvents())}`;
+        }
+        world.SettleOwedRounds();
+        return `${happened}${Described(world.TakeAwayLifeEvents())}`;
+    }
+
+    Failures :: () -> i32 {
+        check ~= new SonderCheck();
+
+        counted ~= World();
+        counted.AdvanceDayPart();
+        check.That(counted.OwedRoundCount() == TOWNS, "a part of the day leaves each town away from the player a round owed");
+        check.That(counted.Step(1000.0f) == TOWNS && counted.OwedRoundCount() == 0, "which a generous frame lives at once");
+        counted.AdvanceDayParts(100);
+        check.That(counted.OwedRoundCount() == TOWNS * 28, "a long absence owes at most a week");
+        check.That(counted.Step(0.0f) == 1, "and a frame with no time to spare still lives one round");
+
+        never ~= World();
+        neverHappened := Live(never, 0, 0.0f);
+        tiny ~= World();
+        tinyHappened := Live(tiny, 3, 0.0f);
+        generous ~= World();
+        generousHappened := Live(generous, 1, 1000.0f);
+        check.That(generousHappened != "", "the towns away from the player live their own lives");
+        check.That(neverHappened == generousHappened && tinyHappened == generousHappened, "the same things happen whatever the budget");
+        reading := Reading(generous);
+        check.That(Reading(never) == reading && Reading(tiny) == reading, "and everyone ends up the same");
+
+        asked ~= World();
+        asked.AdvanceDayPart();
+        check.That(asked.OwedRoundCount() == TOWNS, "rounds are owed until something asks");
+        asked.EdgeBetween(Id(0, 0), Id(0, 2));
+        check.That(asked.OwedRoundCount() == 0, "asking about anyone lives them first");
+        return check.failures;
+    }
+}

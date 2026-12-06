@@ -81,6 +81,16 @@ In Nox:
 4. **Arriving somewhere.** An area the player enters lives up to a few of its owed rounds at once (as many as fit in a
    few milliseconds), so the scene is plausible straight away, and the rest join the queue at the front.
 
+As built in N4 (2026-12-06): the clock doesn't move while rounds are owed (moving it lives them first), so a round
+lives with the people who are in its area when it runs, caught up first, and rolls its dice for the part of the day it
+stands for. Determinism comes from settling rather than from ordering frames: every member of the host type that reads
+or changes people lives whatever is still owed first, so `Step` only does the work early, and a test plays the same
+days with no budget, a tiny one and a generous one and reads the same. An area that has lived its owed rounds lives no
+extra round when the player comes back; the old one-round-on-return stays for time skipped without living through it
+(`SetDayPart`, a loaded save). Lexifera calls `Step` with 1 ms a frame (`LexiferaGame.SONDER_MILLISECONDS_PER_FRAME`)
+and keeps for the save what the away rounds touched. Point 4 (an area the player enters lives a few rounds and queues
+the rest) became simply "entering lives everything owed": 49 towns' rounds took about 1.3 ms.
+
 The clock binding: `lantern:::time:::Milliseconds()` reads the engine's monotonic clock from Nyx, so the game can time
 its own work and the timing tests can measure through the bridge. Sonder's own budget is measured inside Nox.
 

@@ -479,6 +479,11 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   call whose answer depends on them; sending them again changes nothing that has happened.
 - Asking how someone feels (`Edge`, `LanguagesNow` and the like) catches that person up to the clock first, as the Nyx
   version did; `StoredEdge` reads a relationship as it was last worked out.
+- With people's own lives on, every area away from the player owes a round of them for each part of the day the clock
+  moves on, at most a week. `Step(budgetMilliseconds)` lives owed rounds until the budget is spent (at least one), and a
+  game calls it once a frame; `OwedRoundCount` says how many are left. Every member that reads or changes people lives
+  whatever is still owed first, so the world reads the same whatever the budget. What happens in those rounds is listed
+  apart from the player's own (`AwayLifeEventCount`, `AwayLifeEventKind`, `AwayLifeEventIds`, `ClearAwayLifeEvents`).
 
 The full list of members is in the signature index below.
 
@@ -1083,6 +1088,13 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `ClearLifeEvents`~ | `() -> void` |
 | method `DescribeLifeEvents` | `() -> string` |
 | method `FirstContacts` | `() -> Array<string>` |
+| method `Step`~ | `(budgetMilliseconds: f32) -> i32` |
+| method `OwedRoundCount` | `() -> i32` |
+| method `SettleOwedRounds`~ | `() -> void` |
+| method `AwayLifeEventCount` | `() -> i32` |
+| method `AwayLifeEventKind` | `(index: i32) -> i32` |
+| method `AwayLifeEventIds` | `(index: i32) -> Array<string>` |
+| method `ClearAwayLifeEvents`~ | `() -> void` |
 | method `KnowPlayer` | `() -> Array<string>` |
 
 #### `lantern:::ui:::Element`
