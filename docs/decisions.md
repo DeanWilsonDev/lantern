@@ -6263,7 +6263,7 @@ water, benches and stalls still fill their tile, and so does someone standing th
 **Why:** the cheapest "bump into things" that feels right, with the tile rules unchanged. Real colliders baked from the
 pieces can replace the table later.
 
-## D-510 (number to be confirmed by the reviewer): Region 1's hills are placed by hand, and the follow camera stays above them
+## D-513 (number to be confirmed by the reviewer): Region 1's hills are placed by hand, and the follow camera stays above them
 
 **Context:** region 1's heights came from the pack generator's gentle noise, a level or two across a whole map, so in
 the true 3D view the ground read as flat. Dean wants hills and valleys, authored and the same every play (D-505).
