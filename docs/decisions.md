@@ -6072,9 +6072,10 @@ their tables until they move.
 Slice V1 of `lexifera-true-3d-world`, before free movement exists:
 
 - `FollowCamera` has two views. **Overhead** is the old fixed view looking north, kept for interiors and for every area
-  not yet moved. **Follow** sits 6 m behind and 3.2 m above the player's feet, looks at a point 1.1 m up, with a 55° lens,
-  and turns with Q and R or the right stick at 2.2 radians a second. Changing view (a door) eases over a half-life of
-  0.18 s.
+  not yet moved. **Follow** orbits 6.4 m from a point 1.1 m above the player's feet, with a 55° lens. It turns with Q and
+  R or the right stick at 2.2 radians a second, tilts with the right stick between about 5° and 70° (starting at 19°), and
+  both turns and tilts while the mouse is dragged with a button held (0.006 radians a pixel), because Dean asked to rotate
+  it round the character. Changing view (a door) eases over a half-life of 0.18 s.
 - The follow view starts each game looking north and keeps its turn across areas. Grid steps are read from where it
   looks: the stick is turned by the camera's yaw and the stronger axis wins, so at the start up is still north and the
   walking tests don't change.
