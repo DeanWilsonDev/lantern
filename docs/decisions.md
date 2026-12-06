@@ -6727,3 +6727,63 @@ first guess, to tune by playing. Test: `every-area-of-the-home-hub-has-something
 
 **Why:** reuses H7's activity effect and the usable-sign spots the home already has, with no new code. Not reviewed
 by Dean.
+
+## D-541: Talks at home are English and teach the talk; Mrs Summer and Mia show German inside them (provisional)
+
+**Context:** Dean (2026-12-06): most conversations at home are in English and teach the conversation mechanics; only
+Mrs Summer and Mia know some German and show how German fits that same mechanic, which German takes over in
+Deutschland. Maplebrook's people still taught German phrase quests (D-510, D-511, C13). Story H9, region 1 only.
+
+**Decision:** the `conversation` rule set takes English: a line or answer written with only `english` is said in
+English, shown as it is with no gloss and no word asked, and an English answer is shown before the talk goes on, as a
+taught one is. An answer may carry hand-written `ask` entries (`form`, `meaning`, `choices`, and `wordId` when it is a
+lexicon word to collect), so a word can be worked out from context in English as well as German. Asking again is
+"Sorry?" to an English answer and collects no phrase. A talk where everything said to the player is English ends with
+"Bye!" and "Good talk!". Maplebrook's talks become English, each teaching one part of talking: Mum and Mr Becker choosing
+a line (and one that falls flat), Mr Maple and Mrs Penny working out a local word ("parky", "a steal"), Mrs Linden
+asking again. Mrs Summer and Mia start in English and then show a little German: their phrases stay taught and glossed,
+and each has one German word to work out from context (Sonne, lerne). Mia learns German at school and wants to live in
+Sternheim one day, the seed of a later event where she moves to the city too (card H9c, not built). Challenge and
+character ids stay, so flags, the moving chain's hooks and the maps are untouched. The writing lives in the generator
+`collector/tools/german_home_talks.py` (project files), run after Maplebrook's other passes. All writing is placeholder.
+
+**Why:** the talk mechanics (lines, Fassung, working a word out, asking again) are learnt at home with nothing at stake,
+in English, and German arrives in them through two people, as Dean asked. Hand-written asks keep it offline and
+authored, with no word list for English. Not reviewed by Dean.
+
+As built for the Field Lane (H9b): Lena, Lisa, Felix, Anja, Benno, Carla and Max have English `conversation` talks in
+place of their German topic talks (D-513), keeping their challenge ids, coins and Fassung (3, one "Sorry?"). Lena, Max,
+Benno and Carla each have a local word or more to work out (Lena three, so a talk with her can still be lost for D-514).
+Their lead-in and after lines are English. The German topics (tiere, picknick, zuhause, herkunft, essen) stay in the
+pack for the desk and Deutschland.
+
+## D-542: Friends' photos are rendered by the engine and baked as pictures (H11)
+
+Dean chose (2026-12-06) to render the phone's photos in the engine rather than draw them. A photo is a **photo shoot**
+(contract/photo-shoot.nyx, the pack's `photos/` folder). A shoot names an area and a part of the day, optionally another
+area's look to light it, where the hidden player stands, the camera's eye and target, and the people posed in the
+frame, each with clothes colours. `LEXIFERA_SHOWCASE=photo:<id>` stages the shoot in PhotoStudioMode, which shows no UI.
+`engine/tools/render-lexifera-photos.sh` captures every shoot, or the ones named, into
+`pictures/generated/photos/<id>.png`. The game's picture bake then turns those into `photos/<id>`, which the phone's
+print draws with `<icon>`, as the monster pictures are drawn. In the cloud, run the script with
+`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json LANTERN_GPU_DRIVER=vulkan`. A `photo:` line must name a shoot
+that exists; the content check reports one that doesn't. Four shoots, all in Sternheim: Paulina at the fountain in the
+morning, Ruben off to the bakery at night, Selin's selfie by the fountain in the evening, and Fabian by the old houses.
+The daytime shoots borrow Maplebrook's look, since Sternheim has only its night look so far.
+
+**Why:** the photos match the world the player will arrive in, cost nothing at run time, and follow the asset rule: the
+game reads only the bake. Pets wait for animal models. Not reviewed by Dean.
+
+## D-543: The bedroom desk teaches eight lessons, one a part of the day (H4)
+
+Sitting at the desk (the dialog effect `study`, modes/study-mode.nyx) offers the next lesson (`StudyLesson`, the pack's
+`lessons/` folder) and says what it costs: "Study until afternoon? This takes the morning." A lesson is a phrase or two
+and two or three words, in the order the pen pal's home texts bring them up (D-534): names and Tschüss, Guten Morgen
+and Gute Nacht, Wie geht's, Ich komme aus, Danke and Bitte, Ich möchte, Ich verstehe nicht, Auf Wiedersehen. It shows
+the German with its English, then drills each piece as a three-way choice, then puts the phrases in the phrasebook
+and the words in the player's words (source "desk"), sets `studied:<lessonId>` and takes one part of the day through
+`LexiferaGame.PassTime`, so needs and texts move on with it. At night the desk sends the player to bed; Esc before the
+end costs nothing. A `{word}` gap shows as "…" for now.
+
+**Why:** Dean (2026-12-06): the day's German comes from studying in your room, for the pen pal. The drill is a plain
+choice for now, not the memory vault's engine; the phone's Review app brings the words back later. Not reviewed by Dean.
