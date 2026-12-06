@@ -25,6 +25,7 @@ SchoolPerson :: import SchoolPerson;
 Sentence :: import Sentence;
 DialogReply :: import DialogReply;
 Gate :: import Gate;
+HiddenWording :: import HiddenWording;
 Introduction :: import Introduction;
 Item :: import Item;
 Job :: import Job;
@@ -106,6 +107,12 @@ public:
     generatedAreas~ Dictionary<string, Area> = {};
     generatedMaps~ Dictionary<string, TileMap> = {};
     generatedChallenges~ Dictionary<string, Challenge> = {};
+    // The pack's self while it is hidden (`selfShown` off, D-519): its id, the name it goes by, and each listed text's
+    // hidden line by its shown one. Read once by Load.
+    hiddenSelfId~ string = "";
+    hiddenSelfName~ string = "";
+    hiddenSelfType~ string = "";
+    hiddenWording~ Dictionary<string, string> = {};
 
     static BAKED_CONTENT_FILE :: "content.json";
     static LEXICON_TYPE :: "Lexicon";
@@ -156,6 +163,53 @@ public:
         }
         guard Has("Pack", "pack") throw Error:::NotFound(`content/packs/${pack}/pack.calamus is missing`);
         IndexExtras();
+        ReadSelfHiding();
+    }
+
+    ReadSelfHiding~: () -> void {
+        written := ReadPackAsWritten();
+        hiddenSelfId = written.HidesSelf() ? written.selfDefinitionId : "";
+        hiddenSelfName = written.hiddenSelfName;
+        hiddenWording = {};
+        hiddenSelfType = "";
+        guard hiddenSelfId != "";
+        if selfValue := Raw("Definition", hiddenSelfId) {
+            hiddenSelfType = JsonRead:::Text(selfValue, "type", "");
+        }
+        for wording in written.selfHiddenWording {
+            hiddenWording[wording.shown] = wording.hidden;
+        }
+    }
+
+    // Whether the player never meets the pack's self (D-519). A pack played as a collector has no self to hide.
+    HidesSelf :: () -> bool {
+        return hiddenSelfId != "" && !playAsCollector;
+    }
+
+    // `text` as the player reads it: its hidden line while the self is hidden and the pack lists one, else itself. A
+    // hidden line left empty drops the line from a list of them (WordedLines).
+    Worded :: (text: string) -> string {
+        guard HidesSelf() && hiddenWording.containsKey(text) return text;
+        hidden: string = hiddenWording[text];
+        return hidden;
+    }
+
+    // A topic as the player sees it: nothing for the hidden self's own type ("Schatten"), which every self shares.
+    ShownTopic :: (topic: string) -> string {
+        guard HidesSelf() && topic != "" && topic == hiddenSelfType return topic;
+        return "";
+    }
+
+    WordedLines :: (lines: Array<string>) -> Array<string> {
+        guard HidesSelf() return lines;
+        worded~ Array<string> = [];
+        for line in lines {
+            shownLine := Worded(line);
+            if shownLine != "" {
+                worded.add(shownLine);
+            }
+        }
+        return worded;
     }
 
     // Which MapExtras files lay over each map, so reading a map doesn't look through them all.
@@ -416,7 +470,7 @@ public:
 
     ReadPack :: () -> Pack {
         pack := ReadPackAsWritten();
-        guard playAsCollector && pack.selfDefinitionId != "" return pack;
+        guard playAsCollector && pack.selfDefinitionId != "" return { ...pack, description: Worded(pack.description), loseLine: Worded(pack.loseLine) };
         collection~ Array<string> = [];
         for definitionId in pack.startingCollection {
             if definitionId != pack.selfDefinitionId {
@@ -444,6 +498,10 @@ public:
         for topicIcon in JsonRead:::Objects(value, "topicIcons") {
             topicIcons.add({ topic: JsonRead:::Text(topicIcon, "topic", ""), icon: JsonRead:::Text(topicIcon, "icon", "") });
         }
+        selfHiddenWording~ Array<HiddenWording> = [];
+        for wording in JsonRead:::Objects(value, "selfHiddenWording") {
+            selfHiddenWording.add({ shown: JsonRead:::Text(wording, "shown", ""), hidden: JsonRead:::Text(wording, "hidden", "") });
+        }
         return {
             id: packId,
             displayName: JsonRead:::Text(value, "displayName", packId),
@@ -466,7 +524,10 @@ public:
             selfDefinitionId: JsonRead:::Text(value, "selfDefinitionId", ""),
             partySize: JsonRead:::Whole(value, "partySize", 6),
             healthName: JsonRead:::Text(value, "healthName", "HP"),
-            loseLine: JsonRead:::Text(value, "loseLine", "")
+            loseLine: JsonRead:::Text(value, "loseLine", ""),
+            selfShown: JsonRead:::Flag(value, "selfShown", false),
+            hiddenSelfName: JsonRead:::Text(value, "hiddenSelfName", "You"),
+            selfHiddenWording: selfHiddenWording
         };
     }
 
@@ -515,10 +576,11 @@ public:
         for learned in JsonRead:::Objects(value, "learnset") {
             learnset.add({ level: JsonRead:::Whole(learned, "level", 1), actionId: JsonRead:::Text(learned, "actionId", "") });
         }
+        hidden := id == hiddenSelfId && HidesSelf();
         return Definition {
             id: id,
-            displayName: JsonRead:::Text(value, "displayName", id),
-            description: JsonRead:::Text(value, "description", ""),
+            displayName: hidden ? hiddenSelfName : JsonRead:::Text(value, "displayName", id),
+            description: Worded(JsonRead:::Text(value, "description", "")),
             type: JsonRead:::Text(value, "type", ""),
             meshPath: JsonRead:::Text(value, "meshPath", ""),
             look: JsonRead:::Text(value, "look", "round"),
@@ -554,7 +616,7 @@ public:
         return Item {
             id: id,
             displayName: JsonRead:::Text(value, "displayName", id),
-            description: JsonRead:::Text(value, "description", ""),
+            description: Worded(JsonRead:::Text(value, "description", "")),
             kind: JsonRead:::Text(value, "kind", ""),
             strength: JsonRead:::Number(value, "strength", 1.0f),
             effect: JsonRead:::Text(value, "effect", ""),
@@ -1044,11 +1106,11 @@ public:
             }
             introductions.add(Introduction {
                 id: id,
-                title: JsonRead:::Text(value, "title", id),
+                title: Worded(JsonRead:::Text(value, "title", id)),
                 order: JsonRead:::Whole(value, "order", 0),
                 region: JsonRead:::Whole(value, "region", 1),
                 speaker: JsonRead:::Text(value, "speaker", ""),
-                pages: JsonRead:::TextList(value, "pages"),
+                pages: WordedLines(JsonRead:::TextList(value, "pages")),
                 opens: JsonRead:::TextList(value, "opens"),
                 automatic: JsonRead:::Flag(value, "automatic", false),
                 opensWhen: requirement
@@ -1311,7 +1373,7 @@ public:
             name: JsonRead:::Text(value, "name", ""),
             english: JsonRead:::Text(value, "english", ""),
             setOffBy: JsonRead:::Text(value, "setOffBy", ""),
-            setOffLines: JsonRead:::TextList(value, "setOffLines"),
+            setOffLines: WordedLines(JsonRead:::TextList(value, "setOffLines")),
             certificate: JsonRead:::Text(value, "certificate", ""),
             letterLines: JsonRead:::TextList(value, "letterLines")
         };
@@ -1338,10 +1400,10 @@ public:
         return Dialog {
             id: id,
             speaker: JsonRead:::Text(value, "speaker", ""),
-            lines: JsonRead:::TextList(value, "lines"),
+            lines: WordedLines(JsonRead:::TextList(value, "lines")),
             effects: effects,
             onceFlag: JsonRead:::Text(value, "onceFlag", ""),
-            repeatLines: JsonRead:::TextList(value, "repeatLines"),
+            repeatLines: WordedLines(JsonRead:::TextList(value, "repeatLines")),
             talkWith: JsonRead:::Text(value, "talkWith", ""),
             reply: ReadReply(value),
             gift: JsonRead:::Text(value, "gift", "")
