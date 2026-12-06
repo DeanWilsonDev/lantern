@@ -7411,3 +7411,22 @@ gate's challenge directly, for the tests of the parked content.
 
 **Why:** after the move the player lives in the city and talks to people; nothing there should open the old battle
 screen. All writing is placeholder. Not reviewed by Dean.
+
+## D-579: A content check keeps the old design out of region 1 and Sternheim while the Schatten is hidden (provisional)
+
+**Context:** Story R7 of the design audit (D-573). R1 to R3 and R6 took the battles, sight ranges, gyms and grass out of
+what a player reaches, but the German pack is written by generator passes, and a rerun or a new pass could put any of it
+back without anyone noticing until Dean played.
+
+**Decision:** `ContentCheck.OldDesignProblems`, part of the content check, runs only while the self is hidden. For every
+area of region 1 and Sternheim that isn't a parked place, on its map as the player meets it (parked people left out or
+re-voiced), it reports a person whose challenge uses the pack's battle rule set, a person with a sight range, a dialog or
+after-dialog that starts such a challenge, and a gate that isn't parked and opens one. It checks placed people only:
+battles left unplaced for tests (`lindenstadt-sophie`, `ahornbach-lab-frau-linde`, `ahornbach-uebung`) aren't
+reachable. Zones aren't checked, because no grass rolls while the self is hidden (D-578). There is no allow-list: R1 to
+R3 and R6 land together. Every German test that expects no content problems is now the guard, and
+`Lexifera/OldDesignReachable` lists what the check found, for the test
+`region-1-and-sternheim-keep-the-old-design-out-of-reach`.
+
+**Why:** the audit found the old battle screen because Dean played into it; the check finds it before he does. Not
+reviewed by Dean.
