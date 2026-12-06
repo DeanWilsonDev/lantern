@@ -614,9 +614,20 @@ this round) and `completedPieces` (a round just finished, shown in gold while it
 
 An outcome lists `messages`, `updatedInstances` (the team's instances as the battle left them), `caught` (definitions to
 add at a level and health), `coinsDelta`, `itemChanges` (`itemId`, `delta`), `collectDefinitionIds`, `setFlags`,
-`finished`, `won` and `defeated` (the whole team fainted: the player wakes at the last place they healed). The game
+`finished`, `won` and `defeated` (the whole team fainted: the player wakes at the last place they healed), and for word
+rule sets `landedWords`, `collectWordIds` with the `collectWordSource` they are recorded as from, and `seenWordIds` (words
+met and not understood). The game
 applies these to the progress, sets `won:<challenge>` on a win against a trainer, opens any gate whose challenge it
 was, and on the first win of a challenge with a `badge` says so in the battle text and with a toast back in the world.
+
+The `conversation` rule set (`rules/conversation.nyx`, D-491) is a talk with a person instead of a fight
+(`conversation-design.md`). Its parameters: `speaker` ("child", "learner", "native", "official" or "shadow": at most 1,
+1, 2, 3 or 3 unknown words a sentence, or `unknownWords` to say), `exchanges` (each with `lines`, what the player may say:
+`german`, `english` and `fits`, false for a line that falls flat; and `answers`, what the other person may say: `german`,
+`english` and `simpler`, said again on "Wie bitte?"), `distractors` (wrong meanings by word id), `fassung` (wrong meanings
+allowed, 4), `repairs` (times the player may ask again, 2), `introPages` and `rewardCoins`. A word of an answer is a
+Leerstelle when the pack's WordForms table names it and the player hasn't collected it; the answer used is the one with
+the most Leerstellen that doesn't pass the speaker's number.
 
 A move check (`rules/move-check.nyx`, listed in `rules/move-checks.nyx`) gives `monster-battle` a `MoveQuestion` before
 an action lands (`Attack`) and before the opponent's lands (`Defence`), a page explaining an action (`Lesson`) and a page

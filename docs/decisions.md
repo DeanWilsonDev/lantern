@@ -5792,3 +5792,29 @@ first chapter instead of the greetings gap-fill; Mr Maple's greetings become the
 
 **Why:** Dean asked for quests in a bigger first town that teach a starter set of words and phrases. Not reviewed by
 Dean: the size, the six people and the phrase lists. All writing is placeholder.
+
+## D-491: The conversation rule set's first numbers (provisional)
+
+Story C2 of the conversation design (D-486) builds `rules/conversation.nyx`, a content-neutral rule set, and one test
+conversation, `feldweg-gespraech-lena` (Lena on Field Lane, from the design's sample), which nothing in the world starts
+yet.
+
+- Fassung counts in tenths of a wrong meaning: a conversation's `fassung` (wrong meanings allowed, 4 by default) times
+  10. A wrong meaning costs 10, "Wie bitte?" costs 4, and a line that falls flat costs nothing.
+- A word is a Leerstelle when the pack's WordForms table names it, it isn't one of the pack's little words, it has an
+  `english` meaning, and the player hasn't collected it. Names and words the table doesn't know are never asked, so a
+  talk never asks about "Lena" or "Ahornbach". Until the sentence index (C1) and collectable function words, little words
+  count as known.
+- Wrong meanings come from the challenge's `distractors` first, then from words of the same topic and kind.
+- Won or lost, every understood word is collected (source `conversation:<challengeId>`) and counts a landing; on a win
+  every collected word the player said in a fitting line counts one too; missed words are marked seen. `BattleOutcome`
+  gains `collectWordSource` and `seenWordIds` for this, and the game now collects before it lands, so a word collected in
+  the same outcome counts its landing.
+- Repair re-asks the same Leerstelle: with the answer's `simpler` line when it has one, else with the English of the
+  whole answer as help.
+- The general battle screen shows it for now: the player's lines and the meanings as buttons, the Leerstelle in brackets,
+  Fassung on the player's card and Understanding (right meanings over meanings asked) on the other's. The conversation
+  screen is story C3.
+
+**Why:** Dean approved the direction on 2026-12-06 and wants to tune it from playing it, so the rule set comes first with
+simple numbers that are easy to change. Not reviewed by Dean.
