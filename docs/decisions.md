@@ -7071,6 +7071,7 @@ Sunday, as the slice's table says, needs the city week's calendar and is left to
 
 **Decision:** Lotte (Brenner on the doorbell) is from Sternheim and speaks German at home: her first talk is a
 conversation in German with the English beside it, where the player works words out from context (Mitbewohner, Küche).
+The line whose word is asked keeps its English back until the player has answered, so the question isn't given away.
 Arjun (Rao) moved from Pune in the summer and is learning German too: his first talk is in English and hands the player
 the repair phrases (Wie bitte?, Noch einmal, bitte). Both are untaught conversation challenges in the WG's kitchen, with
 an after-line once won. Their later talks belong to DL8 (Sternheim people talk German) and unit 4's WG house meeting.
@@ -7155,7 +7156,37 @@ German, "Sonntag, Nachmittag", like the needs' names), the needs and their mild 
 WG) and the evening looks. A talk in German in the city fills social twice as much as a talk at home (0.25: the plan's one
 change to the needs, "The week").
 
+Signposts show the way between the WG, the schools, the Marktviertel, Mitte and the station (DL7b): Sternheim's old
+signs, some still about nets and arenas, now name the quarters' places and the way to them, in German with the
+English directions in brackets, and new signs stand by the WG's door, the café (the Sprachhaus upstairs) and the
+Rathaus. The quarters stay joined by exits until the true-3D work joins them. Content tool `german_city_week.py`.
+
+Work and rent (DL7c): the Café am Markt takes the player on for Greta on Tuesday and Thursday afternoons, the same
+shift as Mr Becker's at home (game/cafe-shift.nyx), but the orders are German with the English after them and the
+plates are named in German, so the player matches the word they hear. Lotte collects the rent, 30 coins a week, when
+the player talks to her on a Sunday at least a week after arriving (dialog `sternheim-wg-lotte-miete`, effect
+`payRent`, flag `rent:paid:<day>`); a player short of money pays what they have and the rest is forgotten. The
+fridge's plan lists both.
+
+The Anmeldung (DL7d): registering the address is a conversation with Frau Siegel at the Rathaus's Bürgeramt
+(challenge `sternheim-anmeldung`, speaker "official", so up to three new words a sentence) in the Sie-form, using the
+phrases the player already has (Guten Tag, Ich heiße, Ich komme aus, Ich wohne in). It is open when the Rathaus is
+(weekday mornings and afternoons). Once won, her desk is the Bürgeramt's job board again; until then the fridge's plan
+lists it. Nothing is locked behind it yet.
+
 **Why:** the slice's day 0 is a Sunday (D-553), and arriving on a Sunday is the design's small lesson: the player finds
 the closed door themselves. Gating the train rather than skipping time keeps every in-game day the player's own, and
 real days never block play. The German clock follows Dean's rule for app and need names: familiar slots, labels
 switched once the player has moved. Not reviewed by Dean.
+## D-568: Every interior is seen in the third-person follow view, with low capped walls
+
+**Decision:** every interior is walked in the follow view, Maplebrook's included, not only Sternheim's (Dean,
+2026-12-06: "Yes all interiors are 3rd person"). Outdoors, region 1 and Sternheim follow as before and other regions
+keep the overhead view. Indoors in the follow view, walls are drawn 1.1 m high instead of 2 m, with a dark cap on top
+like the cut edge in a cutaway drawing, so the camera behind the player sees over them into the room and a wall a tile
+thick reads as a cut wall rather than a block. The camera starts tilted higher indoors (0.7 rad, outdoors 0.33) and
+goes back to the usual tilt outside; the player can still tilt it. The talk close-up indoors is pulled toward the
+player until its eye stands over open floor, so it never sits inside a wall or a piece of furniture.
+
+**Why:** Dean's answer to the question after D-561. Full-height, tile-thick walls boxed the camera in small rooms and
+the talk camera clipped into them. Not reviewed by Dean.
