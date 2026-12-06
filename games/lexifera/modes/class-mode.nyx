@@ -1,0 +1,364 @@
+BattleMode :: import BattleMode;
+ChoiceView :: import ChoiceView;
+ClassNames :: import ClassNames;
+ClassQuestion :: import ClassQuestion;
+Course :: import Course;
+CourseClass :: import CourseClass;
+CourseUnit :: import CourseUnit;
+GrammarPoint :: import GrammarPoint;
+InputSettings :: import InputSettings;
+KeyHint :: import KeyHint;
+LexiferaGame :: import LexiferaGame;
+School :: import School;
+SchoolClass :: import SchoolClass;
+Schools :: import Schools;
+Screen :: import Screen;
+UiSound :: import UiSound;
+
+// A class at the player's language school (games/lexifera/docs/deutschland-loop-design.md, "A class"): one course
+// class (contract/course-class.nyx) played in the same six steps every time, so the player always knows where they are.
+// 1. Warm-up: a few of the player's due memory cards, asked by the teacher (game/school-class.nyx). Every answer is a
+//    use of the card (LexiferaGame.UseCard), so the warm-up is that card's review when it is due.
+// 2. Input: the class's scene, a line at a time, with the English a button away and the new words named.
+// 3. Notice: the grammar point, as a table, its rule and examples from the scene.
+// 4. Practice: the class's drills, each on its own rule set at the study table with the teacher hosting it.
+// 5. Use: a topic talk with a classmate at the player's level.
+// 6. Homework: the teacher sets a page for the desk and a task for the city.
+// The class teaches its German when the scene is over, so the drills and the talk already count it as the player's. It
+// ends by taking the part of the day, with the people in the room sharing it.
+ClassMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    courseClass~ CourseClass = {};
+    unit~ CourseUnit? = null;
+    school~ School? = null;
+    names~ ClassNames = {};
+    stage~ string = OPEN;
+    warmUp~ Array<ClassQuestion> = [];
+    asked~ i32 = 0;
+    rightAnswers~ i32 = 0;
+    feedback~ string = "";
+    lineIndex~ i32 = 0;
+    showingEnglish~ bool = false;
+    drillIndex~ i32 = 0;
+    waitingForGame~ bool = false;
+    talked~ bool = false;
+    actions~ Array<string> = [];
+    options~ Array<ChoiceView> = [];
+
+    static OPEN :: "open";
+    static WARM_UP :: "warm-up";
+    static INPUT :: "input";
+    static NOTICE :: "notice";
+    static PRACTICE :: "practice";
+    static USE :: "use";
+    static HOMEWORK :: "homework";
+    static NEXT :: "next";
+    static ENGLISH :: "english";
+    static PLAY :: "play";
+    static LEAVE :: "leave";
+    static FINISH :: "finish";
+    static DRILL :: "drill";
+    static TALK :: "talk";
+
+    ClassMode~: (owner~ LexiferaGame, played: CourseClass) {
+        game = owner;
+        courseClass = played;
+    }
+
+    OnEnter~: () -> void {
+        Prepare();
+        Show();
+    }
+
+    OnUncovered~: () -> void {
+        if waitingForGame {
+            waitingForGame = false;
+            if stage == PRACTICE {
+                drillIndex++;
+                if drillIndex >= courseClass.drills.length() {
+                    stage = USE;
+                }
+            } else if stage == USE {
+                talked = true;
+                stage = HOMEWORK;
+            }
+        }
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        if lantern:::input:::IsPressed(InputSettings:::BACK) && stage == OPEN {
+            UiSound:::Play(UiSound:::BACK);
+            lantern:::modes:::Pop();
+            return;
+        }
+        tapped := game.ui.TakePick();
+        index := tapped >= 0 ? tapped : InputSettings:::PressedChoice();
+        guard index >= 0 && index < actions.length();
+        UiSound:::Play(UiSound:::SELECT);
+        Act(actions[index], index);
+    }
+
+    // For screenshots and tests: goes straight to `step` (one of the stages, or "drill" and "talk" for the first drill
+    // and the classmate talk under way), answering the warm-up right on the way.
+    Skip~: (step: string) -> void {
+        Prepare();
+        guard step != "" && step != OPEN;
+        Begin();
+        if step == WARM_UP {
+            Show();
+            return;
+        }
+        for question in warmUp {
+            Answer(question.right);
+        }
+        StartInput();
+        if step == INPUT {
+            Show();
+            return;
+        }
+        EndInput();
+        if step == NOTICE {
+            Show();
+            return;
+        }
+        stage = step == HOMEWORK ? HOMEWORK : (step == USE || step == TALK ? USE : PRACTICE);
+        drillIndex = stage == PRACTICE ? 0 : courseClass.drills.length();
+        Show();
+        if step == DRILL || step == TALK {
+            Play();
+        }
+    }
+
+private:
+    Prepare~: () -> void {
+        unit = SchoolClass:::UnitOf(courseClass, game.library);
+        school = Schools:::Find(game.progress, game.library);
+        names = SchoolClass:::Names(game.progress, game.library);
+    }
+
+    Act~: (action: string, index: i32) -> void {
+        if action == LEAVE {
+            lantern:::modes:::Pop();
+            return;
+        }
+        if action == FINISH {
+            Finish();
+            return;
+        }
+        if action == PLAY {
+            Play();
+            return;
+        }
+        if action == ENGLISH {
+            showingEnglish = !showingEnglish;
+        } else if action == NEXT {
+            Next();
+        } else {
+            Answer(index);
+        }
+        Show();
+    }
+
+    Begin~: () -> void {
+        warmUp = SchoolClass:::WarmUp(game.progress, game.library, names);
+        asked = 0;
+        rightAnswers = 0;
+        feedback = "";
+        stage = WARM_UP;
+    }
+
+    Next~: () -> void {
+        when stage {
+            "open" -> {
+                Begin();
+                if warmUp.length() == 0 {
+                    StartInput();
+                }
+            },
+            "warm-up" -> {
+                StartInput();
+            },
+            "input" -> {
+                lineIndex++;
+                showingEnglish = false;
+                if lineIndex >= courseClass.scene.length() {
+                    EndInput();
+                }
+            },
+            "notice" -> {
+                stage = courseClass.drills.length() > 0 ? PRACTICE : USE;
+                drillIndex = 0;
+            },
+            "use" -> {
+                stage = HOMEWORK;
+            },
+            default -> {}
+        }
+    }
+
+    StartInput~: () -> void {
+        stage = INPUT;
+        lineIndex = 0;
+        showingEnglish = false;
+        if courseClass.scene.length() == 0 {
+            EndInput();
+        }
+    }
+
+    EndInput~: () -> void {
+        SchoolClass:::Teach(game.progress, courseClass);
+        stage = courseClass.grammar != "" ? NOTICE : (courseClass.drills.length() > 0 ? PRACTICE : USE);
+        drillIndex = 0;
+    }
+
+    Answer~: (choice: i32) -> void {
+        guard stage == WARM_UP && asked < warmUp.length();
+        question := warmUp[asked];
+        right := choice == question.right;
+        game.UseCard(question.cardId, right);
+        if right {
+            rightAnswers++;
+            feedback = `Genau! "${question.asked}": ${question.answer}.`;
+        } else {
+            why := question.why != "" ? ` ${question.why}` : "";
+            feedback = `Fast. "${question.asked}": ${question.answer}.${why}`;
+        }
+        asked++;
+    }
+
+    Play~: () -> void {
+        if stage == PRACTICE && drillIndex < courseClass.drills.length() {
+            tip := SchoolClass:::GivesTips(school) ? Tip() : "";
+            waitingForGame = true;
+            lantern:::modes:::Push(new BattleMode(game, SchoolClass:::DrillChallenge(courseClass, drillIndex, names, tip)));
+            return;
+        }
+        if stage == USE {
+            if talk := SchoolClass:::TalkChallenge(courseClass, unit, names) {
+                waitingForGame = true;
+                lantern:::modes:::Push(new BattleMode(game, talk));
+                return;
+            }
+            stage = HOMEWORK;
+            Show();
+        }
+    }
+
+    Finish~: () -> void {
+        game.progress.SetFlag(SchoolClass:::AttendedFlag(courseClass));
+        game.progress.SetFlag(SchoolClass:::HomeworkFlag(courseClass));
+        lantern:::modes:::Pop();
+        game.classStep = "";
+        game.FinishClass(courseClass.title);
+    }
+
+    Grammar :: () -> GrammarPoint? {
+        guard courseClass.grammar != "" return null;
+        return Course:::FindGrammar(game.library, courseClass.grammar);
+    }
+
+    // The academy's extra tip before a drill: the grammar point's rule, said by the teacher.
+    Tip :: () -> string {
+        guard point := Grammar() return "";
+        return `Tip from ${names.teacher}: ${point.rule}`;
+    }
+
+    Show~: () -> void {
+        game.classStep = stage;
+        game.ui.Show(Screen:::Board);
+        game.ui.SetControls([]);
+        game.ui.SetBattleSides(`${courseClass.title} (${courseClass.english})`, {}, {});
+        options = [];
+        actions = [];
+        prompt~ string = "";
+        detail~ string = "";
+        when stage {
+            "open" -> {
+                prompt = `Class with ${names.teacher}`;
+                detail = `${courseClass.setting} Warm-up, a scene, a bit of grammar, practice, a chat, then homework.`;
+                Option("Sit down", NEXT);
+                Option("Not now", LEAVE);
+            },
+            "warm-up" -> {
+                if asked < warmUp.length() {
+                    question := warmUp[asked];
+                    first := asked == 0 ? (game.progress.IsBackFromBreak() ? `${names.teacher}: Wo waren wir? Let's see what you remember. ` : `${names.teacher}: Erst ein kurzer Rückblick. `) : "";
+                    prompt = question.asked.contains("___") ? `${question.asked}` : `What does "${question.asked}" mean?`;
+                    detail = feedback != "" ? feedback : `${first}Warm-up ${asked + 1:d} of ${warmUp.length():d}.`;
+                    for index~ i32 = 0; index < question.choices.length(); index++ {
+                        Option(question.choices[index], `answer:${index:d}`);
+                    }
+                    game.battleExpectedChoice = question.right;
+                } else {
+                    prompt = "Warm-up done.";
+                    detail = `${feedback} You remembered ${rightAnswers:d} of ${warmUp.length():d}.`;
+                    Option("On to today's scene", NEXT);
+                }
+            },
+            "input" -> {
+                line := courseClass.scene[lineIndex];
+                german := SchoolClass:::Fill(line.german, names);
+                prompt = `${SchoolClass:::Speaker(line.speaker, names)}: ${german}`;
+                newWords := SchoolClass:::NewWordsIn(german, courseClass, game.library);
+                parts~ Array<string> = [];
+                if lineIndex == 0 {
+                    parts.add(courseClass.setting);
+                }
+                if showingEnglish {
+                    parts.add(`(${SchoolClass:::Fill(line.english, names)})`);
+                }
+                if newWords.length() > 0 {
+                    parts.add(`New: ${SchoolClass:::Joined(newWords, ", ")}`);
+                }
+                parts.add(`${lineIndex + 1:d} / ${courseClass.scene.length():d}`);
+                detail = SchoolClass:::Joined(parts, "  ");
+                Option("Weiter", NEXT);
+                if !SchoolClass:::HidesEnglish(school, unit) {
+                    Option(showingEnglish ? "Hide the English" : "English?", ENGLISH);
+                }
+            },
+            "notice" -> {
+                if point := Grammar() {
+                    prompt = point.title;
+                    lines := SchoolClass:::NoticeLines(point, names);
+                    tip := SchoolClass:::GivesTips(school) && point.cards.length() > 0 ? `  Tip: ${point.cards[0].why}` : "";
+                    detail = `${point.rule}  ${SchoolClass:::Joined(lines, " · ")}${tip}`;
+                } else {
+                    prompt = "No new grammar today.";
+                }
+                Option("Practise", NEXT);
+            },
+            "practice" -> {
+                drill := courseClass.drills[drillIndex];
+                prompt = drill.title;
+                detail = `${names.teacher} hands out a worksheet. Practice ${drillIndex + 1:d} of ${courseClass.drills.length():d}. Mistakes are fine here.`;
+                Option("Start", PLAY);
+            },
+            "use" -> {
+                prompt = `Talk with ${names.classmate}`;
+                detail = `${names.teacher}: Jetzt zu zweit! Talk with your neighbour, ${names.classmate}, using today's German.`;
+                Option("Talk", PLAY);
+                Option("Just listen", NEXT);
+            },
+            default -> {
+                prompt = `${names.teacher}: Die Hausaufgaben!`;
+                lines := SchoolClass:::HomeworkLines(courseClass);
+                detail = SchoolClass:::Joined(lines, "  ");
+                Option("Pack up", FINISH);
+            }
+        }
+        if stage != WARM_UP || asked >= warmUp.length() {
+            game.battleExpectedChoice = 0;
+        }
+        keys := options.length() == 1 ? "1" : `1-${options.length():d}`;
+        hints: Array<KeyHint> = [{ key: keys, action: "choose" }];
+        game.ui.SetBattleBody(prompt, detail, "", options, "", hints);
+    }
+
+    Option~: (label: string, action: string) -> void {
+        options.add({ index: options.length(), label: label });
+        actions.add(action);
+    }
+}

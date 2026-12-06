@@ -1,5 +1,6 @@
 Area :: import Area;
 Arrival :: import Arrival;
+CityWeek :: import CityWeek;
 AreaAtmosphere :: import AreaAtmosphere;
 AreaLook :: import AreaLook;
 AreaScene :: import AreaScene;
@@ -150,7 +151,13 @@ public:
     // Who stands on the player's side of the battle on screen: "<name>|<badge>|<definition id>", for the tests.
     battlePlayer~ string = "";
     battleExpectedChoice~ i32 = -1;
+    classStep~ string = "";
     battleExpectedTyped~ string = "";
+    // The number (from 1) of the right choice of the Review app's open question, 0 when none is open, for tests.
+    reviewAnswerChoice~ i32 = 0;
+    // The answer the Review app's open typed question expects, folded as it is checked (ReviewQuestions:::Folded), for
+    // tests.
+    reviewAnswerTyped~ string = "";
     battleTyped~ string = "";
     // Whether the player is on the bike. Not saved: a loaded game starts on foot.
     riding~ bool = false;
@@ -192,6 +199,7 @@ public:
     static BIKE_NEED :: "bike";
     static KEEPSAKE_KIND :: "keepsake";
     static WILD_PREFIX :: "wild:";
+    static CLASS_DRILL_PREFIX :: "class-";
     static TRAINER_WORDS :: 2;
     // Set in every game that started with the onboarding schedule. A save without it is from before, and opens every
     // introduction as it loads, so nothing its player had goes away.
@@ -466,6 +474,7 @@ public:
         guard !people.IsOccupied(x, z) return false;
         guard terrain.CanStep(walker.tileX, walker.tileZ, x, z) return false;
         tile := map.TileAt(x, z);
+        guard ClosedSignAt(x, z) == "" return false;
         guard CanPass(tile.needs, x, z) return false;
         guard !riding || !IsRidden(tile.needs) return false;
         return when tile.kind <TileKind> {
@@ -553,6 +562,16 @@ public:
         return true;
     }
 
+    // The sign on the door at (x, z) when it is an exit into one of Sternheim's places that is shut now (the city week's
+    // opening hours, game/city-week.nyx); "" for any other tile, and anywhere the player doesn't live in Sternheim.
+    ClosedSignAt :: (x: i32, z: i32) -> string {
+        tile := map.TileAt(x, z);
+        guard tile.kind == TileKind:::Exit && CityWeek:::LivesIn(area.id, progress) return "";
+        fullName := library.FindArea(tile.toAreaId)?.displayName ?? tile.toAreaId;
+        placeName := fullName.startsWith("Sternheim: ") ? fullName.substring(11, fullName.length() - 11) : fullName;
+        return CityWeek:::ClosedSign(tile.toAreaId, placeName, relationships.world.Weekday(), relationships.world.PartOfDay());
+    }
+
     IsGateOpen :: (gateId: string) -> bool {
         return progress.HasFlag(`opened:${gateId}`);
     }
@@ -596,19 +615,27 @@ public:
         return pack.RegionOf(area.id) == 0 && !vault.IsVaultArea(area.id);
     }
 
+    // Whether the player is somewhere they live: the home hub, or Sternheim once they have arrived there (the city week,
+    // game/city-week.nyx). The day's routine runs in both: the clock, the needs and the evening looks.
+    LivesHere :: () -> bool {
+        return InHomeHub() || CityWeek:::LivesIn(area.id, progress);
+    }
+
     // The area's look at this part of the day: in the home hub's outdoor areas evening and night have looks of their own.
     LookNow :: () -> AreaLook {
-        return TimeOfDayLook:::For(map.look, relationships.world.PartOfDay(), InHomeHub() && !map.indoors);
+        return TimeOfDayLook:::For(map.look, relationships.world.PartOfDay(), LivesHere() && !map.indoors);
     }
 
     LookNameNow :: () -> string {
-        return TimeOfDayLook:::Name(map.look, relationships.world.PartOfDay(), InHomeHub() && !map.indoors);
+        return TimeOfDayLook:::Name(map.look, relationships.world.PartOfDay(), LivesHere() && !map.indoors);
     }
 
-    // The weekday and part of the day for the HUD ("Monday, morning"), while in the home hub; "" anywhere else.
+    // The weekday and part of the day for the HUD ("Monday, morning"), while in the home hub, and in German in Sternheim
+    // ("Montag, Morgen"); "" anywhere else.
     ClockLine :: () -> string {
-        guard InHomeHub() return "";
         world := relationships.world;
+        guard !CityWeek:::LivesIn(area.id, progress) return CityWeek:::ClockLine(world.Weekday(), world.PartOfDay());
+        guard InHomeHub() return "";
         return `${world.calendar.weekdayNames[world.Weekday()]}, ${world.calendar.dayPartNames[world.PartOfDay()]}`;
     }
 
@@ -797,6 +824,7 @@ public:
             return WithVaultStamp(notes);
         }
         guard !challengeId.startsWith(WILD_PREFIX) return notes;
+        guard !challengeId.startsWith(CLASS_DRILL_PREFIX) return notes;
         wonBefore := progress.HasFlag(`won:${challengeId}`);
         progress.SetFlag(`won:${challengeId}`);
         OpenGatesWonBy(challengeId);
@@ -973,7 +1001,7 @@ public:
     TalkWith~: (personId: string, intensity: f32, inEnglish: bool = false) -> void {
         relationships.SetBadges(BadgesWon().length());
         guard relationships.Talk(progress, personId, intensity);
-        ChangeNeed(Needs:::SOCIAL, Needs:::SOCIAL_PER_TALK);
+        ChangeNeed(Needs:::SOCIAL, !inEnglish && CityWeek:::LivesIn(area.id, progress) ? CityWeek:::SOCIAL_PER_GERMAN_TALK : Needs:::SOCIAL_PER_TALK);
         if progress.selfDefinitionId != "" {
             SelfPersonality:::Note(progress, SelfPersonality:::TALK, 1.0f);
             SelfPersonality:::Note(progress, `${SelfPersonality:::PERSON_PREFIX}${personId}`, 1.0f);
@@ -1013,14 +1041,14 @@ public:
     TalkTemperFor~: (challengeId: string) -> TalkTemper {
         personId := PersonForChallenge(challengeId);
         temper: TalkTemper = personId != "" ? relationships.Temper(personId) : {};
-        guard InHomeHub() && Needs:::IsEmpty(progress.needs, Needs:::HUNGER) return temper;
+        guard LivesHere() && Needs:::IsEmpty(progress.needs, Needs:::HUNGER) return temper;
         return Needs:::Hungry(temper);
     }
 
     // Whether the player is too bored to study (the mild effect of an empty fun): fun has run out in the home hub. The
     // desk asks this before a lesson, and says "You're too bored to study. Go and do something fun first."
     TooBoredToStudy :: () -> bool {
-        return InHomeHub() && Needs:::IsEmpty(progress.needs, Needs:::FUN);
+        return LivesHere() && Needs:::IsEmpty(progress.needs, Needs:::FUN);
     }
 
     // The Sonder person standing on this map whose talk is `challengeId`, or "" when nobody here holds it.
@@ -1167,7 +1195,7 @@ public:
         textsBefore := FriendTextsArrived();
         relationships.PassTime(progress, parts);
         progress.needs = Needs:::Awake(progress.needs, parts);
-        if tiring && InHomeHub() && Needs:::IsEmpty(progress.needs, Needs:::SLEEP) {
+        if tiring && LivesHere() && Needs:::IsEmpty(progress.needs, Needs:::SLEEP) {
             FallAsleep();
             return;
         }
@@ -1251,6 +1279,15 @@ public:
         ChangeNeed(Needs:::SOCIAL, Needs:::SOCIAL_PER_OUTING);
         ChangeNeed(Needs:::FUN, Needs:::FUN_PER_OUTING);
         PassTime(1, news != "" ? `You went out with ${name}. ${news}` : `You went out with ${name}.`);
+    }
+
+    // A class at the player's school is over (modes/class-mode.nyx): the people in it share it, and it takes the part of
+    // the day.
+    FinishClass~: (title: string) -> void {
+        together := relationships.AttendClass(progress, Schools:::Chosen(progress));
+        others := together > 0 ? ` with ${together:d} others` : "";
+        PassTime(1, `"${title}" is over. You had class${others}, and the new German is in your phrasebook.`);
+        Save();
     }
 
     // The player joins the class at their school, which takes a part of the day.
@@ -1501,7 +1538,7 @@ public:
         shownSeconds := Math:::min(frameSeconds, LONGEST_SHOWN_FRAME_SECONDS);
         TickLocation(exploring, shownSeconds);
         ui.SetClock(exploring || ui.screen == Screen:::Phone ? ClockLine() : "");
-        ui.SetNeeds(exploring && InHomeHub() ? Needs:::HudViews(progress.needs, progress.HasFlag(Needs:::MOVED_FLAG)) : []);
+        ui.SetNeeds(exploring && LivesHere() ? Needs:::HudViews(progress.needs, progress.HasFlag(Needs:::MOVED_FLAG)) : []);
         TickTips(exploring, shownSeconds);
         relationships.LiveAway(progress, SONDER_MILLISECONDS_PER_FRAME);
         ui.SetGamepad(lantern:::input:::UsingGamepad());
@@ -1555,7 +1592,7 @@ public:
     // The tips that matter now, in the order they are worth showing.
     Tips :: () -> Array<ControlTip> {
         walking~ Array<KeyHint> = [{ key: "WASD", action: "walk" }, { key: "E", action: "talk or look" }, { key: "Esc", action: "field guide" }];
-        if InHomeHub() {
+        if LivesHere() {
             walking.add({ key: "P", action: "phone" });
         }
         tips~ Array<ControlTip> = [{ id: "walk", hints: walking }];
