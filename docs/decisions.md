@@ -6783,12 +6783,76 @@ and Gute Nacht, Wie geht's, Ich komme aus, Danke and Bitte, Ich möchte, Ich ver
 the German with its English, then drills each piece as a three-way choice, then puts the phrases in the phrasebook
 and the words in the player's words (source "desk"), sets `studied:<lessonId>` and takes one part of the day through
 `LexiferaGame.PassTime`, so needs and texts move on with it. At night the desk sends the player to bed; Esc before the
-end costs nothing. A `{word}` gap shows as "…" for now.
+end costs nothing. With fun empty (D-539) the desk turns the lesson down: "You're too bored to study. Go and do
+something fun first." A lesson uses an eighth of fun on top of the part of the day. A `{word}` gap shows as "…" for now.
 
 **Why:** Dean (2026-12-06): the day's German comes from studying in your room, for the pen pal. The drill is a plain
 choice for now, not the memory vault's engine; the phone's Review app brings the words back later. Not reviewed by Dean.
 
-## D-544: Deutschland's day: school, work, homework, errands and people in one open Sternheim (provisional)
+## D-544: The move to Sternheim is a chain of flags, told through Mum, the postman and the halt
+
+**Context:** D-524 and Dean's answers (2026-12-06): the friend brings up moving around day 4 or 5; nobody asks the
+player, they go to Mum and say they want to go, which starts the Moving checklist; the acceptance is a paper letter by
+post, three days after applying, and the player checks the post office each day until it comes; the train is the only
+way out and needs the letter; buying the ticket starts the moving events and the going-away party; arriving is an end
+card for now. Mum knows no German.
+
+**Decision:** `MovingChain` (games/lexifera/game/moving-chain.nyx) keeps each step as a progress flag, with the day of
+the steps later steps count from (`move:decided:<day>`, `move:applied:<day>`, `move:ticket:<day>`,
+`move:party:<day>`, plus `move:brochures`, `move:accepted`, and `moved:deutschland`, which the phone reads to switch
+its app names), so saves are unchanged. From day 5 (counted from 1) the first friend's conversation in Messages has
+three texts about coming to Sternheim. While a step has something for them, Mum, Mr Fern (the postman, standing in
+Maplebrook) and Mrs Signal (the guard at Maplebrook halt, where the line north already starts) say a `moving-*`
+dialog instead of their usual talk (a hook in `ExploreMode.TalkTo`, so the villagers' own dialogs stay theirs):
+- Mum: "Tell Mum you want to move to Sternheim?" (I want to go / Not yet), then her answer; later the party.
+- Mr Fern: the schools' brochures from the day after the decision (opening the schools' letters; applying costs 30
+  coins and can be put off), then "nothing today" until three days after applying, then the letter, the keepsake
+  `zusage-brief` ("Zusage", glossed as a yes).
+- Mrs Signal: no ticket without the letter; with it, a ticket for 50 coins; after the party, from the next morning,
+  boarding the train, which sets `moved:deutschland`, saves and shows the end card (`EndCardMode`).
+The bedroom pinboard adds the checklist, ticked as the steps are done. The party lists, with a goodbye each, the people
+from the home hub the player has got to know (familiarity 0.15 or more), then sleeps until morning. New dialog effects:
+`decideToMove`, `schoolBrochures`, `buyTicket`, `goingAwayParty`, `leaveByTrain`. Content comes from
+`german_moving_chain.py` in the project's tools. Test: `the-move-to-sternheim-goes-from-telling-mum-to-the-train`.
+
+**Why:** the station already in Maplebrook and the postman already there carry the chain without new places, and flags
+keep it out of the save format while other slices change it. The fee, the price, day 5, the three days and the
+goodbye threshold are first numbers to tune by playing. Not reviewed by Dean.
+
+## D-545: Replying to the first friend: learnt phrases or English, once a part of the day (H4)
+
+A conversation whose newest text is the friend's ends with a Reply button (a list at the end of a scroll can't be kept
+in view while the first button has focus). Reply opens the choices: a casual English line for the part of the day,
+then the last three phrases the player has collected, the newest last and picked first. No typing (Dean,
+2026-12-06). A `{word}` gap is filled with Maplebrook for "Ich komme aus", "einen Kaffee" for "Ich möchte" and "…"
+otherwise. A reply is the flag `phone:reply:<friend>:<dayPart>:<choice>`, so the conversation shows it in place, and
+a German reply also sets `phone:said:<phrase>:<dayPart>`, which the friend's later texts echo (D-534). The friend
+answers a German reply at once: warmly, or with a gentle correction for Guten Morgen after the morning or Gute Nacht
+in the day. One reply a part of the day.
+
+**Why:** the reply is the payoff of studying, and German is never wrong, only warmer. Raising closeness with the
+friend waits until pen pals are Sonder people. Not reviewed by Dean.
+
+## D-546: Social shows the people the player has met at home, each posting in their own language (H2, provisional)
+
+**Context:** Dean (2026-12-06): a person's Social handle unlocks as soon as the player meets them, even when they don't
+get on, and their posts are in English or German depending on who they are and, for a learner, how far along they are.
+
+**Decision:** talking to someone (`ExploreMode.TalkTo`) sets `social:met:<areaId>:<characterId>`. The people at home
+who have a handle have a `SocialProfile` (contract/social-profile.nyx, the pack's `social/` folder): Mum, Mr Maple, Mia,
+Mr Becker, Mrs Penny, Mr Fern, Mrs Signal, Mrs Summer and Mrs Linden, with a handle, a line about them, how they post
+("english", "german" or "learning") and posts dated by the day of the game. Mrs Summer posts in German with its English
+in brackets; Mia, learning German at school, takes in more of it from day 3. The Social app opens on the people the
+player follows: "Your feed" (the six newest posts of everyone met, then the first friend's posts), the first friend,
+and a row per handle, which opens that person's posts so far, newest first (game/social-feed.nyx). The feed is a page of
+its own because a list of rows after a long run of posts scrolls the posts out of view.
+The content check makes sure each profile's person stands on its map.
+Sternheim's people, whose lives Sonder changes, get handles from their Sonder story after the move, in a later slice.
+
+**Why:** the feed is how the player keeps up with people, and home is where it starts. Dated posts make Maplebrook
+change over the week without Sonder, which doesn't run the home villagers. Not reviewed by Dean.
+
+## D-547: Deutschland's day: school, work, homework, errands and people in one open Sternheim (provisional)
 
 **Context:** Dean (2026-12-06) wants the main loop settled fast so he can study German with the game. The home hub
 (D-520 to D-524) ends at the train; Deutschland is where the game is mostly played.
@@ -6803,7 +6867,7 @@ rest; Sunday the shops are shut. Needs carry on, and German talks fill social mo
 **Why:** the home hub's systems (time, needs, the phone, the desk, conversations) carry over, and school is the one new
 thing that competes for time. Not reviewed by Dean.
 
-## D-545: One curriculum, three schools (provisional)
+## D-548: One curriculum, three schools (provisional)
 
 **Decision:** the three schools (D-448) teach the same course units. They differ only in class time (Volkshochschule
 evenings, Akademie and Sprachhaus mornings), how they teach (Akademie: an extra rule tip; Sprachhaus: no English on
@@ -6812,7 +6876,7 @@ demand in class from unit 2) and their people.
 **Why:** one curriculum to write, test and tune, while the choice of school still matters to the day and to who the
 player meets. Not reviewed by Dean.
 
-## D-546: A class has six steps, built from a course unit (provisional)
+## D-549: A class has six steps, built from a course unit (provisional)
 
 **Decision:** a course unit is one topic for a week of five classes. A class takes one part of the day and runs:
 warm-up (due cards, in the room), input (a short scene at i+1), notice (one grammar point from the scene's sentences),
@@ -6825,7 +6889,7 @@ milestone awards in place of badges). The A1 term is eight units.
 **Why:** a fixed shape lets the player know where they are, follows input, noticing, practice and use, and reuses the
 rule sets the game has. Not reviewed by Dean.
 
-## D-547: One memory model on real days for words, phrases and grammar, with a daily cap on new cards (provisional)
+## D-550: One memory model on real days for words, phrases and grammar, with a daily cap on new cards (provisional)
 
 **Context:** the Calendar already counts real days and mastered words come back after 1, 3, 7, 14 and 30 days. But a
 word is mastered after five landings, which can happen in one sitting, and phrases and grammar are not reviewed.
@@ -6842,7 +6906,7 @@ player to bed.
 **Why:** the game exists so Dean keeps the German. Memory works on real days, so the schedule must too, and a player
 who binges in-game days must not outrun it. Not reviewed by Dean.
 
-## D-548: People in the city prefer the player's due German, and the next class's words for Leerstellen (provisional)
+## D-551: People in the city prefer the player's due German, and the next class's words for Leerstellen (provisional)
 
 **Decision:** when a Sternheim person picks a line that fits the move and topic (D-494), it must leave at most N words
 unknown; among those, lines using cards due for review come first, and the Leerstelle is preferably a word the next
@@ -6852,7 +6916,7 @@ using a due card in a talk is its review.
 **Why:** conversations become review and preview, so living in the city is how German sticks. Offline rules over
 hand-written lines checked by the sentence index (D-492), as before. Not reviewed by Dean.
 
-## D-549: The ramp from zero German in Sternheim (provisional)
+## D-552: The ramp from zero German in Sternheim (provisional)
 
 **Decision:** the friend meets the player at the station and the learning flatmate shares English. Unknown words per
 sentence: classmates, teacher, shop staff and flatmates 1; people in the street 1 or 2; officials 2 or 3 (in unit 1 all
@@ -6864,7 +6928,7 @@ as grammar is taught, typed from unit 3.
 **Why:** a player may arrive knowing nothing (skipping the desk at home is allowed), and help should fall away as each
 piece is learnt, not by region. Not reviewed by Dean.
 
-## D-550: The first Deutschland slice is the arrival and school week one (provisional)
+## D-553: The first Deutschland slice is the arrival and school week one (provisional)
 
 **Decision:** days 0 to 7 in Sternheim with unit 1: the arrival (replacing the end card), the WG and flatmates, five
 classes, homework, the Anmeldung, a café shift in German, six to eight people with unit 1 topic talks, the Friday test,
@@ -6874,7 +6938,7 @@ verdict.
 
 **Why:** the smallest piece that tests the whole loop, including retention, which is the point. Not reviewed by Dean.
 
-## D-551: The player's first home in Sternheim is a WG room (provisional)
+## D-554: The player's first home in Sternheim is a WG room (provisional)
 
 **Decision:** the player arrives into a room in a shared flat near the market (`sternheim-zuhause`) with two
 flatmates, one German and one learner who shares English. The room has the bed and the desk; the kitchen is where
