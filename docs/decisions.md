@@ -6562,6 +6562,19 @@ gone; showcases use `phone[:app[:sex[:n]]]`.
 **Why:** the smallest phone that carries Dean's direction. Texts arriving over the day, replies and photos are later
 slices (H3, H4). Not reviewed by Dean.
 
+## D-528: The phone's Review app (H11)
+
+The phone gains a third app, Review, over the memory vault's spaced repetition (Dean, 2026-12-06: offer the SRS as an
+app, and make it free). Its home row shows how many words are due today, with a badge. It asks them one card at a time:
+the German (a noun with its article), then "Show the answer" turns the card to its meaning and example sentence, and
+the player says whether they knew it. Knowing a word passes its review as landing it in the vault does
+(`Progress.LandWord`); not knowing it drops it a step and keeps it due (`ReviewMissed`), and it is asked once more at the
+end, where knowing it relearns it at its dropped step's gap. The app only brings back words already mastered; new German
+still comes from the desk. It takes no part of the day and can be used anywhere the phone opens. Showcase
+`phone:review`.
+
+**Why:** the vault's review engine already decides what is due; the app is a quicker way to the same reviews, self-graded
+like a flashcard deck rather than typed, so it stays a minute's work on the bus. Not reviewed by Dean.
 ## D-531: The pad's debug HUD toggle moves to the left stick click
 
 The engine bound the gamepad's Back (View) button to the debug HUD, and the phone (D-527) takes Back to open, so on a pad
