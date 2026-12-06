@@ -205,8 +205,8 @@ design.
 
 Dean (2026-12-06), after C2: "the person you are talking to might bring a topic to the table, and you have your pool of
 words to help you build a sentence, and then the person responds to it, and you have to understand it and then respond
-again." This replaces C2's fixed list of exchanges with a small engine. It is the recommendation on the question to Dean
-of where lines come from; until he answers, it is provisional.
+again." This replaces C2's fixed list of exchanges with a small engine. Dean chose it (2026-12-06), and was clear that
+it is game AI in the older sense: rules over hand-written content, fully offline, with no language model anywhere.
 
 - **Topics.** A person has topics they like (from Sonder's personality and their job: the baker likes food, the
   neighbour the weather), and a situation adds its own (meeting someone: names, where from). They open with a line on
@@ -225,13 +225,13 @@ of where lines come from; until he answers, it is provisional.
 - **The end.** A conversation ends with a goodbye from either side, when the person's topics run out, or when Fassung
   does. Fassung, repair, understanding and what is kept stay as C2 has them. A long, varied talk counts for more in
   Sonder (C7).
-- **Where the lines come from.** Written per topic and move, a few dozen each, in the content. A generator may use a
-  language model while writing them, and a content tool checks every line through the sentence index (C1): every word
-  known to the pack, grammar in the forms the pack has. The game picks among them at run time and needs no network. A
-  hook is left so a live model could be tried later as an option, with its replies filtered the same way.
+- **Where the lines come from.** Written by hand per topic and move, in the content, and checked by the sentence index
+  tool (C1): every word known to the pack, grammar in the forms the pack has. The game picks among them by rules at run
+  time. No language model is used, neither in the game nor to write the lines, and nothing needs a network.
 
 Slice C12 builds it, on top of C2 (whose fixed exchanges stay as the "script" mode for taught conversations). C3's
-screen needs the tiles for it.
+screen needs the tiles for it. **Built 2026-12-06 (D-493):** the `topic-talk` rule set, two topics (herkunft, essen)
+and Lena's test talk `feldweg-plaudern-lena`; until C3 the moves and tiles show as battle choices.
 
 ## Slices
 
@@ -247,7 +247,7 @@ screen needs the tiles for it.
 | C8 | Shadow milestones as inner conversations | M | After C6 and PR #407 |
 | C9 | Wild encounters and the Leerstellen page | S | After Dean's answer on C9 |
 | C10 | Retire what conversations leave behind in the German pack: levels, experience, stats but Fassung, word slots, bonus word and effects | M | Last, after Dean's answers on C10 |
-| C12 | Dynamic conversations: topics and moves as content, the player's reply built from word tiles, replies chosen by move and word, the conversation ending on a goodbye; Lena's test talk as a topic talk | L | After C2; the question on where lines come from |
+| C12 | Dynamic conversations: topics and moves as content, the player's reply built from word tiles, replies chosen by move and word, the conversation ending on a goodbye; Lena's test talk as a topic talk | L | After C2 (built 2026-12-06) |
 | C11 | Regions 2 to 12: written scripts per situation for region 2, then the sentence index from region 3, region by region | L | After C6 |
 
 C1 and C2 are safe to start straight away: neither changes how the game plays, and both are needed whatever Dean

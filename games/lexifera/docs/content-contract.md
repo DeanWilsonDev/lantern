@@ -639,6 +639,23 @@ allowed, 4), `repairs` (times the player may ask again, 2), `introPages` and `re
 Leerstelle when the pack's WordForms table names it and the player hasn't collected it; the answer used is the one with
 the most Leerstellen that doesn't pass the speaker's number.
 
+The `topic-talk` rule set (`rules/topic-talk.nyx`, D-493) is a conversation with no script: the other person brings a
+topic, the player picks a move and fills its gap with one of their own collected words, and the other person answers
+what was said. Its parameters are the conversation rule set's (`speaker`, `unknownWords`, `distractors`, `fassung`,
+`repairs`, `introPages`, `rewardCoins`) plus `topics` (ConversationTopic ids, in the order they come up) and `turns` (the
+most moves the player makes before the other person says goodbye, 12). Fassung, repair and the outcome are as in the
+conversation rule set. All its lines are written by hand; nothing is generated while playing.
+
+A ConversationTopic (the German pack keeps them in `topics/`) has `opening` (lines the other person may open the topic
+with), `lines` and `moves`. A line has `german`, `english`, `simpler` (said again on "Wie bitte?"), `move` (the id of the
+move it makes, "" when it asks for nothing), `after` (the player's move it answers) and `words` (word ids: the line is
+said only when the player's word was one of them, and is preferred over a line without `words`). `{word}` in a line is
+the player's word. A move has `id`, `german` and `english` (with `{word}` for the gap), `after` (the other person's
+moves it may follow; any when empty), `slotTopic` and `slotKind` (which collected words fill the gap: up to four, of
+that topic and kind, as tiles; a move with a gap and no fitting words isn't offered) and `end` (a goodbye that ends the
+talk, won). When nothing answers the player's move, or the other person's line asks for nothing, the next topic opens;
+when none is left, the talk ends won.
+
 A move check (`rules/move-check.nyx`, listed in `rules/move-checks.nyx`) gives `monster-battle` a `MoveQuestion` before
 an action lands (`Attack`) and before the opponent's lands (`Defence`), a page explaining an action (`Lesson`) and a page
 for an evolution (`Evolved`). A right answer to `Attack` lands the action and adds 1 to the instance's

@@ -5842,3 +5842,26 @@ sentences and every gap-fill lesson question, filled in, as text, English, and o
 
 **Why:** the conversation design needs answers known but for N words, and only a word-level index can count them. Not
 reviewed by Dean.
+
+## D-493: Topic talks, an offline topic engine over hand-written lines (provisional numbers)
+
+Story C12 of the conversation design (D-486). Dean (2026-12-06) asked for conversations where the other person brings a
+topic, the player builds a reply from their own words and the other person responds to it, and chose a topic engine:
+game AI in the older sense, fully offline, with no language model anywhere (not in the game, not as a hook, not to write
+the lines).
+
+- A new rule set, `topic-talk` (`rules/topic-talk.nyx`), beside the scripted `conversation` rule set (D-491), which stays
+  for taught conversations. It shares C2's Fassung, repair, Leerstellen and outcome.
+- Topics are content (type ConversationTopic, `topics/` in the German pack): openings, lines and the player's moves. A
+  move may have a gap filled from the player's collected words of a topic and kind, offered as up to four tiles.
+- The other person's answer is chosen by rules: lines answering the player's move, the ones naming the player's word
+  first, then the one whose unknown words come closest to the speaker's number (C2's rule).
+- A talk ends on the player's goodbye, when the topics run out (won), after `turns` moves (12) or when Fassung does.
+- Two topics so far (herkunft, essen) and one test talk, `feldweg-plaudern-lena` (test
+  `a-topic-talk-answers-the-word-the-player-chose`). Moves are chosen with the same choice keys as a battle until C3's
+  screen draws tiles of their own.
+
+**Why:** a reply built from the player's own words makes what they have collected matter in every talk, and rules over
+written lines keep every sentence checked and the game offline. The numbers (12 turns, four tiles) are not reviewed by
+Dean.
+
