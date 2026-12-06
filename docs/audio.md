@@ -162,9 +162,9 @@ is loaded by `LoadGeneratedSounds` in `game-assets/game-assets.nyx`, so a file a
   dark, else rain, wind (snow, dust), forest (leaves, mist), spring (steam) or meadow, with the village over it in a
   town. Water within four tiles brings `ambience_water` up, louder the nearer it is. Areas crossfade over 2 seconds.
   Stingers play when a trainer spots the player, a battle is won and a monster is caught.
-  The player can turn the music off with M out in the world or on the notepad, or with the notepad's Music line (D-485).
-  That mutes the `music` bus, stingers included, while the stems keep running and easing underneath, so turning it back
-  on comes in where the music has got to. The choice is saved on its own as `<prefix>-settings` (`lexifera-settings`
+  The player can turn all sound off with M out in the world or on the notepad, or with the notepad's Sound line (D-485).
+  That mutes the `master` bus, while the music stems keep running and easing underneath, so turning it back on comes in
+  where the music has got to. The choice is saved on its own as `<prefix>-settings` (`lexifera-settings`
   when playing) by `settings/sound-settings.nyx`, so it holds for the next run and every save slot.
 - **`UiSound`** (`ui-sound.nyx`) plays the menu and paper sounds on the `ui` bus: the notepad opening and closing, a
   page turn when the field guide opens at a page or a list turns a page, a tab flip on Q and E, a pencil when the
@@ -172,9 +172,9 @@ is loaded by `LoadGeneratedSounds` in `game-assets/game-assets.nyx`, so a file a
 
 `SoundDirector.LoadSounds` loads every name from `games/lexifera/assets/sounds/<name>.wav`, so a recording there
 replaces the generated one. The debug values `Audio/Music`, `Audio/Ambience`, `Audio/LastSting` and `Audio/LastUi` say
-what is playing, and `Audio/MusicMuted` whether the player turned the music off;
+what is playing, and `Audio/SoundMuted` whether the player turned the sound off;
 `engine/tests/lexifera/the-music-and-ambience-follow-the-place-and-the-screen` and
-`engine/tests/lexifera/the-music-can-be-turned-off-and-stays-off` check them.
+`engine/tests/lexifera/the-sound-can-be-turned-off-and-stays-off` check them.
 
 ## Testing without a device
 
