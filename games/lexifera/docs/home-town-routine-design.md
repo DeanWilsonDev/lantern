@@ -111,7 +111,7 @@ The player's phone is how the pen pal reaches them, and the first screen of the 
     agency's start screen. As relationships grow (Sonder), you unlock other people's handles and can follow them, and
     a **feed** shows what has been happening in their lives: since Sonder changes people's lives over time, the feed is
     how the player keeps up with people at home and, later, from Deutschland. The feed starts with the first friend's
-    posts; other people's handles come with friendship in later slices.
+    posts (text first, photo posts later); other people's handles come with friendship in later slices.
   - **Later**: a day planner (time to spend, the shift days), the needs at a glance, the phrasebook, a camera (the photo
     mode already exists), the map.
 - **Built as a game screen** (a Chaos UI in the field guide's look family, but a phone shape), not a field guide page,
@@ -134,7 +134,9 @@ of the school in Deutschland (something similar is coming), and they are written
   bakery, Selin's cello, Fabian's old houses). The German they mirror is the same for all four.
 - **They react.** A text answers the player's reply and what they did ("You went to the cinema? What did you see?").
 - **They carry the story.** The texts are the player's first picture of Sternheim, and they plant the idea of moving.
-- **Photos.** Now and then the pen pal sends a photo of Sternheim (a picture of the city).
+- **Photos.** Friends send pictures now and then: photos of Sternheim, selfies, their cat or their dog. The social app's
+  feed has photo posts too. Photos need pictures for the phone (a bubble or a post that holds an image), so they come
+  in a slice after H2; the first friend's text-only posts and texts come first.
 
 ### Replying
 
