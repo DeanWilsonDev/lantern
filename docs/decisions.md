@@ -6494,3 +6494,22 @@ key is needed (Left and Right, A and D and the triggers already belong to the pa
 
 **Why:** the simplest layout where the bar never changes shape. Q and E moving by section with another key pair for
 pages was the other option; it would need keys the pages already use. Not reviewed by Dean.
+
+## D-526: The Schatten is hidden behind one switch, kept for later (provisional)
+
+**Context:** Dean (2026-12-06): with talks with real people replacing word battles, the Schatten idea is mostly
+superseded and can "go in the bin", but not be scrapped completely, because it may be repurposed. Levels, stats and
+coin rewards stay as they are for now.
+
+**Decision:** the pack's `selfShown` (default off) decides whether the player meets their self. Off, the German pack
+still plays with its self underneath (save format unchanged), but every text the pack lists in `selfHiddenWording`
+(`shown` to `hidden`, whole texts only; an empty `hidden` drops a line from a list) is read as its hidden line: dialog
+lines, introduction titles and pages, item descriptions, the pack's description and lose line, gate requirement lines,
+a conversation's answers and a Shadow milestone's set-off lines. Region 1, the items and the introductions are listed;
+later regions keep their Schatten wording until a sweep (Dean's region 1 rule). Battles and the team screen are left
+alone: talks in the overworld replace battles, and there is no team any more (Dean, 2026-12-06). Turning `selfShown`
+on brings every line back as it was. Test: `the-schatten-stays-hidden-while-its-switch-is-off`.
+
+**Why:** one switch keeps the whole Schatten (code, content, saves) ready to come back, and a wording table keeps the
+original lines in their files instead of rewriting them. Rejected: deleting the Schatten (Dean said not to), and a
+second set of hidden lines in every content file (more to maintain than one list in the pack). Not reviewed by Dean.
