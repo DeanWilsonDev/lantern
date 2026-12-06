@@ -9,6 +9,8 @@ PenPals :: import PenPals;
 PhoneBubbleView :: import PhoneBubbleView;
 PhoneRowView :: import PhoneRowView;
 PhoneTexts :: import PhoneTexts;
+SocialFeed :: import SocialFeed;
+SocialProfile :: import SocialProfile;
 SonderTime :: import SonderTime;
 Screen :: import Screen;
 UiSound :: import UiSound;
@@ -38,6 +40,7 @@ public:
     // The suggested person shown in full, from 0, and the conversation open in Messages.
     opened~ i32 = -1;
     conversation~ string = "";
+    profileId~ string = "";
     penPals~ Array<PenPal> = [];
     actions~ Array<string> = [];
     // The review under way: the words in the order they are asked, the one shown, whether its answer shows, and how
@@ -56,6 +59,9 @@ public:
     static SIGN_UP :: "sign-up";
     static SUGGESTED :: "suggested";
     static PERSON :: "person";
+    static PROFILE :: "profile";
+    static FEED :: "feed";
+    static HANDLE_PREFIX :: "@";
     static FRIEND :: "friend";
     static REVIEW :: "review";
     static REVEAL :: "reveal";
@@ -122,7 +128,8 @@ public:
         }
     }
 
-    // For screenshots and tests: opens `app` ("messages", "social", "review", or a conversation's id: "mum" or the friend's id).
+    // For screenshots and tests: opens `app` ("messages", "social", "feed", "review", "@" and a Social profile's id, or a
+    // conversation's id: "mum" or the friend's id).
     // For "social" before signing up, `chosenSex` skips the first question and `suggested` (from 0) opens that person.
     Open~: (app: string, chosenSex: string, suggested: i32) -> void {
         penPals = game.library.ReadPenPals();
@@ -144,13 +151,21 @@ public:
                     }
                 }
             },
+            "feed" -> {
+                page = FEED;
+            },
             "" -> { },
             default -> {
-                conversation = app;
-                page = CONVERSATION;
-                cursor = LAST_ROW;
-                if chosenSex == REPLY {
-                    page = REPLY;
+                if app.startsWith(HANDLE_PREFIX) {
+                    profileId = app.substring(HANDLE_PREFIX.length(), app.length() - HANDLE_PREFIX.length());
+                    page = PROFILE;
+                } else {
+                    conversation = app;
+                    page = CONVERSATION;
+                    cursor = LAST_ROW;
+                    if chosenSex == REPLY {
+                        page = REPLY;
+                    }
                 }
             }
         }
@@ -207,7 +222,7 @@ private:
             SendReply(action.substring(REPLY_PREFIX.length(), action.length() - REPLY_PREFIX.length()));
             return;
         }
-        if action == BACK || page == CONVERSATION || page == FRIEND {
+        if action == BACK || page == CONVERSATION || page == PROFILE || page == FEED {
             Back();
             return;
         }
@@ -243,6 +258,14 @@ private:
                 opened = index;
                 page = PERSON;
             },
+            "friend" -> {
+                if action == FEED {
+                    page = FEED;
+                } else {
+                    profileId = action;
+                    page = PROFILE;
+                }
+            },
             default -> { }
         }
         Show();
@@ -257,6 +280,8 @@ private:
         page = when page {
             "conversation" -> MESSAGES,
             "reply" -> CONVERSATION,
+            "profile" -> FRIEND,
+            "feed" -> FRIEND,
             "person" -> SUGGESTED,
             "suggested" -> SIGN_UP,
             default -> HOME
@@ -442,13 +467,41 @@ private:
                 rows.add({ label: "Back" });
                 actions.add(BACK);
             },
-            default -> {
-                title = Name(FRIEND);
-                if friend := PenPals:::Find(game.progress, game.library) {
-                    text = `${friend.displayName}'s posts`;
+            "profile" -> {
+                if friend := FriendWithId(profileId) {
+                    title = friend.displayName;
+                    text = `Your first friend. ${friend.age:d}, ${friend.headline}, in Sternheim`;
                     for post in friend.posts {
                         bubbles.add(Bubble(post, friend.displayName));
                     }
+                } else if profile := Profile(profileId) {
+                    title = profile.displayName;
+                    text = `${SocialFeed:::Note(profile)}. ${profile.about}`;
+                    for post in SocialFeed:::Posts(profile, Today()) {
+                        bubbles.add({ who: profile.displayName, text: post.text });
+                    }
+                }
+            },
+            "feed" -> {
+                title = Name(FRIEND);
+                text = "Your feed";
+                for post in FeedBubbles() {
+                    bubbles.add(post);
+                }
+            },
+            default -> {
+                title = Name(FRIEND);
+                text = "The people you follow";
+                feed := FeedBubbles();
+                rows.add({ icon: "S", tone: "social", label: "Your feed", note: feed.length() > 0 ? `${feed[0].who}: ${Preview(feed[0])}` : "Nothing yet" });
+                actions.add(FEED);
+                if friend := PenPals:::Find(game.progress, game.library) {
+                    rows.add({ icon: Initial(friend.displayName), tone: "person", label: friend.displayName, note: "Your first friend" });
+                    actions.add(friend.id);
+                }
+                for profile in SocialFeed:::Unlocked(game.progress, game.library) {
+                    rows.add({ icon: Initial(profile.displayName), tone: "person", label: profile.displayName, note: SocialFeed:::Note(profile) });
+                    actions.add(profile.id);
                 }
             }
         }
@@ -462,6 +515,43 @@ private:
             : [{ key: "Esc", action: "back" }];
         inView := page == CONVERSATION ? bubbles.length() + shown.length() - 1 : cursor;
         game.ui.SetPhone(title, text, shown, inView, bubbles, hints);
+    }
+
+    Today :: () -> i32 {
+        return SocialFeed:::Today(game.progress.dayPart, PartsPerDay(game));
+    }
+
+    // The feed: the newest posts of everyone the player has met, then the first friend's posts.
+    FeedBubbles :: () -> Array<PhoneBubbleView> {
+        feed~ Array<PhoneBubbleView> = [];
+        for post in SocialFeed:::Feed(game.progress, game.library, Today()) {
+            feed.add({ who: post.who, text: post.text });
+        }
+        if friend := PenPals:::Find(game.progress, game.library) {
+            for post in friend.posts {
+                feed.add(Bubble(post, friend.displayName));
+            }
+        }
+        return feed;
+    }
+
+    static Preview :: (bubble: PhoneBubbleView) -> string {
+        return bubble.photo != "" ? "posted a photo" : bubble.text;
+    }
+
+    FriendWithId :: (id: string) -> PenPal? {
+        guard friend := PenPals:::Find(game.progress, game.library) return null;
+        guard friend.id == id return null;
+        return friend;
+    }
+
+    Profile :: (id: string) -> SocialProfile? {
+        for profile in game.library.ReadSocialProfiles() {
+            if profile.id == id {
+                return profile;
+            }
+        }
+        return null;
     }
 
     // A text or a post as a bubble. A line written "photo: picture | caption" is a photo: the picture's name in the
