@@ -66,6 +66,25 @@ public:
     loadedInteriors~ Array<string> = [];
     buildingEntities~ Array<Array<i64>> = [];
     hiddenBuildings~ i32 = 0;
+    // The interior the player is in, as ShowBuildings was last told: its building's closed box stays hidden.
+    insideAreaId~ string = "";
+    // An open world (TileMap.parts, D-580) is too big to build at once, so its squares are built in chunks of CHUNK_SQUARES
+    // by CHUNK_SQUARES, each a group of its own ("chunk <column>,<row>"), when the player comes within NEAR_CHUNK_SQUARES
+    // of one, and cleared beyond FAR_CHUNK_SQUARES (D-581). StreamNear builds at most `budget` missing chunks each call,
+    // nearest first, so walking on spreads the building over frames; entering an area builds every near chunk at once.
+    static CHUNK_SQUARES :: 4;
+    static NEAR_CHUNK_SQUARES :: 24;
+    static FAR_CHUNK_SQUARES :: 32;
+    streaming~ bool = false;
+    loadedChunks~ Array<i32> = [];
+    chunkFromX~ i32 = 0;
+    chunkFromZ~ i32 = 0;
+    chunkToX~ i32 = 0;
+    chunkToZ~ i32 = 0;
+    buildingChunk~ bool = false;
+    streamedX~ i32 = -1;
+    streamedZ~ i32 = -1;
+    chunksPending~ bool = false;
     static LOW_WALL_HEIGHT :: 1.1f;
     static WALL_CAP_HEIGHT :: 0.04f;
     static WALL_CAP_COLOR :: "3A3430";
@@ -123,7 +142,14 @@ public:
         for loaded in loadedInteriors {
             shapes.Clear(InteriorGroup(loaded));
         }
+        for chunk in loadedChunks {
+            shapes.Clear(ChunkGroup(chunk));
+        }
         loadedInteriors = [];
+        loadedChunks = [];
+        chunksPending = false;
+        streamedX = -1;
+        streamedZ = -1;
         buildingEntities = [];
         hiddenBuildings = 0;
         gateEntities = {};
@@ -131,6 +157,13 @@ public:
         look = map.look;
         buildGroup = GROUP;
         builtInterior = "";
+        streaming = map.parts.length() > 0;
+        if streaming {
+            for building in map.buildings {
+                buildingEntities.add([]);
+            }
+            return;
+        }
         for z~ i32 = 0; z < map.Height(); z++ {
             BuildRow(map, z, progress, shapes, atmosphere);
         }
@@ -190,14 +223,10 @@ public:
 
     // Hides the closed box of the building whose interior `areaId` is, so its rooms show; every other building shows.
     ShowBuildings~: (map: TileMap, areaId: string) -> void {
-        inside := map.FindInterior(areaId);
+        insideAreaId = areaId;
         hiddenBuildings = 0;
         for index~ i32 = 0; index < buildingEntities.length() && index < map.buildings.length(); index++ {
-            building := map.buildings[index];
-            hidden~ bool = false;
-            if placement := inside {
-                hidden = placement.x >= building.x && placement.x < building.x + building.width && placement.z >= building.z && placement.z < building.z + building.depth;
-            }
+            hidden := IsBuildingOpen(map, map.buildings[index]);
             if hidden {
                 hiddenBuildings++;
             }
@@ -205,6 +234,90 @@ public:
                 lantern:::world:::SetVisible(entity, !hidden);
             }
         }
+    }
+
+    // Whether `building`'s closed box is hidden because the player is inside one of its interiors.
+    IsBuildingOpen :: (map: TileMap, building: MapBuilding) -> bool {
+        guard placement := map.FindInterior(insideAreaId) return false;
+        return placement.x >= building.x && placement.x < building.x + building.width && placement.z >= building.z && placement.z < building.z + building.depth;
+    }
+
+    // A chunk is numbered column + row * CHUNK_KEY_ROW, its north-west square at (column, row) * CHUNK_SQUARES.
+    static CHUNK_KEY_ROW :: 10000;
+
+    static ChunkGroup :: (chunk: i32) -> string {
+        return `chunk ${chunk % CHUNK_KEY_ROW:d},${chunk / CHUNK_KEY_ROW:d}`;
+    }
+
+    static ChunkFromX :: (chunk: i32) -> i32 {
+        return (chunk % CHUNK_KEY_ROW) * CHUNK_SQUARES;
+    }
+
+    static ChunkFromZ :: (chunk: i32) -> i32 {
+        return (chunk / CHUNK_KEY_ROW) * CHUNK_SQUARES;
+    }
+
+    // In an open world, builds the chunks within NEAR_CHUNK_SQUARES of (x, z) that aren't built yet, nearest first and
+    // at most `budget` of them (every one when `budget` is below 0), and clears those now beyond FAR_CHUNK_SQUARES.
+    // Returns how many it built.
+    StreamNear~: (map: TileMap, x: i32, z: i32, budget: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> i32 {
+        guard streaming return 0;
+        guard budget < 0 || chunksPending || x != streamedX || z != streamedZ return 0;
+        streamedX = x;
+        streamedZ = z;
+        kept~ Array<i32> = [];
+        for chunk in loadedChunks {
+            if ChunkSquaresAway(chunk, x, z) > FAR_CHUNK_SQUARES {
+                shapes.Clear(ChunkGroup(chunk));
+                ForgetChunk(map, chunk);
+            } else {
+                kept.add(chunk);
+            }
+        }
+        loadedChunks = kept;
+        wanted~ Array<i32> = [];
+        columns := (map.Width() + CHUNK_SQUARES - 1) / CHUNK_SQUARES;
+        rows := (map.Height() + CHUNK_SQUARES - 1) / CHUNK_SQUARES;
+        for row~ i32 = 0; row < rows; row++ {
+            for column~ i32 = 0; column < columns; column++ {
+                chunk := column + row * CHUNK_KEY_ROW;
+                guard !loadedChunks.contains(chunk) continue;
+                guard ChunkSquaresAway(chunk, x, z) <= NEAR_CHUNK_SQUARES continue;
+                wanted.add(chunk);
+            }
+        }
+        nearest := wanted.sort((first: i32, second: i32) -> ChunkSquaresAway(first, x, z) < ChunkSquaresAway(second, x, z));
+        built~ i32 = 0;
+        chunksPending = false;
+        for chunk in nearest {
+            if budget >= 0 && built >= budget {
+                chunksPending = true;
+                return built;
+            }
+            BuildChunk(map, chunk, progress, shapes, atmosphere);
+            loadedChunks.add(chunk);
+            built++;
+        }
+        return built;
+    }
+
+    // The rows of chunks built, "first-last" ("" when none, or the scene isn't streamed), for tests.
+    BuiltChunkRows :: () -> string {
+        guard streaming && loadedChunks.length() > 0 return "";
+        first~ i32 = loadedChunks[0] / CHUNK_KEY_ROW;
+        last~ i32 = first;
+        for chunk in loadedChunks {
+            row := chunk / CHUNK_KEY_ROW;
+            first = row < first ? row : first;
+            last = row > last ? row : last;
+        }
+        return `${first:d}-${last:d}`;
+    }
+
+    // Whether the chunk holding square (x, z) is built, for tests: an open world's far chunks aren't.
+    IsSquareBuilt :: (x: i32, z: i32) -> bool {
+        guard streaming return true;
+        return loadedChunks.contains(x / CHUNK_SQUARES + (z / CHUNK_SQUARES) * CHUNK_KEY_ROW);
     }
 
     // Hides a pickup's bag, for the moment it is taken.
@@ -294,6 +407,69 @@ private:
         return awayX > awayZ ? awayX : awayZ;
     }
 
+    // Builds one chunk of an open world: its squares outside the interiors, and the buildings and pickups whose square
+    // is in it, into the chunk's own group.
+    BuildChunk~: (map: TileMap, chunk: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
+        group := ChunkGroup(chunk);
+        chunkFromX = ChunkFromX(chunk);
+        chunkFromZ = ChunkFromZ(chunk);
+        chunkToX = chunkFromX + CHUNK_SQUARES;
+        chunkToZ = chunkFromZ + CHUNK_SQUARES;
+        buildingChunk = true;
+        buildGroup = group;
+        for z~ i32 = chunkFromZ; z < chunkToZ && z < map.Height(); z++ {
+            BuildRow(map, z, progress, shapes, atmosphere);
+        }
+        for index~ i32 = 0; index < map.buildings.length(); index++ {
+            building := map.buildings[index];
+            guard InChunk(building.x, building.z) continue;
+            first := shapes.Count(group);
+            BuildBuilding(map, building, shapes);
+            entities := shapes.EntitiesFrom(group, first);
+            if index < buildingEntities.length() {
+                buildingEntities[index] = entities;
+            }
+            if IsBuildingOpen(map, building) {
+                for entity in entities {
+                    lantern:::world:::SetVisible(entity, false);
+                }
+            }
+        }
+        for pickup in map.pickups {
+            if InChunk(pickup.x, pickup.z) && !progress.HasFlag(map.PickedFlag(pickup)) {
+                BuildPickup(pickup.id, pickup.x, pickup.z, shapes);
+            }
+        }
+        shapes.Cutaway(group);
+        buildingChunk = false;
+        buildGroup = GROUP;
+    }
+
+    // A cleared chunk's buildings have no entities left to show or hide.
+    ForgetChunk~: (map: TileMap, chunk: i32) -> void {
+        fromX := ChunkFromX(chunk);
+        fromZ := ChunkFromZ(chunk);
+        for index~ i32 = 0; index < map.buildings.length() && index < buildingEntities.length(); index++ {
+            building := map.buildings[index];
+            if building.x >= fromX && building.x < fromX + CHUNK_SQUARES && building.z >= fromZ && building.z < fromZ + CHUNK_SQUARES {
+                buildingEntities[index] = [];
+            }
+        }
+    }
+
+    InChunk :: (x: i32, z: i32) -> bool {
+        return x >= chunkFromX && x < chunkToX && z >= chunkFromZ && z < chunkToZ;
+    }
+
+    // How many squares (x, z) is from the nearest square of `chunk` ("column,row"), the larger of across and along.
+    static ChunkSquaresAway :: (chunk: i32, x: i32, z: i32) -> i32 {
+        fromX := ChunkFromX(chunk);
+        fromZ := ChunkFromZ(chunk);
+        awayX := x < fromX ? fromX - x : (x >= fromX + CHUNK_SQUARES ? x - (fromX + CHUNK_SQUARES - 1) : 0);
+        awayZ := z < fromZ ? fromZ - z : (z >= fromZ + CHUNK_SQUARES ? z - (fromZ + CHUNK_SQUARES - 1) : 0);
+        return awayX > awayZ ? awayX : awayZ;
+    }
+
     BuildInterior~: (map: TileMap, interior: MapInterior, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         wasLow := lowWalls;
         lowWalls = true;
@@ -337,6 +513,7 @@ private:
     // Whether (x, z) is built in the pass under way: the outdoor pass builds every square outside the interiors, and an
     // interior's pass only its own.
     InPass :: (map: TileMap, x: i32, z: i32) -> bool {
+        guard !buildingChunk || (x >= chunkFromX && x < chunkToX && z >= chunkFromZ && z < chunkToZ) return false;
         guard inside := map.InteriorAt(x, z) return builtInterior == "";
         return inside.areaId == builtInterior;
     }
