@@ -6140,3 +6140,27 @@ untouched. The tile view keeps 1.
 
 **Why:** a door a little taller than the half-size player, with the least change. Street lamps and other tall pieces are
 left for a later pass.
+
+## D-507: In region 1's follow view the player walks freely, and the tiles keep their rules
+
+**Context:** Dean (D-501): true 3D means "turnable camera with free movement". V3 on the board.
+
+**Decision (first slice, provisional):**
+- In the follow view the stick moves the player in any direction, from where the camera looks
+  (`FollowCamera.WorldDirectionFor`), at up to one tile per step time (walking 0.2 s, running 0.12 s, riding 0.075 s),
+  scaled by how far the stick is pushed. Keys give full speed. `GridWalker` keeps the player's position in tiles
+  (`freeX`, `freeZ`), and the tile they stand on is the nearest one.
+- The tile rules still decide everything. The player crosses into a tile only when a step onto it would have been
+  allowed (`IsWalkable`: walls, gates, people, heights, skills). Crossing counts as arriving (exits, pickups, trainers).
+  A refused crossing stops the player 0.45 of a tile from the tile's middle, gives the refused step's word once per
+  push, and lets them slide along the other axis.
+- Height comes from the middles of the four tiles round the player, blended. A tile they couldn't step to counts as their
+  own height, so they are never lifted up a cliff they're standing beside.
+- What's "ahead" for E is still the nearest of the four directions they face.
+- The test rig's `StepOnce` holds its key until the tile changes (6 to 16 frames), so walking tests read the same on the
+  grid and off it. `running-shoes-and-the-bike-speed-up-the-walk` now expects the distances free walking covers.
+- Not yet: real collision with pieces (V3b, on the colliders the terrain work bakes), diagonal-only gaps between
+  blocked tiles, and people walking freely (V4).
+
+**Why:** the smallest change that lets Dean walk freely in region 1 while every rule, piece of content and save still works
+by tile (D-497, D-499).
