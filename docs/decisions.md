@@ -7191,7 +7191,7 @@ player until its eye stands over open floor, so it never sits inside a wall or a
 **Why:** Dean's answer to the question after D-561. Full-height, tile-thick walls boxed the camera in small rooms and
 the talk camera clipped into them. Not reviewed by Dean.
 
-## D-573: Conversations move along on their own, with a slimmer screen
+## D-584: Conversations move along on their own, with a slimmer screen
 
 **Decision:** a conversation no longer stops for "Go on". What the other person says goes straight into the speech
 bubble and stays there, and the player's next lines come up under it at once; when they talk on over several exchanges
