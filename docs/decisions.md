@@ -6555,3 +6555,16 @@ sleep runs out while it is already morning sleeps into the afternoon, not round 
 **Why:** content places activities wherever the hub needs them (the open hub, the café, the cinema) without new code,
 and the question always says what time and money it takes, as D-522 asks. Rejected: an activity content type of its own
 (a second place to look for what a sign does, for no gain yet). Not reviewed by Dean.
+
+## D-530: Each empty need has one mild effect: hungry talks, lonely fun, too bored to study, falling asleep
+
+**Context:** D-523 gives each need one mild effect at empty, never a game over.
+
+**Decision:** in the home hub, with hunger empty a talk starts with one wrong answer's worth less Fassung, and its first
+pages say "you are hungry" (`LexiferaGame.TalkTemperFor`, `Needs:::Hungry`); with social empty an activity fills fun at
+half its amount (`Needs:::Changed`); with fun empty `LexiferaGame.TooBoredToStudy` is true, for the desk (H4) to turn a
+lesson down ("You're too bored to study. Go and do something fun first."); with sleep empty the player falls asleep
+(D-528). Test: `the-home-hub-s-empty-needs-have-mild-effects`.
+
+**Why:** each effect points at the routine that fixes it (eat, see people, have fun, sleep) without blocking anything
+in the move. Not reviewed by Dean.
