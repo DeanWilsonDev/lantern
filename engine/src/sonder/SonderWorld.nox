@@ -8,6 +8,14 @@ lantern:::sonder :: namespace {
     }
 
     /**
+     * A round of people's own lives an area away from the player owes: the area, and the part of the day it stands for.
+     */
+    SonderOwedRound :: struct {
+        areaId~ u32 = 0;
+        dayPart~ i64 = 0;
+    }
+
+    /**
      * What someone is there for at a part of the week, as one number: their area and activity, or 0 at home.
      */
     TASK_AT_HOME: u64 : 0;
@@ -63,6 +71,11 @@ lantern:::sonder :: namespace {
         activeIds~ Array<u32>! = [];
         playerAreaId~ u32 = 0;
         lastSeen~ HashMap<u32, i64>*!;
+        owedRounds~ Array<SonderOwedRound>! = [];
+        owedRoundsRun~ usize = 0;
+        lastLived~ HashMap<u32, i64>*!;
+        awayLifeEvents~ Array<SonderLifeEvent>! = [];
+        roundDayPart~ i64 = -1;
         knowPlayer~ Array<u32>! = [];
         dayPart~ i64 = 0;
 
@@ -73,6 +86,7 @@ lantern:::sonder :: namespace {
             whereabouts = new SonderIdLists();
             residents = new SonderIdLists();
             lastSeen = new HashMap<u32, i64>();
+            lastLived = new HashMap<u32, i64>();
             dayPartNames.push("morning".copy());
             dayPartNames.push("afternoon".copy());
             dayPartNames.push("evening".copy());
@@ -102,6 +116,9 @@ lantern:::sonder :: namespace {
             delete residents;
             delete activeIds;
             delete lastSeen;
+            delete owedRounds;
+            delete lastLived;
+            delete awayLifeEvents;
             delete knowPlayer;
         }
 
@@ -122,7 +139,7 @@ lantern:::sonder :: namespace {
         /**
          * Sets the names of the parts of the day and the weekdays; the calendar's counts follow them.
          */
-        SetCalendar~: (partNames: Array<string>, dayNames: Array<string>) -> void {
+        SetCalendar~: (partNames: Array<string!>, dayNames: Array<string!>) -> void {
             dayPartNames.freeAll();
             dayPartNames = [];
             weekdayNames.freeAll();
@@ -213,10 +230,11 @@ lantern:::sonder :: namespace {
 
         /**
          * The player has moved to another area: whoever is there now wakes up and catches up, and whoever was active
-         * falls dormant where they are. When the player was last here a day or more ago, the area lives one round of
-         * people's own lives at once.
+         * falls dormant where they are. Any rounds still owed are lived first. When the area last lived a day or more ago
+         * (the clock skipped ahead, or a save was loaded), it lives one round of people's own lives at once.
          */
         EnterArea~: (areaId: u32) -> void {
+            SettleOwedRounds();
             if playerAreaId != 0 {
                 lastSeen->insert(playerAreaId, dayPart);
             }
@@ -224,7 +242,13 @@ lantern:::sonder :: namespace {
             RefreshActive();
             lifeEvents.clear();
             guard left := lastSeen->get(areaId) return;
-            guard dayPart - left >= i64(SonderTime:::PartsPerDay(calendar)) return;
+            latest~ i64 = left;
+            if lived := lastLived->get(areaId) {
+                if lived > latest {
+                    latest = lived;
+                }
+            }
+            guard dayPart - latest >= i64(SonderTime:::PartsPerDay(calendar)) return;
             LiveTheirLives();
         }
 
@@ -238,10 +262,117 @@ lantern:::sonder :: namespace {
          */
         AdvanceDayParts~: (count: i32) -> void {
             guard count > 0 return;
+            SettleOwedRounds();
+            from := dayPart;
             dayPart += i64(count);
             RefreshActive();
             MeetStrangers();
             LiveTheirLives();
+            OweRounds(from);
+        }
+
+        /**
+         * Every area with people in it, other than the player's, owes a round of people's own lives for each part of the
+         * day since `from`, at most a week of them. They are queued oldest part first, then area by its id's text.
+         */
+        OweRounds~: (from: i64) -> void {
+            guard flags.enableLivesOfTheirOwn && CanRun() return;
+            week := i64(SonderTime:::PartsPerDay(calendar) * calendar.daysPerWeek);
+            first~ i64 = from + 1;
+            if dayPart - first + 1 > week {
+                first = dayPart - week + 1;
+            }
+            areas := AwayAreas();
+            defer delete areas;
+            for part~ i64 = first; part <= dayPart; part++ {
+                for areaId in areas {
+                    owedRounds.push(SonderOwedRound { areaId: areaId, dayPart: part });
+                }
+            }
+        }
+
+        /**
+         * Every area someone is in now, other than the player's, by its id's text.
+         */
+        AwayAreas~: () -> Array<u32>! {
+            seen := new HashMap<u32, bool>();
+            defer delete seen;
+            areas~ Array<u32>! = [];
+            for person in people {
+                areaId := AreaAt(person, Weekday(), PartOfDay());
+                if areaId != 0 && areaId != playerAreaId && !seen->containsKey(areaId) {
+                    seen->insert(areaId, true);
+                    areas.push(areaId);
+                }
+            }
+            SortByText(areas);
+            return areas!;
+        }
+
+        /**
+         * How many rounds away areas still owe.
+         */
+        OwedRoundCount :: () -> i32 {
+            return i32(owedRounds.length() - owedRoundsRun);
+        }
+
+        /**
+         * Lives the next owed round: everyone in its area now is caught up, then they live it as the player's area would,
+         * rolling for the part of the day it stands for. What happens goes on `awayLifeEvents`. Returns false when none
+         * is owed.
+         */
+        LiveOwedRound~: () -> bool {
+            guard owedRoundsRun < owedRounds.length() return false;
+            round := owedRounds[owedRoundsRun];
+            owedRoundsRun += 1;
+            if owedRoundsRun == owedRounds.length() {
+                owedRounds.clear();
+                owedRoundsRun = 0;
+            }
+            here~ Array<u32>! = PeopleIn(round.areaId);
+            defer delete here;
+            SortByText(here);
+            for id in here {
+                CatchUpId(id);
+            }
+            playerEvents~ Array<SonderLifeEvent>! = [...lifeEvents];
+            defer delete playerEvents;
+            lifeEvents.clear();
+            LiveRound(here, round.dayPart);
+            for event in lifeEvents {
+                awayLifeEvents.push(event);
+            }
+            lifeEvents.clear();
+            for event in playerEvents {
+                lifeEvents.push(event);
+            }
+            lastLived->insert(round.areaId, round.dayPart);
+            return true;
+        }
+
+        /**
+         * Lives every round still owed. Anything that reads or changes people through the game's API does this first, so
+         * the world reads the same however much `Step` did beforehand.
+         */
+        SettleOwedRounds~: () -> void {
+            while LiveOwedRound() { }
+        }
+
+        /**
+         * Lives owed rounds until `budgetMilliseconds` is spent (always at least one when any is owed), for a game to
+         * call once a frame. Returns how many it lived.
+         */
+        Step~: (budgetMilliseconds: f64) -> i32 {
+            started := monotonicNanoseconds();
+            lived~ i32 = 0;
+            while OwedRoundCount() > 0 {
+                LiveOwedRound();
+                lived += 1;
+                if f64(monotonicNanoseconds() - started) / 1000000.0f >= budgetMilliseconds {
+                    break;
+                }
+            }
+            return lived;
         }
 
         /**
@@ -326,6 +457,17 @@ lantern:::sonder :: namespace {
                 }
             }
             return pull >= resistance;
+        }
+
+        /**
+         * Lets `fromId`'s feelings about `toId` fade for `dayParts` parts of the day, as they would have while the two
+         * were apart: for a relationship a game restored from a save made that long ago.
+         */
+        RelaxEdge~: (fromId: u32, toId: u32, dayParts: i64) -> void {
+            guard dayParts > 0 && HasPerson(fromId) return;
+            guard index := EdgeIndex(fromId, toId) return;
+            rate := SonderEdges:::RelaxRate(relaxRatePerDayPart, ProfileOf(PersonOf(fromId)));
+            SonderEdges:::Relax(edges[usize(index)], dayParts, rate);
         }
 
         /**
@@ -731,6 +873,19 @@ lantern:::sonder :: namespace {
             guard flags.enableLivesOfTheirOwn && CanRun() return;
             here: Array<u32>! = [...activeIds];
             defer delete here;
+            LiveRound(here, dayPart);
+            if playerAreaId != 0 {
+                lastLived->insert(playerAreaId, dayPart);
+            }
+        }
+
+        /**
+         * One round of people's own lives among `here` (sorted by id text), rolling for the part of the day `stamp`.
+         */
+        LiveRound~: (here: Array<u32>, stamp: i64) -> void {
+            guard flags.enableLivesOfTheirOwn && CanRun() return;
+            roundDayPart = stamp;
+            defer roundDayPart = -1;
             count := here.length();
             for index~ usize = 0; index < count; index++ {
                 MaybeConfess(here[index], i64(index));
@@ -788,7 +943,7 @@ lantern:::sonder :: namespace {
                         if SonderAttraction:::Roll(
                             salt + 4,
                             i64(secondIndex),
-                            dayPart
+                            RollDayPart()
                         ) >= likelihood {
                             continue;
                         }
@@ -798,6 +953,13 @@ lantern:::sonder :: namespace {
                     busy[secondIndex] = true;
                 }
             }
+        }
+
+        /**
+         * The part of the day dice are rolled for: a round's own while one is lived, else the clock's.
+         */
+        RollDayPart :: () -> i64 {
+            return roundDayPart >= 0 ? roundDayPart : dayPart;
         }
 
         /**
@@ -972,7 +1134,7 @@ lantern:::sonder :: namespace {
                 ProfileOf(PersonOf(id)),
                 PersonOf(id)->guilt
             );
-            guard SonderAttraction:::Roll(index, 7001, dayPart) < likelihood return;
+            guard SonderAttraction:::Roll(index, 7001, RollDayPart()) < likelihood return;
             secrets: Array<u32>! = [...PersonOf(id)->secrets];
             defer delete secrets;
             FoundOut(id, partner, secrets, true);
@@ -982,7 +1144,7 @@ lantern:::sonder :: namespace {
             guard PersonOf(id)->partnerId != 0 return false;
             temptation := TemptationToward(id, otherId);
             guard temptation > 0.0f return false;
-            return SonderAttraction:::Roll(salt, index, dayPart) < temptation;
+            return SonderAttraction:::Roll(salt, index, RollDayPart()) < temptation;
         }
 
         Stray~: (id: u32, loverId: u32, salt: i64, index: i64) -> void {
@@ -1018,7 +1180,7 @@ lantern:::sonder :: namespace {
                 thirdId: partner
             });
             guard partner == playerId || SonderNamesIn:::Holds(activeIds, partner) return;
-            guard SonderAttraction:::Roll(salt, index, dayPart) < SonderLives:::CATCH_CHANCE return;
+            guard SonderAttraction:::Roll(salt, index, RollDayPart()) < SonderLives:::CATCH_CHANCE return;
             secrets: Array<u32>! = [...PersonOf(id)->secrets];
             defer delete secrets;
             FoundOut(id, partner, secrets, false);

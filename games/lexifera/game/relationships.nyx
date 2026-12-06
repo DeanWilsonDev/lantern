@@ -24,10 +24,10 @@ SonderLives :: import SonderLives;
 ScheduledTask :: import ScheduledTask;
 SelfPersonality :: import SelfPersonality;
 SchoolPerson :: import SchoolPerson;
-SonderEdges :: import SonderEdges;
 SonderPerson :: import SonderPerson;
 SonderTime :: import SonderTime;
 SonderWorld :: import SonderWorld;
+TalkTemper :: import TalkTemper;
 WorldPeople :: import WorldPeople;
 TraitPreference :: import TraitPreference;
 
@@ -146,6 +146,13 @@ public:
     static RIGHT_REPLY :: 1.0f;
     static WRONG_REPLY :: 0.35f;
     static SMALL_TALK :: 0.5f;
+    // A talk that fell apart (the player lost their Fassung) is an awkward moment: a little conflict, which an impatient
+    // person (a high stress response) takes harder (sonder/edge-mutation.nyx).
+    static AWKWARD_TALK :: 0.3f;
+    // How someone's stress response (0 freezes, 1 fights) sets their patience in a talk: at or past IMPATIENT they put up
+    // with one "Wie bitte?" fewer, at or below PATIENT one more.
+    static IMPATIENT :: 0.7f;
+    static PATIENT :: 0.3f;
     // Answering in shared English always lands, but only as small talk does.
     static ENGLISH_REPLY :: 0.5f;
     static ENGLISH_FALLBACK_LEVEL :: 5;
@@ -220,18 +227,13 @@ public:
         AddEveryoneElse(library);
         for id in progress.consciences.keys() {
             if world.people.containsKey(id) {
-                kept ~= world.people[id];
-                WithConscience(kept, progress.consciences[id]);
+                WithConscience(id, progress.consciences[id]);
             }
         }
         for key in progress.relationships.keys() {
             record := progress.relationships[key];
-            restored ~= EdgeFrom(record);
-            missed := i64(progress.dayPart - record.keptDayPart);
-            if missed > 0 && world.people.containsKey(record.fromId) {
-                SonderEdges:::Relax(restored, missed, SonderEdges:::RelaxRate(world.relaxRatePerDayPart, world.ProfileOf(world.people[record.fromId])));
-            }
-            world.RestoreEdge(restored);
+            world.RestoreEdge(EdgeFrom(record));
+            world.RelaxEdge(record.fromId, record.toId, i64(progress.dayPart - record.keptDayPart));
         }
         talkedHere = [];
         taughtHere = [];
@@ -374,7 +376,7 @@ public:
         guard accepted;
         partner := PartnerId();
         Fire(progress, personId, InteractionKind:::Commitment, 1.0f);
-        world.lifeEvents = [];
+        world.ClearLifeEvents();
         theirs := world.PartnerOf(personId);
         if theirs != "" && theirs != PLAYER {
             world.Strayed(personId, PLAYER, i64(progress.dayPart), 17);
@@ -412,11 +414,12 @@ public:
     // Debug and showcase: `personId` strays with `loverId` and then tells the player, as the clock would have it.
     StrayAndConfess~: (progress~ Progress, personId: string, loverId: string) -> void {
         guard world.people.containsKey(personId) && world.people.containsKey(loverId);
-        world.lifeEvents = [];
+        world.ClearLifeEvents();
         world.Fire({ instigator: personId, target: loverId, kind: InteractionKind:::SharedExperience, intensity: 1.0f });
         world.Strayed(personId, loverId, -1, -1);
-        if world.people[personId].secrets.length() > 0 {
-            world.FoundOut(personId, PLAYER, world.people[personId].secrets, true);
+        secrets := world.SecretsOf(personId);
+        if secrets.length() > 0 {
+            world.FoundOut(personId, PLAYER, secrets, true);
         }
         TakeLives(progress);
     }
@@ -424,8 +427,24 @@ public:
     // What happened in people's own lives: everything it touched is kept for the save, and what concerns the player or
     // people they know becomes news.
     TakeLives~: (progress~ Progress) -> void {
+        KeepLives(progress, world.lifeEvents);
+        lastLives = world.DescribeLifeEvents();
+    }
+
+    // Lets areas away from the player live a little of what they owe, once a frame (see SonderWorld.Step), and keeps what
+    // it touched as TakeLives does.
+    LiveAway~: (progress~ Progress, budgetMilliseconds: f32) -> void {
+        if world.OwedRoundCount() > 0 {
+            world.Step(budgetMilliseconds);
+        }
+        away := world.TakeAwayLifeEvents();
+        guard away.length() > 0;
+        KeepLives(progress, away);
+    }
+
+    KeepLives~: (progress~ Progress, events: Array<SonderLifeEvent>) -> void {
         told~ Array<string> = [];
-        for event in world.lifeEvents {
+        for event in events {
             KeepBetween(progress, event.personId, event.otherId);
             KeepBetween(progress, event.personId, event.thirdId);
             KeepBetween(progress, event.otherId, event.thirdId);
@@ -437,7 +456,6 @@ public:
                 told.add(line);
             }
         }
-        lastLives = world.DescribeLifeEvents();
         guard told.length() > 0;
         joined := told.reduce((all: string, line: string) -> all == "" ? line : `${all} ${line}`, "");
         news = news == "" ? joined : `${news} ${joined}`;
@@ -496,7 +514,7 @@ public:
 
     // The player's partner, or "" when they aren't with anyone.
     PartnerId~: () -> string {
-        for id in world.knowPlayer {
+        for id in world.KnowPlayer() {
             found := world.EdgeBetween(id, PLAYER);
             if edge := found {
                 if edge.kind == RelationshipKind:::Romantic {
@@ -673,6 +691,39 @@ public:
         return Fire(progress, personId, InteractionKind:::Conversation, intensity);
     }
 
+    // The player finished a conversation with `personId` (rules/conversation.nyx, rules/topic-talk.nyx), understanding
+    // `understanding` of it (0 to 1). A talk kept going brings them closer, more the more was understood, from a wrong
+    // reply's worth to a right one's; a talk that fell apart is an awkward moment. It counts as this visit's talk with them,
+    // on top of any small talk before it. False when Sonder doesn't know the person.
+    Conversed~: (progress~ Progress, personId: string, understanding: f32, won: bool) -> bool {
+        guard world.people.containsKey(personId) return false;
+        if !talkedHere.contains(personId) {
+            talkedHere.add(personId);
+        }
+        guard won return Fire(progress, personId, InteractionKind:::Conflict, AWKWARD_TALK);
+        understood := Math:::clamp(understanding, 0.0f, 1.0f);
+        return Fire(progress, personId, InteractionKind:::Conversation, WRONG_REPLY + (RIGHT_REPLY - WRONG_REPLY) * understood);
+    }
+
+    // How `personId` will take the talk the player is starting with them (progress/talk-temper.nyx): their patience for
+    // repair comes from their stress response, and the player has more Fassung with a friend, a rival or a partner.
+    // Nothing changes for someone Sonder doesn't know.
+    Temper~: (personId: string) -> TalkTemper {
+        guard world.people.containsKey(personId) return {};
+        person := world.people[personId];
+        stress := person.personality.stressResponse;
+        extraRepairs := stress >= IMPATIENT ? -1 : (stress <= PATIENT ? 1 : 0);
+        found := world.EdgeBetween(personId, PLAYER);
+        close~ bool = false;
+        if edge := found {
+            close = edge.kind == RelationshipKind:::Friend || edge.kind == RelationshipKind:::Rival || edge.kind == RelationshipKind:::Romantic;
+        }
+        patience := extraRepairs > 0 ? "is patient: one more \"Wie bitte?\"" : (extraRepairs < 0 ? "is impatient: one \"Wie bitte?\" fewer" : "");
+        ease := close ? "you are at ease with them: more Fassung" : "";
+        what := patience != "" && ease != "" ? `${patience}; ${ease}` : `${patience}${ease}`;
+        return { name: person.displayName, what: what, extraRepairs: extraRepairs, extraFassung: close ? 1 : 0 };
+    }
+
     // The player gave `personId` something they wanted.
     Give~: (progress~ Progress, personId: string) -> bool {
         guard world.people.containsKey(personId) return false;
@@ -718,7 +769,7 @@ public:
     // Everyone who has an opinion of the player, by name.
     Known~: (progress: Progress, library: ContentLibrary) -> Array<RelationshipStanding> {
         known~ Array<RelationshipStanding> = [];
-        for id in world.knowPlayer {
+        for id in world.KnowPlayer() {
             if standing := Standing(progress, id, library) {
                 known.add(standing);
             }
@@ -730,7 +781,7 @@ public:
     // tests.
     Describe~: () -> string {
         described~ string = "";
-        ids := world.knowPlayer;
+        ids := world.KnowPlayer();
         for id in ids {
             found := world.EdgeBetween(id, PLAYER);
             guard edge := found continue;
@@ -842,9 +893,7 @@ private:
         guard world.EligibleKinds(personId, PLAYER).contains(RelationshipKind:::Friend);
         name := world.people[personId].displayName;
         if roles.containsKey(personId) && roles[personId] == "rival" {
-            person ~= world.people[personId];
-            changing ~= person.outgoing[PLAYER];
-            changing.kind = RelationshipKind:::Rival;
+            world.SetKind(personId, PLAYER, RelationshipKind:::Rival);
             news = `${name} sees you as a real rival now.`;
             return;
         }
@@ -892,11 +941,10 @@ private:
     // Copies someone's guilt, how strictly they keep to one partner now, and their secrets into the progress.
     KeepConscience~: (progress~ Progress, personId: string) -> void {
         guard world.people.containsKey(personId);
-        person := world.people[personId];
         kept~ Dictionary<string, f32> = {};
-        kept["guilt"] = person.guilt;
-        kept["partnerExclusivity"] = person.personality.partnerExclusivity;
-        for secret in person.secrets {
+        kept["guilt"] = world.GuiltOf(personId);
+        kept["partnerExclusivity"] = world.ProfileOf(world.people[personId]).partnerExclusivity;
+        for secret in world.SecretsOf(personId) {
             kept[`${SECRET_PREFIX}${secret}`] = 1.0f;
         }
         progress.consciences[personId] = kept;
@@ -905,16 +953,13 @@ private:
     static SECRET_PREFIX :: "secret:";
 
     // Puts back a kept conscience: guilt, how strictly they keep to one partner, and secrets.
-    static WithConscience :: (person~ SonderPerson, kept: Dictionary<string, f32>) -> void {
-        if kept.containsKey("guilt") {
-            person.guilt = kept["guilt"];
-        }
-        if kept.containsKey("partnerExclusivity") {
-            person.personality = { ...person.personality, partnerExclusivity: kept["partnerExclusivity"] };
-        }
+    WithConscience~: (personId: string, kept: Dictionary<string, f32>) -> void {
+        guilt := kept.containsKey("guilt") ? kept["guilt"] : world.GuiltOf(personId);
+        partnerExclusivity := kept.containsKey("partnerExclusivity") ? kept["partnerExclusivity"] : world.ProfileOf(world.people[personId]).partnerExclusivity;
+        world.RestoreConscience(personId, guilt, partnerExclusivity);
         for key in kept.keys().sort((first: string, second: string) -> first < second) {
             if key.startsWith(SECRET_PREFIX) {
-                person.secrets.add(key.substring(SECRET_PREFIX.length(), key.length() - SECRET_PREFIX.length()));
+                world.AddSecret(personId, key.substring(SECRET_PREFIX.length(), key.length() - SECRET_PREFIX.length()));
             }
         }
     }

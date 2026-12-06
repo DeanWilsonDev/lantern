@@ -49,6 +49,21 @@ Noctis is the other route (Nyx calling Nox functions straight from a Nox module'
 load a Noctis module yet: that is a `[proto]` card on the Nyx board. Host types are what the rest of the engine uses,
 so Sonder starts there and can move to Noctis when the C API grows it.
 
+As built in N3 (2026-12-06):
+
+- The host type passes only numbers, text and arrays of them. A person is described in steps (`BeginPerson`, the
+  `Draft...` calls, `FinishPerson`); an edge comes back as an array of numbers plus its event log; kinds are their enum
+  index and weekdays and parts of the day are bitmasks. `docs/game-api.md` lists all of it.
+- `SonderWorld` keeps `people` as the game added them, which is static data (names, homes, weeks, attraction), so the
+  game's reads of it stay. Everything Sonder changes is asked for (`EdgeBetween`, `TierOf`, `GuiltOf`, `SecretsOf`,
+  `ProfileOf`, `KnowPlayer()`), and an edge is a copy, so a caller reads it again after the world moves.
+- Settings stay fields the game sets. They are sent to the engine before any call whose answer depends on them; sending
+  them changes nothing that happened, so the host type lets a `::` method do it and the game's `::` callers keep
+  working.
+- For question 3, the Nyx rule namespaces (`SonderEdges`, `SonderLives` and the rest) stay for now as the reference the
+  rules test compares the port against; nothing in the game runs them. They go in a later, small PR once Dean is happy
+  with the switch.
+
 ## Rounds owed, and a budget per frame
 
 Today a move of the clock runs the player's area at once, and an away area lives one round when the player comes back.
@@ -66,6 +81,16 @@ In Nox:
 4. **Arriving somewhere.** An area the player enters lives up to a few of its owed rounds at once (as many as fit in a
    few milliseconds), so the scene is plausible straight away, and the rest join the queue at the front.
 
+As built in N4 (2026-12-06): the clock doesn't move while rounds are owed (moving it lives them first), so a round
+lives with the people who are in its area when it runs, caught up first, and rolls its dice for the part of the day it
+stands for. Determinism comes from settling rather than from ordering frames: every member of the host type that reads
+or changes people lives whatever is still owed first, so `Step` only does the work early, and a test plays the same
+days with no budget, a tiny one and a generous one and reads the same. An area that has lived its owed rounds lives no
+extra round when the player comes back; the old one-round-on-return stays for time skipped without living through it
+(`SetDayPart`, a loaded save). Lexifera calls `Step` with 1 ms a frame (`LexiferaGame.SONDER_MILLISECONDS_PER_FRAME`)
+and keeps for the save what the away rounds touched. Point 4 (an area the player enters lives a few rounds and queues
+the rest) became simply "entering lives everything owed": 49 towns' rounds took about 1.3 ms.
+
 The clock binding: `lantern:::time:::Milliseconds()` reads the engine's monotonic clock from Nyx, so the game can time
 its own work and the timing tests can measure through the bridge. Sonder's own budget is measured inside Nox.
 
@@ -81,6 +106,12 @@ Once rounds are small and owed per area, the away areas move off the main thread
 - With the job, the main thread's own cost each frame is the merge, a fraction of a millisecond; the job's budget can
   be larger (it runs while the frame renders).
 - `LANTERN_SONDER_THREADS=0` runs the same work inline, for tests and for comparing.
+
+Status (2026-12-06): waiting on Nox. Moving the world into a job for a frame and taking it back needs a job to give back
+an owner moved into it (NOX0453 today) and an optional `Job<R>` (NOX0200); both are on the Nox board as "[proto] A job
+hands back an owner it was given". Lantern won't work round it with raw pointers, so until then away areas run on the
+main thread under `Step`'s budget. Because every call settles owed rounds first (N4), the job can slot in behind `Step`
+without changing what happens.
 
 ## Determinism
 
@@ -112,7 +143,7 @@ Each is a story on the board, a small PR, measured against 4.4 ms.
 | N0 | This plan, the epic, the stories and the questions | none |
 | N1 | The clock binding, and the plain types and rules ported to Nox (calendar, flags, personality, languages, edges, edge mutation, attraction, schedules), with Nox tests | none |
 | N2 | `SonderWorld` and `SonderLives` ported (the rounds), a differential test against the Nyx version, and the timing test in Nox | none |
-| N3 | The bridge: `SonderApi.nox`, the Nyx facade, the game switched over, the Nyx core removed, Sonder's Nyx tests moved to the bridge | relationships and world-people use the facade |
+| N3 | The bridge: `SonderApi.nox`, the Nyx facade, the game switched over, Sonder's Nyx tests moved to the bridge (the Nyx rules stay as the port's reference for now) | relationships and world-people use the facade |
 | N4 | Rounds owed per area, a capped queue, `Step` with a per-frame budget, several rounds on arrival | `OnUpdate` calls `Step` |
 | N5 | The background job for away areas, merging at the frame boundary, job on and off compared | none beyond N4 |
 | N6 | Only if measuring says so: people by index instead of by id, cached attraction weights | none |

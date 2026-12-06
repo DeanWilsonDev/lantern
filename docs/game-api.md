@@ -458,6 +458,35 @@ Skeletal animation (see `docs/animation.md`). Ids are small integers valid until
 | `SetLookTarget(animator, target, weight)` | Turn chest, neck and head toward a world point. |
 | `SetFootPlacement(animator, enabled)` | Plant the feet on the real ground under them (stairs, slopes) while `enabled`; switch it off in the air. |
 
+## Sonder, `lantern:::sonder:::World`
+
+Sonder is the simulation of the people in a world: how they feel about each other, where they are at each part of the
+week, the languages they learn and the lives they live away from the player. It is an engine system written in Nox
+(`engine/src/sonder/`), reached from Nyx as one host type: `new lantern:::sonder:::World()` makes an empty world. A game
+rarely calls it directly. Lexifera wraps it in `SonderWorld` (`games/lexifera/sonder/sonder-world.nyx`), which keeps the
+names and data types the game has always used and turns each call into calls on the engine.
+
+The host type passes only numbers, text and arrays of them, so it follows a few conventions:
+
+- People, areas, languages and tags are text ids. A person is described in steps before it joins: `BeginPerson`, then
+  the `Draft...` calls for its personality, languages, week, attraction and conscience, then `FinishPerson`.
+- Kinds are numbered as their Nyx enums are declared (`RelationshipKind`, `InteractionKind`, `SonderLifeEventKind`).
+  Weekdays and parts of the day in a scheduled task are bitmasks, bit 0 the first; 0 means every one.
+- Answers that are records come back as arrays: `Edge` is `[kind, affinity, trust, familiarity, exclusivity,
+  firstRealConversationDayPart, significantEventCount]`, empty when the two have never met; `EdgeLogNumbers` and
+  `EdgeLogIds` give each remembered event as three numbers and two ids.
+- Settings (`SetFlags`, `SetSettings`, `SetCalendar`, the conversation tiers and the player) can be sent before any
+  call whose answer depends on them; sending them again changes nothing that has happened.
+- Asking how someone feels (`Edge`, `LanguagesNow` and the like) catches that person up to the clock first, as the Nyx
+  version did; `StoredEdge` reads a relationship as it was last worked out.
+- With people's own lives on, every area away from the player owes a round of them for each part of the day the clock
+  moves on, at most a week. `Step(budgetMilliseconds)` lives owed rounds until the budget is spent (at least one), and a
+  game calls it once a frame; `OwedRoundCount` says how many are left. Every member that reads or changes people lives
+  whatever is still owed first, so the world reads the same whatever the budget. What happens in those rounds is listed
+  apart from the player's own (`AwayLifeEventCount`, `AwayLifeEventKind`, `AwayLifeEventIds`, `ClearAwayLifeEvents`).
+
+The full list of members is in the signature index below.
+
 ## Examples
 
 Each snippet is how the platformer (`games/platformer/`) uses the group; the file is named so you can read it in context.
@@ -961,6 +990,112 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | method `SetJumpHeight` | `(metres: f32) -> void` |
 | method `SetGravity` | `(metresPerSecondSquared: f32) -> void` |
 | method `SetKeepsPlatformSpeedInAir` | `(enabled: bool) -> void` |
+
+#### `lantern:::sonder:::World`
+
+The engine's Sonder world (see the Sonder section). Methods marked `~` change the world; the others only read it,
+though a read may catch someone up to the clock first, and sending settings counts as a read.
+
+| Member | Signature |
+| --- | --- |
+| constructor `constructor` | `() -> void` |
+| method `SetFlags` | `(personality: bool, relationships: bool, romance: bool, scheduler: bool, attraction: bool, lives: bool) -> void` |
+| method `SetSettings` | `(familiarityCeilingWithoutTier: f32, relaxRatePerDayPart: f32, realConversationTier: i32, romanceAttraction: f32, firstContactIntensity: f32, strangersPerPart: i32, preferenceShiftRate: f32) -> void` |
+| method `SetCalendar` | `(dayPartNames: Array<string>, weekdayNames: Array<string>) -> void` |
+| method `ClearConversationTiers` | `() -> void` |
+| method `AddConversationTier` | `(minimumSharedLevel: i32, familiarityCeiling: f32, opensKinds: i32) -> void` |
+| method `SetPlayer` | `(id: string, sex: string) -> void` |
+| method `SetPlayerProfile` | `(socialDrive: f32, attachmentStyle: f32, stressResponse: f32, decisionBasis: f32, stabilityNeed: f32, riskTolerance: f32, partnerExclusivity: f32, relationshipPriority: f32, selfishness: f32) -> void` |
+| method `ClearPlayerLanguages` | `() -> void` |
+| method `AddPlayerLanguage` | `(language: string, level: i32) -> void` |
+| method `ClearPlayerTraits` | `() -> void` |
+| method `AddPlayerTrait` | `(tag: string) -> void` |
+| method `BeginPerson`~ | `(id: string, displayName: string, homeAreaId: string, sex: string, speaksOnly: string) -> void` |
+| method `DraftPersonality`~ | `(socialDrive: f32, attachmentStyle: f32, stressResponse: f32, decisionBasis: f32, stabilityNeed: f32, riskTolerance: f32, partnerExclusivity: f32, relationshipPriority: f32, selfishness: f32) -> void` |
+| method `DraftLanguage`~ | `(language: string, level: i32) -> void` |
+| method `DraftGrowth`~ | `(language: string, sessionsPerStep: i32, cap: i32) -> void` |
+| method `DraftTask`~ | `(weekdays: i32, dayParts: i32, areaId: string, spot: string, activityTag: string, teaches: string, urgency: f32, importance: f32) -> void` |
+| method `DraftTrait`~ | `(tag: string) -> void` |
+| method `DraftPreference`~ | `(tag: string, weight: f32) -> void` |
+| method `DraftPersonalityPreference`~ | `(dimension: string, value: f32, weight: f32) -> void` |
+| method `DraftReceptivity`~ | `(generalReceptivity: f32) -> void` |
+| method `DraftRomanticInterest`~ | `(sex: string) -> void` |
+| method `DraftGuilt`~ | `(guilt: f32) -> void` |
+| method `DraftSecret`~ | `(otherId: string) -> void` |
+| method `FinishPerson`~ | `() -> void` |
+| method `ClearSchedule`~ | `(id: string) -> void` |
+| method `AddTask`~ | `(id: string, weekdays: i32, dayParts: i32, areaId: string, spot: string, activityTag: string, teaches: string, urgency: f32, importance: f32) -> void` |
+| method `ScheduleChanged`~ | `(id: string) -> void` |
+| method `HasPerson` | `(id: string) -> bool` |
+| method `PeopleCount` | `() -> i32` |
+| method `PlacedCount` | `() -> i32` |
+| method `WorkOutWhereabouts`~ | `() -> void` |
+| method `PersonIds` | `() -> Array<string>` |
+| method `ProfileOf` | `(id: string) -> Array<f64>` |
+| method `PersonalityPreferencesOf` | `(id: string) -> Array<f64>` |
+| method `GuiltOf` | `(id: string) -> f32` |
+| method `SecretsOf` | `(id: string) -> Array<string>` |
+| method `RestoreConscience`~ | `(id: string, guilt: f32, partnerExclusivity: f32) -> void` |
+| method `AddSecret`~ | `(id: string, otherId: string) -> void` |
+| method `PartnerOf` | `(id: string) -> string` |
+| method `LanguagesNow` | `(id: string) -> Array<string>` |
+| method `LanguageLevelsNow` | `(id: string) -> Array<i64>` |
+| method `EnterArea`~ | `(areaId: string) -> void` |
+| method `AdvanceDayPart`~ | `() -> void` |
+| method `AdvanceDayParts`~ | `(count: i32) -> void` |
+| method `AdvanceTo`~ | `(partOfDay: i32) -> void` |
+| method `DayPart` | `() -> i64` |
+| method `SetDayPart`~ | `(dayPart: i64) -> void` |
+| method `Now` | `() -> string` |
+| method `PartOfDay` | `() -> i32` |
+| method `Weekday` | `() -> i32` |
+| method `PlayerAreaId` | `() -> string` |
+| method `ActiveIds` | `() -> Array<string>` |
+| method `PeopleIn` | `(areaId: string) -> Array<string>` |
+| method `AreaNow` | `(id: string) -> string` |
+| method `TaskNow` | `(id: string) -> Array<string>` |
+| method `TaskNumbersNow` | `(id: string) -> Array<f64>` |
+| method `WillStopFor` | `(id: string, interrupterId: string, priority: f32, social: bool) -> bool` |
+| method `Fire`~ | `(instigator: string, target: string, kind: i32, intensity: f32, dayPart: i64) -> bool` |
+| method `Edge` | `(fromId: string, toId: string) -> Array<f64>` |
+| method `StoredEdge` | `(fromId: string, toId: string) -> Array<f64>` |
+| method `EdgeLogNumbers` | `(fromId: string, toId: string) -> Array<f64>` |
+| method `EdgeLogIds` | `(fromId: string, toId: string) -> Array<string>` |
+| method `OutgoingIds` | `(id: string) -> Array<string>` |
+| method `RestoreEdge`~ | `(fromId: string, toId: string, kind: i32, affinity: f32, trust: f32, familiarity: f32, exclusivity: f32, firstRealConversationDayPart: i64) -> bool` |
+| method `RememberOnEdge`~ | `(fromId: string, toId: string, instigatorId: string, targetId: string, kind: i32, intensity: f32, dayPart: i64) -> void` |
+| method `RelaxEdge`~ | `(fromId: string, toId: string, dayParts: i64) -> void` |
+| method `EligibleKinds` | `(fromId: string, toId: string) -> Array<i64>` |
+| method `ChangeKind`~ | `(fromId: string, toId: string, kind: i32) -> bool` |
+| method `SetKind`~ | `(fromId: string, toId: string, kind: i32) -> bool` |
+| method `EndRelationship`~ | `(fromId: string, toId: string) -> void` |
+| method `Strayed`~ | `(id: string, loverId: string, salt: i64, index: i64) -> void` |
+| method `FoundOut`~ | `(cheaterId: string, partnerId: string, loverIds: Array<string>, confessed: bool) -> void` |
+| method `TemptationToward` | `(id: string, otherId: string) -> f32` |
+| method `AttractionTo` | `(fromId: string, toId: string) -> f32` |
+| method `CouldFallFor` | `(fromId: string, toId: string) -> bool` |
+| method `Knows` | `(fromId: string, toId: string) -> bool` |
+| method `SharedLevelBetween` | `(firstId: string, secondId: string) -> i32` |
+| method `SharedLevelWithPlayer` | `(id: string) -> i32` |
+| method `FamiliarityCeiling` | `(sharedLevel: i32) -> f32` |
+| method `IsActive` | `(id: string) -> bool` |
+| method `LastSimulatedDayPartOf` | `(id: string) -> i64` |
+| method `SessionsTowardNextStep` | `(id: string, language: string) -> i32` |
+| method `ContactLikelihood` | `(fromId: string, toId: string) -> f32` |
+| method `LifeEventCount` | `() -> i32` |
+| method `LifeEventKind` | `(index: i32) -> i32` |
+| method `LifeEventIds` | `(index: i32) -> Array<string>` |
+| method `ClearLifeEvents`~ | `() -> void` |
+| method `DescribeLifeEvents` | `() -> string` |
+| method `FirstContacts` | `() -> Array<string>` |
+| method `Step`~ | `(budgetMilliseconds: f32) -> i32` |
+| method `OwedRoundCount` | `() -> i32` |
+| method `SettleOwedRounds`~ | `() -> void` |
+| method `AwayLifeEventCount` | `() -> i32` |
+| method `AwayLifeEventKind` | `(index: i32) -> i32` |
+| method `AwayLifeEventIds` | `(index: i32) -> Array<string>` |
+| method `ClearAwayLifeEvents`~ | `() -> void` |
+| method `KnowPlayer` | `() -> Array<string>` |
 
 #### `lantern:::ui:::Element`
 
