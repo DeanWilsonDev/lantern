@@ -6563,3 +6563,11 @@ HUD clock.
 
 **Why:** the player already knows each app by its icon, so the swapped name teaches the German word with no lesson. Not
 reviewed by Dean.
+## D-531: The pad's debug HUD toggle moves to the left stick click
+
+The engine bound the gamepad's Back (View) button to the debug HUD, and the phone (D-527) takes Back to open, so on a pad
+the phone opened with the HUD over it. The engine's pad toggle is now a click of the left stick, which no game uses; F1
+and the backquote stay. The phone also counts as input for the play clock, and Enter on the phone picks the phone's own
+cursor row, which wraps, rather than the UI focus.
+
+**Why:** CodeRabbit's review of #446. The phone is a player control and the HUD is a debug one. Not reviewed by Dean.
