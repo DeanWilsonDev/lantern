@@ -1,0 +1,226 @@
+PenPals :: import PenPals;
+Progress :: import Progress;
+SonderTime :: import SonderTime;
+SonderWorld :: import SonderWorld;
+
+// The move to Sternheim, step by step (stories H8 and H10, games/lexifera/docs/home-town-routine-design.md). Nobody
+// pushes the player: every step waits until they get to it, and no road is ever closed.
+//
+// 1. The idea: from day 5 (IDEA_DAY, counted from 0) the first friend texts "why don't you come to Sternheim?".
+// 2. The decision: the player goes to Mum and tells her they want to go. That pins the Moving checklist on the
+//    bedroom's pinboard. Until then Mum talks as she always does.
+// 3. The brochures: from the next day Mr Fern, the postman, has the three schools' brochures. Reading them opens the
+//    schools' letters (modes/school-mode.nyx), and applying to one pays APPLICATION_FEE. A player who puts them down
+//    can ask Mr Fern for them again until they have applied.
+// 4. The wait: the acceptance comes by post ACCEPTANCE_WAIT_DAYS after applying. Nobody tells the player when, so
+//    they ask Mr Fern each day; until then he has nothing for them.
+// 5. The letter: a keepsake (the item ACCEPTANCE_LETTER).
+// 6. The ticket: Mrs Signal at Maplebrook halt sells a ticket to Sternheim only to someone holding the letter.
+//    Buying it is the player's second choice, and it starts the goodbyes.
+// 7. The going-away party: Mum's party at home that evening, where the people the player got close to say goodbye,
+//    and then a last night in their own bed.
+// 8. The train: from the morning after the party, Mrs Signal lets the player board. The slice ends with a card.
+//
+// Every step is a progress flag, so a save holds nothing new. A step that happens on a day keeps it in its flag
+// (`move:decided:4`), so later steps can count days from it.
+MovingChain :: namespace {
+    IDEA_DAY :: 4;
+    ACCEPTANCE_WAIT_DAYS :: 3;
+    APPLICATION_FEE :: 30;
+    TICKET_PRICE :: 50;
+    GOODBYE_FAMILIARITY :: 0.15f;
+
+    DECIDED_PREFIX :: "move:decided:";
+    APPLIED_PREFIX :: "move:applied:";
+    TICKET_PREFIX :: "move:ticket:";
+    PARTY_PREFIX :: "move:party:";
+    IDEA_READ_FLAG :: "move:idea-read";
+    BROCHURES_FLAG :: "move:brochures";
+    ACCEPTED_FLAG :: "move:accepted";
+    LEFT_FLAG :: "moved:deutschland";
+    ACCEPTANCE_LETTER :: "zusage-brief";
+
+    MUM :: "mama";
+    POSTMAN :: "herr-farn";
+    GUARD :: "frau-signal";
+    PINBOARD :: "ahornbach-bedroom-pinboard";
+
+    IDEA_TEXTS :: "moving-idea-texts";
+    TELL_MUM :: "moving-tell-mum";
+    MUM_AGREES :: "moving-mum-agrees";
+    POST_BROCHURES :: "moving-post-brochures";
+    POST_NOTHING :: "moving-post-nothing";
+    POST_LETTER :: "moving-post-letter";
+    HALT_NEEDS_LETTER :: "moving-halt-needs-letter";
+    HALT_TICKET :: "moving-halt-ticket";
+    HALT_TOMORROW :: "moving-halt-tomorrow";
+    HALT_TRAIN :: "moving-halt-train";
+    PARTY :: "moving-party";
+
+    // Which day it is, counted from 0: the first morning of a new game is day 0.
+    Today :: (world: SonderWorld) -> i64 {
+        return SonderTime:::Day(world.simulation.DayPart(), world.calendar);
+    }
+
+    // The day kept in the flag that starts with `prefix`, or -1 when there is none.
+    DayOf :: (progress: Progress, prefix: string) -> i64 {
+        for flag in progress.flags {
+            if flag.startsWith(prefix) {
+                return WholeNumber(flag.substring(prefix.length(), flag.length() - prefix.length()));
+            }
+        }
+        return -1;
+    }
+
+    WholeNumber :: (text: string) -> i64 {
+        value~ i64 = 0;
+        for index~ i32 = 0; index < text.length(); index++ {
+            digit := "0123456789".indexOf(text.substring(index, 1), 0);
+            guard digit >= 0 continue;
+            value = value * 10 + i64(digit);
+        }
+        return value;
+    }
+
+    Has :: (progress: Progress, prefix: string) -> bool {
+        return DayOf(progress, prefix) >= 0;
+    }
+
+    // Whether the first friend has brought up moving to Sternheim: from IDEA_DAY, once there is a friend.
+    IdeaHasCome :: (progress: Progress, today: i64) -> bool {
+        return Has(progress, DECIDED_PREFIX) || (!PenPals:::IsWaiting(progress) && today >= i64(IDEA_DAY));
+    }
+
+    // Whether the idea's texts wait unread on the phone.
+    IdeaUnread :: (progress: Progress, today: i64) -> bool {
+        return IdeaHasCome(progress, today) && !progress.HasFlag(IDEA_READ_FLAG);
+    }
+
+    // Whether the acceptance is waiting at the post office: the wait after applying is over and it isn't collected.
+    LetterWaits :: (progress: Progress, today: i64) -> bool {
+        applied := DayOf(progress, APPLIED_PREFIX);
+        return applied >= 0 && !progress.HasFlag(ACCEPTED_FLAG) && today >= applied + i64(ACCEPTANCE_WAIT_DAYS);
+    }
+
+    // The last step the player has taken, for the tests and the talks: "" before the idea, then "idea", "decided",
+    // "brochures", "applied", "accepted", "ticket", "party" and "left".
+    Stage :: (progress: Progress, today: i64) -> string {
+        guard !progress.HasFlag(LEFT_FLAG) return "left";
+        guard !Has(progress, PARTY_PREFIX) return "party";
+        guard !Has(progress, TICKET_PREFIX) return "ticket";
+        guard !progress.HasFlag(ACCEPTED_FLAG) return "accepted";
+        guard !Has(progress, APPLIED_PREFIX) return "applied";
+        guard !progress.HasFlag(BROCHURES_FLAG) return "brochures";
+        guard !Has(progress, DECIDED_PREFIX) return "decided";
+        return IdeaHasCome(progress, today) ? "idea" : "";
+    }
+
+    // The dialog the person with `characterId` has for the player at this step instead of their usual one, or "" when
+    // the move gives them nothing to say.
+    DialogFor :: (progress: Progress, today: i64, characterId: string) -> string {
+        stage := Stage(progress, today);
+        if characterId == MUM {
+            if stage == "idea" {
+                return TELL_MUM;
+            }
+            if stage == "ticket" {
+                return PARTY;
+            }
+        }
+        if characterId == POSTMAN {
+            if (stage == "decided" && today > DayOf(progress, DECIDED_PREFIX)) || stage == "brochures" {
+                return POST_BROCHURES;
+            }
+            if stage == "applied" {
+                return LetterWaits(progress, today) ? POST_LETTER : POST_NOTHING;
+            }
+        }
+        if characterId == GUARD {
+            if stage == "left" {
+                return HALT_TRAIN;
+            }
+            if stage == "party" {
+                return today > DayOf(progress, PARTY_PREFIX) ? HALT_TRAIN : HALT_TOMORROW;
+            }
+            if stage == "ticket" {
+                return HALT_TOMORROW;
+            }
+            if stage == "accepted" {
+                return HALT_TICKET;
+            }
+            if stage == "decided" || stage == "brochures" || stage == "applied" {
+                return HALT_NEEDS_LETTER;
+            }
+        }
+        return "";
+    }
+
+    // The Moving checklist on the pinboard, a page per line, once the player has told Mum; nothing before.
+    ChecklistLines :: (progress: Progress, today: i64) -> Array<string> {
+        guard Has(progress, DECIDED_PREFIX) return [];
+        brochuresReady := today > DayOf(progress, DECIDED_PREFIX) || progress.HasFlag(BROCHURES_FLAG);
+        steps: Array<string> = [
+            Ticked(true, "Tell Mum you want to go"),
+            Ticked(progress.HasFlag(BROCHURES_FLAG), brochuresReady ? "Pick up the school brochures from Mr Fern at the post office" : "Wait for the school brochures (they come by post tomorrow)"),
+            Ticked(Has(progress, APPLIED_PREFIX), `Apply to a school (${APPLICATION_FEE:d} coins)`),
+            Ticked(progress.HasFlag(ACCEPTED_FLAG), "Wait for the letter: ask Mr Fern at the post office each day"),
+            Ticked(Has(progress, TICKET_PREFIX), `Buy a ticket to Sternheim at Maplebrook halt (${TICKET_PRICE:d} coins)`),
+            Ticked(Has(progress, PARTY_PREFIX), "Say goodbye"),
+            Ticked(progress.HasFlag(LEFT_FLAG), "Take the train")
+        ];
+        joined := steps.reduce((all: string, step: string) -> all == "" ? step : `${all} ${step}`, "");
+        return [`Pinned up in Mum's handwriting: MOVING TO STERNHEIM.`, joined];
+    }
+
+    Ticked :: (done: bool, step: string) -> string {
+        return done ? `[x] ${step}.` : `[ ] ${step}.`;
+    }
+
+    // The player tells Mum they want to go: the checklist goes up today.
+    Decide :: (progress~ Progress, today: i64) -> void {
+        guard !Has(progress, DECIDED_PREFIX);
+        progress.SetFlag(`${DECIDED_PREFIX}${today:d}`);
+    }
+
+    // The player applied to a school today, paying the fee. False, with nothing changed, when they can't pay.
+    Apply :: (progress~ Progress, today: i64) -> bool {
+        guard !Has(progress, APPLIED_PREFIX) return true;
+        guard progress.coins >= APPLICATION_FEE return false;
+        progress.coins -= APPLICATION_FEE;
+        progress.SetFlag(`${APPLIED_PREFIX}${today:d}`);
+        return true;
+    }
+
+    // Whether the schools' letters are opened as part of the move, where applying costs the fee and waits for a letter,
+    // rather than at a new game's start.
+    Applying :: (progress: Progress) -> bool {
+        return Has(progress, DECIDED_PREFIX) && !Has(progress, APPLIED_PREFIX);
+    }
+
+    // The ticket is bought today: the party is tonight.
+    BuyTicket :: (progress~ Progress, today: i64) -> void {
+        guard !Has(progress, TICKET_PREFIX);
+        progress.SetFlag(`${TICKET_PREFIX}${today:d}`);
+    }
+
+    // The party was today: the train goes from tomorrow morning.
+    HoldParty :: (progress~ Progress, today: i64) -> void {
+        guard !Has(progress, PARTY_PREFIX);
+        progress.SetFlag(`${PARTY_PREFIX}${today:d}`);
+    }
+
+    // A goodbye line for each person at home in `names` (the people the player got close to), in turn.
+    Goodbyes :: (names: Array<string>) -> Array<string> {
+        sayings: Array<string> = [
+            "\"Don't you dare forget us. Write!\"",
+            "\"Send us a photo of Sternheim the minute you get there.\"",
+            "\"It won't be the same round here without you.\"",
+            "\"Go on, then. And come back and tell us everything.\""
+        ];
+        lines~ Array<string> = [];
+        for index~ i32 = 0; index < names.length(); index++ {
+            lines.add(`${names[index]} hugs you. ${sayings[index % sayings.length()]}`);
+        }
+        return lines;
+    }
+}

@@ -6787,3 +6787,33 @@ end costs nothing. A `{word}` gap shows as "…" for now.
 
 **Why:** Dean (2026-12-06): the day's German comes from studying in your room, for the pen pal. The drill is a plain
 choice for now, not the memory vault's engine; the phone's Review app brings the words back later. Not reviewed by Dean.
+
+## D-541: The move to Sternheim is a chain of flags, told through Mum, the postman and the halt
+
+**Context:** D-524 and Dean's answers (2026-12-06): the friend brings up moving around day 4 or 5; nobody asks the
+player, they go to Mum and say they want to go, which starts the Moving checklist; the acceptance is a paper letter by
+post, three days after applying, and the player checks the post office each day until it comes; the train is the only
+way out and needs the letter; buying the ticket starts the moving events and the going-away party; arriving is an end
+card for now. Mum knows no German.
+
+**Decision:** `MovingChain` (games/lexifera/game/moving-chain.nyx) keeps each step as a progress flag, with the day of
+the steps later steps count from (`move:decided:<day>`, `move:applied:<day>`, `move:ticket:<day>`,
+`move:party:<day>`, plus `move:brochures`, `move:accepted`, and `moved:deutschland`, which the phone reads to switch
+its app names), so saves are unchanged. From day 5 (counted from 1) the first friend's conversation in Messages has
+three texts about coming to Sternheim. While a step has something for them, Mum, Mr Fern (the postman, standing in
+Maplebrook) and Mrs Signal (the guard at Maplebrook halt, where the line north already starts) say a `moving-*`
+dialog instead of their usual talk (a hook in `ExploreMode.TalkTo`, so the villagers' own dialogs stay theirs):
+- Mum: "Tell Mum you want to move to Sternheim?" (I want to go / Not yet), then her answer; later the party.
+- Mr Fern: the schools' brochures from the day after the decision (opening the schools' letters; applying costs 30
+  coins and can be put off), then "nothing today" until three days after applying, then the letter, the keepsake
+  `zusage-brief` ("Zusage", glossed as a yes).
+- Mrs Signal: no ticket without the letter; with it, a ticket for 50 coins; after the party, from the next morning,
+  boarding the train, which sets `moved:deutschland`, saves and shows the end card (`EndCardMode`).
+The bedroom pinboard adds the checklist, ticked as the steps are done. The party lists, with a goodbye each, the people
+from the home hub the player has got to know (familiarity 0.15 or more), then sleeps until morning. New dialog effects:
+`decideToMove`, `schoolBrochures`, `buyTicket`, `goingAwayParty`, `leaveByTrain`. Content comes from
+`german_moving_chain.py` in the project's tools. Test: `the-move-to-sternheim-goes-from-telling-mum-to-the-train`.
+
+**Why:** the station already in Maplebrook and the postman already there carry the chain without new places, and flags
+keep it out of the save format while other slices change it. The fee, the price, day 5, the three days and the
+goodbye threshold are first numbers to tune by playing. Not reviewed by Dean.
