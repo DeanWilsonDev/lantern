@@ -37,7 +37,7 @@ each joined by one exit pair whose ground levels agree. Laid out, the world is a
 
 ## Known limits
 
-- A crossing between two areas still costs 60 to 90 ms on lavapipe (V5d follow-up).
+- A crossing between two areas now costs about 3 ms in CrossInto and about one frame (16 ms) over the whole step on lavapipe, measured after the streaming changes; the 60 to 90 ms seen in V5a is gone.
 - Entering region 1 from elsewhere (a new game, a load, a building door that still loads) lays the whole world out again,
   about 0.5 s, and loads its heights, about 1 s; the ground terrain is made once a session.
 - While the ground streams in after arriving, a frame costs about 5 ms more on lavapipe, for a few seconds.
