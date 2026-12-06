@@ -6126,7 +6126,7 @@ Story C4 of the conversation design (D-486), region 1 first:
 **Why:** phrases need to exist and be kept before the screen and the quests can use them; collecting on use matches
 "understood in a conversation and then used" in the design. Not reviewed by Dean.
 
-## D-506: Maplebrook's phrase quests are taught conversations, and the gate asks for all of them (provisional)
+## D-510: Maplebrook's phrase quests are taught conversations, and the gate asks for all of them (provisional)
 
 Story C5 of the conversation design (D-490), region 1 first, slice C5a:
 
@@ -6150,7 +6150,7 @@ Story C5 of the conversation design (D-490), region 1 first, slice C5a:
 **Why:** the design's six small quests, built from what exists (dialogs, challenges, flags, the gate's requirement)
 without a quest system; a taught talk can't be lost, so the first town teaches without testing. Not reviewed by Dean.
 
-## D-507: Maplebrook grows south by half, with a bakery, a square and a train halt (provisional)
+## D-511: Maplebrook grows south by half, with a bakery, a square and a train halt (provisional)
 
 Story C5 of the conversation design (D-490), slice C5b, region 1 only:
 
