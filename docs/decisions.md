@@ -7233,3 +7233,14 @@ in the south, 53 by 252 squares.
 
 **Why:** the edges of each map are already lines of trees, so the woods read as the same forest carrying on, and a
 sparse inside keeps about 4,600 woods squares from each costing a tree. Not reviewed by Dean.
+
+## D-589: Walking across an open world eases the sky, light and fog into the next area's
+
+**Decision:** when the player walks from one outdoor area of a world into the next, `AreaAtmosphere.BlendTo` eases the
+look shown into the new area's over 2.5 seconds: the sky, sun, ambient light, fog and their amounts move together, and
+the lamps keep their glow. A change that goes into or out of the dark, indoors, or during a battle is applied at once,
+as before, since lamps and the night sky can't be half on. The music already eases between its layers (the sound
+director's rates) and the area's name already shows on arrival, so neither changes.
+
+**Why:** in one world the edge between two areas is a step on a path, and a sky that snaps at that step shows the seam
+the open world is meant to hide. Not reviewed by Dean. (The number may be renumbered at merge.)
