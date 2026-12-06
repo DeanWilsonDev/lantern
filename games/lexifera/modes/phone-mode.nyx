@@ -8,6 +8,8 @@ PenPal :: import PenPal;
 PenPals :: import PenPals;
 PhoneBubbleView :: import PhoneBubbleView;
 PhoneRowView :: import PhoneRowView;
+PhoneTexts :: import PhoneTexts;
+SonderTime :: import SonderTime;
 Screen :: import Screen;
 UiSound :: import UiSound;
 
@@ -153,11 +155,21 @@ public:
         return phone;
     }
 
-    // How many texts wait unread: the friend's first texts until their conversation is opened once.
     static Unread :: (game: LexiferaGame) -> i32 {
         guard friend := PenPals:::Find(game.progress, game.library) return 0;
-        guard !game.progress.HasFlag(ReadFlag(friend.id)) return 0;
-        return friend.firstTexts.length();
+        return PhoneTexts:::Unread(friend, game.progress, PartsPerDay(game));
+    }
+
+    static PartsPerDay :: (game: LexiferaGame) -> i32 {
+        return SonderTime:::PartsPerDay(game.relationships.world.calendar);
+    }
+
+    static FriendTexts :: (game: LexiferaGame, friend: PenPal) -> Array<string> {
+        texts~ Array<string> = [];
+        for bubble in PhoneTexts:::Bubbles(friend, game.progress, PartsPerDay(game)) {
+            texts.add(bubble.text);
+        }
+        return texts;
     }
 
     // Whether the player has moved to Deutschland: the moving chain sets the flag as they board the train.
@@ -271,6 +283,7 @@ private:
     Add~: () -> void {
         penPal := penPals[opened];
         PenPals:::Choose(game.progress, sex, penPal.id);
+        PhoneTexts:::MarkFriendDay(game.progress, PartsPerDay(game));
         game.Save();
         game.ShowToast(`You and ${penPal.displayName} are friends now.`);
         conversation = penPal.id;
@@ -328,7 +341,7 @@ private:
                 title = Name(MESSAGES);
                 if friend := PenPals:::Find(game.progress, game.library) {
                     unread := Unread(game);
-                    rows.add({ icon: Initial(friend.displayName), tone: "person", label: friend.displayName, note: Last(friend.firstTexts), badge: unread > 0 ? `${unread:d}` : "" });
+                    rows.add({ icon: Initial(friend.displayName), tone: "person", label: friend.displayName, note: Last(FriendTexts(game, friend)), badge: unread > 0 ? `${unread:d}` : "" });
                     actions.add(friend.id);
                 }
                 rows.add({ icon: "M", tone: "person", label: "Mum", note: Last(MumTexts()) });
@@ -343,10 +356,10 @@ private:
                 } else if friend := game.library.FindPenPal(conversation) {
                     title = friend.displayName;
                     text = `${friend.age:d}, ${friend.headline}, in Sternheim`;
-                    for line in friend.firstTexts {
+                    for line in FriendTexts(game, friend) {
                         bubbles.add(Bubble(line, ""));
                     }
-                    game.progress.SetFlag(ReadFlag(friend.id));
+                    PhoneTexts:::MarkSeen(game.progress, friend, PartsPerDay(game));
                 }
             },
             "sign-up" -> {
@@ -398,7 +411,8 @@ private:
         hints: Array<KeyHint> = rows.length() > 0
             ? [{ key: "Enter", action: page == REVIEW ? "pick" : "open" }, { key: "Esc", action: page == HOME ? "put away" : "back" }]
             : [{ key: "Esc", action: "back" }];
-        game.ui.SetPhone(title, text, shown, cursor, bubbles, hints);
+        inView := page == CONVERSATION ? bubbles.length() - 1 + (shown.length() > 0 ? cursor + 1 : 0) : cursor;
+        game.ui.SetPhone(title, text, shown, inView, bubbles, hints);
     }
 
     // A text or a post as a bubble. A line written "photo: picture | caption" is a photo: the picture's name in the
@@ -452,10 +466,7 @@ private:
 
     static Last :: (texts: Array<string>) -> string {
         guard texts.length() > 0 return "";
-        return texts[texts.length() - 1];
-    }
-
-    static ReadFlag :: (penPalId: string) -> string {
-        return `phone:read:${penPalId}`;
+        last := texts[texts.length() - 1];
+        return last.startsWith(PHOTO_PREFIX) ? "Sent a photo" : last;
     }
 }
