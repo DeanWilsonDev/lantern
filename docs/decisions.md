@@ -5825,7 +5825,7 @@ Story C1 of the conversation design (D-486). A content tool in the project files
 `collector/tools/german_sentence_index.py` (run last by `generate_german_pack.py`), writes the German pack's
 `sentences.calamus` (type SentenceIndex, `contract/sentence.nyx`): every lexicon, action and field word's example
 sentences and every gap-fill lesson question, filled in, as text, English, and one id per token. On 2026-12-06 it indexes
-6,677 of 7,812 sentences.
+6,478 of 7,606 sentences.
 
 - A token's id comes from `word-forms.calamus`, then from the word's own id, then from the verbs' Präteritum, present
   and participle forms, then from an inflected adjective's base (neue, alten), an imperative's infinitive (mach, hoer)
@@ -5834,6 +5834,8 @@ sentences and every gap-fill lesson question, filled in, as text, English, and o
 - A sentence with any token still unknown is left out, and the run lists those tokens (kam and ging are found; beiden,
   letzten, aufs and ans are not yet), so the forms table can grow later. A lesson where most tokens are unknown is English
   (the English road) and is skipped quietly.
+- A sentence whose English is a hint rather than a translation (it has "..." or, for a lesson, brackets) is left out,
+  and a word of its own wins over a phrase the forms table names a part of (kleine is klein, not der-kleine-finger).
 - The game keeps the index as JSON and reads one sentence when asked, instead of building thousands of values at every
   start. Its content check runs only with `LEXIFERA_SENTENCE_CHECK` (test
   `the-sentence-index-names-a-word-for-every-token`). It adds about 1.1 MB to `content.json` (9.1 to 10.2 MB).
