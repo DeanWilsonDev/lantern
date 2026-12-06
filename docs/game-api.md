@@ -485,8 +485,9 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   whatever is still owed first, so the world reads the same whatever the budget. What happens in those rounds is listed
   apart from the player's own (`AwayLifeEventCount`, `AwayLifeEventKind`, `AwayLifeEventIds`, `ClearAwayLifeEvents`).
 - `Step` runs on a background job by default: it hands the world to a job, which lives owed rounds while the frame
-  goes on, and returns how many rounds the previous step lived. The next call to any member waits for the job and takes
-  the world back first, so a game calls `Step` last in its frame to give the job the most time. `SetBackground(false)`,
+  goes on, and returns how many rounds the previous step lived (once; a later step with nothing to hand off returns 0).
+  The next call to any member except `Background` and `DescribeBackground` waits for the job and takes the world back
+  first, so a game calls `Step` last in its frame to give the job the most time. `SetBackground(false)`,
   or `LANTERN_SONDER_THREADS=0`, runs it inline instead; `DescribeBackground` says how many jobs ran and how long
   members waited for them.
 
