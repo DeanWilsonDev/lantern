@@ -1,0 +1,113 @@
+AttractionProfile :: import AttractionProfile;
+PersonalityProfile :: import PersonalityProfile;
+RelationshipEdge :: import RelationshipEdge;
+RelationshipKind :: import RelationshipKind;
+SonderCheck :: import SonderCheck;
+SonderPerson :: import SonderPerson;
+SonderTestCast :: import SonderTestCast;
+SonderWorld :: import SonderWorld;
+
+// Checks for people who keep no week (residents) and for towns that move on while the player is away
+// (sonder/sonder-world.nyx), with made-up people who all speak one made-up language.
+ResidentsChecks :: namespace {
+    // Drawn to a memorable voice, which everyone has.
+    Charming :: (sex: string, interest: string) -> AttractionProfile {
+        return {
+            traits: ["memorable-voice"],
+            preferences: [{ tag: "memorable-voice", weight: 1.0f }],
+            generalReceptivity: 1.0f,
+            romanticInterest: [interest]
+        };
+    }
+
+    Person :: (id: string, areaId: string, sex: string, interest: string, personality: PersonalityProfile) -> SonderPerson {
+        person ~= SonderTestCast:::MakePerson(id, areaId, personality, SonderTestCast:::Speaks("xx", 12));
+        person.sex = sex;
+        person.attraction = Charming(sex, interest);
+        return person;
+    }
+
+    World :: () -> SonderWorld {
+        world ~= new SonderWorld();
+        world.flags.enableRomanticRelationships = true;
+        world.flags.enableSocialAttractionSystem = true;
+        world.flags.enableLivesOfTheirOwn = true;
+        world.playerLanguages = SonderTestCast:::Speaks("xx", 12);
+        return world;
+    }
+
+    Edge :: (fromId: string, toId: string, kind: RelationshipKind, affinity: f32) -> RelationshipEdge {
+        edge ~= new RelationshipEdge();
+        edge.fromId = fromId;
+        edge.toId = toId;
+        edge.kind = kind;
+        edge.affinity = affinity;
+        edge.trust = 0.5f;
+        edge.familiarity = 0.9f;
+        edge.exclusivity = kind == RelationshipKind:::Romantic ? 0.6f : 0.0f;
+        return edge;
+    }
+
+    Restore :: (world~ SonderWorld, fromId: string, toId: string, kind: RelationshipKind, affinity: f32) -> void {
+        edge ~= Edge(fromId, toId, kind, affinity);
+        world.RestoreEdge(edge);
+    }
+
+    // Ana is with Ben, who lives elsewhere; Cal, whom she knows, lives in her town by the river. She keeps to Ben
+    // loosely and likes a risk, so with Ben away, Cal's voice is all it takes.
+    Riverside :: () -> SonderWorld {
+        world ~= World();
+        world.AddPerson(Person("ana", "river", "woman", "man", { partnerExclusivity: 0.0f, riskTolerance: 1.0f, socialDrive: 0.5f }));
+        world.AddPerson(Person("ben", "hill", "man", "woman", {}));
+        world.AddPerson(Person("cal", "river", "man", "woman", {}));
+        Restore(world, "ana", "ben", RelationshipKind:::Romantic, 0.5f);
+        Restore(world, "ben", "ana", RelationshipKind:::Romantic, 0.5f);
+        Restore(world, "ana", "cal", RelationshipKind:::Acquaintance, 0.2f);
+        Restore(world, "cal", "ana", RelationshipKind:::Acquaintance, 0.2f);
+        return world;
+    }
+
+    Failures :: () -> i32 {
+        check ~= new SonderCheck();
+
+        town ~= World();
+        for index~ i32 = 0; index < 12; index++ {
+            town.AddPerson(Person(`folk-${index}`, index < 10 ? "square" : "lane", index % 2 == 0 ? "woman" : "man", index % 2 == 0 ? "man" : "woman", { socialDrive: 1.0f }));
+        }
+        town.EnterArea("square");
+        check.That(town.PeopleIn("square").length() == 10 && town.PeopleIn("lane").length() == 2, "people with no week are always at home");
+        check.That(town.activeIds.length() == 10, "and the ten at home in the square wake when the player comes");
+        check.That(town.placedAreas.length() == 0, "without being placed for every part of the week");
+        town.AdvanceDayPart();
+        met := town.firstContacts.length();
+        check.That(met > 0 && met <= 10 * town.strangersPerPart, "ten strangers drawn to each other meet, a few at a time each");
+        for part~ i32 = 0; part < 12; part++ {
+            town.AdvanceDayPart();
+        }
+        everyoneMet~ bool = true;
+        for index~ i32 = 0; index < 10; index++ {
+            if town.people[`folk-${index}`].outgoing.length() == 0 {
+                everyoneMet = false;
+            }
+        }
+        check.That(everyoneMet, "and in a few days everyone in the square has met someone");
+        check.That(town.people["folk-10"].outgoing.length() == 0, "while the lane, away from the player, meets nobody new");
+
+        soon ~= Riverside();
+        soon.EnterArea("river");
+        check.That(soon.DescribeLifeEvents() == "", "coming to the river for the first time lives no round of its own");
+        soon.EnterArea("hill");
+        soon.dayPart += 2;
+        soon.EnterArea("river");
+        check.That(soon.DescribeLifeEvents() == "", "coming back the same day finds it as it was");
+
+        later ~= Riverside();
+        later.EnterArea("river");
+        later.EnterArea("hill");
+        later.dayPart += 5;
+        later.EnterArea("river");
+        check.That(later.DescribeLifeEvents().contains("ana strayed with cal"), "coming back a day later, the town has lived a round without the player");
+        check.That(later.people["ana"].guilt > 0.0f && later.people["ana"].secrets.contains("cal"), "and Ana comes back from it with guilt and a secret");
+        return check.failures;
+    }
+}

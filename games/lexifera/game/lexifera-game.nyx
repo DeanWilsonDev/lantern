@@ -42,8 +42,10 @@ Relationships :: import Relationships;
 SelfForm :: import SelfForm;
 SelfForms :: import SelfForms;
 SelfPersonality :: import SelfPersonality;
+ShadowMilestones :: import ShadowMilestones;
 Shapes :: import Shapes;
 SoundDirector :: import SoundDirector;
+SoundSettings :: import SoundSettings;
 StudyTable :: import StudyTable;
 Terrain :: import Terrain;
 TileKind :: import TileKind;
@@ -135,6 +137,8 @@ public:
     journey~ JourneyMap = new JourneyMap();
     // The music, ambience and stingers (audio/sound-director.nyx).
     sound~ SoundDirector = new SoundDirector();
+    // Where the player's sound choices are saved (settings/sound-settings.nyx); "" keeps them for this run only.
+    settingsSlot~ string = "";
     // The pack's onboarding schedule (game/introductions.nyx), and whether the walk should look for an introduction
     // that is due to open on its own (set on arriving somewhere and whenever a screen closes).
     schedule~ Array<Introduction> = [];
@@ -309,7 +313,11 @@ public:
     // floor from anywhere else, the next floor from the vault itself (its stairs), and the player always starts at its way in.
     EnterArea~: (areaId: string, x: i32, z: i32) -> void {
         checkIntroductions = true;
-        relationships.Arrived(areaId);
+        relationships.Arrived(progress, areaId);
+        // Moving on lets the post catch up: a certificate for a Shadow milestone won arrives now (game/shadow-milestones.nyx).
+        if area.id != areaId {
+            ShadowMilestones:::MovedOn(progress, badgeChallenges);
+        }
         enteringVault := vault.IsVaultArea(areaId);
         if enteringVault {
             if area.id == areaId {
@@ -341,6 +349,7 @@ public:
         scene.Build(map, progress, shapes, atmosphere);
         scene.BuildDisplays(map, OwnedKeepsakeIds(), shapes);
         BuildPeople();
+        ShowRelationshipNews();
         walker.Place(startX, startZ);
         UpdateRide();
         RememberTile();
@@ -702,7 +711,16 @@ public:
                 notes.add(taught);
             }
         }
-        if !wonBefore && badge != "" {
+        // A Shadow milestone ends with the part faced; its certificate comes by post later. Any other badge is won here.
+        if wonBefore {
+            return notes;
+        }
+        if part := MilestoneOf(challengeId) {
+            ShadowMilestones:::Faced(progress, part);
+            notes.add(`You faced ${part.shadowPart.english}. It is part of you, and it no longer decides for you.`);
+            notes.add(`Milestone ${BadgesWon().length():d} of ${badgeChallenges.length():d}. Your ${part.shadowPart.certificate} will come in the post.`);
+            ShowToast(`Milestone ${BadgesWon().length():d} of ${badgeChallenges.length():d}: ${part.shadowPart.name}`);
+        } else if badge != "" {
             notes.add(`You won the ${badge}! Badges: ${BadgesWon().length():d} of ${badgeChallenges.length():d}.`);
             ShowToast(`${badge} won!  Badges ${BadgesWon().length():d} of ${badgeChallenges.length():d}`);
         }
@@ -816,7 +834,7 @@ public:
         }
         guard taught.length() > 0 return "";
         progress.RecordWhatIsOwned(library);
-        teacher := challenge.opponentName != "" ? challenge.opponentName : "The trainer";
+        teacher := challenge.opponentName != "" ? challenge.opponentName : (progress.Self() == null ? "The trainer" : "Your opponent");
         listed := taught.reduce((all: string, word: string) -> all == "" ? word : `${all}, ${word}`, "");
         return taught.length() == 1
             ? `${teacher} taught you a word: ${listed}. ${TaughtUsers(false)} ${WordHint()}`
@@ -876,6 +894,14 @@ public:
         if intensity >= Relationships:::RIGHT_REPLY {
             ShowToast(`You understood each other. ${name} feels a little closer.`);
         }
+    }
+
+    // The player spoke to `characterId` on this map, someone who isn't in the people files: quiet small talk with them in
+    // Sonder, which counts like any other (game/world-people.nyx).
+    TalkWithCharacter~: (characterId: string) -> void {
+        personId := relationships.PersonOnMap(area.id, characterId);
+        guard personId != "";
+        TalkWith(personId, Relationships:::SMALL_TALK);
     }
 
     // The line `personId` offers a lesson with at the end of a conversation (game/field-lessons.nyx), or "" when they
@@ -1067,7 +1093,13 @@ public:
         progress.HealAll(library);
         areaId := progress.healAreaId != "" ? progress.healAreaId : pack.startAreaId;
         EnterArea(areaId, progress.healX, progress.healZ);
-        ShowToast("You hurried back and rested. Your team is well again.");
+        ShowToast(`You hurried back and rested. ${WellAgainLine()}`);
+    }
+
+    // What a rest tells the player: their team is well again, or der Schatten's Fassung (the pack's `healthName`) is
+    // whole again.
+    WellAgainLine :: () -> string {
+        return progress.Self() == null ? "Your team is well again." : `Your ${pack.healthName} is whole again.`;
     }
 
     // Writes the progress to the save slot, unless this run doesn't save (the tests) or no slot is being played.
@@ -1103,6 +1135,26 @@ public:
         return "";
     }
 
+    // The badge challenge `challengeId` when it is a Shadow milestone (contract/shadow-part.nyx), else null.
+    MilestoneOf :: (challengeId: string) -> Challenge? {
+        for challenge in badgeChallenges {
+            if challenge.id == challengeId && ShadowMilestones:::IsMilestone(challenge) {
+                return challenge;
+            }
+        }
+        return null;
+    }
+
+    // Whether the pack's badges are Shadow milestones, so the player card and the saves count milestones, not badges.
+    HasShadowMilestones :: () -> bool {
+        return ShadowMilestones:::InOrder(badgeChallenges).length() > 0;
+    }
+
+    // What the pack's badges are called on the player card, the pause list and the saves: "Milestones" or "Badges".
+    BadgeWord :: () -> string {
+        return HasShadowMilestones() ? "Milestones" : "Badges";
+    }
+
     BadgesWon :: () -> Array<string> {
         return BadgesWonIn(progress);
     }
@@ -1127,6 +1179,15 @@ public:
     ShowArrival~: (arrival: string) -> void {
         ShowToast(loadNote != "" ? loadNote : arrival);
         loadNote = "";
+    }
+
+    // Turns all sound off, or back on, and remembers it for the next run.
+    ToggleSound~: () -> void {
+        sound.SetSoundMuted(!sound.soundMuted);
+        if settingsSlot != "" {
+            SoundSettings:::SaveSoundMuted(settingsSlot, sound.soundMuted);
+        }
+        ShowToast(sound.soundMuted ? "Sound off. Press M to bring it back." : "Sound on.");
     }
 
     ShowToast~: (message: string) -> void {

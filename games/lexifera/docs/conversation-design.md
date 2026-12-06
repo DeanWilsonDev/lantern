@@ -230,7 +230,7 @@ it is game AI in the older sense: rules over hand-written content, fully offline
   time. No language model is used, neither in the game nor to write the lines, and nothing needs a network.
 
 Slice C12 builds it, on top of C2 (whose fixed exchanges stay as the "script" mode for taught conversations). C3's
-screen needs the tiles for it. **Built 2026-12-06 (D-493):** the `topic-talk` rule set, two topics (herkunft, essen)
+screen needs the tiles for it. **Built 2026-12-06 (D-494):** the `topic-talk` rule set, two topics (herkunft, essen)
 and Lena's test talk `feldweg-plaudern-lena`; until C3 the moves and tiles show as battle choices.
 
 ## Slices

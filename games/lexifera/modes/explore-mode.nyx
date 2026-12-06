@@ -18,6 +18,7 @@ Milestones :: import Milestones;
 Math :: import standard:::Math;
 PauseMode :: import PauseMode;
 Schools :: import Schools;
+ShadowMilestones :: import ShadowMilestones;
 Screen :: import Screen;
 TileKind :: import TileKind;
 
@@ -38,7 +39,8 @@ TileStep :: data {
 // - People walk their routes meanwhile (world/people.nyx). A trainer who hasn't been beaten and sees you along their
 //   line walks you into their battle.
 // - E talks to the person, reads the sign or tries the gate next to you (the one you face first). A gate whose
-//   requirement holds starts its challenge; one that doesn't says what is missing.
+//   requirement holds starts its challenge (a Shadow milestone's person sets it off first); one that doesn't says what
+//   is missing.
 // - Esc (Start on a pad) opens the pause list (modes/pause-mode.nyx), which opens the field guide and saves. Tab and C
 //   are quiet ways straight into the guide's team and monsters pages, and F into travel.
 // - Nothing lists the controls while you walk: the HUD shows what E does here, and a first-time tip explains each other
@@ -66,6 +68,24 @@ public:
         Show();
     }
 
+    // A Shadow milestone (game/shadow-milestones.nyx) starts with what its person does that brings the part out, and the
+    // confrontation follows as that dialog closes. Any other challenge starts at once.
+    SetOffOrStart~: (challengeId: string) -> void {
+        setOffBy~ string = "";
+        setOffLines~ Array<string> = [];
+        if challenge := game.library.FindChallenge(challengeId) {
+            setOffBy = challenge.shadowPart.setOffBy;
+            setOffLines = challenge.shadowPart.setOffLines;
+        }
+        if setOffLines.length() == 0 {
+            StartChallenge(challengeId);
+            return;
+        }
+        confrontation: DialogEffect = { kind: "startChallenge", challengeId: challengeId };
+        setOff: Dialog = { id: `milestone:${challengeId}`, speaker: setOffBy, lines: setOffLines };
+        lantern:::modes:::Push(new DialogMode(game, setOff, [], [confrontation]));
+    }
+
     OnCovered~: () -> void {
         game.ui.SetHint("", "");
     }
@@ -91,13 +111,16 @@ public:
     OnUpdate~: (frameSeconds: f32) -> void {
         if game.checkIntroductions && !game.walker.IsMoving() {
             game.checkIntroductions = false;
-            if ShowDueIntroduction() || ShowReachedMilestone() || ShowRivalScene() {
+            if ShowCertificateByPost() || ShowDueIntroduction() || ShowReachedMilestone() || ShowRivalScene() {
                 return;
             }
         }
         if lantern:::input:::IsPressed(InputSettings:::MENU) {
             lantern:::modes:::Push(new PauseMode(game, guide));
             return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::MUTE) {
+            game.ToggleSound();
         }
         if lantern:::input:::IsPressed(InputSettings:::COLLECTION) {
             guide.Open(GuideTab:::TEAM);
@@ -335,10 +358,22 @@ private:
         guard tile.kind == TileKind:::Gate && !game.IsGateOpen(tile.gateId) return false;
         guard gate := game.library.FindGate(tile.gateId) return false;
         if GateCheck:::Met(gate.requirement, game.progress, game.library) {
-            StartChallenge(gate.challengeId);
+            SetOffOrStart(gate.challengeId);
         } else {
             OpenDialog(gate.lockedDialogId, GateCheck:::Missing(gate.requirement, game.progress, game.library), []);
         }
+        return true;
+    }
+
+    // The post caught up with the player (game/shadow-milestones.nyx): a Shadow milestone's certificate arrives in a
+    // letter from their school, and is theirs once the letter is shown.
+    ShowCertificateByPost~: () -> bool {
+        guard letter := ShadowMilestones:::ArrivedLetter(game.progress, game.badgeChallenges) return false;
+        lines := ShadowMilestones:::Letter(letter, game.progress, game.library);
+        ShadowMilestones:::Receive(game.progress, letter);
+        game.Save();
+        card: Dialog = { id: `certificate:${letter.id}`, speaker: "Die Post", lines: lines };
+        lantern:::modes:::Push(new DialogMode(game, card, [], []));
         return true;
     }
 
@@ -391,7 +426,8 @@ private:
 
     // A trainer says their piece and battles, once; after that they say their `afterDialogId`. Anyone else says their
     // dialog. Someone standing where their schedule puts them (game/relationships.nyx) first asks the player into class,
-    // when it is class at the player's own school, or says they are busy, when their task won't let them stop.
+    // when it is class at the player's own school, or says they are busy, when their task won't let them stop. Anyone
+    // else is a Sonder person of their own (game/world-people.nyx), and speaking to them counts as a little small talk.
     TalkTo~: (character: MapCharacter) -> void {
         personId := game.relationships.PersonAtSpot(character.id);
         if personId != "" && game.relationships.InClassAt(personId, Schools:::Chosen(game.progress)) {
@@ -404,6 +440,9 @@ private:
             busy := `${character.displayName} hat gerade keine Zeit. (${character.displayName} is busy ${game.relationships.DoingNow(personId)} right now.)`;
             lantern:::modes:::Push(new DialogMode(game, { id: `busy:${personId}`, speaker: character.displayName, lines: [busy] }, [], []));
             return;
+        }
+        if personId == "" {
+            game.TalkWithCharacter(character.id);
         }
         if character.challengeId == "" {
             OpenDialog(character.dialogId, [], []);
@@ -458,6 +497,8 @@ private:
             if tile.kind == TileKind:::Gate && !game.IsGateOpen(tile.gateId) {
                 guard gate := game.library.FindGate(tile.gateId) continue;
                 ready := GateCheck:::Met(gate.requirement, game.progress, game.library);
+                milestone := game.MilestoneOf(gate.challengeId) != null;
+                guard !milestone return ready ? `Go in to ${gate.displayName}` : `Look at ${gate.displayName} (locked)`;
                 return ready ? `Challenge ${gate.displayName}` : `Look at ${gate.displayName} (locked)`;
             }
         }
