@@ -6960,7 +6960,7 @@ its dropped step's gap (three days for a word dropped to step 1).
 **Decision:** `Progress.memoryCards` holds one `MemoryCard` (progress/memory-card.nyx) per thing learnt, keyed
 `word:<id>`, `phrase:<id>` or `grammar:<id>`, with its step, real due day, taught day, last review day, whether it is
 lapsed, and its in-game step for DL1b. `MemoryLadder` holds the rules: gaps 1, 3, 7, 14, 30, 60, then every 120 days;
-known from step 5 (past the 30-day review); a pass moves up one step; a miss drops one, keeps the card due and marks it
+mastered from step 5 (past the 30-day review); a pass moves up one step; a miss drops one, keeps the card due and marks it
 lapsed; a right use the same day relearns it for tomorrow without a step; only the first review of a card on a real day
 counts. The word review calls the vault, the Review app and the team screen use read word cards, so they kept working.
 A collected phrase is taught at once. Words are still taught when landings master them, until DL1c. Save format 15
