@@ -6249,6 +6249,50 @@ Story C5 of the conversation design (D-490), slice C5b, region 1 only:
 (D-500) depend on. The true-3D terrain bakes from the map's heights, so the new rows are flat ground. Not reviewed by
 Dean.
 
+## D-509: Sonder moves to Nox as an engine system, with a background job (provisional)
+
+Sonder's simulation (`games/lexifera/sonder/`, Nyx) is ported to Nox as `lantern:::sonder` in `engine/src/sonder/`, file by
+file and name by name, since Nyx and Nox share their syntax. The game's Nyx reaches it through a host object type,
+`lantern:::sonder:::World` (`engine/src/host/SonderApi.nox`), behind a thin Nyx facade that keeps today's names. Areas owe
+rounds of their own lives for every part of the day the player is away (capped at a week); the player's area lives its
+round at once on the main thread, and away areas are worked a little each frame under a time budget, then on a Nox job
+whose changes merge at the frame boundary in a fixed order, so the same start always gives the same world. The plan and
+its slices are `games/lexifera/docs/sonder-in-nox-plan.md`.
+
+**Why:** the move to true 3D leaves less of each frame for the interpreter, and Dean wants towns to keep living while
+the player is away. Not reviewed by Dean.
+
+## D-515: Round pieces block only their middle when walking freely
+
+**Context:** with free walking (D-508) every wall tile stopped the player at its square edge, so a lamp post or a tree
+blocked as much as a wall did.
+
+**Decision:** in the follow view a lamp, sign, tree, pine, dead tree, barrel, statue, bush, rock, boulder or well blocks
+a circle round its tile's middle (0.1 to 0.4 of a tile, plus the player's 0.15). The player may walk through the corners
+of its tile without crossing into it, so the tile they stand on stays the last one they entered. Walls, fences, hedges,
+water, benches and stalls still fill their tile, and so does someone standing there. Test:
+`the-player-walks-round-a-lamp-post-in-region-one`.
+
+**Why:** the cheapest "bump into things" that feels right, with the tile rules unchanged. Real colliders baked from the
+pieces can replace the table later.
+
+## D-516: Region 1's hills are placed by hand, and the follow camera stays above them
+
+**Context:** region 1's heights came from the pack generator's gentle noise, a level or two across a whole map, so in
+the true 3D view the ground read as flat. Dean wants hills and valleys, authored and the same every play (D-505).
+
+**Decision:** each hill is written by hand in `collector/tools/region_one_hills.py` (project files): its top tile, how
+many levels it adds and how far it reaches. The tool adds them to a map's heights, keeps the exits, the water, the
+buildings and the bike ramps at their levels, smooths so no walkable step climbs more than a level, and lifts the trees
+along the map's sides into wooded banks (two levels a tile away from the walkable ground). It rewrites only the map's
+`heights` rows; the Calamus file stays the source. Feldweg is first: five hills up to seven levels and banks up to ten.
+In the follow view the camera's eye stays at least half a unit above the highest ground round it, and the ground is no
+longer cut away round the player, so a hill behind the player never opens a hole in the world. Walking round a round
+piece (D-515) also needs its tile to be within a step of the player's.
+
+**Why:** hand-placed hills are authored, need no new format, and keep every walking rule and test as it was. A level per
+tile keeps slopes under about 14 degrees; steeper hills would need the walking rule changed, which is left for Dean.
+
 ## D-513: The people on the Field Lane talk instead of battling (provisional)
 
 Story C6 of the conversation design (D-486), region 1 only. With grass encounters gone from region 1, a conversation

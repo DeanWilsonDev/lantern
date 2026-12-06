@@ -1,0 +1,385 @@
+// Sonder's world (engine/src/sonder/SonderWorld.nox) is a Nox port of the Nyx prototype in games/lexifera/sonder. This
+// test builds the same made-up town of sixty people on both sides (world-script.nyx is the Nyx half), with weeks of
+// work and evenings out, attraction, couples, German classes and people's own lives switched on, and moves both clocks
+// on together for 24 steps, with the player moving on, quarrels, a new job and a long absence along the way. After
+// every step the time, who is where the player is, who started talking and what happened in people's lives must read
+// the same, and at the end so must every relationship, partner, secret, language level and number.
+NyxC :: import NyxC;
+lantern :: import lantern;
+
+TEST_DIRECTORY: string : "tests/lexifera/sonder-in-nox-the-world-lives-as-the-nyx-prototype-does";
+SCRIPT_FILE: string : "tests/lexifera/sonder-in-nox-the-world-lives-as-the-nyx-prototype-does/world-script.nyx";
+PEOPLE: i32 : 60;
+AREAS: i32 : 6;
+STEPS: i32 : 40;
+TOLERANCE: f32 : 0.0001f;
+
+Named :: (world: lantern:::sonder:::SonderWorld~*, prefix: string, index: i32) -> u32 {
+    text := `${prefix}${index}`;
+    defer delete text;
+    return world->Name(text);
+}
+
+Id :: (world: lantern:::sonder:::SonderWorld~*, index: i32) -> u32 {
+    return Named(world, "person-", index % PEOPLE);
+}
+
+Area :: (world: lantern:::sonder:::SonderWorld~*, index: i32) -> u32 {
+    return Named(world, "area-", index % AREAS);
+}
+
+Bits :: (first: i32, last: i32) -> u32 {
+    bits~ u32 = 0;
+    for index~ i32 = first; index <= last; index++ {
+        bits = bits | lantern:::sonder:::SonderSchedules:::Bit(index);
+    }
+    return bits;
+}
+
+Week :: (
+    world: lantern:::sonder:::SonderWorld~*,
+    index: i32
+) -> Array<lantern:::sonder:::ScheduledTask>! {
+    week~ Array<lantern:::sonder:::ScheduledTask>! = [];
+    week.push(lantern:::sonder:::ScheduledTask {
+        weekdays: Bits(0, 4),
+        dayParts: Bits(0, 1),
+        areaId: Named(world, "work-", index % 9),
+        activityTag: world->Name("work"),
+        teaches: index % 3 == 0 ? world->Name("de") : u32(0),
+        urgency: 0.8f
+    });
+    week.push(lantern:::sonder:::ScheduledTask {
+        weekdays: Bits(4, 5),
+        dayParts: Bits(2, 2),
+        areaId: Named(world, "square-", index % 4),
+        activityTag: world->Name("out"),
+        importance: 0.4f
+    });
+    return week!;
+}
+
+Languages :: (
+    world: lantern:::sonder:::SonderWorld~*,
+    index: i32
+) -> Array<lantern:::sonder:::LanguageLevel>! {
+    languages~ Array<lantern:::sonder:::LanguageLevel>! = [];
+    if index % 4 == 0 {
+        languages.push(lantern:::sonder:::LanguageLevel { language: world->Name("de"), level: 12 });
+        languages.push(lantern:::sonder:::LanguageLevel {
+            language: world->Name("en"),
+            level: index % 13
+        });
+    } else {
+        languages.push(lantern:::sonder:::LanguageLevel { language: world->Name("en"), level: 12 });
+    }
+    return languages!;
+}
+
+Tag :: (world: lantern:::sonder:::SonderWorld~*, index: i32) -> u32 {
+    return when index % 4 {
+        0 -> world->Name("memorable-voice"),
+        1 -> world->Name("well-groomed"),
+        2 -> world->Name("high-energy"),
+        default -> world->Name("still-presence")
+    };
+}
+
+Fire :: (
+    world: lantern:::sonder:::SonderWorld~*,
+    instigator: u32,
+    target: u32,
+    kind: lantern:::sonder:::InteractionKind,
+    intensity: f32
+) -> void {
+    world->Fire(lantern:::sonder:::InteractionEvent {
+        instigator: instigator,
+        target: target,
+        kind: kind,
+        intensity: intensity
+    });
+}
+
+Couple :: (world: lantern:::sonder:::SonderWorld~*, fromId: u32, toId: u32) -> void {
+    guard found := world->EdgeBetween(fromId, toId) return;
+    edge~ lantern:::sonder:::RelationshipEdge = found;
+    edge.kind = lantern:::sonder:::RelationshipKind:::Romantic;
+    edge.affinity = 0.5f;
+    world->RestoreEdge(edge);
+}
+
+Setup :: (world: lantern:::sonder:::SonderWorld~*) -> void {
+    english := world->Name("en");
+    world->playerLanguages.push(lantern:::sonder:::LanguageLevel { language: english, level: 12 });
+    world->flags.enableRomanticRelationships = true;
+    world->flags.enableSocialAttractionSystem = true;
+    world->flags.enableLivesOfTheirOwn = true;
+    for index~ i32 = 0; index < PEOPLE; index++ {
+        person := new lantern:::sonder:::SonderPerson();
+        person->id = Id(world, index);
+        delete person->displayName;
+        person->displayName = world->TextOf(person->id).copy();
+        person->homeAreaId = Area(world, index);
+        person->personality = lantern:::sonder:::PersonalityProfile {
+            socialDrive: f32(index % 7) / 6.0f,
+            stabilityNeed: f32(index % 5) / 4.0f,
+            attachmentStyle: f32(index % 3) / 2.0f,
+            partnerExclusivity: f32(index % 4) / 6.0f,
+            riskTolerance: f32(index % 6) / 5.0f,
+            selfishness: f32(index % 8) / 7.0f
+        };
+        delete person->languages;
+        person->languages = Languages(world, index);
+        if index % 5 != 4 {
+            delete person->schedule;
+            person->schedule = Week(world, index);
+        }
+        person->sex = (index / 2) % 2 == 0 ? world->Name("woman") : world->Name("man");
+        person->attraction->traits.push(Tag(world, index));
+        person->attraction->traits.push(Tag(world, index * 3 + 1));
+        person->attraction->preferences.push(lantern:::sonder:::TraitPreference {
+            tag: Tag(world, index * 7),
+            weight: 0.9f
+        });
+        person->attraction->preferences.push(lantern:::sonder:::TraitPreference {
+            tag: Tag(world, index + 2),
+            weight: 0.6f
+        });
+        person->attraction->generalReceptivity = 0.5f + f32(index % 5) / 10.0f;
+        person->attraction->romanticInterest.push((index / 2) % 2 ==
+            0 ? world->Name("man") : world->Name("woman"));
+        if index % 3 == 0 {
+            person->languageGrowth.push(lantern:::sonder:::LanguageGrowth {
+                language: world->Name("de"),
+                sessionsPerStep: 3,
+                cap: 10
+            });
+        }
+        world->AddPerson(person!);
+    }
+    for index~ i32 = 0; index < PEOPLE; index++ {
+        for other~ i32 = index + AREAS; other < PEOPLE; other += AREAS * 2 {
+            Fire(
+                world,
+                Id(world, index),
+                Id(world, other),
+                lantern:::sonder:::InteractionKind:::SharedExperience,
+                0.8f
+            );
+        }
+        Fire(
+            world,
+            Id(world, index),
+            Id(world, index + 7),
+            lantern:::sonder:::InteractionKind:::Gift,
+            0.6f
+        );
+        if index % 2 == 0 {
+            Fire(
+                world,
+                world->playerId,
+                Id(world, index),
+                lantern:::sonder:::InteractionKind:::Conversation,
+                0.5f
+            );
+        }
+    }
+    for index~ i32 = 0; index + AREAS < PEOPLE; index += AREAS * 2 {
+        Couple(world, Id(world, index), Id(world, index + AREAS));
+        Couple(world, Id(world, index + AREAS), Id(world, index));
+    }
+    world->AdvanceTo(2);
+    world->EnterArea(Area(world, 0));
+}
+
+JoinedIds :: (world: lantern:::sonder:::SonderWorld*, ids: Array<u32>) -> string! {
+    joined~ string! = "";
+    for id in ids {
+        if joined.length() > 0 {
+            joined += ",";
+        }
+        joined += world->TextOf(id);
+    }
+    return joined!;
+}
+
+Step :: (world: lantern:::sonder:::SonderWorld~*, step: i32) -> string! {
+    if step == 16 {
+        world->AdvanceDayParts(9);
+    } else {
+        world->AdvanceDayPart();
+    }
+    if step % 8 == 7 {
+        world->EnterArea(Area(world, step / 8 + 1));
+    }
+    if step % 5 == 2 && world->activeIds.length() > 1 {
+        first := world->activeIds[0];
+        last := world->activeIds[world->activeIds.length() - 1];
+        Fire(world, first, last, lantern:::sonder:::InteractionKind:::Conflict, 0.9f);
+    }
+    if step == 10 && world->activeIds.length() > 0 {
+        id := world->activeIds[0];
+        market := lantern:::sonder:::ScheduledTask {
+            weekdays: Bits(6, 6),
+            dayParts: Bits(0, 0),
+            areaId: world->Name("market"),
+            activityTag: world->Name("work")
+        };
+        world->MutablePersonOf(id)->schedule.insert(0, market);
+        world->ScheduleChanged(id);
+    }
+    now := world->Now();
+    defer delete now;
+    active := JoinedIds(world, world->activeIds);
+    defer delete active;
+    contacts~ string! = "";
+    defer delete contacts;
+    for contact in world->firstContacts {
+        if contacts.length() > 0 {
+            contacts += ",";
+        }
+        contacts += world->TextOf(contact.initiatorId);
+        contacts += ">";
+        contacts += world->TextOf(contact.targetId);
+    }
+    lives := world->DescribeLifeEvents();
+    defer delete lives;
+    return `${now}|${active}|${contacts}|${lives}`;
+}
+
+KindName :: (kind: lantern:::sonder:::RelationshipKind) -> string {
+    return when kind {
+        lantern:::sonder:::RelationshipKind:::Acquaintance -> "acquaintance",
+        lantern:::sonder:::RelationshipKind:::Friend -> "friend",
+        lantern:::sonder:::RelationshipKind:::Rival -> "rival",
+        default -> "romantic"
+    };
+}
+
+Texts :: (world: lantern:::sonder:::SonderWorld~*) -> Array<string!>! {
+    texts~ Array<string!>! = [];
+    edges := world->AllEdges();
+    defer delete edges;
+    for edge in edges {
+        texts.push(`${world->TextOf(edge.fromId)}>${world->TextOf(edge.toId)}:${KindName(edge.kind)}:${edge.firstRealConversationDayPart}:${edge.significantEventCount}`);
+    }
+    ids := world->PeopleIdsByText();
+    defer delete ids;
+    german := world->Name("de");
+    for id in ids {
+        level~ i32 = 0;
+        languages := world->LanguagesNow(id);
+        for spoken in languages {
+            if spoken.language == german {
+                level = spoken.level;
+            }
+        }
+        delete languages;
+        secrets := JoinedIds(world, world->PersonOf(id)->secrets);
+        texts.push(`${world->TextOf(id)}:${world->TextOf(world->PartnerOf(id))}:${secrets}:${level}:${world->TextOf(world->AreaNow(id))}`);
+        delete secrets;
+    }
+    return texts!;
+}
+
+Numbers :: (world: lantern:::sonder:::SonderWorld~*) -> Array<f32>! {
+    numbers~ Array<f32>! = [];
+    edges := world->AllEdges();
+    defer delete edges;
+    for edge in edges {
+        numbers.push(edge.affinity);
+        numbers.push(edge.trust);
+        numbers.push(edge.familiarity);
+        numbers.push(edge.exclusivity);
+    }
+    ids := world->PeopleIdsByText();
+    defer delete ids;
+    for id in ids {
+        numbers.push(world->PersonOf(id)->guilt);
+    }
+    return numbers!;
+}
+
+CallScript :: (program: lantern:::nyx:::Program*, method: string) -> lantern:::nyx:::Value*! {
+    noArguments: Array<lantern:::nyx:::Value*>! = [];
+    defer delete noArguments;
+    return lantern:::testing:::ValueOrFail(program->CallApplicationMethod(method, noArguments));
+}
+
+ExpectSameText :: (what: string, nyxText: string, noxText: string) -> i32 {
+    guard nyxText != noxText return 0;
+    print(`${what} differs`);
+    print(`  nyx: ${nyxText}`);
+    print(`  nox: ${noxText}`);
+    return 1;
+}
+
+main :: () -> i32 {
+    runtime := lantern:::testing:::NewSonderRuntime(TEST_DIRECTORY);
+    mounted := runtime->MountFile(SCRIPT_FILE, "WorldScript");
+    program := lantern:::testing:::ProgramOrFail(mounted!, runtime);
+    world := new lantern:::sonder:::SonderWorld();
+
+    setupResult := CallScript(program, "Setup");
+    delete setupResult;
+    Setup(world);
+
+    failures~ i32 = 0;
+    for step~ i32 = 0; step < STEPS && failures == 0; step++ {
+        nyxStep := CallScript(program, "Step");
+        nyxText := lantern:::testing:::TextOrFail(nyxStep->Text());
+        noxText := Step(world, step);
+        what := `step ${step}`;
+        failures += ExpectSameText(what, nyxText, noxText);
+        delete what;
+        delete noxText;
+        delete nyxText;
+        delete nyxStep;
+    }
+
+    nyxTexts := CallScript(program, "Texts");
+    noxTexts~ Array<string!>! = Texts(world);
+    textCount := lantern:::testing:::UsizeOrFail(nyxTexts->ArrayLength());
+    if textCount != noxTexts.length() {
+        print(`nyx has ${textCount} lines of relationships and people, nox ${noxTexts.length()}`);
+        failures += 1;
+    }
+    for index~ usize = 0; index < textCount && index < noxTexts.length() && failures < 5; index++ {
+        element := lantern:::testing:::ValueOrFail(nyxTexts->ArrayGet(index));
+        nyxText := lantern:::testing:::TextOrFail(element->Text());
+        what := `line ${index}`;
+        failures += ExpectSameText(what, nyxText, noxTexts[index]);
+        delete what;
+        delete nyxText;
+        delete element;
+    }
+
+    nyxNumbers := CallScript(program, "Numbers");
+    noxNumbers := Numbers(world);
+    numberCount := lantern:::testing:::UsizeOrFail(nyxNumbers->ArrayLength());
+    if numberCount != noxNumbers.length() {
+        print(`nyx has ${numberCount} numbers, nox ${noxNumbers.length()}`);
+        failures += 1;
+    }
+    for index~ usize = 0; index < numberCount && index < noxNumbers.length() &&
+        failures < 5; index++ {
+        element := lantern:::testing:::ValueOrFail(nyxNumbers->ArrayGet(index));
+        expected := lantern:::testing:::F32OrFail(element->F32());
+        if Math:::abs(expected - noxNumbers[index]) > TOLERANCE {
+            print(`number ${index}: nyx ${expected}, nox ${noxNumbers[index]}`);
+            failures += 1;
+        }
+        delete element;
+    }
+
+    delete noxNumbers;
+    delete nyxNumbers;
+    noxTexts.freeAll();
+    delete nyxTexts;
+    delete world;
+    delete program;
+    delete runtime;
+    assert(failures == 0, "the nox world lives as the nyx prototype does");
+    print("sonder in nox: the world lives as the nyx prototype does");
+    return 0;
+}

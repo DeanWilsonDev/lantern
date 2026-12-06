@@ -1,0 +1,1436 @@
+lantern:::sonder :: namespace {
+    /**
+     * Two strangers who started talking at the last move of the clock: `initiatorId` spoke first.
+     */
+    SonderContact :: struct {
+        initiatorId~ u32 = 0;
+        targetId~ u32 = 0;
+    }
+
+    /**
+     * What someone is there for at a part of the week, as one number: their area and activity, or 0 at home.
+     */
+    TASK_AT_HOME: u64 : 0;
+    /**
+     * Not looked up yet.
+     */
+    TASK_NOT_LOOKED_UP: u64 : 18446744073709551615;
+
+    /**
+     * Everyone Sonder simulates, how they feel about each other, and the clock. This is the one object a game talks to:
+     * it adds people, tells the world where the player is, fires an event whenever something happens between two
+     * people, and moves the clock on a part of the day at a time. People follow their weekly schedules, so who is where
+     * changes with the clock.
+     *
+     * Sonder is deliberately coarse. It only works when the game calls it. Only the people in the player's area are
+     * active; everyone else is dormant and caught up in a single step when needed. Where everyone is at each part of the
+     * week is worked out once per person and read from there.
+     *
+     * Every person is owned by the world (`people`), found by id through `personIndexById`. Every relationship is an
+     * edge in `edges`, found through the person's `outgoing`. Names are interned in `names`.
+     *
+     * The settings a game picks are the public fields at the top; see the Nyx prototype's notes in
+     * `games/lexifera/sonder/README.md` for what each one does.
+     */
+    SonderWorld :: class {
+    public:
+        names~ SonderNames*!;
+        flags~ SonderFlags = SonderFlags { };
+        calendar~ SonderCalendar = SonderCalendar { };
+        dayPartNames~ Array<string!>! = [];
+        weekdayNames~ Array<string!>! = [];
+        conversationTiers~ Array<ConversationTier>! = [];
+        familiarityCeilingWithoutTier~ f32 = 0.1f;
+        relaxRatePerDayPart~ f32 = 0.01f;
+        realConversationTier~ i32 = 1;
+        playerId~ u32 = 0;
+        playerLanguages~ Array<LanguageLevel>! = [];
+        playerProfile~ PersonalityProfile = PersonalityProfile { };
+        playerTraits~ Array<u32>! = [];
+        playerSex~ u32 = 0;
+        romanceAttraction~ f32 = 0.2f;
+        firstContactIntensity~ f32 = 0.1f;
+        strangersPerPart~ i32 = 2;
+        preferenceShiftRate~ f32 = 0.02f;
+        firstContacts~ Array<SonderContact>! = [];
+        lifeEvents~ Array<SonderLifeEvent>! = [];
+        people~ Array<SonderPerson*!>! = [];
+        personIndexById~ HashMap<u32, u32>*!;
+        edges~ Array<RelationshipEdge>! = [];
+        whereabouts~ SonderIdLists*!;
+        residents~ SonderIdLists*!;
+        whereaboutsSlots~ i32 = 0;
+        activeIds~ Array<u32>! = [];
+        playerAreaId~ u32 = 0;
+        lastSeen~ HashMap<u32, i64>*!;
+        knowPlayer~ Array<u32>! = [];
+        dayPart~ i64 = 0;
+
+        SonderWorld~: () {
+            names = new SonderNames();
+            playerId = names->Intern("player");
+            personIndexById = new HashMap<u32, u32>();
+            whereabouts = new SonderIdLists();
+            residents = new SonderIdLists();
+            lastSeen = new HashMap<u32, i64>();
+            dayPartNames.push("morning".copy());
+            dayPartNames.push("afternoon".copy());
+            dayPartNames.push("evening".copy());
+            dayPartNames.push("night".copy());
+            weekdayNames.push("Monday".copy());
+            weekdayNames.push("Tuesday".copy());
+            weekdayNames.push("Wednesday".copy());
+            weekdayNames.push("Thursday".copy());
+            weekdayNames.push("Friday".copy());
+            weekdayNames.push("Saturday".copy());
+            weekdayNames.push("Sunday".copy());
+        }
+
+        !SonderWorld~: () {
+            delete names;
+            dayPartNames.freeAll();
+            weekdayNames.freeAll();
+            delete conversationTiers;
+            delete playerLanguages;
+            delete playerTraits;
+            delete firstContacts;
+            delete lifeEvents;
+            people.freeAll();
+            delete personIndexById;
+            delete edges;
+            delete whereabouts;
+            delete residents;
+            delete activeIds;
+            delete lastSeen;
+            delete knowPlayer;
+        }
+
+        /**
+         * The number for a name, given one the first time it is seen.
+         */
+        Name~: (text: string) -> u32 {
+            return names->Intern(text);
+        }
+
+        /**
+         * The text a name's number stands for.
+         */
+        TextOf :: (id: u32) -> string {
+            return names->TextOf(id);
+        }
+
+        /**
+         * Sets the names of the parts of the day and the weekdays; the calendar's counts follow them.
+         */
+        SetCalendar~: (partNames: Array<string>, dayNames: Array<string>) -> void {
+            dayPartNames.freeAll();
+            dayPartNames = [];
+            weekdayNames.freeAll();
+            weekdayNames = [];
+            for partName in partNames {
+                dayPartNames.push(partName.copy());
+            }
+            for dayName in dayNames {
+                weekdayNames.push(dayName.copy());
+            }
+            calendar.partsPerDay = i32(dayPartNames.length());
+            calendar.daysPerWeek = i32(weekdayNames.length());
+        }
+
+        /**
+         * Whether the world's switches can run as set. While they can't, events are refused.
+         */
+        CanRun :: () -> bool {
+            return SonderFlagRules:::CanRun(flags);
+        }
+
+        HasPerson :: (id: u32) -> bool {
+            return personIndexById->containsKey(id);
+        }
+
+        /**
+         * The index of a person in `people`.
+         */
+        IndexOf :: (id: u32) -> u32? {
+            return personIndexById->get(id);
+        }
+
+        /**
+         * A person by id. Only for ids known to be there (`HasPerson`).
+         */
+        PersonOf :: (id: u32) -> SonderPerson* {
+            return people[usize(personIndexById->getOr(id, 0))];
+        }
+
+        MutablePersonOf~: (id: u32) -> SonderPerson~* {
+            return people[usize(personIndexById->getOr(id, 0))];
+        }
+
+        /**
+         * The index in `edges` of how `fromId` feels about `toId`, when they know each other.
+         */
+        EdgeIndex :: (fromId: u32, toId: u32) -> u32? {
+            guard index := personIndexById->get(fromId) return null;
+            return people[usize(index)]->outgoing->get(toId);
+        }
+
+        /**
+         * Adds a person, up to date with the clock, active when they are where the player is. The world owns them from
+         * now on.
+         */
+        AddPerson~: (person: SonderPerson*!) -> void {
+            person->lastSimulatedDayPart = dayPart;
+            person->tier = SimulationTier:::Dormant;
+            id := person->id;
+            if existing := personIndexById->get(id) {
+                Unplace(id);
+                old := people.remove(usize(existing));
+                delete old;
+                people.insert(usize(existing), person!);
+            } else {
+                personIndexById->insert(id, u32(people.length()));
+                people.push(person!);
+            }
+            if whereaboutsSlots == SonderTime:::SlotsPerWeek(calendar) {
+                Place(id);
+            }
+            if playerAreaId != 0 && AreaNow(id) == playerAreaId {
+                MutablePersonOf(id)->tier = SimulationTier:::Active;
+                activeIds.push(id);
+                SortByText(activeIds);
+            }
+        }
+
+        /**
+         * Call after changing someone's schedule or home, so where they are is worked out again.
+         */
+        ScheduleChanged~: (id: u32) -> void {
+            guard HasPerson(id) return;
+            Unplace(id);
+            Place(id);
+            RefreshActive();
+        }
+
+        /**
+         * The player has moved to another area: whoever is there now wakes up and catches up, and whoever was active
+         * falls dormant where they are. When the player was last here a day or more ago, the area lives one round of
+         * people's own lives at once.
+         */
+        EnterArea~: (areaId: u32) -> void {
+            if playerAreaId != 0 {
+                lastSeen->insert(playerAreaId, dayPart);
+            }
+            playerAreaId = areaId;
+            RefreshActive();
+            lifeEvents.clear();
+            guard left := lastSeen->get(areaId) return;
+            guard dayPart - left >= i64(SonderTime:::PartsPerDay(calendar)) return;
+            LiveTheirLives();
+        }
+
+        AdvanceDayPart~: () -> void {
+            AdvanceDayParts(1);
+        }
+
+        /**
+         * Moves the clock on several parts of the day at once. People move to where their schedules say, and only those
+         * then in the player's area are moved on.
+         */
+        AdvanceDayParts~: (count: i32) -> void {
+            guard count > 0 return;
+            dayPart += i64(count);
+            RefreshActive();
+            MeetStrangers();
+            LiveTheirLives();
+        }
+
+        /**
+         * Moves the clock on to the next time it is `partOfDay` (sleeping until morning). Always at least one part.
+         */
+        AdvanceTo~: (partOfDay: i32) -> void {
+            AdvanceDayParts(SonderTime:::PartsUntil(dayPart, partOfDay, calendar));
+        }
+
+        PartOfDay :: () -> i32 {
+            return SonderTime:::PartOfDay(dayPart, calendar);
+        }
+
+        Weekday :: () -> i32 {
+            return SonderTime:::Weekday(dayPart, calendar);
+        }
+
+        /**
+         * "Wednesday afternoon", for messages and debugging.
+         */
+        Now :: () -> string! {
+            guard dayPartNames.length() > 0 && weekdayNames.length() > 0 return `part ${dayPart}`;
+            return `${weekdayNames[usize(Weekday())]} ${dayPartNames[usize(PartOfDay())]}`;
+        }
+
+        /**
+         * What someone is doing now: the task on their schedule that covers this part of the week, or null when they're
+         * at home (or the scheduler is off).
+         */
+        TaskNow :: (id: u32) -> ScheduledTask? {
+            guard flags.enableSchedulerSystem && HasPerson(id) return null;
+            person := PersonOf(id);
+            index := SonderSchedules:::TaskIndexAt(person->schedule, Weekday(), PartOfDay());
+            guard index >= 0 return null;
+            return person->schedule[usize(index)];
+        }
+
+        /**
+         * Where someone is now: their task's area, or their home.
+         */
+        AreaNow :: (id: u32) -> u32 {
+            guard HasPerson(id) return 0;
+            return AreaAt(PersonOf(id), Weekday(), PartOfDay());
+        }
+
+        /**
+         * Everyone in an area now, by id.
+         */
+        PeopleIn~: (areaId: u32) -> Array<u32>! {
+            present~ Array<u32>! = [];
+            guard areaId != 0 return present!;
+            WorkOutWhereabouts();
+            whereabouts->AppendTo(
+                WhereaboutsKey(SonderTime:::SlotOfWeek(dayPart, calendar), areaId),
+                present
+            );
+            residents->AppendTo(u64(areaId), present);
+            return present!;
+        }
+
+        /**
+         * Whether someone doing their task now would stop for an interruption. `priority` is how pressing it is, from 0
+         * to 1, and `social` whether it is someone wanting their company.
+         */
+        WillStopFor~: (id: u32, interrupterId: u32, priority: f32, social: bool) -> bool {
+            guard HasPerson(id) return false;
+            found := TaskNow(id);
+            guard task := found return true;
+            profile := ProfileOf(PersonOf(id));
+            resistance := Math:::min(
+                SonderSchedules:::Priority(task) * (0.5f + profile.stabilityNeed),
+                1.0f
+            );
+            pull~ f32 = priority;
+            if social {
+                pull = pull * (0.5f + profile.relationshipPriority);
+                feeling := EdgeBetween(id, interrupterId);
+                if edge := feeling {
+                    if edge.affinity > 0.0f {
+                        pull = pull * (1.0f + edge.affinity);
+                    }
+                }
+            }
+            return pull >= resistance;
+        }
+
+        /**
+         * Brings one person up to the clock: every part of the day they missed, in one step. Their feelings fade, their
+         * languages grow by the classes they went to, and their guilt fades.
+         */
+        CatchUpId~: (id: u32) -> void {
+            guard HasPerson(id) return;
+            missed := dayPart - PersonOf(id)->lastSimulatedDayPart;
+            guard missed > 0 return;
+            rate := SonderEdges:::RelaxRate(relaxRatePerDayPart, ProfileOf(PersonOf(id)));
+            edgeIndexes := PersonOf(id)->outgoing->values();
+            for edgeIndex in edgeIndexes {
+                SonderEdges:::Relax(edges[usize(edgeIndex)], missed, rate);
+            }
+            if PersonOf(id)->languageGrowth.length() > 0 {
+                WorkOutWhereabouts();
+                growths: Array<LanguageGrowth>! = [...PersonOf(id)->languageGrowth];
+                defer delete growths;
+                for growth in growths {
+                    Grow(
+                        id,
+                        growth,
+                        SessionsBetween(
+                            id,
+                            growth.language,
+                            PersonOf(id)->lastSimulatedDayPart,
+                            dayPart
+                        )
+                    );
+                }
+            }
+            person := MutablePersonOf(id);
+            person->guilt = SonderLives:::Faded(person->guilt, missed);
+            person->lastSimulatedDayPart = dayPart;
+        }
+
+        /**
+         * Something happened between two people. The target's feelings about the instigator move, and for things both
+         * sides take part in the instigator's feelings about the target move too. Anyone the event reaches is caught up
+         * first. Returns whether anyone's feelings moved.
+         */
+        Fire~: (event: InteractionEvent) -> bool {
+            guard flags.enableRelationshipSystem && CanRun() return false;
+            stamped~ InteractionEvent = event;
+            if stamped.dayPart < 0 {
+                stamped.dayPart = dayPart;
+            }
+            CatchUpId(stamped.target);
+            CatchUpId(stamped.instigator);
+            moved~ bool = false;
+            if HasPerson(stamped.target) {
+                Feel(stamped.target, stamped.instigator, stamped);
+                moved = true;
+            }
+            if TakesBothSides(stamped.kind) && HasPerson(stamped.instigator) {
+                Feel(stamped.instigator, stamped.target, stamped);
+                moved = true;
+            }
+            return moved;
+        }
+
+        /**
+         * How `fromId` feels about `toId` today, or null when they have never met.
+         */
+        EdgeBetween~: (fromId: u32, toId: u32) -> RelationshipEdge? {
+            guard HasPerson(fromId) return null;
+            CatchUpId(fromId);
+            guard index := EdgeIndex(fromId, toId) return null;
+            return edges[usize(index)];
+        }
+
+        /**
+         * Every relationship in the world, person by person in the order of their ids' text, and each person's by the
+         * other's, for a game to save.
+         */
+        AllEdges~: () -> Array<RelationshipEdge>! {
+            all~ Array<RelationshipEdge>! = [];
+            ids := PeopleIdsByText();
+            defer delete ids;
+            for id in ids {
+                targets~ Array<u32>! = [...PersonOf(id)->outgoing->keys()];
+                defer delete targets;
+                SortByText(targets);
+                for target in targets {
+                    if index := EdgeIndex(id, target) {
+                        all.push(edges[usize(index)]);
+                    }
+                }
+            }
+            return all!;
+        }
+
+        /**
+         * Puts back a relationship a game saved, replacing whatever was there. False when the world has nobody called
+         * `edge.fromId`.
+         */
+        RestoreEdge~: (edge: RelationshipEdge) -> bool {
+            guard HasPerson(edge.fromId) return false;
+            if index := EdgeIndex(edge.fromId, edge.toId) {
+                edges[usize(index)] = edge;
+            } else {
+                MutablePersonOf(edge.fromId)->outgoing->insert(edge.toId, u32(edges.length()));
+                edges.push(edge);
+            }
+            EdgeMade(edge.fromId, edge.toId);
+            KindChanged(edge.fromId, edge.toId, edge.kind);
+            return true;
+        }
+
+        /**
+         * Someone's languages as they are today, caught up first.
+         */
+        LanguagesNow~: (id: u32) -> Array<LanguageLevel>! {
+            guard HasPerson(id) return [];
+            CatchUpId(id);
+            return [...PersonOf(id)->languages];
+        }
+
+        /**
+         * How well two people (either may be the player) can talk to each other.
+         */
+        SharedLevelBetween :: (firstId: u32, secondId: u32) -> i32 {
+            guard firstId != playerId return SharedLevelWithPlayer(secondId);
+            guard secondId != playerId return SharedLevelWithPlayer(firstId);
+            guard HasPerson(firstId) && HasPerson(secondId) return 0;
+            first := PersonOf(firstId);
+            second := PersonOf(secondId);
+            return SonderLanguages:::SharedLevel(
+                first->languages,
+                first->speaksOnly,
+                second->languages,
+                second->speaksOnly
+            );
+        }
+
+        SharedLevelWithPlayer :: (id: u32) -> i32 {
+            guard HasPerson(id) return 0;
+            person := PersonOf(id);
+            return SonderLanguages:::SharedLevel(
+                playerLanguages,
+                0,
+                person->languages,
+                person->speaksOnly
+            );
+        }
+
+        /**
+         * How well two people can get to know each other at this shared level: the ceiling of the best tier it opens.
+         */
+        FamiliarityCeiling :: (sharedLevel: i32) -> f32 {
+            guard conversationTiers.length() > 0 return 1.0f;
+            ceiling~ f32 = familiarityCeilingWithoutTier;
+            for tier in conversationTiers {
+                if sharedLevel >= tier.minimumSharedLevel && tier.familiarityCeiling > ceiling {
+                    ceiling = tier.familiarityCeiling;
+                }
+            }
+            return ceiling;
+        }
+
+        /**
+         * Whether a tier open at this shared level makes this kind of relationship possible.
+         */
+        LanguageOpens :: (sharedLevel: i32, kind: RelationshipKind) -> bool {
+            guard conversationTiers.length() > 0 return true;
+            for tier in conversationTiers {
+                if sharedLevel >= tier.minimumSharedLevel && SonderTiers:::Opens(tier, kind) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * The kinds `fromId`'s relationship with `toId` could change to now: the edge's numbers allow it and, except for
+         * falling out, the language they share opens it.
+         */
+        EligibleKinds~: (fromId: u32, toId: u32) -> Array<RelationshipKind>! {
+            eligible~ Array<RelationshipKind>! = [];
+            CatchUpId(toId);
+            found := EdgeBetween(fromId, toId);
+            guard edge := found return eligible!;
+            shared := SharedLevelBetween(fromId, toId);
+            allowed := SonderEdges:::KindsTheNumbersAllow(edge, flags.enableRomanticRelationships);
+            defer delete allowed;
+            for kind in allowed {
+                if kind == RelationshipKind:::Romantic && !CouldFallFor(fromId, toId) {
+                    continue;
+                }
+                if kind == RelationshipKind:::Rival || LanguageOpens(shared, kind) {
+                    eligible.push(kind);
+                }
+            }
+            return eligible!;
+        }
+
+        IsEligible~: (fromId: u32, toId: u32, kind: RelationshipKind) -> bool {
+            eligible := EligibleKinds(fromId, toId);
+            defer delete eligible;
+            for listed in eligible {
+                if listed == kind {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * How drawn `fromId` is to `toId` (who may be the player), from -1 (put off) to 1. 0 while social attraction is
+         * off.
+         */
+        AttractionTo :: (fromId: u32, toId: u32) -> f32 {
+            guard flags.enableSocialAttractionSystem && HasPerson(fromId) return 0.0f;
+            observer: AttractionProfile* = PersonOf(fromId)->attraction;
+            guard toId != playerId return SonderAttraction:::Attraction(
+                observer,
+                playerTraits,
+                playerProfile
+            );
+            guard HasPerson(toId) return 0.0f;
+            other := PersonOf(toId);
+            return SonderAttraction:::Attraction(
+                observer,
+                other->attraction->traits,
+                ProfileOf(other)
+            );
+        }
+
+        /**
+         * Whether `fromId` could fall for `toId`: they are looking for romance with someone of the other's sex, and drawn
+         * to them at least `romanceAttraction`. With social attraction off, anyone could.
+         */
+        CouldFallFor :: (fromId: u32, toId: u32) -> bool {
+            guard flags.enableSocialAttractionSystem return true;
+            guard HasPerson(fromId) return false;
+            sex~ u32 = 0;
+            if toId == playerId {
+                sex = playerSex;
+            } else if HasPerson(toId) {
+                sex = PersonOf(toId)->sex;
+            }
+            guard SonderAttraction:::InterestedIn(PersonOf(fromId)->attraction, sex) return false;
+            return AttractionTo(fromId, toId) >= romanceAttraction;
+        }
+
+        /**
+         * How likely `fromId` is to start talking to `toId` when the two are in the same place and don't know each
+         * other, from 0 to 1.
+         */
+        ContactLikelihood :: (fromId: u32, toId: u32) -> f32 {
+            guard flags.enableSocialAttractionSystem && HasPerson(fromId) &&
+                HasPerson(toId) return 0.0f;
+            initiator := PersonOf(fromId);
+            return Contact(initiator, ProfileOf(initiator), PersonOf(toId), SameTask(fromId, toId));
+        }
+
+        Contact :: (
+            initiator: SonderPerson*,
+            initiatorProfile: PersonalityProfile,
+            subject: SonderPerson*,
+            sameTask: bool
+        ) -> f32 {
+            subjectProfile := ProfileOf(subject);
+            physical := SonderAttraction:::Attraction(
+                initiator->attraction,
+                subject->attraction->traits,
+                subjectProfile
+            );
+            context := SonderAttraction:::SharedContext(sameTask);
+            need := SonderAttraction:::NeedState(
+                i32(initiator->outgoing->length()),
+                initiatorProfile
+            );
+            compatibility := SonderAttraction:::Compatibility(initiatorProfile, subjectProfile);
+            return SonderAttraction:::ContactLikelihood(
+                physical,
+                context,
+                need,
+                compatibility,
+                initiatorProfile
+            );
+        }
+
+        /**
+         * What someone is there for now (their area and activity as one number), or `TASK_AT_HOME`.
+         */
+        TaskKeyNow~: (id: u32) -> u64 {
+            WorkOutWhereabouts();
+            guard HasPerson(id) return TASK_AT_HOME;
+            person := PersonOf(id);
+            guard person->isPlaced && !person->isResident return TASK_AT_HOME;
+            return person->placedTasks[usize(SonderTime:::SlotOfWeek(dayPart, calendar))];
+        }
+
+        /**
+         * Whether two people are in the same place for the same thing now.
+         */
+        SameTask :: (firstId: u32, secondId: u32) -> bool {
+            first := TaskNow(firstId);
+            second := TaskNow(secondId);
+            guard firstTask := first return false;
+            guard secondTask := second return false;
+            return firstTask.areaId == secondTask.areaId && firstTask.activityTag ==
+                secondTask.activityTag;
+        }
+
+        /**
+         * Strangers in the player's area may start talking: pairs who don't know each other at all are weighed once a
+         * part of the day, in both directions, and the more likely side speaks first when a roll fixed by the two and
+         * the clock comes in under its likelihood. Each person weighs at most `strangersPerPart` of the strangers after
+         * them, starting further along each part of the day.
+         */
+        MeetStrangers~: () -> void {
+            firstContacts.clear();
+            guard flags.enableSocialAttractionSystem && CanRun() return;
+            here: Array<u32>! = [...activeIds];
+            defer delete here;
+            count := here.length();
+            profiles~ Array<PersonalityProfile>! = [];
+            defer delete profiles;
+            doing~ Array<u64>! = [];
+            defer delete doing;
+            for id in here {
+                profiles.push(ProfileOf(PersonOf(id)));
+                doing.push(TASK_NOT_LOOKED_UP);
+            }
+            for firstIndex~ usize = 0; firstIndex < count; firstIndex++ {
+                first := here[firstIndex];
+                after := count - firstIndex - 1;
+                weighed~ i32 = 0;
+                for step~ usize = 0; step < after && weighed < strangersPerPart; step++ {
+                    secondIndex := firstIndex + 1 + usize((i64(step) + dayPart) % i64(after));
+                    second := here[secondIndex];
+                    if Knows(first, second) || Knows(second, first) {
+                        continue;
+                    }
+                    weighed += 1;
+                    if doing[firstIndex] == TASK_NOT_LOOKED_UP {
+                        doing[firstIndex] = TaskKeyNow(first);
+                    }
+                    if doing[secondIndex] == TASK_NOT_LOOKED_UP {
+                        doing[secondIndex] = TaskKeyNow(second);
+                    }
+                    sameTask := doing[firstIndex] != TASK_AT_HOME && doing[firstIndex] ==
+                        doing[secondIndex];
+                    forward := Contact(
+                        PersonOf(first),
+                        profiles[firstIndex],
+                        PersonOf(second),
+                        sameTask
+                    );
+                    backward := Contact(
+                        PersonOf(second),
+                        profiles[secondIndex],
+                        PersonOf(first),
+                        sameTask
+                    );
+                    roll := SonderAttraction:::Roll(i64(firstIndex), i64(secondIndex), dayPart);
+                    if forward >= backward && roll < forward {
+                        Meet(first, second);
+                    } else if backward > forward && roll < backward {
+                        Meet(second, first);
+                    }
+                }
+            }
+        }
+
+        Meet~: (initiatorId: u32, targetId: u32) -> void {
+            Fire(InteractionEvent {
+                instigator: initiatorId,
+                target: targetId,
+                kind: InteractionKind:::Conversation,
+                intensity: firstContactIntensity
+            });
+            firstContacts.push(SonderContact { initiatorId: initiatorId, targetId: targetId });
+        }
+
+        /**
+         * Whether `fromId` has feelings about `toId`.
+         */
+        Knows :: (fromId: u32, toId: u32) -> bool {
+            guard HasPerson(fromId) return false;
+            return PersonOf(fromId)->outgoing->containsKey(toId);
+        }
+
+        /**
+         * The partner of `id`: the person their feelings call romantic, or 0.
+         */
+        PartnerOf :: (id: u32) -> u32 {
+            guard HasPerson(id) return 0;
+            return PersonOf(id)->partnerId;
+        }
+
+        /**
+         * People's own lives in the player's area, once a move of the clock: first anyone weighed down by a secret may
+         * confess, then pairs who know each other either stray, when one has a partner, is tempted and the other is
+         * willing, or may spend the time together. Each person spends a part of the day with one other at most, and has
+         * a moment with only the first few they know.
+         */
+        LiveTheirLives~: () -> void {
+            lifeEvents.clear();
+            guard flags.enableLivesOfTheirOwn && CanRun() return;
+            here: Array<u32>! = [...activeIds];
+            defer delete here;
+            count := here.length();
+            for index~ usize = 0; index < count; index++ {
+                MaybeConfess(here[index], i64(index));
+            }
+            busy~ Array<bool>! = [];
+            defer delete busy;
+            doing~ Array<u64>! = [];
+            defer delete doing;
+            for id in here {
+                busy.push(false);
+                doing.push(TASK_NOT_LOOKED_UP);
+            }
+            for firstIndex~ usize = 0; firstIndex < count; firstIndex++ {
+                first := here[firstIndex];
+                chances~ i32 = 0;
+                for secondIndex~ usize = firstIndex + 1; secondIndex < count; secondIndex++ {
+                    if busy[firstIndex] || chances >= SonderLives:::MOMENTS_PER_PART {
+                        break;
+                    }
+                    if busy[secondIndex] {
+                        continue;
+                    }
+                    second := here[secondIndex];
+                    if !(Knows(first, second) && Knows(second, first)) {
+                        continue;
+                    }
+                    chances += 1;
+                    if MetJustNow(first, second) {
+                        continue;
+                    }
+                    salt := i64(firstIndex) * 31;
+                    if StrayRoll(first, second, salt + 1, i64(secondIndex)) {
+                        Stray(first, second, salt + 3, i64(secondIndex));
+                    } else if StrayRoll(second, first, salt + 2, i64(secondIndex)) {
+                        Stray(second, first, salt + 3, i64(secondIndex));
+                    } else {
+                        feeling := edges[usize(EdgeIndex(first, second) ?? 0)];
+                        acquainted := feeling.kind == RelationshipKind:::Acquaintance;
+                        if doing[firstIndex] == TASK_NOT_LOOKED_UP {
+                            doing[firstIndex] = TaskKeyNow(first);
+                        }
+                        if doing[secondIndex] == TASK_NOT_LOOKED_UP {
+                            doing[secondIndex] = TaskKeyNow(second);
+                        }
+                        sameTask := doing[firstIndex] != TASK_AT_HOME && doing[firstIndex] ==
+                            doing[secondIndex];
+                        if !sameTask && acquainted {
+                            continue;
+                        }
+                        likelihood := SonderLives:::CompanyLikelihood(
+                            ProfileOf(PersonOf(first)),
+                            feeling.affinity,
+                            sameTask
+                        );
+                        if SonderAttraction:::Roll(
+                            salt + 4,
+                            i64(secondIndex),
+                            dayPart
+                        ) >= likelihood {
+                            continue;
+                        }
+                        KeepCompany(first, second);
+                    }
+                    busy[firstIndex] = true;
+                    busy[secondIndex] = true;
+                }
+            }
+        }
+
+        /**
+         * Whether the two started talking at this move of the clock, either way round.
+         */
+        MetJustNow :: (first: u32, second: u32) -> bool {
+            for contact in firstContacts {
+                if (contact.initiatorId == first && contact.targetId == second) ||
+                    (contact.initiatorId == second && contact.targetId == first) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * How tempted `id`, who has a partner, is to stray with `otherId` now: 0 unless each could fall for the other
+         * and the other is free or loose enough themselves.
+         */
+        TemptationToward~: (id: u32, otherId: u32) -> f32 {
+            guard flags.enableLivesOfTheirOwn && HasPerson(id) return 0.0f;
+            partner := PartnerOf(id);
+            guard partner != 0 && partner != otherId return 0.0f;
+            guard CouldFallFor(id, otherId) return 0.0f;
+            if otherId != playerId {
+                guard HasPerson(otherId) && CouldFallFor(otherId, id) return 0.0f;
+                otherPartner := PartnerOf(otherId);
+                other := PersonOf(otherId);
+                guard otherPartner == 0 || otherPartner == id || SonderLives:::LooseEnough(
+                    ProfileOf(other),
+                    other->guilt
+                ) return 0.0f;
+            }
+            person := PersonOf(id);
+            bond := edges[usize(EdgeIndex(id, partner) ?? 0)].affinity;
+            return SonderLives:::Temptation(
+                ProfileOf(person),
+                AttractionTo(id, otherId),
+                bond,
+                person->guilt
+            );
+        }
+
+        /**
+         * Someone strayed from their partner with `loverId` (who may be the player): guilt and a secret for them, and
+         * for the lover too when the lover has a partner of their own. `salt` and `index` fix the rolls.
+         */
+        Strayed~: (id: u32, loverId: u32, salt: i64, index: i64) -> void {
+            KeepSecret(id, loverId, salt, index);
+            if loverId != playerId && HasPerson(loverId) && PartnerOf(loverId) != 0 &&
+                PartnerOf(loverId) != id {
+                KeepSecret(loverId, id, salt + 5, index);
+            }
+        }
+
+        /**
+         * `partnerId` has learned that `cheaterId` strayed with `loverIds`, caught or told (`confessed`). Either may be
+         * the player. The partner feels the breach, resents each lover they know, and ends it when they no longer trust
+         * or like the one who strayed enough; their friends who know the one who strayed think less of them.
+         */
+        FoundOut~: (cheaterId: u32, partnerId: u32, loverIds: Array<u32>, confessed: bool) -> void {
+            third := loverIds.length() > 0 ? loverIds[0] : u32(0);
+            kind := confessed ? SonderLifeEventKind:::Confessed : SonderLifeEventKind:::Caught;
+            lifeEvents.push(SonderLifeEvent {
+                kind: kind,
+                personId: cheaterId,
+                otherId: partnerId,
+                thirdId: third
+            });
+            if HasPerson(cheaterId) {
+                cheater := MutablePersonOf(cheaterId);
+                cheater->secrets.clear();
+                if confessed {
+                    cheater->guilt = cheater->guilt * 0.5f;
+                }
+            }
+            guard HasPerson(partnerId) return;
+            Fire(InteractionEvent {
+                instigator: cheaterId,
+                target: partnerId,
+                kind: InteractionKind:::Breach,
+                intensity: confessed ? SonderLives:::CONFESSED_INTENSITY : 1.0f
+            });
+            for lover in loverIds {
+                if Knows(partnerId, lover) {
+                    Fire(InteractionEvent {
+                        instigator: lover,
+                        target: partnerId,
+                        kind: InteractionKind:::Betrayal,
+                        intensity: SonderLives:::RESENTMENT_INTENSITY
+                    });
+                }
+            }
+            ids := PeopleIdsByText();
+            defer delete ids;
+            for id in ids {
+                if id == cheaterId || id == partnerId {
+                    continue;
+                }
+                guard towardPartner := EdgeIndex(id, partnerId) continue;
+                if !Knows(id, cheaterId) {
+                    continue;
+                }
+                if edges[usize(towardPartner)].kind != RelationshipKind:::Friend {
+                    continue;
+                }
+                Fire(InteractionEvent {
+                    instigator: cheaterId,
+                    target: id,
+                    kind: InteractionKind:::Betrayal,
+                    intensity: SonderLives:::TAKING_SIDES_INTENSITY
+                });
+            }
+            found := EdgeBetween(partnerId, cheaterId);
+            guard edge := found return;
+            guard edge.kind == RelationshipKind:::Romantic && SonderLives:::EndsIt(
+                edge.trust,
+                edge.affinity
+            ) return;
+            EndRelationship(partnerId, cheaterId);
+        }
+
+        /**
+         * `fromId` ends it with `toId` (either may be the player): each side who has feelings falls back to a friend, a
+         * rival or an acquaintance, and the promise between them is gone.
+         */
+        EndRelationship~: (fromId: u32, toId: u32) -> void {
+            FallBack(fromId, toId);
+            FallBack(toId, fromId);
+            lifeEvents.push(SonderLifeEvent {
+                kind: SonderLifeEventKind:::Ended,
+                personId: fromId,
+                otherId: toId
+            });
+        }
+
+        /**
+         * What happened at the last move of the clock, in a few words each.
+         */
+        DescribeLifeEvents :: () -> string! {
+            described~ string! = "";
+            for event in lifeEvents {
+                line := SonderLives:::Describe(event, names);
+                if described.length() > 0 {
+                    described += "; ";
+                }
+                described += line;
+                delete line;
+            }
+            return described!;
+        }
+
+        /**
+         * The moment a relationship changes kind. It only happens when the kind is eligible; returns whether it did.
+         */
+        ChangeKind~: (fromId: u32, toId: u32, kind: RelationshipKind) -> bool {
+            guard IsEligible(fromId, toId, kind) return false;
+            guard index := EdgeIndex(fromId, toId) return false;
+            edges[usize(index)].kind = kind;
+            KindChanged(fromId, toId, kind);
+            return true;
+        }
+
+        MaybeConfess~: (id: u32, index: i64) -> void {
+            guard PersonOf(id)->secrets.length() > 0 return;
+            partner := PartnerOf(id);
+            if partner == 0 {
+                MutablePersonOf(id)->secrets.clear();
+                return;
+            }
+            likelihood := SonderLives:::ConfessionLikelihood(
+                ProfileOf(PersonOf(id)),
+                PersonOf(id)->guilt
+            );
+            guard SonderAttraction:::Roll(index, 7001, dayPart) < likelihood return;
+            secrets: Array<u32>! = [...PersonOf(id)->secrets];
+            defer delete secrets;
+            FoundOut(id, partner, secrets, true);
+        }
+
+        StrayRoll~: (id: u32, otherId: u32, salt: i64, index: i64) -> bool {
+            guard PersonOf(id)->partnerId != 0 return false;
+            temptation := TemptationToward(id, otherId);
+            guard temptation > 0.0f return false;
+            return SonderAttraction:::Roll(salt, index, dayPart) < temptation;
+        }
+
+        Stray~: (id: u32, loverId: u32, salt: i64, index: i64) -> void {
+            Fire(InteractionEvent {
+                instigator: id,
+                target: loverId,
+                kind: InteractionKind:::SharedExperience,
+                intensity: 1.0f
+            });
+            Strayed(id, loverId, salt, index);
+        }
+
+        /**
+         * Guilt, a changed personality and a secret for someone who strayed with `loverId`, and their partner's chance
+         * to catch them when the partner is here too (the player always is).
+         */
+        KeepSecret~: (id: u32, loverId: u32, salt: i64, index: i64) -> void {
+            partner := PartnerOf(id);
+            guard partner != 0 return;
+            person := MutablePersonOf(id);
+            added := SonderLives:::GuiltFromStraying(ProfileOf(person));
+            if flags.enablePersonalitySystem {
+                person->personality = SonderLives:::AfterStraying(person->personality, added);
+            }
+            person->guilt = Math:::clamp(person->guilt + added, 0.0f, 1.0f);
+            if !SonderNamesIn:::Holds(person->secrets, loverId) {
+                person->secrets.push(loverId);
+            }
+            lifeEvents.push(SonderLifeEvent {
+                kind: SonderLifeEventKind:::Strayed,
+                personId: id,
+                otherId: loverId,
+                thirdId: partner
+            });
+            guard partner == playerId || SonderNamesIn:::Holds(activeIds, partner) return;
+            guard SonderAttraction:::Roll(salt, index, dayPart) < SonderLives:::CATCH_CHANCE return;
+            secrets: Array<u32>! = [...PersonOf(id)->secrets];
+            defer delete secrets;
+            FoundOut(id, partner, secrets, false);
+        }
+
+        /**
+         * Two people who know each other spend a part of the day together: a date for friends who are both free and
+         * could fall for each other, a talk for anyone else. Then their relationship takes any change it now allows.
+         */
+        KeepCompany~: (first: u32, second: u32) -> void {
+            forward := EdgeIndex(first, second) ?? 0;
+            backward := EdgeIndex(second, first) ?? 0;
+            bothFree := FreeHere(first) && FreeHere(second);
+            friends := edges[usize(forward)].kind == RelationshipKind:::Friend &&
+                edges[usize(backward)].kind == RelationshipKind:::Friend;
+            dating := bothFree && friends && CouldFallFor(
+                first,
+                second
+            ) && CouldFallFor(second, first);
+            if dating {
+                Fire(InteractionEvent {
+                    instigator: first,
+                    target: second,
+                    kind: InteractionKind:::Commitment,
+                    intensity: SonderLives:::COMPANY_INTENSITY
+                });
+                Fire(InteractionEvent {
+                    instigator: second,
+                    target: first,
+                    kind: InteractionKind:::Commitment,
+                    intensity: SonderLives:::COMPANY_INTENSITY
+                });
+            } else {
+                Fire(InteractionEvent {
+                    instigator: first,
+                    target: second,
+                    kind: InteractionKind:::Conversation,
+                    intensity: SonderLives:::COMPANY_INTENSITY
+                });
+            }
+            GrowCloser(first, second, forward, backward, bothFree);
+        }
+
+        /**
+         * Each side becomes a friend once their own feelings allow it; two free friends become a couple once both sides'
+         * feelings allow it.
+         */
+        GrowCloser~: (
+            first: u32,
+            second: u32,
+            forward: u32,
+            backward: u32,
+            bothFree: bool
+        ) -> void {
+            wereFriends := edges[usize(forward)].kind == RelationshipKind:::Friend &&
+                edges[usize(backward)].kind == RelationshipKind:::Friend;
+            BecomeFriendIfAllowed(forward);
+            BecomeFriendIfAllowed(backward);
+            nowFriends := edges[usize(forward)].kind == RelationshipKind:::Friend &&
+                edges[usize(backward)].kind == RelationshipKind:::Friend;
+            if nowFriends && !wereFriends {
+                lifeEvents.push(SonderLifeEvent {
+                    kind: SonderLifeEventKind:::Friends,
+                    personId: first,
+                    otherId: second
+                });
+            }
+            guard nowFriends && bothFree return;
+            guard edges[usize(forward)].exclusivity > SonderEdges:::ROMANTIC_EXCLUSIVITY &&
+                edges[usize(backward)].exclusivity > SonderEdges:::ROMANTIC_EXCLUSIVITY return;
+            guard IsEligible(
+                first,
+                second,
+                RelationshipKind:::Romantic
+            ) && IsEligible(second, first, RelationshipKind:::Romantic) return;
+            ChangeKind(first, second, RelationshipKind:::Romantic);
+            ChangeKind(second, first, RelationshipKind:::Romantic);
+            lifeEvents.push(SonderLifeEvent {
+                kind: SonderLifeEventKind:::Together,
+                personId: first,
+                otherId: second
+            });
+        }
+
+        /**
+         * Notes that `fromId` has feelings about `toId` now, for `knowPlayer`.
+         */
+        EdgeMade~: (fromId: u32, toId: u32) -> void {
+            guard toId == playerId && !SonderNamesIn:::Holds(knowPlayer, fromId) return;
+            knowPlayer.push(fromId);
+            SortByText(knowPlayer);
+        }
+
+        FallBack~: (fromId: u32, toId: u32) -> void {
+            guard HasPerson(fromId) && Knows(fromId, toId) return;
+            CatchUpId(fromId);
+            index := usize(EdgeIndex(fromId, toId) ?? 0);
+            edges[index].exclusivity = 0.0f;
+            if edges[index].affinity < SonderEdges:::RIVAL_AFFINITY &&
+                edges[index].trust < SonderEdges:::RIVAL_TRUST {
+                edges[index].kind = RelationshipKind:::Rival;
+            } else if edges[index].affinity > SonderEdges:::FRIEND_AFFINITY &&
+                edges[index].familiarity > SonderEdges:::FRIEND_FAMILIARITY {
+                edges[index].kind = RelationshipKind:::Friend;
+            } else {
+                edges[index].kind = RelationshipKind:::Acquaintance;
+            }
+            KindChanged(fromId, toId, edges[index].kind);
+            person := MutablePersonOf(fromId);
+            for position~ usize = 0; position < person->secrets.length(); position++ {
+                if person->secrets[position] == toId {
+                    person->secrets.remove(position);
+                    return;
+                }
+            }
+        }
+
+        FreeHere :: (id: u32) -> bool {
+            return PersonOf(id)->partnerId == 0;
+        }
+
+        BecomeFriendIfAllowed~: (edgeIndex: u32) -> void {
+            edge := edges[usize(edgeIndex)];
+            guard edge.kind == RelationshipKind:::Acquaintance &&
+                edge.affinity > SonderEdges:::FRIEND_AFFINITY &&
+                edge.familiarity > SonderEdges:::FRIEND_FAMILIARITY return;
+            ChangeKind(edge.fromId, edge.toId, RelationshipKind:::Friend);
+        }
+
+        /**
+         * Keeps `partnerId` true after `fromId`'s relationship with `toId` became `kind`. Of several romantic edges, the
+         * partner is the one whose id's text sorts first.
+         */
+        KindChanged~: (fromId: u32, toId: u32, kind: RelationshipKind) -> void {
+            if kind == RelationshipKind:::Romantic {
+                current := PersonOf(fromId)->partnerId;
+                if current == 0 || names->TextBefore(toId, current) {
+                    MutablePersonOf(fromId)->partnerId = toId;
+                }
+                return;
+            }
+            guard PersonOf(fromId)->partnerId == toId return;
+            partner~ u32 = 0;
+            edgeIndexes := PersonOf(fromId)->outgoing->values();
+            for edgeIndex in edgeIndexes {
+                edge := edges[usize(edgeIndex)];
+                if edge.kind == RelationshipKind:::Romantic && (partner == 0 || names->TextBefore(
+                    edge.toId,
+                    partner
+                )) {
+                    partner = edge.toId;
+                }
+            }
+            MutablePersonOf(fromId)->partnerId = partner;
+        }
+
+        Feel~: (receiverId: u32, otherId: u32, event: InteractionEvent) -> void {
+            CatchUpId(receiverId);
+            if !Knows(receiverId, otherId) {
+                created~ RelationshipEdge = RelationshipEdge { };
+                created.fromId = receiverId;
+                created.toId = otherId;
+                MutablePersonOf(receiverId)->outgoing->insert(otherId, u32(edges.length()));
+                edges.push(created);
+                EdgeMade(receiverId, otherId);
+            }
+            index := usize(EdgeIndex(receiverId, otherId) ?? 0);
+            shared := SharedLevelBetween(receiverId, otherId);
+            SonderEdges:::Mutate(
+                edges[index],
+                event,
+                ProfileOf(PersonOf(receiverId)),
+                FamiliarityCeiling(shared)
+            );
+            if flags.enableSocialAttractionSystem && edges[index].kind ==
+                RelationshipKind:::Romantic && IsWarm(event.kind) {
+                partner~ PersonalityProfile = playerProfile;
+                if otherId != playerId && HasPerson(otherId) {
+                    partner = ProfileOf(PersonOf(otherId));
+                }
+                SonderAttraction:::Shift(
+                    MutablePersonOf(receiverId)->attraction,
+                    partner,
+                    preferenceShiftRate
+                );
+            }
+            if edges[index].firstRealConversationDayPart < 0 && IsRealConversation(event, shared) {
+                edges[index].firstRealConversationDayPart = event.dayPart;
+            }
+        }
+
+        /**
+         * The personality Sonder weighs a person's reactions by: their own, or the neutral one for everybody when the
+         * game turns personality off.
+         */
+        ProfileOf :: (person: SonderPerson*) -> PersonalityProfile {
+            guard flags.enablePersonalitySystem return PersonalityProfile { };
+            return person->personality;
+        }
+
+        IsWarm :: (kind: InteractionKind) -> bool {
+            return kind == InteractionKind:::Conversation || kind == InteractionKind:::Gift ||
+                kind == InteractionKind:::SharedExperience || kind == InteractionKind:::Rescue ||
+                kind == InteractionKind:::Commitment;
+        }
+
+        TakesBothSides :: (kind: InteractionKind) -> bool {
+            return kind == InteractionKind:::Conversation || kind ==
+                InteractionKind:::SharedExperience || kind == InteractionKind:::Conflict;
+        }
+
+        RefreshActive~: () -> void {
+            present := PeopleIn(playerAreaId);
+            defer delete present;
+            for id in activeIds {
+                if !SonderNamesIn:::Holds(present, id) {
+                    MutablePersonOf(id)->tier = SimulationTier:::Dormant;
+                }
+            }
+            activeIds.clear();
+            for id in present {
+                activeIds.push(id);
+            }
+            SortByText(activeIds);
+            arriving: Array<u32>! = [...activeIds];
+            defer delete arriving;
+            for id in arriving {
+                CatchUpId(id);
+                MutablePersonOf(id)->tier = SimulationTier:::Active;
+            }
+        }
+
+        /**
+         * The index of the task someone is doing at this part of the week, or -1 when they're at home.
+         */
+        TaskIndexAt :: (person: SonderPerson*, weekday: i32, partOfDay: i32) -> i32 {
+            guard flags.enableSchedulerSystem return -1;
+            return SonderSchedules:::TaskIndexAt(person->schedule, weekday, partOfDay);
+        }
+
+        AreaAt :: (person: SonderPerson*, weekday: i32, partOfDay: i32) -> u32 {
+            index := TaskIndexAt(person, weekday, partOfDay);
+            guard index >= 0 return person->homeAreaId;
+            return person->schedule[usize(index)].areaId;
+        }
+
+        WhereaboutsKey :: (slot: i32, areaId: u32) -> u64 {
+            return (u64(slot) << 32) | u64(areaId);
+        }
+
+        /**
+         * Works out, for every part of the week, who is in which area, the first time it's needed and again if the
+         * calendar's length changes; after that, people are placed one at a time.
+         */
+        WorkOutWhereabouts~: () -> void {
+            guard whereaboutsSlots != SonderTime:::SlotsPerWeek(calendar) return;
+            whereabouts->Clear();
+            residents->Clear();
+            whereaboutsSlots = SonderTime:::SlotsPerWeek(calendar);
+            for index~ usize = 0; index < people.length(); index++ {
+                people[index]->isPlaced = false;
+            }
+            for index~ usize = 0; index < people.length(); index++ {
+                Place(people[index]->id);
+            }
+        }
+
+        /**
+         * Puts one person into `whereabouts` for every part of the week, remembering where, so Unplace can take them
+         * out. Someone with no week (or with the scheduler off) is listed once by home area instead.
+         */
+        Place~: (id: u32) -> void {
+            person := MutablePersonOf(id);
+            person->placedAreas.clear();
+            person->placedTeaching.clear();
+            person->placedTasks.clear();
+            person->isPlaced = true;
+            if person->schedule.length() == 0 || !flags.enableSchedulerSystem {
+                person->isResident = true;
+                residents->Add(u64(person->homeAreaId), id);
+                return;
+            }
+            person->isResident = false;
+            parts := SonderTime:::PartsPerDay(calendar);
+            keys~ Array<u64>! = [];
+            defer delete keys;
+            for slot~ i32 = 0; slot < whereaboutsSlots; slot++ {
+                index := TaskIndexAt(person, slot / parts, slot % parts);
+                areaId~ u32 = person->homeAreaId;
+                taught~ u32 = 0;
+                task~ u64 = TASK_AT_HOME;
+                if index >= 0 {
+                    scheduled := person->schedule[usize(index)];
+                    areaId = scheduled.areaId;
+                    taught = scheduled.teaches;
+                    task = (u64(scheduled.areaId) << 32) | u64(scheduled.activityTag) |
+                        (u64(1) << 63);
+                }
+                person->placedTasks.push(task);
+                person->placedAreas.push(areaId);
+                person->placedTeaching.push(taught);
+                keys.push(WhereaboutsKey(slot, areaId));
+            }
+            for key in keys {
+                whereabouts->Add(key, id);
+            }
+        }
+
+        Unplace~: (id: u32) -> void {
+            guard HasPerson(id) return;
+            guard PersonOf(id)->isPlaced return;
+            if PersonOf(id)->isResident {
+                residents->Remove(u64(PersonOf(id)->homeAreaId), id);
+            } else {
+                areas: Array<u32>! = [...PersonOf(id)->placedAreas];
+                defer delete areas;
+                for slot~ usize = 0; slot < areas.length(); slot++ {
+                    whereabouts->Remove(WhereaboutsKey(i32(slot), areas[slot]), id);
+                }
+            }
+            person := MutablePersonOf(id);
+            person->isPlaced = false;
+            person->isResident = false;
+            person->placedAreas.clear();
+            person->placedTeaching.clear();
+            person->placedTasks.clear();
+        }
+
+        /**
+         * How many sessions of `language` someone's schedule held in the parts of the day from `from` up to (not
+         * including) `to`: whole weeks at once, then the parts left over one by one.
+         */
+        SessionsBetween :: (id: u32, language: u32, from: i64, to: i64) -> i32 {
+            guard to > from && HasPerson(id) return 0;
+            person := PersonOf(id);
+            guard person->isPlaced && !person->isResident return 0;
+            teaching: Array<u32> = person->placedTeaching;
+            week := i64(teaching.length());
+            guard week > 0 return 0;
+            perWeek~ i32 = 0;
+            for taught in teaching {
+                if taught == language {
+                    perWeek += 1;
+                }
+            }
+            weeks := (to - from) / week;
+            sessions~ i32 = i32(weeks) * perWeek;
+            for part~ i64 = from + weeks * week; part < to; part++ {
+                if teaching[usize(SonderTime:::SlotOfWeek(part, calendar))] == language {
+                    sessions += 1;
+                }
+            }
+            return sessions;
+        }
+
+        /**
+         * Adds sessions towards a language, raising its level a step for every `sessionsPerStep`, up to the cap.
+         */
+        Grow~: (id: u32, growth: LanguageGrowth, sessions: i32) -> void {
+            guard sessions > 0 && growth.sessionsPerStep > 0 return;
+            person := MutablePersonOf(id);
+            carried := person->sessionsTowardNextStep->getOr(growth.language, 0);
+            total := carried + sessions;
+            level := SonderLanguages:::LevelIn(person->languages, growth.language);
+            ceiling := growth.cap > level ? growth.cap : level;
+            stepped := level + total / growth.sessionsPerStep;
+            raised := stepped < ceiling ? stepped : ceiling;
+            person->sessionsTowardNextStep->insert(growth.language, total % growth.sessionsPerStep);
+            if raised != level {
+                SonderLanguages:::SetLevel(person->languages, growth.language, raised);
+            }
+        }
+
+        /**
+         * A conversation counts as real when it went well enough (intensity at least a half) at a shared level that
+         * opens the real-conversation tier.
+         */
+        IsRealConversation :: (event: InteractionEvent, sharedLevel: i32) -> bool {
+            guard event.kind == InteractionKind:::Conversation && event.intensity >=
+                0.5f return false;
+            guard realConversationTier >= 0 &&
+                usize(realConversationTier) < conversationTiers.length() return false;
+            return sharedLevel >= conversationTiers[usize(realConversationTier)].minimumSharedLevel;
+        }
+
+        /**
+         * Sorts ids by their text, the order the Nyx prototype kept them in, which fixes the order rolls are made in.
+         */
+        SortByText :: (ids: Array<u32~>) -> void {
+            for index~ usize = 1; index < ids.length(); index++ {
+                moving := ids[index];
+                position~ usize = index;
+                while position > 0 && names->TextBefore(moving, ids[position - 1]) {
+                    ids[position] = ids[position - 1];
+                    position -= 1;
+                }
+                ids[position] = moving;
+            }
+        }
+
+        /**
+         * Everyone's id, sorted by its text.
+         */
+        PeopleIdsByText :: () -> Array<u32>! {
+            ids~ Array<u32>! = [];
+            for person in people {
+                ids.push(person->id);
+            }
+            sort<u32>(ids, (first: u32, second: u32) -> bool [this] {
+                return names->TextBefore(first, second);
+            });
+            return ids!;
+        }
+    }
+}
