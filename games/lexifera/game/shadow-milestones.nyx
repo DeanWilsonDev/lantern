@@ -1,0 +1,126 @@
+Challenge :: import Challenge;
+ContentLibrary :: import ContentLibrary;
+Progress :: import Progress;
+Schools :: import Schools;
+
+// The Shadow milestones (contract/shadow-part.nyx): each region ends with the player facing a part of their own
+// Schatten, set off by a person, and the language school's certificate follows by post. The milestone is the change;
+// the paperwork only catches up with it.
+//
+// How a milestone goes:
+// 1. The player tries the person's door (a gate). When its requirement holds, the person's `setOffLines` play first,
+//    then the confrontation, a fight against the part (modes/explore-mode.nyx). No ally comes along: the challenge is
+//    one of the milestones `progress.milestoneChallengeIds` lists, which the battle keeps its ally away from.
+// 2. Winning it puts the certificate in the post (`post:due:<challenge id>`).
+// 3. The next time the player enters another area, the post has caught up (`post:arrived:<challenge id>`), and as soon
+//    as they stand still the letter is shown and the certificate is theirs.
+//
+// Everything is kept in progress flags, so a save holds nothing new. A certificate is held once its milestone is won
+// and nothing about it is still in the post, so a save from before the milestones already holds the certificates of
+// the gyms it won, with no letters to read.
+ShadowMilestones :: namespace {
+    POSTED_PREFIX :: "post:due:";
+    ARRIVED_PREFIX :: "post:arrived:";
+    WON_PREFIX :: "won:";
+
+    // Whether winning `challenge` is a Shadow milestone.
+    IsMilestone :: (challenge: Challenge) -> bool {
+        return challenge.shadowPart.step > 0;
+    }
+
+    // The milestones among `challenges`, in the order the regions come (their steps).
+    InOrder :: (challenges: Array<Challenge>) -> Array<Challenge> {
+        lastStep~ i32 = 0;
+        for challenge in challenges {
+            if challenge.shadowPart.step > lastStep {
+                lastStep = challenge.shadowPart.step;
+            }
+        }
+        ordered~ Array<Challenge> = [];
+        for step~ i32 = 1; step <= lastStep; step++ {
+            for challenge in challenges {
+                if challenge.shadowPart.step == step {
+                    ordered.add(challenge);
+                }
+            }
+        }
+        return ordered;
+    }
+
+    // The player has just faced `challenge` for the first time: its certificate is in the post.
+    Faced :: (progress~ Progress, challenge: Challenge) -> void {
+        guard IsMilestone(challenge);
+        progress.SetFlag(`${POSTED_PREFIX}${challenge.id}`);
+    }
+
+    // The player has moved on to another area: every certificate in the post has arrived.
+    MovedOn :: (progress~ Progress, challenges: Array<Challenge>) -> void {
+        for challenge in challenges {
+            if progress.HasFlag(`${POSTED_PREFIX}${challenge.id}`) {
+                progress.SetFlag(`${ARRIVED_PREFIX}${challenge.id}`);
+            }
+        }
+        progress.ClearFlagsStartingWith(POSTED_PREFIX);
+    }
+
+    // The first milestone whose letter has arrived and not been read yet, in step order; null when there is none.
+    ArrivedLetter :: (progress: Progress, challenges: Array<Challenge>) -> Challenge? {
+        for challenge in InOrder(challenges) {
+            if progress.HasFlag(`${ARRIVED_PREFIX}${challenge.id}`) {
+                return challenge;
+            }
+        }
+        return null;
+    }
+
+    // The letter has been read: the certificate is the player's.
+    Receive :: (progress~ Progress, challenge: Challenge) -> void {
+        progress.ClearFlagsStartingWith(`${ARRIVED_PREFIX}${challenge.id}`);
+    }
+
+    // Whether the player holds `challenge`'s certificate: the milestone is won and its letter isn't still on its way.
+    Holds :: (progress: Progress, challenge: Challenge) -> bool {
+        guard progress.HasFlag(`${WON_PREFIX}${challenge.id}`) return false;
+        return !progress.HasFlag(`${POSTED_PREFIX}${challenge.id}`) && !progress.HasFlag(`${ARRIVED_PREFIX}${challenge.id}`);
+    }
+
+    // Who the letter is from: the player's school, or the language school when they haven't chosen one.
+    Sender :: (progress: Progress, library: ContentLibrary) -> string {
+        schoolId := Schools:::Chosen(progress);
+        guard schoolId != "" return "The language school";
+        guard school := library.FindSchool(schoolId) return "The language school";
+        return school.displayName;
+    }
+
+    // What the post brings for `challenge`, a page each: who it is from and what it is, then the letter itself.
+    Letter :: (challenge: Challenge, progress: Progress, library: ContentLibrary) -> Array<string> {
+        lines~ Array<string> = [`Post from ${Sender(progress, library)}: your ${challenge.shadowPart.certificate}.`];
+        for line in challenge.shadowPart.letterLines {
+            lines.add(line);
+        }
+        lines.add(`You have the ${challenge.shadowPart.certificate} now. ${challenge.shadowPart.name}: you faced it.`);
+        return lines;
+    }
+
+    // The certificates the player holds, in step order.
+    Certificates :: (progress: Progress, challenges: Array<Challenge>) -> Array<string> {
+        held~ Array<string> = [];
+        for challenge in InOrder(challenges) {
+            if Holds(progress, challenge) {
+                held.add(challenge.shadowPart.certificate);
+            }
+        }
+        return held;
+    }
+
+    // The parts of the Schatten the player has faced, in step order ("die Angst, dumm zu klingen").
+    PartsFaced :: (progress: Progress, challenges: Array<Challenge>) -> Array<string> {
+        faced~ Array<string> = [];
+        for challenge in InOrder(challenges) {
+            if progress.HasFlag(`${WON_PREFIX}${challenge.id}`) {
+                faced.add(challenge.shadowPart.name);
+            }
+        }
+        return faced;
+    }
+}

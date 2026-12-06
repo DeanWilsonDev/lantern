@@ -5733,3 +5733,90 @@ acquaintances only keep company at a shared task, that only the first two people
 of the day, that the player's partner always risks being seen by the player, the forgiveness choice and its lines, the
 asking rules while taken, and the day-part budget. All the writing is placeholder. Supersedes D-480 where it calls a
 date a promise of exclusivity.
+
+## D-484: Everyone on the maps is someone in Sonder
+
+Dean's rule (2026-12-06): every NPC in the world is part of Sonder, the people on the routes between towns too, so the
+world is one web of everyone that changes as they live their own lives. Story `p8-everyone-in-the-world-is-in-sonder`.
+
+- **Who joins.** Every character on every area's map and its map extras, keyed `<area id>/<character id>` (ids repeat
+  across maps), except a character standing at a people-file person's spot, one with a people-file person's name (their
+  story appearances), and creatures (a character with a `definitionId`). About a thousand people.
+- **What they are.** Generated from a hash of their key, the same on every load (`game/world-people.nyx`): nine
+  personality values (most keep to one partner: partnerExclusivity 0.35 to 1; selfishness at most 0.6), two traits of
+  their own and two they like, a little taste in personality, receptivity 0.3 to 0.9, and romantic interest in the other
+  sex (both for one in ten). Their sex comes from a word in their name (Frau, Herr, Tante, Opa, ...), a name ending in
+  -in, -a or -e, else the hash. Children (kind, junge, maedchen, schueler in the id or name) have the sex `child`, which no
+  romantic interest names, and none of their own. German natives with up to A2 English; in the English land (regions 1
+  to 3), English natives with up to A2 German. They keep no week: they live where they stand.
+- **The starting web.** Each person knows the two after them on their map (in a ring), 20% of pairs as couples when both
+  could fall for each other and are free, 30% as friends, the rest acquaintances; the first person of each area knows
+  the first of the next. Built again on every load, after the clock is replayed, with the save's edges laid over it, so
+  only changes are saved and no save format changes.
+- **Talking.** Speaking to any of them is quiet small talk (a conversation at 0.5), so they reach the People page,
+  headed "from <area>".
+- **Coming back.** An area the player left a day or more ago lives one round of people's own lives on arrival, and its
+  news is told like any other part of the day.
+- **Cost.** People without a week are kept as residents of their home area rather than placed in every part of the
+  week; each person weighs at most two strangers a part of the day (further along each time, so every pair gets its
+  turn); contact likelihood reads each person's task once; attraction goes over the preferences once. The game's debug
+  values and People page read `knowPlayer` and the named people instead of everyone. The timing test's new town of a
+  thousand townsfolk, twenty in the player's area, takes about 4.5 ms a part of the day (against 4.4 ms for the 300-person
+  town after P7) and coming back a day later about 0.5 ms; both budgets are 8 ms. Building the townsfolk adds well under
+  a second to loading.
+
+**Why:** Dean's rule above. Not reviewed by Dean: every generated number and share, the sex and child heuristics,
+skipping creatures and name matches, that a return lives one round only (Dean wants more: towns should change a lot
+while the player is away, which a later slice works toward with a per-frame time budget and a queue of owed rounds),
+the two-strangers cap, and the headline. All the writing is placeholder.
+## D-485: Twelve parts of the Shadow replace the gyms, set off by the old gym leaders
+
+2026-12-05, feature `shadow-milestones-replace-gyms-and-badges` (story M1). The story doc's open question 1, answered
+provisionally with placeholder writing (Dean asked for building to go on with placeholders; all of it is his to rewrite).
+
+- **The twelve parts, one per half-CEFR step, in region order:** the fear of sounding stupid (A1.1, Frau Steiner),
+  homesickness (A1.2, Herr Faden), impatience (A2.1, Frau Glocke), hiding behind English (A2.2, Kapitänin Welle),
+  pride, hating being a beginner (B1.1, Professorin Weise), perfectionism (B1.2, Meisterin Amboss), loneliness (B2.1,
+  Kellermeisterin Traube), comparing yourself (B2.2, Leuchtturmwärterin Lumen), the polite mask (C1.1, Meisterköchin
+  Würze), exhaustion on the plateau (C1.2, Kurärztin Salvia), the inner judge (C2.1, Oberrichterin Justa) and the
+  stranger you were when you came (C2.2, Astronomin Vesper).
+- **A challenge with a `shadowPart` block is a milestone** (`contract/shadow-part.nyx`): step, level, the part's German
+  name and English gloss, who sets it off and what happens with them (`setOffLines`), the certificate and its letter.
+  Its `badge` is the certificate's name ("Zertifikat A1.1").
+- **A confrontation is the existing word battle** against the part, one definition per part (`schatten-teil-<key>`,
+  tags `self` and `part`, so it isn't listed as a Leerstelle), fighting as "Dein Schatten: die Angst". It keeps the
+  gym's level and every word the gym spoke, so no word the gym taught is lost and the difficulty curve doesn't move.
+  A monster battle's opponent can now carry its own `name`, and a challenge its own `opener` line.
+- **The gym buildings stay** as the person's place (Frau Steiner's classroom, Herr Faden's tailor's shop and so on):
+  same maps and doors, new names, and new dialogs for the person after the milestone and at the locked door.
+- **Flags keep their `won:gym-*` ids**, since saves and over sixty requirements use them. About 490 other German pack
+  files still say badge, gym or Arena; story M3 sweeps them once the real writing exists.
+- Content is written by the project-files tool `collector/tools/german_shadow_milestones.py`, run last by
+  `generate_german_pack.py`; S5's speaker tool now leaves milestone challenges alone.
+
+**Why:** the story doc settles that each region ends with confronting a part of the Shadow, set off by the former gym
+leader and faced alone; reusing the word battle builds it now without a new rule set. Not reviewed by Dean: the twelve
+parts and their order, who sets off which, that the confrontation is the word battle, that the buildings stay.
+
+## D-483: A milestone is faced alone, and the certificate comes by post once the player moves on
+
+2026-12-05, story M2.
+
+- **Set off first, then faced:** trying the person's door with its requirement met plays the person's `setOffLines`
+  (speaker the person), and the confrontation starts as that dialog closes. The HUD says "Go in to Frau Steiner".
+- **Alone:** milestones are the badge challenges `progress.milestoneChallengeIds` lists, which the battle already keeps
+  the player's ally out of (D-478).
+- **By post:** winning sets `post:due:<challenge id>`. Entering another area turns it into `post:arrived:<id>`, and as
+  soon as the player stands still a letter from their school (from "The language school" when they have none) brings
+  the certificate. A certificate is held once its milestone is won and nothing about it is in the post, so saves and
+  tests that set `won:gym-*` hold their certificates with no letters to read. No save format change.
+- **Gates don't wait for the post:** what a milestone opens keeps checking its `won:` flag.
+- **Counted as milestones:** the player card says "Milestones 3 of 12", the last part faced and the latest certificate,
+  and lists the certificates where it listed badges; the pause list and the save slots say milestones. A pack without
+  Shadow milestones still says badges.
+- **A `door:<areaId>:x:z` showcase** stands the player at the door above that tile and opens it as if its requirement
+  held, for tests and screenshots.
+
+**Why:** the story doc says the certificate follows the person: the paperwork catches up with the change, so it comes
+after, and moving on is the simplest "after" the game has without making the day parts drive it. Not reviewed by Dean:
+the trigger (next area entered), the letter's sender and wording, and that the certificate is only a record for now.
