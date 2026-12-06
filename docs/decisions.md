@@ -6531,8 +6531,6 @@ open it, without the book's tabs, until the team is retired for good.
 **Why:** the smallest change that takes Team out of what the player sees in the book. Removing the team page, Tab and the
 inn's team screen is its own piece of work. Not reviewed by Dean.
 
-**Why:** Dean's direction; the timings and the end card are recommendations, not reviewed by Dean.
-
 ## D-528: The Words page leaves out "Known by" while the Schatten is hidden
 
 **Context:** with the Schatten hidden (D-526) a word's details on the Words page still ended "Known by Schatten (level 1)",
