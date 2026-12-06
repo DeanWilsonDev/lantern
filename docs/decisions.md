@@ -6728,7 +6728,7 @@ first guess, to tune by playing. Test: `every-area-of-the-home-hub-has-something
 **Why:** reuses H7's activity effect and the usable-sign spots the home already has, with no new code. Not reviewed
 by Dean.
 
-## D-532: Talks at home are English and teach the talk; Mrs Summer and Mia show German inside them (provisional)
+## D-541: Talks at home are English and teach the talk; Mrs Summer and Mia show German inside them (provisional)
 
 **Context:** Dean (2026-12-06): most conversations at home are in English and teach the conversation mechanics; only
 Mrs Summer and Mia know some German and show how German fits that same mechanic, which German takes over in
@@ -6757,7 +6757,7 @@ Benno and Carla each have a local word or more to work out (Lena three, so a tal
 Their lead-in and after lines are English. The German topics (tiere, picknick, zuhause, herkunft, essen) stay in the
 pack for the desk and Deutschland.
 
-## D-532: Friends' photos are rendered by the engine and baked as pictures (H11)
+## D-542: Friends' photos are rendered by the engine and baked as pictures (H11)
 
 Dean chose (2026-12-06) to render the phone's photos in the engine rather than draw them. A photo is a **photo shoot**
 (contract/photo-shoot.nyx, the pack's `photos/` folder). A shoot names an area and a part of the day, optionally another
@@ -6774,11 +6774,11 @@ The daytime shoots borrow Maplebrook's look, since Sternheim has only its night 
 **Why:** the photos match the world the player will arrive in, cost nothing at run time, and follow the asset rule: the
 game reads only the bake. Pets wait for animal models. Not reviewed by Dean.
 
-## D-532: The bedroom desk teaches eight lessons, one a part of the day (H4)
+## D-543: The bedroom desk teaches eight lessons, one a part of the day (H4)
 
 Sitting at the desk (the dialog effect `study`, modes/study-mode.nyx) offers the next lesson (`StudyLesson`, the pack's
 `lessons/` folder) and says what it costs: "Study until afternoon? This takes the morning." A lesson is a phrase or two
-and two or three words, in the order the pen pal's home texts bring them up (D-531): names and Tschüss, Guten Morgen
+and two or three words, in the order the pen pal's home texts bring them up (D-534): names and Tschüss, Guten Morgen
 and Gute Nacht, Wie geht's, Ich komme aus, Danke and Bitte, Ich möchte, Ich verstehe nicht, Auf Wiedersehen. It shows
 the German with its English, then drills each piece as a three-way choice, then puts the phrases in the phrasebook
 and the words in the player's words (source "desk"), sets `studied:<lessonId>` and takes one part of the day through
