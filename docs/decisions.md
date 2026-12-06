@@ -6445,3 +6445,21 @@ to the day after the decision; applying, a three-day wait, the acceptance letter
 sells a ticket only to someone holding it; goodbyes; the train, and an end card for now.
 
 **Why:** Dean's direction; the timings and the end card are recommendations, not reviewed by Dean.
+
+## D-519: Conversations happen out in the world, with the camera on the other person's face (provisional)
+
+**Context:** Dean (2026-12-06): conversations no longer need a change of scene. Zoom in on whoever you are talking to,
+so you look at them, and have the dialog options pop up while you talk. Region 1 first. Conversations (C2, C3, C6)
+still cut to the battle arena, with both health cards, even though the person is standing right there.
+
+**Decision:** a conversation with someone standing in the area plays where they stand. Talking to anyone (E, or a person
+who sees you) turns the two to face each other and eases the camera in over the player's right shoulder onto their face
+(`FollowCamera.FrameTalk`, in either view, half-life 0.22 s, a 40 degree lens); the camera can't be turned meanwhile and
+eases back out when the explore mode is on top again (`EndTalk`). The battle mode builds no arena for such a talk
+(`BattleMode.inWorld`): the speech bubble sits at the top over the person's head, the opponent's card is left out, the
+player's Fassung card and the talk panel stay at the bottom. The conversation rules are untouched. A conversation with
+nobody here to have it with still goes to the arena. Showcase `chat:<areaId>:x:z:<challengeId>[:picks]`, debug value
+`Lexifera/TalkCamera`. Test: `a-conversation-happens-where-the-other-person-stands`.
+
+**Why:** the smallest change that gives the in-world talk Dean asked for, reusing the conversation screen as it is. The
+lead-in lines, endings that still say "battle" and the music come in the next slice.
