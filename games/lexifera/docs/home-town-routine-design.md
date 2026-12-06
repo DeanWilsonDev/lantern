@@ -29,8 +29,8 @@ This plan is about the home hub only. Decisions D-520 to D-524 record it.
 
 ## What the player does, in one paragraph
 
-You wake in your bedroom in Maplebrook. Your phone buzzes: the Sternheim Pen-Pal Agency's app wants to know a little
-about you, then shows you four people in Sternheim, and you pick one to text. You text in English at first; your pen
+You wake in your bedroom in Maplebrook. Your phone buzzes: you've just signed up to a social app, and it suggests four
+people for your first friend, who all happen to live in Sternheim. You pick one to text. You text in English at first; your pen
 pal slips the odd German word in, and you want to answer in kind. You have a job at the café on the square. Each day
 you choose what to spend your time on: the shift, friends, the cinema, a walk to Darkwood, an evening at your desk
 learning the German you want to say tomorrow. You talk with people (in English: this is home), and one or two of them
@@ -105,17 +105,32 @@ The player's phone is how the pen pal reaches them, and the first screen of the 
 - **Apps**, starting small and growing in later slices:
   - **Messages**: conversations, one per person, newest first; a conversation shows the bubbles, the German in them
     glossed on demand, and a reply bar.
-  - **Pen Pal** (the Sternheim Pen-Pal Agency's app): the agency's questions on day 1 (woman or man) and the four
-    profiles (D-439). Choosing one opens their conversation in Messages. It replaces the agency's start screen.
+  - **Social** (a general social media app; working name): on day 1 you sign up (a woman or a man, as the agency
+    asked before) and it suggests four people as your first friend, the four pen pals, who all happen to live in
+    Sternheim (D-439). Choosing one adds them as a friend and opens your conversation in Messages. It replaces the
+    agency's start screen. As relationships grow (Sonder), you unlock other people's handles and can follow them, and
+    a **feed** shows what has been happening in their lives: since Sonder changes people's lives over time, the feed is
+    how the player keeps up with people at home and, later, from Deutschland. The feed starts with the first friend's
+    posts (text first, photo posts later); other people's handles come with friendship in later slices.
+  - **Review** (a flashcard app over the memory vault's spaced repetition, which already exists): what is due today,
+    reviewed in a minute or two anywhere, on the bus or waiting for a shift. It only brings back what the player has
+    already learned; new German still comes from the desk. Reviewing is free (Dean): it takes no part of the day, so a
+    player with a lot due can do it whenever they like, and studying stays the thing time is spent on.
   - **Later**: a day planner (time to spend, the shift days), the needs at a glance, the phrasebook, a camera (the photo
     mode already exists), the map.
+- **Icons, then German names (Dean).** Every app has its own icon, so the player knows it by sight. At home the apps
+  have English names; once the player has moved to Deutschland they switch to their German names (Nachrichten,
+  Wiederholen, ...), all at once, not word by word as they are learned. Swapping the names on icons the player already
+  knows teaches those words without a lesson. The same goes for the needs' names, and for other labels the player has
+  learned by sight.
 - **Built as a game screen** (a Chaos UI in the field guide's look family, but a phone shape), not a field guide page,
   so it can open anywhere, including while walking.
 
 ## The pen pal's texts
 
-The pen pal's twelve letters start after the first badge and are written for later. The hub needs a run of **home
-texts** before them.
+Badges are gone. The pen pal's twelve German letters were tied to them, so they wait for whatever takes their place out
+of the school in Deutschland (something similar is coming), and they are written for later. The hub needs a run of
+**home texts** of its own.
 
 - **A day's texts.** The pen pal texts a few times a day at set parts of the day: good morning, something about their
   day, a question. A text arrives when the clock reaches its part, so the phone buzzes during the shift or on a walk.
@@ -128,7 +143,9 @@ texts** before them.
   bakery, Selin's cello, Fabian's old houses). The German they mirror is the same for all four.
 - **They react.** A text answers the player's reply and what they did ("You went to the cinema? What did you see?").
 - **They carry the story.** The texts are the player's first picture of Sternheim, and they plant the idea of moving.
-- **Photos.** Now and then the pen pal sends a photo of Sternheim (a picture of the city).
+- **Photos.** Friends send pictures now and then: photos of Sternheim, selfies, their cat or their dog. The social app's
+  feed has photo posts too. Photos need pictures for the phone (a bubble or a post that holds an image), so they come
+  in a slice after H2; the first friend's text-only posts and texts come first.
 
 ### Replying
 
@@ -151,8 +168,8 @@ The desk in the bedroom is where the player's German comes from.
 - **A lesson takes the evening** (or any free part of the day): one phrase and two or three words, shown with English,
   heard, and then practised in a short drill (from the memory vault's review engine, which also brings back what is
   due). The phrase and words go into the phrasebook and the player's words, ready to text.
-- **Repetition comes for free.** The next day's texts use the phrase, the reply bar offers it, and the drill brings it
-  back. Skipping study means texting in English; nothing breaks.
+- **Repetition comes for free.** The next day's texts use the phrase, the reply bar offers it, and the drill and the
+  phone's Review app bring it back. Skipping study means texting in English; nothing breaks.
 - **About eight lessons before the move** gives about 8 to 15 phrases and 25 to 35 words, close to the first chapter
   of the phrasebook (39 phrases exist; region 1's core is 10 to 20). The lessons reuse the existing region 1 phrases.
 
@@ -168,8 +185,8 @@ reasons to go and do things, and to see people.
 | **Fun** | work, studying | the cinema or arcade, a walk in the woods, a game with a friend, a photo | at empty, the player won't study ("too bored") |
 | **Social** | each day without talking to someone | talks, going out, texting (a little) | at empty, fun fills slower |
 
-- **Shown simply**: four small meters on the HUD (and in a phone app later), named in English at home; German names can
-  come in Deutschland as the player learns them.
+- **Shown simply**: four small meters on the HUD (and in a phone app later), each with an icon, named in English at
+  home. Once the player has moved, the names switch to German (Schlaf, Hunger, Spaß, Kontakte), like the phone's apps.
 - **Gentle.** Needs nudge and never trap: nothing in the move needs a need to be full, and a need at empty has one mild
   effect, never a game over.
 - **Work and school.** Later, school in Deutschland is a second thing that takes time, so balancing work, school,
@@ -227,7 +244,7 @@ needs the acceptance.
 
 | Day | What happens | German (if the player studies) |
 | --- | --- | --- |
-| 1, Monday | Wake in the bedroom. The phone: the agency's app, pick a pen pal, first texts in English. Breakfast with Mum. The café offers a job. Walk the hub. | the pen pal's "Hallo!" and "Tschüss!" |
+| 1, Monday | Wake in the bedroom. The phone: sign up to the social app, pick a first friend, first texts in English. Breakfast with Mum. The café offers a job. Walk the hub. | the pen pal's "Hallo!" and "Tschüss!" |
 | 2, Tuesday | First shift. Texts through the day. Evening: first lesson. | **Hallo, ich heiße ...**, **Tschüss**; two words |
 | 3, Wednesday | Shift. A free afternoon somewhere in the hub. Mrs Summer shows some German. | **Guten Morgen**, **Gute Nacht**; `ja`, `nein` |
 | 4, Thursday | Shift. A photo from Sternheim. | **Wie geht's? Gut, danke. Und dir?** |
@@ -236,8 +253,8 @@ needs the acceptance.
 
 ## What is kept, parked or breaks
 
-**Kept and reused**: Sonder's clock, schedules and relationships; the pen-pal agency and the four pen pals (now in the
-phone); phrases, the phrasebook and collecting by saying; the conversation screen, taught conversations and talk temper;
+**Kept and reused**: Sonder's clock, schedules and relationships; the pen-pal agency's four pen pals (now the social
+app's suggested friends); phrases, the phrasebook and collecting by saying; the conversation screen, taught conversations and talk temper;
 all region 1 maps, people and 3D work (D-505 to D-518, V5 for the open hub); the schools and their brochures;
 keepsakes; the photo mode; the memory vault's review engine (the desk's drill).
 
@@ -246,7 +263,7 @@ switch); Mrs Linden's practice battle; levels and experience.
 
 **Breaks, and changes in the slices**
 
-- **A new game's start**: no agency or school screens before play; the agency moves into the phone, the schools to the
+- **A new game's start**: no agency or school screens before play; the agency becomes the phone's social app, the schools to the
   chain. Tests that set `LEXIFERA_AGENCY` or rely on those screens move with them.
 - **The village gate**: its requirement goes; region 1 is open.
 - **Maplebrook's phrase quests and Field Lane's German talks** become English conversations, except Mrs Summer's and
@@ -262,7 +279,7 @@ runs the whole suite). Stories on the board (epic `lexifera-home-town-daily-rout
 | --- | --- | --- |
 | H0 | This plan, the cards, D-520 to D-524 | S |
 | H1 | The day on the clock and the bedroom: the HUD time line, the bedroom upstairs, the bed, the looks by part of the day | M |
-| H2 | The phone: opening it, notifications, Messages, and the Pen Pal app replacing the agency's start screen | M |
+| H2 | The phone: opening it, notifications, Messages, and the social app (sign up, first friend, their feed) replacing the agency's start screen | M |
 | H3 | Home texts: English texts arriving by part of the day, the pen pal mirroring the player's German, Paulina first | M |
 | H4 | Studying at the desk and replying: the evening lesson, the drill, the reply bar with studied phrases | M |
 | H5 | Work: a shift at the café | S |
@@ -283,11 +300,14 @@ resource to spend).
 
 Still open, each on its story with a recommendation:
 
-1. **Which needs?** Recommended: sleep, hunger, fun, social to start. (H7)
-2. **How fast do needs run down?** Recommended: hunger and sleep empty in about a day, fun and social in about two.
-   Tuned by playing. (H7)
-3. **How finely is time spent?** Recommended: whole parts of the day first, hours on a day planner later. (H7)
-4. **Replies.** Recommended: lines from learnt phrases or English, no free typing. (H4)
+1. **Which needs?** Answered (Dean): sleep, hunger, fun and social to start. Still open: whether there should be
+   more, or an adjacent mechanic that nudges the player to use the game's existing systems (the café, the desk, the
+   cinema, talking to people). (H7)
+2. **How fast do needs run down?** Answered (Dean): start with hunger and sleep emptying in about a day, fun and
+   social in about two, and tune by playing. (H7)
+3. **How finely is time spent?** Answered (Dean): whole parts of the day to start; Deutschland may change the
+   schedule (hours on a day planner, or other parts). (H7)
+4. **Replies.** Answered (Dean): lines from learnt phrases or English, no free typing. (H4)
 5. **Which one or two people know German?** Recommended: Mrs Summer and Mia. (H9)
 6. **How soon the idea of moving comes.** Recommended: day 4 or 5; a three-day wait for the acceptance. (H8, H10)
 7. **Saying "Not yet".** Recommended: allowed; asked again at dinner every other day. (H8)
@@ -295,3 +315,8 @@ Still open, each on its story with a recommendation:
 9. **The acceptance: email or letter?** Recommended: a paper letter by post (a keepsake), announced by a text from the
    pen pal. (H10)
 10. **Arriving.** Recommended: an end card for now. (H10)
+11. **The social app's name, and what unlocks a handle.** Recommended: a working name for now ("Social"), and a
+    person's handle unlocks at friend in Sonder's relationship scale; their posts follow Sonder's life changes. (H2,
+    later slices)
+12. **The Review app's cost.** Answered (Dean): free. Reviews take no part of the day, whenever the player likes,
+    however many are due; new German comes only from the desk. (H4)
