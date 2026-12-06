@@ -36,10 +36,16 @@ WordForms :: import WordForms;
 // - `repairs`: how many times the player may ask for an answer again ("Wie bitte?"), each costing less Fassung than a
 //   wrong meaning (2).
 // - `introPages`: pages shown first. `rewardCoins`: coins for a conversation won.
+// - `taught`: a taught conversation, the way the first town's people teach their phrases. Every answer is shown with its
+//   English and nothing is asked, so it can't be lost. Won, it collects the words in `teaches` and the phrases in
+//   `teachesPhrases`, as well as the phrases the player said.
+//
+// A line may name the phrase it says (`phrase`, contract/phrase.nyx): saying it puts the phrase in the phrasebook.
 ConversationLine :: data {
     german: string = "";
     english: string = "";
     fits: bool = true;
+    phrase: string = "";
     knownWordIds: Array<string> = [];
 }
 
@@ -84,6 +90,9 @@ public:
     rightAnswers~ i32 = 0;
     questionsAsked~ i32 = 0;
     rewardCoins~ i32 = 0;
+    taught~ bool = false;
+    taughtWordIds~ Array<string> = [];
+    taughtPhraseIds~ Array<string> = [];
     random~ RandomNumbers = new RandomNumbers(i64(1));
 }
 
@@ -116,7 +125,10 @@ public:
             session.repairsLeft = JsonRead:::Whole(parameters, "repairs", 2);
             session.rewardCoins = JsonRead:::Whole(parameters, "rewardCoins", 0);
             session.unknownWords = JsonRead:::Whole(parameters, "unknownWords", UnknownWordsOf(JsonRead:::Text(parameters, "speaker", "learner")));
-            session.exchanges = ReadExchanges(parameters, session.unknownWords, progress, library, session.random);
+            session.taught = JsonRead:::Flag(parameters, "taught", false);
+            session.taughtWordIds = JsonRead:::TextList(parameters, "teaches");
+            session.taughtPhraseIds = JsonRead:::TextList(parameters, "teachesPhrases");
+            session.exchanges = ReadExchanges(parameters, session.taught ? 0 : session.unknownWords, progress, library, session.random);
         }
         session.fassung = session.fassungMax;
         if session.exchanges.length() == 0 {
@@ -263,6 +275,7 @@ public:
                     german: german,
                     english: JsonRead:::Text(line, "english", ""),
                     fits: JsonRead:::Flag(line, "fits", true),
+                    phrase: JsonRead:::Text(line, "phrase", ""),
                     knownWordIds: KnownWords(german, progress, library)
                 });
             }
@@ -274,7 +287,7 @@ public:
                     german: german,
                     english: JsonRead:::Text(answer, "english", ""),
                     simpler: JsonRead:::Text(answer, "simpler", ""),
-                    leerstellen: UnknownWords(german, progress, library)
+                    leerstellen: unknownWords > 0 ? UnknownWords(german, progress, library) : []
                 });
             }
             guard answers.length() > 0 continue;
@@ -358,7 +371,7 @@ public:
             talk.expectedChoice = 0;
             talk.opponentSaid = exchange.answer.german;
             talk.prompt = `${talk.opponentName}: ${talk.opponentSaid}`;
-            talk.promptDetail = "You understand every word.";
+            talk.promptDetail = talk.taught && exchange.answer.english != "" ? exchange.answer.english : "You understand every word.";
             ShowBars(talk);
             return;
         }
@@ -441,6 +454,9 @@ public:
                     talk.saidWordIds.add(wordId);
                 }
             }
+            if line.phrase != "" && !talk.saidPhraseIds.contains(line.phrase) {
+                talk.saidPhraseIds.add(line.phrase);
+            }
         } else {
             outcome.messages.add(`${talk.opponentName} looks puzzled.`);
         }
@@ -466,6 +482,16 @@ public:
         }
         talk.opponentSaid = answer.german;
         outcome.messages.add(`${talk.opponentName}: ${answer.german}`);
+        if talk.taught {
+            talk.step = "heard";
+            talk.shownLines = [];
+            talk.shownChoices = [];
+            talk.expectedChoice = 0;
+            talk.prompt = `${talk.opponentName}: ${answer.german}`;
+            talk.promptDetail = answer.english;
+            ShowBars(talk);
+            return outcome;
+        }
         outcome.messages.add("You understand every word.");
         return NextExchange(talk, outcome);
     }
@@ -587,6 +613,23 @@ public:
                 }
             }
         }
+        collected~ Array<string> = talk.understoodWordIds;
+        phrases~ Array<string> = talk.saidPhraseIds;
+        if won && talk.taught {
+            for wordId in talk.taughtWordIds {
+                if !collected.contains(wordId) {
+                    collected.add(wordId);
+                }
+            }
+            for phraseId in talk.taughtPhraseIds {
+                if !phrases.contains(phraseId) {
+                    phrases.add(phraseId);
+                }
+            }
+            if phrases.length() > 0 {
+                outcome.messages.add(`Your phrasebook has ${phrases.length():d} new ${phrases.length() == 1 ? "phrase" : "phrases"}.`);
+            }
+        }
         if talk.understoodWordIds.length() > 0 {
             outcome.messages.add(`Understood: ${talk.understoodWordIds.length():d} new ${talk.understoodWordIds.length() == 1 ? "word" : "words"}.`);
         }
@@ -597,11 +640,11 @@ public:
             ...outcome,
             finished: true,
             won: won,
-            collectWordIds: talk.understoodWordIds,
+            collectWordIds: collected,
             collectWordSource: `${SOURCE_PREFIX}${talk.challengeId}`,
             landedWords: landed,
             seenWordIds: talk.missedWordIds,
-            collectPhraseIds: talk.saidPhraseIds,
+            collectPhraseIds: phrases,
             understanding: Understanding(talk)
         };
     }
