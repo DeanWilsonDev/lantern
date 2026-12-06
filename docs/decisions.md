@@ -7077,3 +7077,41 @@ an after-line once won. Their later talks belong to DL8 (Sternheim people talk G
 
 **Why:** D-554's two flatmates, one to hear German from every day and one to share being new with. Names and writing
 are placeholder. Not reviewed by Dean.
+
+## D-568: Interiors are laid into their host map and stay areas of their own
+
+**Decision:** An outdoor map lists the interiors that stand inside its buildings (`interiors`: area id and top-left
+square). Building the host lays each interior's tiles, people, signs, displays and pickups into the host's grid in one
+scene (`world/interior-layout.nyx`); doors between the host and its interiors become doorways (floor). Each interior
+stays an area with its own map file: the area the player is in follows the square they stand on (the innermost interior
+holding it, else the host), and crossing a doorway changes area without a load (Sonder's arrival, look, music, camera
+tilt). Saves keep the area and the square in that area's own map, so the save format, the wake area, Sonder's schedules
+and every `area:<interior>:x:z` keep their meaning. Plan: `games/lexifera/docs/seamless-interiors-plan.md`.
+
+**Why:** Dean (2026-12-06) wants interiors in third person in the same open-world scene, loaded only near them. Keeping
+interiors as areas changes the least: authoring, saves, Sonder and tests keep their names. Provisional, not reviewed by Dean.
+
+## D-569: Interiors are redrawn to fit their buildings
+
+**Decision:** An interior laid into the world is its building's footprint: its outer walls are the building's walls.
+Interiors are redrawn at their building's size, and buildings grow where the rooms need it. Maplebrook's house becomes
+9 by 5 squares with the kitchen and the bedroom side by side.
+
+**Why:** today's interiors are much bigger than their houses (Maplebrook's kitchen alone is 10 by 8 squares against a
+5 by 3 house). Provisional, not reviewed by Dean.
+
+## D-570: An interior's pieces are built near its building and cleared far from it
+
+**Decision:** An interior's tiles are always part of the host map. Its pieces (furniture, low walls, floor) are built
+into a shape group of their own when the player is within 6 squares of its building and cleared beyond 10, and the
+building's closed box hides while the player is inside it. The first slice builds a near interior at once; a per-frame
+budget comes with towns that need it (story I2).
+
+**Why:** Dean asked for interiors to load only when the player gets close. Provisional, not reviewed by Dean.
+
+## D-571: One floor per building until storeys are built
+
+**Decision:** Until story I4 (storeys as interiors laid at the same squares on a higher level, reached by stairs), a
+building's interiors share one floor: Maplebrook's bedroom moves from "upstairs" to beside the kitchen.
+
+**Why:** the tile map holds one floor per square. Asked Dean on a decision card (2026-12-06); provisional until answered.
