@@ -545,7 +545,7 @@ A tree. Every node has a `kind` and an optional `description`, the line the gate
 
 Effects: `setFlag` (`flag`), `collect` (`definitionId`, `level`), `startChallenge` (`challengeId`), `heal` (the whole
 team, and this spot becomes where the player wakes after losing), `giveItem` (`itemId`, `count`), `giveGarment` (`itemId`: a Garment, added to the wardrobe once), `giveCoins` (`count`),
-`shop` (`itemIds` for sale), `team` (swap who travels with the player), `buy` (`count` coins for `label`, setting
+`shop` (`itemIds` for sale, at `pricePercent` of their prices, 100 by default), `team` (swap who travels with the player), `buy` (`count` coins for `label`, setting
 `flag`; asked first, nothing runs when the player can't pay, and a dialog has at most one, with no `collect` or `startChallenge` beside it), `rest` (at home: the pack's health, Fassung for der Schatten,
 comes back, the player sleeps until the next morning, and this spot becomes where the player wakes), `attendClass` (the
 player joins the class going on here at their school, after a question, and a part of the day goes by; the game adds it

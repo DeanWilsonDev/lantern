@@ -7174,6 +7174,14 @@ phrases the player already has (Guten Tag, Ich heiße, Ich komme aus, Ich wohne 
 (weekday mornings and afternoons). Once won, her desk is the Bürgeramt's job board again; until then the fridge's plan
 lists it. Nothing is locked behind it yet.
 
+The Stammtisch and the Wochenmarkt (DL7e): some of Sternheim's people come only at set times, kept as a table in
+game/city-week.nyx (`AllPresence`, the same weekday letters as the opening hours) and added to who is away while the
+player lives in the city. The Wochenmarkt's stalls stand on the square on Saturday mornings, and its shops sell at 75
+percent (a shop effect's new `pricePercent`). The Stammtisch meets at a reserved table in the Café am Markt on
+Wednesday evenings: the first evening is a talk with Uschi, who speaks simply (speaker "learner", three repairs), and
+after that sitting with them is a `spend` that costs an evening and 4 coins and fills social and fun. Tomasz, a learner
+from Kraków, sits with her. The sign on the table and the fridge's plan say when.
+
 **Why:** the slice's day 0 is a Sunday (D-553), and arriving on a Sunday is the design's small lesson: the player finds
 the closed door themselves. Gating the train rather than skipping time keeps every in-game day the player's own, and
 real days never block play. The German clock follows Dean's rule for app and need names: familiar slots, labels
