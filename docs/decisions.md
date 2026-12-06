@@ -7763,3 +7763,16 @@ wir-brauchen and haben-sie. The class talk is the existing essen topic.
 **Why:** food and shops are the next things a newcomer does every day, and the city week already sends the player to
 the café, the bakery and the Wochenmarkt. Writing is placeholder until Dean reads lexifera-deutschland/unit-3.md. Not
 reviewed by Dean.
+
+## D-601: A room's walls are thin: its wall squares become its floor, with the wall on their outer edge
+
+**Decision:** when an interior is laid into its host (D-569), each plain wall square round its edge (kind wall, piece
+`wall`) becomes floor of the room's ground colour. Furniture on the edge, such as a shelf in the back wall, stays as it
+is. The scene draws the wall as a thin panel (0.12 of a square, low-wall height with its cap) on the outer edge of every
+edge square, leaving a gap at each doorway. A step in or out of the room crosses the wall (`TileMap.WallBetween`)
+unless the inside square is one of its doorways (`MapInterior.doors`, counted from its corner). Rooms are still
+authored with a `#` ring, so content and its checks don't change.
+
+**Why:** story I5. With whole 2 m wall squares, a 7 by 5 building held a 5 by 3 room, and the front wall hid the room's
+front row. Thin walls give the room the building's whole footprint, with no change to the area files. Doors that swing
+open wait. Provisional, not reviewed by Dean.
