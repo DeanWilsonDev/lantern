@@ -6536,3 +6536,22 @@ low. The names are English at home and German (Schlaf, Hunger, Spaß, Kontakte) 
 lesson, an evening out) uses up needs without knowing about them. Four pips read at a glance and don't suggest a
 precision the rates don't have. Rejected: draining needs in real time while walking (walking and talking cost no time,
 D-522), and a meter bar (a pip row is simpler to draw in the field guide look). Not reviewed by Dean.
+
+## D-529: Activities are a dialog effect, `spend`, that says what it costs before the player commits
+
+**Context:** story H7 (D-522): each activity costs a part of the day and says so before the player commits; meals, fun
+places and going out fill needs, and meals and fun cost coins (D-523).
+
+**Decision:** a dialog effect `spend` with `label` (the yes button and the question: "Play a game? It takes the
+evening."), `parts` (0 takes no time), `coins` (paid as `buy` is, so a player who can't pay is told and nothing
+happens), `needs` (each need filled by its amount) and `line` (the toast). The needs fill first, then the time goes by
+and uses them up as any time does (D-528). The first two are in the player's house: the kitchen table gives something
+to eat (half of hunger, no time) and the shelf of old games a game (half of fun, a part of the day), from the post-pass
+`collector/tools/german_home_needs.py`. Going out with someone fills half of social and a quarter of fun. A player whose
+sleep runs out while it is already morning sleeps into the afternoon, not round to the next morning. The showcase
+`area:<id>:<x>:<z>:<parts>` lets that much time go by first. Test:
+`the-home-hub-activities-say-what-they-cost-and-fill-needs`.
+
+**Why:** content places activities wherever the hub needs them (the open hub, the café, the cinema) without new code,
+and the question always says what time and money it takes, as D-522 asks. Rejected: an activity content type of its own
+(a second place to look for what a sign does, for no gain yet). Not reviewed by Dean.

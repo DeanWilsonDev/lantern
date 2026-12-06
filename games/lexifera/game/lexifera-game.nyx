@@ -1137,23 +1137,55 @@ public:
         ShowToast(`${what} It is ${relationships.Now()} now.`);
     }
 
+    // What an activity costs, for the question before it: "It takes the evening." or "It takes no time. It costs 4
+    // coins, and you have 20."
+    CostLine :: (parts: i32, coins: i32) -> string {
+        world := relationships.world;
+        time := when parts {
+            0 -> "It takes no time.",
+            1 -> `It takes the ${world.calendar.dayPartNames[world.PartOfDay()]}.`,
+            default -> `It takes ${parts:d} parts of the day.`
+        };
+        guard coins > 0 return time;
+        return `${time} It costs ${coins:d} coins, and you have ${progress.coins:d}.`;
+    }
+
+    // The player spends time on an activity (the dialog effect `spend`): they pay, its needs fill, and `parts` parts of
+    // the day go by, using up needs as time does. `line` says what happened.
+    Spend~: (parts: i32, coins: i32, needs: Dictionary<string, f32>, line: string) -> void {
+        progress.coins -= coins;
+        for needId in needs.keys() {
+            ChangeNeed(needId, needs[needId]);
+        }
+        if parts > 0 {
+            PassTime(parts, line);
+        } else {
+            ShowToast(line);
+        }
+    }
+
     // Changes one of the player's needs (game/needs.nyx) by `amount`: a meal fills hunger, a shift uses up fun.
     ChangeNeed~: (needId: string, amount: f32) -> void {
         progress.needs = Needs:::Changed(progress.needs, needId, amount);
     }
 
-    // Sleep ran out in the home hub: the player can't keep their eyes open, and wakes at home the next morning.
+    // Sleep ran out in the home hub: the player can't keep their eyes open, and wakes at home the next morning, or in the
+    // afternoon when they stayed up until morning.
     FallAsleep~: () -> void {
         EnterArea(progress.healAreaId != "" ? progress.healAreaId : pack.startAreaId, progress.healX, progress.healZ);
-        SleepUntilMorning();
+        world := relationships.world;
+        SleepFor(world.PartOfDay() == 0 ? 1 : SonderTime:::PartsUntil(world.dayPart, 0, world.calendar));
         ShowToast(`You can't keep your eyes open any longer. You wake at home on ${relationships.Now()}.`);
     }
 
     // Sleeps until the next morning: sleep is full again, and the other needs run down through the night.
     SleepUntilMorning~: () -> void {
-        nightParts := SonderTime:::PartsUntil(relationships.world.dayPart, 0, relationships.world.calendar);
-        relationships.SleepUntilMorning(progress);
-        progress.needs = Needs:::Slept(progress.needs, nightParts);
+        SleepFor(SonderTime:::PartsUntil(relationships.world.dayPart, 0, relationships.world.calendar));
+    }
+
+    SleepFor~: (parts: i32) -> void {
+        relationships.PassTime(progress, parts);
+        progress.needs = Needs:::Slept(progress.needs, parts);
         RebuildScene();
         BuildPeople();
     }
@@ -1165,6 +1197,8 @@ public:
         relationships.GoOut(progress, personId, true);
         news := relationships.TakeNews();
         name := relationships.world.people[personId].displayName;
+        ChangeNeed(Needs:::SOCIAL, Needs:::SOCIAL_PER_OUTING);
+        ChangeNeed(Needs:::FUN, Needs:::FUN_PER_OUTING);
         PassTime(1, news != "" ? `You went out with ${name}. ${news}` : `You went out with ${name}.`);
     }
 
