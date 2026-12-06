@@ -6048,3 +6048,42 @@ would be. Slice V5 of `lexifera-true-3d-world`.
 
 **Why:** region 1's exit pairs already agree, so its maps can be joined without redrawing them, and tile logic, saves
 and Sonder keep working per map. Provisional, not reviewed by Dean.
+
+## D-501: True 3D means a turnable camera and free movement
+
+Dean's answer (2026-12-06) to the first open question of `lexifera-true-3d-world`: Lexifera's true 3D is a camera the
+player turns and free (analogue) movement, like modern Pokémon or Persona, not a lower camera over grid steps. So slices V3
+(free movement) and V4 happen, and NPCs need a new navigation system rather than tile stepping (story V4). Tiles stay the
+source and the unit of the rules (D-495, D-497). Region 1 only for now (D-496).
+
+**Why:** Dean's decision.
+
+## D-502: No random encounters; you talk to the people you can see
+
+Dean (2026-12-06): there are no random encounters any more. The player talks to people they can see in the overworld.
+In region 1, tall-grass zones stop rolling encounter tables (story `retire-random-grass-encounters-in-region-1`), and what
+the tables gave moves to visible people or goes, in step with the conversations design (D-486..D-492). Later regions keep
+their tables until they move.
+
+**Why:** Dean's decision. Not decided yet: what replaces each table entry.
+
+## D-503: Region 1's outdoor areas use a turnable follow camera over the grid, as the first step
+
+Slice V1 of `lexifera-true-3d-world`, before free movement exists:
+
+- `FollowCamera` has two views. **Overhead** is the old fixed view looking north, kept for interiors and for every area
+  not yet moved. **Follow** sits 6 m behind and 3.2 m above the player's feet, looks at a point 1.1 m up, with a 55° lens,
+  and turns with Q and R or the right stick at 2.2 radians a second. Changing view (a door) eases over a half-life of
+  0.18 s.
+- The follow view starts each game looking north and keeps its turn across areas. Grid steps are read from where it
+  looks: the stick is turned by the camera's yaw and the stronger axis wins, so at the start up is still north and the
+  walking tests don't change.
+- Which areas: region 1's outdoor areas. `LEXIFERA_VIEW=tiles` keeps the overhead view everywhere (for comparing), and
+  `LEXIFERA_VIEW=3d` follows in every outdoor area.
+- The cutaway stays as it was. There is no camera collision: Lexifera has no collision world until the generated ground
+  (V2, V3).
+- `LEXIFERA_PREVIEW_WORLD_SCALE` (measuring only, V0; a percentage) shrinks the player, the people and the follow view by
+  100/percent, which frames the area as it would look were the world that much bigger.
+
+**Why:** the cheapest way for Dean to feel the turnable camera he asked for (D-501) with nothing else changed. Not
+reviewed by Dean: the distances, the lens, the turn keys and speed, and keeping the turn across areas.

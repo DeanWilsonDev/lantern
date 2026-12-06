@@ -41,6 +41,45 @@ Three things are genuinely new costs whichever way it goes, and are the real "mo
 - **Art.** Primitive-built trees, houses and people look right from above and toy-like at eye level. True 3D pushes
   towards modelled pieces (Silhouettes), which is the largest open-ended cost and Dean's call.
 
+## Dean's answers so far
+
+- **True 3D** is a turnable camera with free movement, like modern Pokémon or Persona (D-501). So free movement (V3)
+  and a new navigation system for NPCs (V4) are in, not a lower camera over grid steps.
+- **No random encounters** (D-502): the player talks to people they can see in the overworld. Region 1's tall grass
+  stops rolling tables; the encounter costs listed under free movement below shrink to that.
+- **Open world**: asked; region 1's outdoor areas joined as one world is the plan (D-500).
+
+## V0: what region 1 measured (2026-12-06)
+
+Scene entities each area builds (`Lexifera/SceneEntities`, one per ground slab, piece, wall run and building part), and
+the people standing in it, on the German pack:
+
+| Area | Size (tiles) | Entities | People |
+| --- | --- | --- | --- |
+| Ahornbach (Maplebrook) | 24 by 20 | 654 | 3 |
+| Feldweg | 20 by 40 | 1,622 | 14 |
+| Lindenstadt | 40 by 36 | 1,023 | 13 |
+| Wiesenpfad | 31 by 54 | 3,732 | 17 |
+| Dunkelwald | 48 by 56 | 6,988 | 22 |
+| Steinburg | 40 by 36 | 1,403 | 9 |
+| The 12 interiors | 8 by 10 to 16 by 11 | 81 to 158 each | 1 to 5 |
+
+- The six outdoor areas hold about 15,400 entities between them, so an open region 1 (D-500) can't simply build all of
+  them: streaming by distance, and merging or instancing the per-tile pieces (Dunkelwald is almost 7,000 trees, tufts and
+  slabs), come before it.
+- The follow camera sees to the far edge of every outdoor area, so in Dunkelwald and Wiesenpfad most of those entities are
+  now on screen at once, where the overhead view showed a few hundred. That is the first place to read frame time.
+- Frame time can't be measured here: the cloud renders on lavapipe, a CPU rasteriser, at a few frames a second whatever
+  the scene. On a Mac, `LEXIFERA_SHOWCASE=area:dunkelwald:31:51 LANTERN_DEBUG_HUD=1 LANTERN_VSYNC=0 mist run lexifera`
+  starts in the worst case with the frame page on the HUD (F1).
+- Scale: `LEXIFERA_PREVIEW_WORLD_SCALE=150` or `200` draws the player and people smaller to show the world as if it were
+  1.5 or 2 times bigger (screenshots in project files `true-3d/v0-v1/`). At 1 m a tile the houses read as sheds next to the
+  player and lanes are one person wide; at 1.5 m the town reads like a village; at 2 m it reads right for a follow camera
+  but every walk takes twice as long. Dean's call (D-498).
+- Two things the screenshots show that V1 doesn't fix: the void past each area's edge (sky where the next area should be,
+  V5), and the camera passing through roofs and trees when turned towards them, where the cutaway opens a large hole
+  (camera collision needs the generated ground's colliders, V2/V3).
+
 ## How the game uses tiles today
 
 | Area | Where | Tile dependence |
