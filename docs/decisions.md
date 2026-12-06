@@ -6783,7 +6783,8 @@ and Gute Nacht, Wie geht's, Ich komme aus, Danke and Bitte, Ich möchte, Ich ver
 the German with its English, then drills each piece as a three-way choice, then puts the phrases in the phrasebook
 and the words in the player's words (source "desk"), sets `studied:<lessonId>` and takes one part of the day through
 `LexiferaGame.PassTime`, so needs and texts move on with it. At night the desk sends the player to bed; Esc before the
-end costs nothing. A `{word}` gap shows as "…" for now.
+end costs nothing. With fun empty (D-539) the desk turns the lesson down: "You're too bored to study. Go and do
+something fun first." A lesson uses an eighth of fun on top of the part of the day. A `{word}` gap shows as "…" for now.
 
 **Why:** Dean (2026-12-06): the day's German comes from studying in your room, for the pen pal. The drill is a plain
 choice for now, not the memory vault's engine; the phone's Review app brings the words back later. Not reviewed by Dean.
@@ -6820,12 +6821,14 @@ goodbye threshold are first numbers to tune by playing. Not reviewed by Dean.
 
 ## D-533: Replying to the first friend: learnt phrases or English, once a part of the day (H4)
 
+## D-542: Replying to the first friend: learnt phrases or English, once a part of the day (H4)
+
 A conversation whose newest text is the friend's ends with a Reply button (a list at the end of a scroll can't be kept
 in view while the first button has focus). Reply opens the choices: a casual English line for the part of the day,
 then the last three phrases the player has collected, the newest last and picked first. No typing (Dean,
 2026-12-06). A `{word}` gap is filled with Maplebrook for "Ich komme aus", "einen Kaffee" for "Ich möchte" and "…"
 otherwise. A reply is the flag `phone:reply:<friend>:<dayPart>:<choice>`, so the conversation shows it in place, and
-a German reply also sets `phone:said:<phrase>:<dayPart>`, which the friend's later texts echo (D-531). The friend
+a German reply also sets `phone:said:<phrase>:<dayPart>`, which the friend's later texts echo (D-534). The friend
 answers a German reply at once: warmly, or with a gentle correction for Guten Morgen after the morning or Gute Nacht
 in the day. One reply a part of the day.
 
