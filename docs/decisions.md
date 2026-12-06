@@ -6787,3 +6787,98 @@ end costs nothing. A `{word}` gap shows as "…" for now.
 
 **Why:** Dean (2026-12-06): the day's German comes from studying in your room, for the pen pal. The drill is a plain
 choice for now, not the memory vault's engine; the phone's Review app brings the words back later. Not reviewed by Dean.
+
+## D-544: Deutschland's day: school, work, homework, errands and people in one open Sternheim (provisional)
+
+**Context:** Dean (2026-12-06) wants the main loop settled fast so he can study German with the game. The home hub
+(D-520 to D-524) ends at the train; Deutschland is where the game is mostly played.
+
+**Decision:** Sternheim (its four quarters and interiors) is the second open hub, plus one small day-trip area later.
+The day keeps four parts and seven weekdays. Weekdays have a class at the player's school's part of the day; work at
+the Café am Markt two or three afternoons pays a weekly rent (the savings from home cover two weeks, so money is a
+gentle push); homework takes a part at the WG desk; errands (the Anmeldung, shops, the Wochenmarkt) and people fill the
+rest; Sunday the shops are shut. Needs carry on, and German talks fill social more than English texts. Plan:
+`games/lexifera/docs/deutschland-loop-design.md`; board epic `lexifera-deutschland-the-main-loop`.
+
+**Why:** the home hub's systems (time, needs, the phone, the desk, conversations) carry over, and school is the one new
+thing that competes for time. Not reviewed by Dean.
+
+## D-545: One curriculum, three schools (provisional)
+
+**Decision:** the three schools (D-448) teach the same course units. They differ only in class time (Volkshochschule
+evenings, Akademie and Sprachhaus mornings), how they teach (Akademie: an extra rule tip; Sprachhaus: no English on
+demand in class from unit 2) and their people.
+
+**Why:** one curriculum to write, test and tune, while the choice of school still matters to the day and to who the
+player meets. Not reviewed by Dean.
+
+## D-546: A class has six steps, built from a course unit (provisional)
+
+**Decision:** a course unit is one topic for a week of five classes. A class takes one part of the day and runs:
+warm-up (due cards, in the room), input (a short scene at i+1), notice (one grammar point from the scene's sentences),
+practice (drills on the existing gap-fill, sequence, sort and move-check rule sets), use (a topic talk with a
+classmate) and homework (a desk page and, most days, a task in the city, handed in at the next class). New per class:
+one or two phrases, one grammar point and six to eight words, picked by frequency from the unit's topic. Friday's class
+ends with a ten-question test of the unit; each half-level ends with an exam and a certificate by post (the school's
+milestone awards in place of badges). The A1 term is eight units.
+
+**Why:** a fixed shape lets the player know where they are, follows input, noticing, practice and use, and reuses the
+rule sets the game has. Not reviewed by Dean.
+
+## D-547: One memory model on real days for words, phrases and grammar, with a daily cap on new cards (provisional)
+
+**Context:** the Calendar already counts real days and mastered words come back after 1, 3, 7, 14 and 30 days. But a
+word is mastered after five landings, which can happen in one sitting, and phrases and grammar are not reviewed.
+
+**Decision:** everything learnt is a card (word, phrase, grammar point) with a step and a real due day. A card taught
+in class needs one right answer there, then its first review is the next real day; passing starts the ladder 1, 3, 7,
+14, 30, 60, 120 days, a miss drops a step and makes it due tomorrow. Past the 30-day step it counts as known. A review is
+the first use of a card on or after its due day, anywhere: the Review app, the class warm-up, the Friday test, or using
+it right in a conversation, a reply or homework. Reviews ask recognition first, then recall, then typed production from
+the 7-day step. Landings still count for the collection and topic ranks but no longer decide the schedule. A real day
+takes about 25 new cards (a setting); past that, class becomes a review class (Wiederholung) and the desk sends the
+player to bed.
+
+**Why:** the game exists so Dean keeps the German. Memory works on real days, so the schedule must too, and a player
+who binges in-game days must not outrun it. Not reviewed by Dean.
+
+## D-548: People in the city prefer the player's due German, and the next class's words for Leerstellen (provisional)
+
+**Decision:** when a Sternheim person picks a line that fits the move and topic (D-494), it must leave at most N words
+unknown; among those, lines using cards due for review come first, and the Leerstelle is preferably a word the next
+class teaches, then the unit's topic, then frequency. The player's own line cards prefer due phrases. Understanding or
+using a due card in a talk is its review.
+
+**Why:** conversations become review and preview, so living in the city is how German sticks. Offline rules over
+hand-written lines checked by the sentence index (D-492), as before. Not reviewed by Dean.
+
+## D-549: The ramp from zero German in Sternheim (provisional)
+
+**Decision:** the friend meets the player at the station and the learning flatmate shares English. Unknown words per
+sentence: classmates, teacher, shop staff and flatmates 1; people in the street 1 or 2; officials 2 or 3 (in unit 1 all
+but officials 1). The English under a line fades per card: it goes once every card in it is past the 3-day step.
+English is always a fallback that works but raises no card and brings people less close. Repair phrases arrive in unit
+1. Question kinds ramp by unit: meanings, then which German word fits, then articles and forms in the player's own lines
+as grammar is taught, typed from unit 3.
+
+**Why:** a player may arrive knowing nothing (skipping the desk at home is allowed), and help should fall away as each
+piece is learnt, not by region. Not reviewed by Dean.
+
+## D-550: The first Deutschland slice is the arrival and school week one (provisional)
+
+**Decision:** days 0 to 7 in Sternheim with unit 1: the arrival (replacing the end card), the WG and flatmates, five
+classes, homework, the Anmeldung, a café shift in German, six to eight people with unit 1 topic talks, the Friday test,
+the memory model and the Review app asking instead of self-grading. It is done when Dean can play a real week of it and
+the Review app shows how much of unit 1 he kept on day 8. Units 2 to 8, certificates and the day-trip area wait for his
+verdict.
+
+**Why:** the smallest piece that tests the whole loop, including retention, which is the point. Not reviewed by Dean.
+
+## D-551: The player's first home in Sternheim is a WG room (provisional)
+
+**Decision:** the player arrives into a room in a shared flat near the market (`sternheim-zuhause`) with two
+flatmates, one German and one learner who shares English. The room has the bed and the desk; the kitchen is where
+flatmate talks happen. The house in the Brunnengasse (D-456) stays for later.
+
+**Why:** daily German at home with patient speakers, and a cheap, believable first home for a language student. Not
+reviewed by Dean.
