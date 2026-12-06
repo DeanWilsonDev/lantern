@@ -7138,3 +7138,24 @@ course's second unit. The Volkshochschule teaches as written.
 
 **Why:** D-548's table, with the smallest change that makes each school feel different in class. Provisional, not
 reviewed by Dean.
+
+## D-567: The city week: the Sunday train, opening hours with signs, the week's plan on the fridge, the routine in Sternheim
+
+**Decision:** the train to Sternheim leaves Maplebrook halt on Sunday mornings only, so the player always arrives on a
+Sunday afternoon, with the shops shut and the first class the next day (Mrs Signal's line `moving-halt-sunday` on any
+other day or later on a Sunday). A save made on the journey card, before stepping off in Sternheim, can board again.
+Sternheim's shops and offices have opening hours by part of the day (`CityWeek:::AllHours`, `game/city-week.nyx`): the
+Kaufhaus shuts on Sundays, the bakery opens on Sunday mornings only, the Rathaus on weekday mornings and afternoons, the
+library and the schools on weekdays, the museum shuts on Mondays, and everything shuts at night. A shut door doesn't let
+the player in and shows its sign, in German with the English after it ("Sonntags geschlossen. (Closed on Sundays.)")
+and its hours; nothing else explains Sunday. The week's plan hangs on the WG's fridge (`sternheim-wg-wochenplan`): the
+class at the player's school, the hours of the places the player needs, the Saturday market and the quiet Sunday. Once
+the player has arrived, the routine of the home hub runs in Sternheim too (`LexiferaGame.LivesHere`): the HUD clock (in
+German, "Sonntag, Nachmittag", like the needs' names), the needs and their mild effects, falling asleep (waking in the
+WG) and the evening looks. A talk in German in the city fills social twice as much as a talk at home (0.25: the plan's one
+change to the needs, "The week").
+
+**Why:** the slice's day 0 is a Sunday (D-553), and arriving on a Sunday is the design's small lesson: the player finds
+the closed door themselves. Gating the train rather than skipping time keeps every in-game day the player's own, and
+real days never block play. The German clock follows Dean's rule for app and need names: familiar slots, labels
+switched once the player has moved. Not reviewed by Dean.
