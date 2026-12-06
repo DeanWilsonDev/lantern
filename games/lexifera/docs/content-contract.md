@@ -181,6 +181,16 @@ On top of a lexicon word's fields, a field word can carry:
 
 No field word is a headword of the lexicon, the pack's actions or another field; the generator refuses one that is.
 
+### SentenceIndex
+
+Optional, one per pack, at `content/packs/<pack>/sentences` (contract `contract/sentence.nyx`, D-492). Every sentence
+the pack has in its language with its English, for conversations to find answers in. `sentences` lists objects with
+`de`, `en`, `ids`, `source`, `topic` and `band`. `ids` holds one entry per space-separated token of `de`, separated by
+spaces: the id of the action the token is a form of, `~` for a little word, `#` for a number and `=` for a name. The
+pack's generator writes it; `ContentLibrary.SentenceCount` and `SentenceAt` read it one sentence at a time, and
+`ContentCheck:::SentenceProblems` checks that every sentence has an id for each token and names only actions the pack
+has. That check runs only with `LEXIFERA_SENTENCE_CHECK`, since it is too slow for every start.
+
 ### WordForms
 
 Optional, one per pack, at `content/packs/<pack>/word-forms`. With it a text box colours each word by how well the

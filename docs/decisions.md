@@ -5818,3 +5818,27 @@ yet.
 
 **Why:** Dean approved the direction on 2026-12-06 and wants to tune it from playing it, so the rule set comes first with
 simple numbers that are easy to change. Not reviewed by Dean.
+
+## D-492: The sentence index is baked content, read one sentence at a time (provisional)
+
+Story C1 of the conversation design (D-486). A content tool in the project files,
+`collector/tools/german_sentence_index.py` (run last by `generate_german_pack.py`), writes the German pack's
+`sentences.calamus` (type SentenceIndex, `contract/sentence.nyx`): every lexicon, action and field word's example
+sentences and every gap-fill lesson question, filled in, as text, English, and one id per token. On 2026-12-06 it indexes
+6,677 of 7,812 sentences.
+
+- A token's id comes from `word-forms.calamus`, then from the word's own id, then from the verbs' Präteritum, present
+  and participle forms, then from an inflected adjective's base (neue, alten), an imperative's infinitive (mach, hoer)
+  and a short list of irregular forms (sei, wäre, gib, nimm). Little words are `~`, numbers `#`, names `=` (a list of
+  common names and places, or a word the English repeats).
+- A sentence with any token still unknown is left out, and the run lists those tokens (kam and ging are found; beiden,
+  letzten, aufs and ans are not yet), so the forms table can grow later. A lesson where most tokens are unknown is English
+  (the English road) and is skipped quietly.
+- The game keeps the index as JSON and reads one sentence when asked, instead of building thousands of values at every
+  start. Its content check runs only with `LEXIFERA_SENTENCE_CHECK` (test
+  `the-sentence-index-names-a-word-for-every-token`). It adds about 1.1 MB to `content.json` (9.1 to 10.2 MB).
+- Nothing reads it yet: region 1 and 2 conversations are written scripts (D-486), and the index takes over from region
+  3 (story C11). The situations a sentence fits are not in the index yet; they come with C11.
+
+**Why:** the conversation design needs answers known but for N words, and only a word-level index can count them. Not
+reviewed by Dean.
