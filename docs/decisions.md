@@ -7071,6 +7071,7 @@ Sunday, as the slice's table says, needs the city week's calendar and is left to
 
 **Decision:** Lotte (Brenner on the doorbell) is from Sternheim and speaks German at home: her first talk is a
 conversation in German with the English beside it, where the player works words out from context (Mitbewohner, Küche).
+The line whose word is asked keeps its English back until the player has answered, so the question isn't given away.
 Arjun (Rao) moved from Pune in the summer and is learning German too: his first talk is in English and hands the player
 the repair phrases (Wie bitte?, Noch einmal, bitte). Both are untaught conversation challenges in the WG's kitchen, with
 an after-line once won. Their later talks belong to DL8 (Sternheim people talk German) and unit 4's WG house meeting.
