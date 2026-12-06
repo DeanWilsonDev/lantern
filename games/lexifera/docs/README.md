@@ -1,16 +1,30 @@
 # Lexifera
 
-Lexifera (Greek *lexis*, word, and Latin *fera*, wild beast) is a content-neutral monster collector, built to find the engine's shape and the gaps in Nox, Nyx, Calamus, Chaos and
-Cosmos. Walk towns and routes with a top-down camera; people walk their rounds, trainers battle you when they see you,
-and tall grass hides wild monsters to weaken and catch. Battles are turn-based with their rules in Nyx; monsters level
-up and learn new moves; inns heal, shops sell nets and tea, and gates with data-driven requirements open the way.
-Progress saves to one file with a format version. Everything is built from simple shapes.
+Lexifera (Greek *lexis*, word, and Latin *fera*, wild beast) is a story game about moving abroad to learn German: a life
+sim in a free-roaming 3D world, seen from behind the player. It started as a content-neutral monster collector, built to
+find the engine's shape and the gaps in Nox, Nyx, Calamus, Chaos and Cosmos, and much of that code is still here; the
+current design is not a collector (see "The design now" below and `design-audit-2026-12-06.md`).
+
+## The design now
+
+The player grows up in Maplebrook, an English-speaking home town (region 1, one open hub), and lives a slow daily
+routine: needs (sleep, hunger, fun, social), studying German at the bedroom desk, a phone with the first friend's texts,
+a café shift, people with lives of their own (Sonder). People are visible in the world, and the player talks to them
+where they stand: the camera eases onto their face and the options pop up in place. There are no battles, no team and
+no random encounters; the Schatten is hidden behind the pack's `selfShown` switch, its code kept. The player decides to
+move, applies to a school, waits for the letter and takes the train to Sternheim, where Deutschland's loop (school
+classes, the city week, one memory model on real days) is the main game. Levels, stats and coins are left alone for
+now. Region 1 comes first in every big change; later regions may break.
+
+Read, in this order: `home-town-routine-design.md`, `conversation-design.md`, `deutschland-loop-design.md`,
+`true-3d-assessment.md`, then `design-audit-2026-12-06.md` for what is built and what of the old design is still in
+the game. Older designs are in `archive/`: don't build from them.
 
 The name is the same for every language; a pack's display name is the subtitle under it on the title screen (the German pack's is
 "Deutsch", D-443), so a later language pack is a sequel under the same name.
 
-Two packs play on the same code: `example` (seven creatures, a meadow and a gate) and `german` ("Der Weg nach
-Steinburg": six areas to the first gym, where every move is a German word you have to use right).
+Two packs play on the same code: `example` (seven creatures, a meadow and a gate, the collector it began as) and
+`german` ("Deutsch", the game described above).
 
 ## Running it
 
@@ -73,16 +87,15 @@ guide rustle, turn and flick like paper. Every sound is a placeholder the engine
 | [gap-list.md](gap-list.md) | What was missing or wrong in the stack, each with its card. |
 | [friction-list.md](friction-list.md) | What worked but cost more than it should. |
 | [seam-notes.md](seam-notes.md) | How the Nox engine hosts Nyx and Chaos: the seed of a guide. |
-| [german-adventure-design.md](german-adventure-design.md) | The German pack's design: words as moves, topics as types, the road to the first gym. |
-| [german-pack-extensions.md](german-pack-extensions.md) | Every extension the German pack needed. |
-| [endgame-design.md](endgame-design.md) | The endgame design, for approval: legendary and mythic monsters that teach specialist fields, and the memory vault, a generated dungeon for due reviews. |
-| [ui-audit.md](ui-audit.md) | Which screens let text leave its box, how the overflow check works, and what changed. |
-| [onboarding-design.md](onboarding-design.md) | How the German pack teaches from zero German: introductions, fading hints, minigame shapes and what each region opens. |
-| [quests-design.md](quests-design.md) | The plan for quests that teach vocabulary: word-stack jobs, kinds of quest from errands to mysteries, less hand-holding region by region, unique rewards and the word budget. |
-| [story-and-world-design.md](story-and-world-design.md) | The story and world direction: moving from an English-speaking land to Sternheim for a pen pal, der Schatten (the inner self that grows with your German), Shadow milestones, Leerstellen, three schools, allies who assist, and a Sonder slice. Design only. |
-| [conversation-design.md](conversation-design.md) | Conversations instead of word battles: exchanges, Leerstellen worked out from context, Fassung, repair phrases, the phrasebook, a bigger Maplebrook, and how it maps onto the Schatten, Sonder and the milestones. |
-| [home-town-routine-design.md](home-town-routine-design.md) | The home town as a slow daily routine, for approval: the pen pal as the first teacher, the bedroom and desk, work at the post office, errands out west, routine stats, the villager phase and the chain from the idea of moving to the train. |
-| [deutschland-loop-design.md](deutschland-loop-design.md) | Deutschland's main loop, for approval: Sternheim's week, school classes in six steps, homework, how classes feed conversations and the phrasebook, one memory model on real days, the ramp from zero German, and the first slice (arrival and school week one). |
+| [conversation-design.md](conversation-design.md) | Conversations instead of word battles: exchanges, Leerstellen worked out from context, Fassung, repair phrases, the phrasebook, a bigger Maplebrook. |
+| [home-town-routine-design.md](home-town-routine-design.md) | The home town as a slow daily routine (approved): the first friend's texts on the phone, the bedroom desk, the café shift, needs, English talks with German from Mrs Summer and Mia, and the chain from the idea of moving to the train. |
+| [deutschland-loop-design.md](deutschland-loop-design.md) | Deutschland's main loop (approved): Sternheim's week, school classes in six steps, homework, how classes feed conversations and the phrasebook, one memory model on real days, the ramp from zero German, and the first slice (arrival and school week one). |
+| [true-3d-assessment.md](true-3d-assessment.md) | Moving to true 3D and one open region 1: what breaks, what survives, the V stories. |
+| [sonder-in-nox-plan.md](sonder-in-nox-plan.md) | Sonder as a Nox engine system with a background job. |
+| [sonder-performance-ideas.md](sonder-performance-ideas.md) | Ideas for Sonder's speed, nothing built. |
+| [wardrobe-design.md](wardrobe-design.md) | Clothing as words with articles and colours. |
+| [design-audit-2026-12-06.md](design-audit-2026-12-06.md) | What of the old design is still in the game, what of the current design is built, and what was archived (D-573). |
+| [archive/](archive/README.md) | Superseded designs, each with what replaced it. |
 | [old-mechanic-talk-audit.md](old-mechanic-talk-audit.md) | Every line in the German pack that still talks about catching, collecting or training monsters, trainers, teams and nets, by region and fix category, with what was rewritten and what is still open. |
 
 The engine pieces it added are recorded in `docs/decisions.md` as D-297 to D-300, and D-301 to D-305 for monsters, words as moves and the larger world.

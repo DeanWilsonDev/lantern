@@ -5,6 +5,10 @@ AreaAtmosphere :: import AreaAtmosphere;
 AreaLook :: import AreaLook;
 AreaScene :: import AreaScene;
 GroundTerrain :: import GroundTerrain;
+InteriorLayout :: import InteriorLayout;
+WorldLayout :: import WorldLayout;
+RoutePoint :: import RoutePoint;
+MapInterior :: import MapInterior;
 BattleArena :: import BattleArena;
 BattleOutcome :: import BattleOutcome;
 Bike :: import Bike;
@@ -102,10 +106,30 @@ public:
     static WORLD_SCALE :: 2.0f;
     // How tall houses are drawn in the follow view: a door stands a little above the half-size player (D-506).
     static BUILDING_HEIGHT_SCALE :: 0.6f;
+    // How many chunks of an open world's scenery are built in one frame while walking (AreaScene.StreamNear, D-581).
+    static CHUNKS_PER_FRAME :: 1;
     terrain~ Terrain = new Terrain();
     pack~ Pack = {};
+    // `area` is where the player stands: an interior once they are inside one (D-569), else the area whose map is built.
+    // `sceneArea` and `sceneMap` are what is built: that area's map with its interiors laid in. `map` is the scene map as
+    // seen from where the player stands: indoors, and with the room's own look, inside an interior.
     area~ Area = {};
     map~ TileMap = {};
+    sceneArea~ Area = {};
+    sceneMap~ TileMap = {};
+    placeMap~ TileMap = {};
+    placeOriginX~ i32 = 0;
+    placeOriginZ~ i32 = 0;
+    interiorsByHost~ Dictionary<string, Array<string>> = {};
+    interiorsIndexed~ bool = false;
+    // The open world the scene is, or "" when the scene is one area's map (D-580): its areas by world, found once.
+    sceneWorldId~ string = "";
+    areasByWorld~ Dictionary<string, Array<string>> = {};
+    worldsIndexed~ bool = false;
+    // The upper storeys laid into the scene: the one the player is on, if any (D-572).
+    upstairsShown~ Array<string> = [];
+    // How many times a scene was built from scratch (EnterArea): walking through a doorway doesn't add one.
+    scenesBuilt~ i32 = 0;
     contentProblems~ Array<string> = [];
     badgeChallenges~ Array<Challenge> = [];
     selfForm~ SelfForm = {};
@@ -378,11 +402,20 @@ public:
         }
         guard nextArea := library.FindArea(areaId) throw Error:::NotFound(`area '${areaId}' doesn't exist`);
         guard nextMap := library.FindTileMap(nextArea.mapPath) throw Error:::NotFound(`map '${nextArea.mapPath}' doesn't exist`);
+        hostId := nextArea.hostAreaId == "" ? areaId : nextArea.hostAreaId;
+        guard hostArea := library.FindArea(hostId) throw Error:::NotFound(`area '${hostId}' doesn't exist`);
+        guard hostMap := library.FindTileMap(hostArea.mapPath) throw Error:::NotFound(`map '${hostArea.mapPath}' doesn't exist`);
+        scenesBuilt++;
+        upstairsShown = nextArea.hostFloor > 0 ? [areaId] : [];
+        sceneWorldId = hostArea.worldId;
+        sceneArea = sceneWorldId == "" ? hostArea : WorldArea(sceneWorldId, hostArea);
+        sceneMap = SceneMapNow();
         area = nextArea;
-        map = nextMap;
-        useSpawn := x < 0 || enteringVault || map.TileAt(x, z).kind == TileKind:::Wall;
-        startX := useSpawn ? map.spawnX : x;
-        startZ := useSpawn ? map.spawnZ : z;
+        placeMap = nextMap;
+        SetPlace();
+        useSpawn := x < 0 || enteringVault || placeMap.TileAt(x, z).kind == TileKind:::Wall;
+        startX := (useSpawn ? placeMap.spawnX : x) + placeOriginX;
+        startZ := (useSpawn ? placeMap.spawnZ : z) + placeOriginZ;
         progress.currentAreaId = areaId;
         if !enteringVault {
             progress.Unlock(areaId);
@@ -395,9 +428,10 @@ public:
         }
         atmosphere.Apply(LookNow());
         scene.hiddenPieces = HiddenPieces();
-        terrain.Load(map);
+        terrain.Load(sceneMap);
         ScaleFigures(FollowsHere() ? 1.0f / followWorldScale : 1.0f);
         BuildScenery();
+        ApplyLifts();
         BuildPeople();
         ShowRelationshipNews();
         walker.Place(startX, startZ);
@@ -407,6 +441,9 @@ public:
             bike.Mount(shapes, walker.root);
         }
         camera.Snap(terrain.Centre(startX, startZ), FollowsHere(), map.indoors);
+        scene.StreamNear(sceneMap, walker.tileX, walker.tileZ, -1, progress, shapes, atmosphere);
+        scene.ShowBuildings(sceneMap, area.id);
+        scene.LoadInteriorsNear(sceneMap, walker.tileX, walker.tileZ, progress, shapes, atmosphere);
         if enteringVault {
             ShowToast(VaultArrivalLine());
         }
@@ -463,8 +500,224 @@ public:
     }
 
     RememberTile~: () -> void {
-        progress.tileX = walker.tileX;
-        progress.tileZ = walker.tileZ;
+        progress.tileX = walker.tileX - placeOriginX;
+        progress.tileZ = walker.tileZ - placeOriginZ;
+    }
+
+    // The areas whose interiors stand in `hostId`'s buildings (Area.hostAreaId), found once for the whole pack.
+    InteriorsOf~: (hostId: string) -> Array<string> {
+        if !interiorsIndexed {
+            interiorsIndexed = true;
+            for id in library.IdsOf("Area") {
+                guard found := library.FindArea(id) continue;
+                guard found.hostAreaId != "" continue;
+                listed~ Array<string> = interiorsByHost.containsKey(found.hostAreaId) ? interiorsByHost[found.hostAreaId] : [];
+                listed.add(id);
+                interiorsByHost[found.hostAreaId] = listed;
+            }
+        }
+        guard interiorsByHost.containsKey(hostId) return [];
+        return interiorsByHost[hostId];
+    }
+
+    // `hostMap` with the interiors of `hostId`'s buildings laid in (world/interior-layout.nyx).
+    // Ground floors are laid first, then the upper storey the player is on (upstairsShown) over its ground floor.
+    WithInteriors~: (hostId: string, hostMap: TileMap) -> TileMap {
+        ids := InteriorsOf(hostId);
+        guard ids.length() > 0 return hostMap;
+        floors~ Dictionary<string, i32> = {};
+        groundMaps~ Array<TileMap> = [];
+        groundPlacements~ Array<MapInterior> = [];
+        upperMaps~ Array<TileMap> = [];
+        upperPlacements~ Array<MapInterior> = [];
+        for id in ids {
+            guard interiorArea := library.FindArea(id) continue;
+            floors[id] = interiorArea.hostFloor;
+            guard interiorMap := library.FindTileMap(interiorArea.mapPath) continue;
+            placement: MapInterior = { areaId: id, x: interiorArea.hostX, z: interiorArea.hostZ, floor: interiorArea.hostFloor };
+            if interiorArea.hostFloor == 0 {
+                groundMaps.add(interiorMap);
+                groundPlacements.add(placement);
+            } else if upstairsShown.contains(id) {
+                upperMaps.add(interiorMap);
+                upperPlacements.add(placement);
+            }
+        }
+        for index~ i32 = 0; index < upperMaps.length(); index++ {
+            groundMaps.add(upperMaps[index]);
+            groundPlacements.add(upperPlacements[index]);
+        }
+        return InteriorLayout:::Laid(hostMap, hostId, floors, groundMaps, groundPlacements);
+    }
+
+    // Raises the upper storey the player is on to its floor's height, after the ground terrain is baked.
+    ApplyLifts~: () -> void {
+        terrain.ClearLifts();
+        for interior in sceneMap.interiors {
+            if interior.floor > 0 {
+                terrain.Lift(interior, f32(interior.floor) * scene.StoreyHeight());
+            }
+        }
+    }
+
+    // The player stepped onto a staircase to `areaId`, a storey above or below: that storey is laid in instead, its rooms
+    // and people built, and the player stands on its staircase, all without building the scene again.
+    ChangeFloor~: (areaId: string) -> void {
+        guard target := library.FindArea(areaId);
+        upstairsShown = target.hostFloor > 0 ? [areaId] : [];
+        sceneMap = SceneMapNow();
+        terrain.Load(sceneMap);
+        ApplyLifts();
+        scene.ReloadInteriors(sceneMap, walker.tileX, walker.tileZ, progress, shapes, atmosphere);
+        CrossInto(areaId);
+        BuildPeople();
+        walker.Place(walker.tileX, walker.tileZ);
+    }
+
+    // Where `area` starts in the scene, and the scene map as seen from it: indoors, with the room's own look, inside an
+    // interior; the scene map itself outdoors.
+    SetPlace~: () -> void {
+        origin := PlaceOrigin(area.id);
+        placeOriginX = origin.x;
+        placeOriginZ = origin.z;
+        if sceneMap.FindInterior(area.id) != null || sceneMap.FindPart(area.id) != null {
+            map = { ...sceneMap, indoors: placeMap.indoors, look: placeMap.look };
+            return;
+        }
+        map = sceneMap;
+    }
+
+    // Where `areaId`'s own map starts in the scene: its interior's or its world area's north-west square, else (0, 0).
+    PlaceOrigin :: (areaId: string) -> RoutePoint {
+        if placement := sceneMap.FindInterior(areaId) {
+            inside: RoutePoint = { x: placement.x, z: placement.z };
+            return inside;
+        }
+        if part := sceneMap.FindPart(areaId) {
+            outside: RoutePoint = { x: part.x, z: part.z };
+            return outside;
+        }
+        start: RoutePoint = { x: 0, z: 0 };
+        return start;
+    }
+
+    // The area square (x, z) of the scene is in: the innermost interior holding it, else the open world's area whose
+    // map holds it, else the scene's own area.
+    PlaceAt :: (x: i32, z: i32) -> string {
+        if inside := sceneMap.InteriorAt(x, z) {
+            return inside.areaId;
+        }
+        if part := sceneMap.PartAt(x, z) {
+            return part.areaId;
+        }
+        return sceneArea.id;
+    }
+
+    // The scene as it stands: the open world with every area's interiors laid in (D-580), or the host's map with its
+    // interiors laid in (D-569), with the upper storey the player is on.
+    SceneMapNow~: () -> TileMap {
+        guard sceneWorldId == "" return WorldMap(sceneWorldId);
+        guard hostMap := library.FindTileMap(sceneArea.mapPath) return sceneMap;
+        return WithInteriors(sceneArea.id, hostMap);
+    }
+
+    // The open world `worldId` laid out as one map: each of its areas' maps with their interiors, placed by the exits
+    // that join them (world/world-layout.nyx). Overlapping areas are content problems.
+    WorldMap~: (worldId: string) -> TileMap {
+        ids~ Array<string> = [];
+        maps~ Array<TileMap> = [];
+        for id in AreasOf(worldId) {
+            guard worldArea := library.FindArea(id) continue;
+            guard worldMap := library.FindTileMap(worldArea.mapPath) continue;
+            ids.add(id);
+            maps.add(WithInteriors(id, worldMap));
+        }
+        placements := WorldLayout:::Placements(ids, maps);
+        for problem in WorldLayout:::Overlaps(placements) {
+            if !contentProblems.contains(problem) {
+                contentProblems.add(problem);
+            }
+        }
+        return WorldLayout:::Laid(worldId, ids, maps, placements);
+    }
+
+    // Where everyone on screen stands, "id x,z" each, on the square of the map of the area they are in, for tests.
+    Whereabouts :: () -> string {
+        spots~ string = "";
+        for person in people.people {
+            origin := PlaceOrigin(person.character.areaId != "" ? person.character.areaId : sceneArea.id);
+            spot := `${person.character.id} ${person.tileX - origin.x:d},${person.tileZ - origin.z:d}`;
+            spots = spots == "" ? spot : `${spots}, ${spot}`;
+        }
+        return spots;
+    }
+
+    // The scene's own area for an open world: it is named after the world, and stands for the woods between its areas.
+    WorldArea :: (worldId: string, entered: Area) -> Area {
+        world: Area = { id: `world:${worldId}`, displayName: entered.displayName, haven: entered.haven, worldId: worldId };
+        return world;
+    }
+
+    // The outdoor areas of open world `worldId` (Area.worldId), sorted by id, found once for the whole pack.
+    AreasOf~: (worldId: string) -> Array<string> {
+        if !worldsIndexed {
+            worldsIndexed = true;
+            for id in library.IdsOf("Area") {
+                guard found := library.FindArea(id) continue;
+                guard found.worldId != "" continue;
+                listed~ Array<string> = areasByWorld.containsKey(found.worldId) ? areasByWorld[found.worldId] : [];
+                listed.add(id);
+                areasByWorld[found.worldId] = listed.sort((first: string, second: string) -> first < second);
+            }
+        }
+        guard areasByWorld.containsKey(worldId) return [];
+        return areasByWorld[worldId];
+    }
+
+    // Called on every square the player arrives at: walking through a doorway changes the area they are in without a
+    // load (CrossInto), and interiors near the player are built while those left far behind are cleared (D-571).
+    FollowSquare~: () -> void {
+        square := sceneMap.TileAt(walker.tileX, walker.tileZ);
+        if (square.piece == InteriorLayout:::STAIRS_UP || square.piece == InteriorLayout:::STAIRS_DOWN) && square.toAreaId != "" {
+            ChangeFloor(square.toAreaId);
+            return;
+        }
+        placeId := PlaceAt(walker.tileX, walker.tileZ);
+        if placeId != area.id {
+            CrossInto(placeId);
+        }
+        scene.LoadInteriorsNear(sceneMap, walker.tileX, walker.tileZ, progress, shapes, atmosphere);
+    }
+
+    // The player walked into `areaId`, an interior of the scene or the scene's own area: it becomes where they are, as
+    // arriving through a door would, but nothing is built again. The building they went into stops hiding its rooms.
+    CrossInto~: (areaId: string) -> void {
+        guard nextArea := library.FindArea(areaId);
+        guard nextMap := library.FindTileMap(nextArea.mapPath);
+        area = nextArea;
+        placeMap = nextMap;
+        SetPlace();
+        progress.currentAreaId = areaId;
+        progress.Unlock(areaId);
+        checkIntroductions = true;
+        relationships.Arrived(progress, areaId);
+        if riding && map.indoors {
+            GetOffBike();
+        }
+        atmosphere.Apply(LookNow());
+        camera.SetIndoors(map.indoors);
+        scene.ShowBuildings(sceneMap, area.id);
+        ShowRelationshipNews();
+    }
+
+    // The area a map character stands in: their interior, else the scene's own area.
+    CharacterAreaId :: (characterId: string) -> string {
+        for character in map.characters {
+            if character.id == characterId && character.areaId != "" {
+                return character.areaId;
+            }
+        }
+        return sceneArea.id;
     }
 
     // Whether the player can step onto (x, z) from the tile they stand on. Walls and people block; a gate blocks until it
@@ -553,8 +806,8 @@ public:
     // scene. True when there was something.
     TakePickupHere~: () -> bool {
         guard pickup := map.PickupAt(walker.tileX, walker.tileZ) return false;
-        guard !progress.HasFlag(map.PickedFlag(pickup.id)) return false;
-        progress.SetFlag(map.PickedFlag(pickup.id));
+        guard !progress.HasFlag(map.PickedFlag(pickup)) return false;
+        progress.SetFlag(map.PickedFlag(pickup));
         progress.ChangeItem(pickup.itemId, pickup.count);
         scene.TakePickup(pickup.id);
         name := library.FindItem(pickup.itemId)?.displayName ?? pickup.itemId;
@@ -599,8 +852,12 @@ public:
         return progress.HasFlag(ClearedFlag(x, z));
     }
 
+    // Squares are flagged by the area they are in and where they are in its own map, so a flag means the same once the
+    // map is laid into another (an interior's host, an open world).
     ClearedFlag :: (x: i32, z: i32) -> string {
-        return `cleared:${area.id}:${x:d}:${z:d}`;
+        placeId := PlaceAt(x, z);
+        origin := PlaceOrigin(placeId);
+        return `cleared:${placeId}:${x - origin.x:d}:${z - origin.z:d}`;
     }
 
     // Uses a clearing skill on the tile at (x, z): it is gone for good, and the area is drawn again without it.
@@ -644,6 +901,9 @@ public:
         atmosphere.Apply(LookNow());
         scene.hiddenPieces = HiddenPieces();
         BuildScenery();
+        scene.StreamNear(sceneMap, walker.tileX, walker.tileZ, -1, progress, shapes, atmosphere);
+        scene.ShowBuildings(sceneMap, area.id);
+        scene.LoadInteriorsNear(sceneMap, walker.tileX, walker.tileZ, progress, shapes, atmosphere);
     }
 
     // The area's scenery: in the follow view the ground is one smooth terrain (GroundTerrain), with the tile pieces
@@ -652,12 +912,12 @@ public:
         terrainGround := FollowsHere();
         scene.drawsGroundPieces = !terrainGround;
         scene.buildingHeightScale = terrainGround ? BUILDING_HEIGHT_SCALE : 1.0f;
-        scene.lowWalls = terrainGround && map.indoors;
-        scene.Build(map, progress, shapes, atmosphere);
+        scene.lowWalls = terrainGround && sceneMap.indoors;
+        scene.Build(sceneMap, progress, shapes, atmosphere);
         if terrainGround {
-            groundTerrain.Build(area.id, map, terrain, shapes);
+            groundTerrain.Build(sceneArea.id, sceneMap, terrain, shapes);
         }
-        scene.BuildDisplays(map, OwnedKeepsakeIds(), shapes);
+        scene.BuildDisplays(sceneMap, OwnedKeepsakeIds(), shapes);
     }
 
     // The tiles whose scenery piece isn't drawn: those that need a skill that removes its piece, once they can be passed
@@ -1058,7 +1318,7 @@ public:
             guard character.challengeId == challengeId continue;
             atSpot := relationships.PersonAtSpot(character.id);
             guard atSpot == "" return atSpot;
-            return relationships.PersonOnMap(area.id, character.id);
+            return relationships.PersonOnMap(character.areaId != "" ? character.areaId : sceneArea.id, character.id);
         }
         return "";
     }
@@ -1087,7 +1347,7 @@ public:
     }
 
     TalkWithCharacter~: (characterId: string) -> void {
-        personId := relationships.PersonOnMap(area.id, characterId);
+        personId := relationships.PersonOnMap(CharacterAreaId(characterId), characterId);
         guard personId != "";
         TalkWith(personId, Relationships:::SMALL_TALK);
     }
@@ -1148,17 +1408,28 @@ public:
         ShowRelationshipNews();
     }
 
+    // Who isn't on the map now: anyone whose schedule has them elsewhere, and in the city, anyone who comes only at certain
+    // times (the Wochenmarkt's stalls, the Stammtisch) outside them.
+    AwayNow :: () -> Array<string> {
+        away~ Array<string> = relationships.AwaySpots();
+        guard CityWeek:::LivesIn(area.id, progress) return away;
+        for characterId in CityWeek:::AwayNow(relationships.world.Weekday(), relationships.world.PartOfDay()) {
+            away.add(characterId);
+        }
+        return away;
+    }
+
     // Takes away anyone whose `hideFlag` was just set, such as a monster the player took home, and brings anyone whose
     // `showFlag` was.
     RefreshPeople~: () -> void {
-        people.away = relationships.AwaySpots();
+        people.away = AwayNow();
         guard people.HasChangedSince(map, progress);
         BuildPeople();
     }
 
     // Puts the map's people in the world: everyone whose flags say so, except whoever's schedule has them elsewhere now.
     BuildPeople~: () -> void {
-        people.away = relationships.AwaySpots();
+        people.away = AwayNow();
         people.flowing = FollowsHere();
         people.Build(map, progress, library, shapes);
         guard figureScale != 1.0f;
@@ -1537,6 +1808,9 @@ public:
         ui.SetToast(toastSeconds > 0.0f && exploring ? toast : "");
         shownSeconds := Math:::min(frameSeconds, LONGEST_SHOWN_FRAME_SECONDS);
         TickLocation(exploring, shownSeconds);
+        if exploring {
+            scene.StreamNear(sceneMap, walker.tileX, walker.tileZ, CHUNKS_PER_FRAME, progress, shapes, atmosphere);
+        }
         ui.SetClock(exploring || ui.screen == Screen:::Phone ? ClockLine() : "");
         ui.SetNeeds(exploring && LivesHere() ? Needs:::HudViews(progress.needs, progress.HasFlag(Needs:::MOVED_FLAG)) : []);
         TickTips(exploring, shownSeconds);
