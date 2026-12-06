@@ -7376,3 +7376,36 @@ their open cards. The cleanup of what players can still reach is epic
 
 **Why:** a second board keeps every card and its history while taking it out of what threads pick up, with no Cairn
 change. Not reviewed by Dean.
+## D-580: Region 1's outdoor areas are laid into one open-world map; areas stay logical zones
+
+**Decision:** an outdoor area with a `worldId` belongs to that open world. When the game builds an area of a world, it
+builds the whole world as one map (`world/world-layout.nyx`): each area's map, with its interiors already laid in
+(D-569), is placed by the exit pair that joins it to an area already placed, so stepping off one map's edge lands on
+the other's; those exits become path. The first area by id is placed first and the world is shifted so its north-west
+corner is (0, 0). Areas stay what the rules, saves and Sonder use: the area is the one whose map holds the player's
+square (`TileMap.parts`, `PlaceAt`), and crossing into another changes it without a load (`CrossInto`, as for
+interiors). Saves keep the area and the square in that area's own map, so no save format change. Pickup flags keep
+the map they were placed on (`MapPickup.mapName`), and cleared-square flags name the area and its own square. Debug
+`Lexifera/Tile` is now the square in the area's own map and `Lexifera/SceneTile` the square in the scene. The world is
+"home"; the first slice puts Maplebrook and the Field Lane in it, the rest of region 1 follows (D-582).
+
+**Why:** Dean's playtest (2026-12-06): "it should be 1 whole open world for the first area and a new map for
+deutschland which is a larger open world". The exit pairs already agree (D-500), and keeping each area's file and
+squares means authoring, saves, Sonder schedules, showcases and tests keep their names. Not reviewed by Dean.
+## D-581: A world's scenery streams by distance with a per-frame budget
+
+**Decision:** once region 1 is whole, the area the player stands in is built at once and its neighbours' scenery
+(pieces, people, ground chunks) is built when the player comes near and cleared when far, spending a budget of squares
+per frame. The first slice builds Maplebrook and the Field Lane at once, which is small enough not to need it.
+
+**Why:** region 1's six outdoor maps hold about 15,400 entities (the true-3D assessment); building them all at once
+would stall and draw far more than the camera sees. Provisional, not reviewed by Dean.
+## D-582: The gaps between a world's maps are woods at the nearest map's ground level
+
+**Decision:** the world is a rectangle and its maps aren't one, so squares no map covers are woods: walls with a tree,
+at the ground level of the nearest map square in their row, so no cliff opens beside a path. Lindentown, the Meadow
+Path, Darkwood and Steinburg join the home world in the next slice, with woods drawn sparse or merged so they don't
+cost a piece per square.
+
+**Why:** the edges of each map are already lines of trees, so the woods read as the same forest carrying on. Not
+reviewed by Dean.
