@@ -6516,3 +6516,26 @@ on brings every line back as it was. Test: `the-schatten-stays-hidden-while-its-
 **Why:** one switch keeps the whole Schatten (code, content, saves) ready to come back, and a wording table keeps the
 original lines in their files instead of rewriting them. Rejected: deleting the Schatten (Dean said not to), and a
 second set of hidden lines in every content file (more to maintain than one list in the pack). Not reviewed by Dean.
+
+## D-532: Talks at home are English and teach the talk; Mrs Summer and Mia show German inside them (provisional)
+
+**Context:** Dean (2026-12-06): most conversations at home are in English and teach the conversation mechanics; only
+Mrs Summer and Mia know some German and show how German fits that same mechanic, which German takes over in
+Deutschland. Maplebrook's people still taught German phrase quests (D-510, D-511, C13). Story H9, region 1 only.
+
+**Decision:** the `conversation` rule set takes English: a line or answer written with only `english` is said in
+English, shown as it is with no gloss and no word asked, and an English answer is shown before the talk goes on, as a
+taught one is. An answer may carry hand-written `ask` entries (`form`, `meaning`, `choices`, and `wordId` when it is a
+lexicon word to collect), so a word can be worked out from context in English as well as German. Asking again is
+"Sorry?" to an English answer and collects no phrase. A talk where everything said to the player is English ends with
+"Bye!" and "Good talk!". Maplebrook's talks become English, each teaching one part of talking: Mum and Mr Becker choosing
+a line (and one that falls flat), Mr Maple and Mrs Penny working out a local word ("parky", "a steal"), Mrs Linden
+asking again. Mrs Summer and Mia start in English and then show a little German: their phrases stay taught and glossed,
+and each has one German word to work out from context (Sonne, lerne). Mia learns German at school and wants to live in
+Sternheim one day, the seed of a later event where she moves to the city too (card H9c, not built). Challenge and
+character ids stay, so flags, the moving chain's hooks and the maps are untouched. The writing lives in the generator
+`collector/tools/german_home_talks.py` (project files), run after Maplebrook's other passes. All writing is placeholder.
+
+**Why:** the talk mechanics (lines, Fassung, working a word out, asking again) are learnt at home with nothing at stake,
+in English, and German arrives in them through two people, as Dean asked. Hand-written asks keep it offline and
+authored, with no word list for English. Not reviewed by Dean.

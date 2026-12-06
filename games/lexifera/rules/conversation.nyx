@@ -29,7 +29,10 @@ WordForms :: import WordForms;
 // - `exchanges`: each has `lines`, what the player may say (`german`, `english`, and `fits`: false for a line that falls
 //   flat here), and `answers`, the ways the other person may answer (`german`, `english`, and `simpler`, what they say
 //   when asked to repeat). The answer whose unknown words come closest to the speaker's number without passing it is
-//   said; when every answer passes it, the one with the fewest.
+//   said; when every answer passes it, the one with the fewest. A line or an answer with only `english` is said in
+//   English: shown as it is, with nothing glossed and no word asked, the way people talk at home (D-524). An answer may
+//   carry its own `ask`: words to work out written by hand (`form`, `meaning`, `choices`, and `wordId` when it is a
+//   lexicon word to collect), so an English talk can teach working a word out from context with an English word.
 // - `distractors`: wrong meanings to offer for a word, by its id (`{"wohnen": ["to work", "to eat", "to sleep"]}`). A
 //   word without any gets meanings of other words of its topic.
 // - `fassung`: how many wrong meanings the player can give before falling silent (4).
@@ -43,8 +46,9 @@ WordForms :: import WordForms;
 //
 // A line may name the phrase it says (`phrase`, contract/phrase.nyx): saying it puts the phrase in the phrasebook.
 ConversationLine :: data {
-    german: string = "";
-    english: string = "";
+    said: string = "";
+    gloss: string = "";
+    inEnglish: bool = false;
     fits: bool = true;
     phrase: string = "";
     knownWordIds: Array<string> = [];
@@ -60,8 +64,9 @@ Leerstelle :: data {
 }
 
 ConversationAnswer :: data {
-    german: string = "";
-    english: string = "";
+    said: string = "";
+    gloss: string = "";
+    inEnglish: bool = false;
     simpler: string = "";
     leerstellen: Array<Leerstelle> = [];
 }
@@ -155,7 +160,7 @@ public:
             exchange := talk.exchanges[talk.exchangeIndex];
             for index~ i32 = 0; index < talk.shownLines.length(); index++ {
                 line := exchange.lines[talk.shownLines[index]];
-                choices.add({ id: `${index:d}`, label: line.english != "" ? `${line.german}  (${line.english})` : line.german });
+                choices.add({ id: `${index:d}`, label: line.gloss != "" ? `${line.said}  (${line.gloss})` : line.said });
             }
             return choices;
         }
@@ -167,7 +172,7 @@ public:
             choices.add({ id: `${index:d}`, label: talk.shownChoices[index] });
         }
         if talk.repairsLeft > 0 && !talk.repaired {
-            choices.add({ id: REPAIR_ID, label: "Wie bitte?", note: "Ask again" });
+            choices.add({ id: REPAIR_ID, label: RepairLine(talk), note: "Ask again" });
         }
         return choices;
     }
@@ -277,36 +282,77 @@ public:
             lines~ Array<ConversationLine> = [];
             for line in JsonRead:::Objects(item, "lines") {
                 german := JsonRead:::Text(line, "german", "");
-                guard german != "" continue;
+                english := JsonRead:::Text(line, "english", "");
+                guard german != "" || english != "" continue;
+                inEnglish := german == "";
                 lines.add({
-                    german: german,
-                    english: JsonRead:::Text(line, "english", ""),
+                    said: inEnglish ? english : german,
+                    gloss: inEnglish ? "" : english,
+                    inEnglish: inEnglish,
                     fits: JsonRead:::Flag(line, "fits", true),
                     phrase: JsonRead:::Text(line, "phrase", ""),
-                    knownWordIds: KnownWords(german, progress, library)
+                    knownWordIds: inEnglish ? [] : KnownWords(german, progress, library)
                 });
             }
             answers~ Array<ConversationAnswer> = [];
             for answer in JsonRead:::Objects(item, "answers") {
                 german := library.Worded(JsonRead:::Text(answer, "german", ""));
-                guard german != "" continue;
+                english := library.Worded(JsonRead:::Text(answer, "english", ""));
+                guard german != "" || english != "" continue;
+                inEnglish := german == "";
+                written := WrittenAsks(answer, progress);
                 answers.add({
-                    german: german,
-                    english: library.Worded(JsonRead:::Text(answer, "english", "")),
+                    said: inEnglish ? english : german,
+                    gloss: inEnglish ? "" : english,
+                    inEnglish: inEnglish,
                     simpler: JsonRead:::Text(answer, "simpler", ""),
-                    leerstellen: unknownWords > 0 ? UnknownWords(german, progress, library) : []
+                    leerstellen: written.length() > 0 || inEnglish || unknownWords <= 0 ? written : UnknownWords(german, progress, library)
                 });
             }
             guard answers.length() > 0 continue;
             picked~ ConversationAnswer = Closest(answers, unknownWords);
             withChoices~ Array<Leerstelle> = [];
             for leerstelle in picked.leerstellen {
-                withChoices.add({ ...leerstelle, choices: MeaningChoices(leerstelle, distractors, library, random) });
+                withChoices.add({ ...leerstelle, choices: leerstelle.choices.length() > 0 ? random.Shuffled(leerstelle.choices) : MeaningChoices(leerstelle, distractors, library, random) });
             }
             picked = { ...picked, leerstellen: withChoices };
             exchanges.add({ lines: lines, answer: picked });
         }
         return exchanges;
+    }
+
+    // The words to work out an answer names by hand (`ask`), each with its meaning and the meanings to offer. A word the
+    // player has already collected isn't asked again.
+    static WrittenAsks :: (answer: Json:::Value, progress: Progress) -> Array<Leerstelle> {
+        asks~ Array<Leerstelle> = [];
+        for item in JsonRead:::Objects(answer, "ask") {
+            form := JsonRead:::Text(item, "form", "");
+            meaning := JsonRead:::Text(item, "meaning", "");
+            wordId := JsonRead:::Text(item, "wordId", "");
+            guard form != "" && meaning != "" continue;
+            guard wordId == "" || !progress.HasCollected(wordId) continue;
+            choices~ Array<string> = [meaning];
+            for choice in JsonRead:::TextList(item, "choices") {
+                if !choices.contains(choice) {
+                    choices.add(choice);
+                }
+            }
+            asks.add({ form: form, wordId: wordId, meaning: meaning, choices: choices });
+        }
+        return asks;
+    }
+
+    // What the player says to hear an answer again: "Wie bitte?" to a German answer, "Sorry?" to an English one.
+    static RepairLine :: (talk: ConversationSession) -> string {
+        return talk.exchanges[talk.exchangeIndex].answer.inEnglish ? "Sorry?" : "Wie bitte?";
+    }
+
+    // Whether everything the other person says in the talk is English.
+    static AllEnglish :: (talk: ConversationSession) -> bool {
+        for exchange in talk.exchanges {
+            guard exchange.answer.inEnglish return false;
+        }
+        return true;
     }
 
     // The answer with the most unknown words that still doesn't pass `unknownWords`, or the one with the fewest when
@@ -376,9 +422,9 @@ public:
             talk.shownLines = [];
             talk.shownChoices = [];
             talk.expectedChoice = 0;
-            talk.opponentSaid = exchange.answer.german;
+            talk.opponentSaid = exchange.answer.said;
             talk.prompt = `${talk.opponentName}: ${talk.opponentSaid}`;
-            talk.promptDetail = talk.taught && exchange.answer.english != "" ? exchange.answer.english : "You understand every word.";
+            talk.promptDetail = exchange.answer.inEnglish ? "" : (talk.taught && exchange.answer.gloss != "" ? exchange.answer.gloss : "You understand every word.");
             ShowBars(talk);
             return;
         }
@@ -418,11 +464,11 @@ public:
         talk.shownLines = [];
         guard talk.leerstelleIndex < answer.leerstellen.length();
         leerstelle := answer.leerstellen[talk.leerstelleIndex];
-        sentence := talk.repaired && answer.simpler != "" ? answer.simpler : answer.german;
+        sentence := talk.repaired && answer.simpler != "" ? answer.simpler : answer.said;
         talk.opponentSaid = Marked(sentence, leerstelle.form);
         talk.prompt = `${talk.opponentName}: ${talk.opponentSaid}`;
-        talk.promptDetail = talk.repaired && answer.simpler == "" && answer.english != ""
-            ? `(${answer.english}) What does "${leerstelle.form}" mean?`
+        talk.promptDetail = talk.repaired && answer.simpler == "" && answer.gloss != ""
+            ? `(${answer.gloss}) What does "${leerstelle.form}" mean?`
             : `What does "${leerstelle.form}" mean?`;
         talk.shownChoices = leerstelle.choices;
         talk.expectedChoice = -1;
@@ -454,7 +500,7 @@ public:
         exchange := talk.exchanges[talk.exchangeIndex];
         guard picked := LineIndexOf(talk, choice.id) return outcome;
         line := exchange.lines[picked];
-        outcome.messages.add(`You: ${line.german}`);
+        outcome.messages.add(`You: ${line.said}`);
         if line.fits {
             for wordId in line.knownWordIds {
                 if !talk.saidWordIds.contains(wordId) {
@@ -487,15 +533,15 @@ public:
             Ask(talk);
             return outcome;
         }
-        talk.opponentSaid = answer.german;
-        outcome.messages.add(`${talk.opponentName}: ${answer.german}`);
-        if talk.taught {
+        talk.opponentSaid = answer.said;
+        outcome.messages.add(`${talk.opponentName}: ${answer.said}`);
+        if talk.taught || answer.inEnglish {
             talk.step = "heard";
             talk.shownLines = [];
             talk.shownChoices = [];
             talk.expectedChoice = 0;
-            talk.prompt = `${talk.opponentName}: ${answer.german}`;
-            talk.promptDetail = answer.english;
+            talk.prompt = `${talk.opponentName}: ${answer.said}`;
+            talk.promptDetail = answer.gloss;
             ShowBars(talk);
             return outcome;
         }
@@ -509,11 +555,11 @@ public:
         talk.repairsLeft -= 1;
         talk.repaired = true;
         talk.fassung = Math:::max(0, talk.fassung - REPAIR_COST);
-        outcome.messages.add("You: Wie bitte?");
-        if !talk.saidPhraseIds.contains(REPAIR_PHRASE) {
+        outcome.messages.add(`You: ${RepairLine(talk)}`);
+        if !answer.inEnglish && !talk.saidPhraseIds.contains(REPAIR_PHRASE) {
             talk.saidPhraseIds.add(REPAIR_PHRASE);
         }
-        outcome.messages.add(`${talk.opponentName}: ${answer.simpler != "" ? answer.simpler : answer.german}`);
+        outcome.messages.add(`${talk.opponentName}: ${answer.simpler != "" ? answer.simpler : answer.said}`);
         if talk.fassung <= 0 {
             return Finish(talk, outcome, false);
         }
@@ -535,18 +581,18 @@ public:
         talk.questionsAsked += 1;
         if picked == leerstelle.meaning {
             talk.rightAnswers += 1;
-            if !talk.understoodWordIds.contains(leerstelle.wordId) {
+            if leerstelle.wordId != "" && !talk.understoodWordIds.contains(leerstelle.wordId) {
                 talk.understoodWordIds.add(leerstelle.wordId);
             }
-            outcome.messages.add(`Richtig! ${leerstelle.form}: ${leerstelle.meaning}.`);
+            outcome.messages.add(`${answer.inEnglish ? "Right!" : "Richtig!"} ${leerstelle.form}: ${leerstelle.meaning}.`);
         } else {
             talk.fassung = Math:::max(0, talk.fassung - WRONG_COST);
-            if !talk.missedWordIds.contains(leerstelle.wordId) {
+            if leerstelle.wordId != "" && !talk.missedWordIds.contains(leerstelle.wordId) {
                 talk.missedWordIds.add(leerstelle.wordId);
             }
             outcome.messages.add(`${leerstelle.form}: ${leerstelle.meaning}.`);
-            if answer.english != "" && !(talk.repaired && answer.simpler != "") {
-                outcome.messages.add(`${talk.opponentName} said: ${answer.english}`);
+            if answer.gloss != "" && !(talk.repaired && answer.simpler != "") {
+                outcome.messages.add(`${talk.opponentName} said: ${answer.gloss}`);
             }
             if talk.fassung <= 0 {
                 return Finish(talk, outcome, false);
@@ -600,14 +646,15 @@ public:
         talk.shownChoices = [];
         talk.shownLines = [];
         talk.expectedChoice = -1;
+        english := AllEnglish(talk);
         if won {
-            outcome.messages.add(`${talk.opponentName}: Tschüss!`);
+            outcome.messages.add(`${talk.opponentName}: ${english ? "Bye!" : "Tschüss!"}`);
             if talk.rewardCoins > 0 {
                 outcome.coinsDelta += talk.rewardCoins;
             }
         } else {
             outcome.messages.add("You fall silent.");
-            outcome.messages.add(`${talk.opponentName}: Kein Problem. Tschüss!`);
+            outcome.messages.add(`${talk.opponentName}: ${english ? "Never mind. Bye!" : "Kein Problem. Tschüss!"}`);
         }
         landed~ Array<LandedWord> = [];
         for wordId in talk.understoodWordIds {
@@ -640,7 +687,7 @@ public:
         if talk.understoodWordIds.length() > 0 {
             outcome.messages.add(`Understood: ${talk.understoodWordIds.length():d} new ${talk.understoodWordIds.length() == 1 ? "word" : "words"}.`);
         }
-        talk.prompt = won ? "Gespräch gelungen!" : "Gespräch vorbei.";
+        talk.prompt = english ? (won ? "Good talk!" : "The talk is over.") : (won ? "Gespräch gelungen!" : "Gespräch vorbei.");
         talk.promptDetail = won ? "You kept the conversation going." : "You lost your Fassung.";
         ShowBars(talk);
         return {
