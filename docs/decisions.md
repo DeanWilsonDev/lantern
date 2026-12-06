@@ -5734,7 +5734,7 @@ of the day, that the player's partner always risks being seen by the player, the
 asking rules while taken, and the day-part budget. All the writing is placeholder. Supersedes D-480 where it calls a
 date a promise of exclusivity.
 
-## D-486: Conversations replace word battles with people (provisional, design only)
+## D-486: Conversations replace word battles with people (direction approved)
 
 Dean (2026-12-06) asked for a combat overhaul: guided conversations instead of picking a word and naming its meaning,
 with Sonder and the word collection taking the place of the RPG elements. Design:
@@ -5751,7 +5751,8 @@ with Sonder and the word collection taking the place of the RPG elements. Design
   this player. Regions 1 and 2 use written scripts per situation, since a beginner matches almost no lexicon sentence.
 
 **Why:** Dean's direction above; comprehensible input one step past what the learner knows is how the game should teach.
-Not reviewed by Dean: the rule set split, the Understanding bar, the numbers, and the sentence index.
+Dean approved the direction on 2026-12-06 ("a good direction for now"), with details to be adjusted from playtesting.
+The rule set split, the Understanding bar, the numbers and the sentence index are not individually reviewed.
 
 ## D-487: The game offers the player's lines; the player picks one (provisional)
 

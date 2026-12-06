@@ -12,7 +12,8 @@ just conversing and having Sonder and the collection of words take the place of 
 
 This note is the design for that: what a conversation is, how a turn works, where the sentences come from, how it maps
 onto what the game already has (the Schatten, Fassung, trainers, Leerstellen, the Shadow milestones, Sonder), the bigger
-first town, and the slices to build it in. **Nothing here is built.** The provisional choices are recorded as D-486 to
+first town, and the slices to build it in. Dean approved the direction on 2026-12-06 and will adjust the details from
+playing it. **Nothing here is built yet.** The provisional choices are recorded as D-486 to
 D-490 in `docs/decisions.md`, the questions are on the stories of the epic
 `lexifera-conversations-replace-word-battles`, and building waits for Dean's approval.
 
