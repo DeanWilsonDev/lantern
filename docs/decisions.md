@@ -7348,3 +7348,21 @@ content comes from the generator pass `german_route_talks.py` in project files `
 **Why:** region 1 is the home hub, where talks are in English and teach how talking works; nothing there should start a
 fight on sight. Sixteen plain lines keep the routes lively without asking the player to sit through 28 talks. All
 writing is placeholder. Not reviewed by Dean.
+
+## D-575: Nobody at home starts a fight: Mrs Linden says a plain line, inn guests talk, innkeepers sell a drink (provisional)
+
+**Context:** Story R2 of the design audit (D-573). After her phrase talk, Mrs Linden's after-talk was still the old
+welcome: five pretzels, the `words-are-moves` introduction and the practice battle `ahornbach-uebung`, and nothing else
+set its once flag, so every player who spoke to her again got the battle. The Lindentown and Steinburg inns each had two
+guests whose dialogs started sparring battles, and innkeepers who healed a team.
+
+**Decision:** Mrs Linden's after-talk is a plain English line (`ahornbach-lab-linde-after`). The old welcome stays in the
+pack, unplaced, because the tests of the choice question and of the hidden Schatten lines read it. In each inn one guest
+has a short English talk (Rosie in Lindentown, Ivy in Steinburg) and the other says a plain line (Tom, Sam). The old
+names (Mia, Paul, Emma, Leon) clashed with people on the routes, so they changed. The sparring battles that became plain
+lines are deleted. The innkeepers, Mrs Bell and Mrs Stone, offer a drink by the fire (a `spend`: one part of the day,
+3 coins, some fun and social) in place of `heal`, and the guests no longer talk about losing Fassung. Content comes
+from the generator pass `german_home_no_sparring.py` in project files `collector/tools`.
+
+**Why:** region 1 is the home hub; nothing there should open the old battle screen, and with battles gone an inn is a
+place to spend time, not to heal. All writing is placeholder. Not reviewed by Dean.
