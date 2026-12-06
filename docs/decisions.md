@@ -6104,3 +6104,20 @@ Story C3 of the conversation design (D-486), region 1 first. Both conversation r
 
 **Why:** the first playable step towards the mockup, small enough to judge in play. Not reviewed by Dean.
 
+## D-506: Region 1 has no random encounters (provisional)
+
+Dean (2026-12-06): no random encounters; the player talks to people they can see in the world (the follow camera and
+free movement are coming, D-501..D-503). Region 1 goes first, as with every large design change.
+
+- A step into a grass zone in region 1 (Ahornbach, Feldweg, Lindenstadt, Wiesenpfad, Dunkelwald, Steinburg and their
+  interiors) no longer rolls the zone's table: `LexiferaGame.RandomEncountersHere` is false when `Pack.RegionOf` is 0.
+- The zone data stays, so the map generators, the grass's look and regions 2 to 12 are unchanged; packs without regions
+  (the example pack) keep their grass too. The zones go once every region has moved.
+- What region 1 loses: wild Leerstellen to overcome and their experience. Words still come from visible people
+  (trainers' first wins, lessons, minigames) and bags. People who start conversations in region 1 are the
+  conversation slices' work (C3, C5), not this one.
+- Jonas on Field Lane and the Leerstellen introduction no longer send the player into the tall grass
+  (`german_no_monster_talk.py` in the collector tools carries the new lines).
+- Provisional, not reviewed by Dean: dropping the tables' Leerstellen in region 1 for now rather than placing them as
+  people (card retire-random-grass-encounters-in-region-1, q1).
+
