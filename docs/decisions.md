@@ -6285,7 +6285,9 @@ the true 3D view the ground read as flat. Dean wants hills and valleys, authored
 many levels it adds and how far it reaches. The tool adds them to a map's heights, keeps the exits, the water, the
 buildings and the bike ramps at their levels, smooths so no walkable step climbs more than a level, and lifts the trees
 along the map's sides into wooded banks (two levels a tile away from the walkable ground). It rewrites only the map's
-`heights` rows; the Calamus file stays the source. Feldweg is first: five hills up to seven levels and banks up to ten.
+`heights` rows; the Calamus file stays the source. Feldweg is first: five hills up to seven levels and banks up to ten. Ahornbach (a knoll east of the square, and wooded banks) and the Wiesenpfad (seven hills on top of
+its generated relief) follow. The tool never lowers ground, so the generator's cliffs, stairs and banks stay as they
+were; Dunkelwald and the two towns keep their generated ground for now.
 In the follow view the camera's eye stays at least half a unit above the highest ground round it, and the ground is no
 longer cut away round the player, so a hill behind the player never opens a hole in the world. Walking round a round
 piece (D-515) also needs its tile to be within a step of the player's.
