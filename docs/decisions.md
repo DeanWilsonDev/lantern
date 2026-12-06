@@ -6645,3 +6645,18 @@ village gate's and Steinburg gate's tests are gone with them.
 **Why:** the smallest change that opens the hub without touching the people, conversations or the move, which other
 stories own. Rejected: changing `startAreaId` to the bedroom (over a hundred tests walk from Maplebrook's spawn), and
 a "road closed" sign north of Steinburg (Dean: no closed roads). Not reviewed by Dean.
+
+## D-529: Work is a weekday-morning shift at Mr Becker's café, a few English orders (provisional)
+
+**Context:** D-522 (Dean, 2026-12-06): work is a café shift or some other task, not important yet (story H5).
+
+**Decision:** on a weekday morning (Monday to Friday) in region 1, talking to Mr Becker on Maplebrook's square offers
+the day's shift before anything else he has to say; "Not now" leaves it for later that morning. A shift
+(`CafeShiftMode`, games/lexifera/modes/cafe-shift-mode.nyx, over game/cafe-shift.nyx) is three English orders read
+out in the dialog box; the player brings each a plate from three, and the right plate earns a 5 coin tip on top of the
+30 coin pay. The shift ends with the pay, the flag `cafe:worked:<day>` and `LexiferaGame.PassTime(1, …)`, which takes
+the morning (and, with H7, runs the needs down). The day's orders come round a fixed list by day number, kept in code
+rather than the pack while the task may still change. A missed shift simply isn't paid. Test:
+`a-weekday-morning-shift-at-the-cafe-pays-and-takes-the-morning`.
+
+**Why:** the smallest job that spends the player's time and pays, built on screens that exist. Not reviewed by Dean.
