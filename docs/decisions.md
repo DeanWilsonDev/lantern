@@ -6551,3 +6551,15 @@ still comes from the desk. It takes no part of the day and can be used anywhere 
 
 **Why:** the vault's review engine already decides what is due; the app is a quicker way to the same reviews, self-graded
 like a flashcard deck rather than typed, so it stays a minute's work on the bus. Not reviewed by Dean.
+
+## D-529: The phone's app names turn German when the player has moved (H11)
+
+Each app keeps its icon. Its name is English at home and switches to German when the player has moved: Messages
+becomes Nachrichten, Review becomes Wiederholen, and "Your phone" becomes "Dein Handy". The switch happens all at
+once, when the moving chain sets `moved:deutschland` as the player boards the train, not word by word as words are
+learned (Dean, 2026-12-06). Social is a brand and keeps its name. The notes under the names stay in English for now.
+The needs' names (Schlaf, Hunger, Spaß, Kontakte) follow the same flag once they are on the HUD (H7), and so does the
+HUD clock.
+
+**Why:** the player already knows each app by its icon, so the swapped name teaches the German word with no lesson. Not
+reviewed by Dean.
