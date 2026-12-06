@@ -224,7 +224,7 @@ Conversations use the conversation screen (C3), in the world where the person st
   talks (D-513) were written for a German-speaking start. Most become English conversations (their speakers' lines
   rewritten in English); Mrs Summer's and Mia's stay taught German talks; the German content (phrases, topics) is kept
   for the lessons at the desk and for Deutschland.
-- **Built (H9a, D-532).** Maplebrook's talks are English, each teaching one part of talking (choosing a line, working
+- **Built (H9a, D-541).** Maplebrook's talks are English, each teaching one part of talking (choosing a line, working
   out a local word such as "parky", asking again with "Sorry?"). Mrs Summer and Mia start in English and then show a
   little German, with one German word to work out from context. Mia learns German at school and dreams of living in
   Sternheim: **an idea for later** is a scripted event where she moves to the city too (card H9c).
