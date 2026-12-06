@@ -7665,3 +7665,101 @@ their cards, and the class goes on as usual from its warm-up.
 **Why:** Dean's answer on DL9 q1 ("No skipping, but a unit's test can be taken on Monday; 90%+ marks its cards learnt
 and moves on"). Step 2 is the plan's "they still come back for review". Provisional in its details, not reviewed by
 Dean.
+
+## D-599: Walking across an open world eases the sky, light and fog into the next area's
+
+**Decision:** when the player walks from one outdoor area of a world into the next, `AreaAtmosphere.BlendTo` eases the
+look shown into the new area's over 2.5 seconds: the sky, sun, ambient light, fog and their amounts move together, and
+the lamps keep their glow. A change that goes into or out of the dark, indoors, or during a battle is applied at once,
+as before, since lamps and the night sky can't be half on. The music already eases between its layers (the sound
+director's rates) and the area's name already shows on arrival, so neither changes.
+
+**Why:** in one world the edge between two areas is a step on a path, and a sky that snaps at that step shows the seam
+the open world is meant to hide. Not reviewed by Dean. (The number may be renumbered at merge.)
+
+## D-595: German people say the line the player can follow that brings back the most due cards
+
+**Decision:** a topic talk (`rules/topic-talk.nyx`) chooses among the lines that fit the player's move with
+`rules/talk-level.nyx`: only lines with at most the speaker's number of unknown words (as before); of those, the one with
+the most words whose memory cards are due today or have come round again in game, then the most unknown words up to
+that number, then the one whose unknown word the next class teaches (`SchoolClass:::Next`), then a word of that class's
+unit. With none to follow, the one with the fewest unknown words. The player's moves with a due phrase come first. A
+due word in a line the player understood counts as its review (landed, so `Progress.UseCard`). Little words never count
+either way. This is D-551 built for topic talks; scripted `conversation` talks keep their single written answers.
+
+**Why:** the Deutschland loop plan (D-551): the world brings back what the player is due to review, and meets them with the
+next class's word first. Provisional, not reviewed by Dean.
+
+## D-596: A German line's English fades per card
+
+**Decision:** in a topic talk the English under what the other person said shows only while any of its words is still
+learning: a card that hasn't passed its 3-day review (step below 2) or was missed and waits to be relearnt. Once every
+word of the line is past it, the line is German only. A move the player can say shows its English on the same rule.
+Nothing shows while a word is being worked out.
+
+**Why:** D-552, "glosses fade per card, not per region". Provisional, not reviewed by Dean.
+
+## D-597: English is a fallback in every German topic talk
+
+**Decision:** every turn of moves in a topic talk offers "In English: ...", the first offered move said in English (a
+gap filled with a word's meaning). It always works and costs no Fassung, and the other person answers as if the move
+had been said in German, but it puts no phrase in the phrasebook and lands no word. The talk's outcome carries the share
+of turns said in English (`englishShare`): it brings the person less close (half as close for a talk all in English,
+`TalkLevel:::EnglishCloseness`), and in Sternheim a talk fills social as a German talk does only when less than half of it
+was English, else as a talk at home. A class talk at a school whose classes are German only (the Sprachhaus from unit 2,
+`SchoolClass:::HidesEnglish`) offers no English.
+
+**Why:** D-552, "English is a fallback, never a wall". Provisional, not reviewed by Dean.
+
+## D-598: Anyone in Sternheim who speaks German starts a chat on what the course has reached
+
+**Decision:** once the player lives in Sternheim, talking to a Sonder person who has no talk of their own left (no
+challenge, or theirs is won) starts a chat in German (`game/street-talk.nyx`), when they speak any German and haven't
+chatted with the player today. It is a topic talk on the `streetTopics` of the course units the player has reached
+(their next class's unit and those before), at most two topics, the ones not yet had with this person first. What the
+speaker can talk about is their own German now, from Sonder: a learner covers four units per half-level they have
+(A1.1 is units 1 to 4), so a classmate has more to talk about as their classes go on; someone native has every topic. A
+native speaker leaves two unknown words a sentence from unit 2, a learner one; in unit 1 everyone leaves one. Where
+they're from comes from their people file's headline, else Sternheim. Flags `street:<personId>:<day>` and
+`street-topic:<personId>:<topicId>`. Nothing is written per person.
+
+**Why:** Dean (2026-12-06): every NPC lives their routine, their German changes, and what they talk about is the content
+the player learns from; build the system, not per-person content. D-551/D-552 give the line choice. Provisional, not
+reviewed by Dean.
+
+## D-591: A gap-fill question can be typed, and homework types its answers from unit 2
+
+**Decision:** a gap-fill question with `typed: true` has no choices. The player types what fills the gap with the
+keyboard or the on-screen keyboard (at the study table too, in place of the tiles), and it counts when it matches one
+of its `answers` as the memory vault checks a typed word: case, punctuation and umlauts typed as ae, oe, ue and ss
+don't matter, and one letter off is still a miss. The course check takes a typed question with an answer and no
+choices, and checks the answer itself is German taught by then, since the player has to write it. Every homework page
+from unit 2 on is typed; class drills stay picked.
+
+**Why:** the Deutschland plan and Dean's answer 5 (2026-12-06): "typed answers start in the second unit" for
+homework. Writing a word is a harder recall than picking it, and homework is the quiet place for it. Reusing the vault's
+check keeps one rule for what counts as typed right. Provisional, not reviewed by Dean.
+## D-592: Unit 2 is Zahlen und Zeit, with numbers above ten written as digits
+
+**Decision:** unit 2 (a1-02) follows the plan's table: haben (Monday), the numbers (Tuesday), ja/nein questions
+(Wednesday), nicht and kein (Thursday, the café's shift rota as a role play) and a phone shop role play on Friday, where
+the player gets a German number. The words are 0 to 10, the days of the week and time words; numbers above ten are
+taught by the number grammar point's table and written as digits in sentences (Ich bin 24 Jahre alt.), so the
+taught-German check holds without teaching every number as a word. The class talk is a new topic, kurs-nummern
+(phones and numbers), which works from the Monday class.
+
+**Why:** numbers, times and days are what the city week already asks for (opening hours, the shift, the Sunday train),
+and a German phone number is the first thing a newcomer needs. Writing is placeholder until Dean reads
+lexifera-deutschland/unit-2.md. Not reviewed by Dean.
+
+## D-593: Unit 3 is Essen und Einkaufen
+
+**Decision:** unit 3 (a1-03) teaches ordering and shopping: möchte (Monday, a café order), the accusative after haben,
+möchte and brauchen (Tuesday, the bakery), plurals (Wednesday, the WG shopping list), the e-to-i verbs essen, nehmen
+and sprechen (Thursday, the Wochenmarkt as a role play) and a Friday talk about food with no new grammar. It reuses the
+existing phrases ich-moechte, ich-nehme-das, das-ist-teuer and ich-esse-gern and adds was-moechtest-du, das-ist-alles,
+wir-brauchen and haben-sie. The class talk is the existing essen topic.
+
+**Why:** food and shops are the next things a newcomer does every day, and the city week already sends the player to
+the café, the bakery and the Wochenmarkt. Writing is placeholder until Dean reads lexifera-deutschland/unit-3.md. Not
+reviewed by Dean.

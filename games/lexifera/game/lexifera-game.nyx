@@ -1,6 +1,8 @@
 Area :: import Area;
 Arrival :: import Arrival;
 CityWeek :: import CityWeek;
+StreetTalk :: import StreetTalk;
+MovingChain :: import MovingChain;
 AreaAtmosphere :: import AreaAtmosphere;
 AreaLook :: import AreaLook;
 AreaScene :: import AreaScene;
@@ -60,6 +62,7 @@ SoundDirector :: import SoundDirector;
 SoundSettings :: import SoundSettings;
 StudyTable :: import StudyTable;
 TalkTemper :: import TalkTemper;
+TalkLevel :: import TalkLevel;
 Terrain :: import Terrain;
 TileKind :: import TileKind;
 TileMap :: import TileMap;
@@ -213,6 +216,8 @@ public:
 
     static TOAST_SECONDS :: 3.5f;
     static BANNER_SECONDS :: 3.0f;
+    // How long the sky, light and fog take to ease into the next area's when the player walks across an open world (D-599).
+    static CROSSING_BLEND_SECONDS :: 2.5f;
     static TIP_SECONDS :: 6.0f;
     // A slow frame (the first one after loading an area can take seconds) counts as this long for what shows on screen,
     // so the plate and the tips aren't gone before they were seen.
@@ -722,6 +727,7 @@ public:
         if area.id != areaId {
             ShadowMilestones:::MovedOn(progress, badgeChallenges);
         }
+        wasOutdoors := !map.indoors;
         area = nextArea;
         placeMap = nextMap;
         SetPlace();
@@ -737,7 +743,11 @@ public:
             bike.Mount(shapes, walker.root);
             UpdateRide();
         }
-        atmosphere.Apply(LookNow());
+        if wasOutdoors && !map.indoors {
+            atmosphere.BlendTo(LookNow(), CROSSING_BLEND_SECONDS);
+        } else {
+            atmosphere.Apply(LookNow());
+        }
         camera.SetIndoors(map.indoors);
         scene.ShowBuildings(sceneMap, area.id);
         ShowRelationshipNews();
@@ -1108,7 +1118,7 @@ public:
         lastFinishedChallengeId = challengeId;
         lastFinishedChallengeWon = outcome.won;
         if outcome.understanding >= 0.0f {
-            told := ConversedWith(challengeId, outcome.understanding, outcome.won);
+            told := ConversedWith(challengeId, TalkLevel:::EnglishCloseness(outcome.understanding, outcome.englishShare), outcome.won, outcome.englishShare);
             if told != "" {
                 notes.add(told);
             }
@@ -1331,7 +1341,11 @@ public:
 
     // A talk the player started with someone on this map (`challengeId` is theirs) just ended: it moves how they feel about
     // the player (Relationships.Conversed). Returns the note that ends the talk and says how it went, or "" for nobody.
-    ConversedWith~: (challengeId: string, understanding: f32, won: bool) -> string {
+    // In the city a talk fills social as a German talk does, unless the player said most of it in English (D-552).
+    ConversedWith~: (challengeId: string, understanding: f32, won: bool, englishShare: f32 = 0.0f) -> string {
+        if CityWeek:::LivesIn(area.id, progress) {
+            ChangeNeed(Needs:::SOCIAL, englishShare < 0.5f ? CityWeek:::SOCIAL_PER_GERMAN_TALK : Needs:::SOCIAL_PER_TALK);
+        }
         personId := PersonForChallenge(challengeId);
         guard personId != "" return "";
         relationships.SetBadges(BadgesWon().length());
@@ -1359,8 +1373,21 @@ public:
         return LivesHere() && Needs:::IsEmpty(progress.needs, Needs:::FUN);
     }
 
+    // The chat in German `personId` starts with the player today (game/street-talk.nyx), marked as had, or null when
+    // they have none: the player doesn't live in Sternheim yet, they speak no German, or they've chatted today.
+    StreetTalkWith~: (personId: string) -> Challenge? {
+        guard relationships.world.people.containsKey(personId) return null;
+        speaker := StreetTalk:::Speaker(personId, relationships.world.people[personId].displayName, relationships.world.LanguagesNow(personId), library);
+        today := MovingChain:::Today(relationships.world);
+        guard challenge := StreetTalk:::Offer(progress, library, speaker, CityWeek:::LivesIn(area.id, progress), today) return null;
+        StreetTalk:::Start(progress, personId, challenge, today);
+        return challenge;
+    }
+
     // The Sonder person standing on this map whose talk is `challengeId`, or "" when nobody here holds it.
     PersonForChallenge :: (challengeId: string) -> string {
+        street := StreetTalk:::PersonOf(challengeId);
+        guard street == "" return street;
         for character in map.characters {
             guard character.challengeId == challengeId continue;
             atSpot := relationships.PersonAtSpot(character.id);
