@@ -28,6 +28,7 @@ SonderEdges :: import SonderEdges;
 SonderPerson :: import SonderPerson;
 SonderTime :: import SonderTime;
 SonderWorld :: import SonderWorld;
+TalkTemper :: import TalkTemper;
 WorldPeople :: import WorldPeople;
 TraitPreference :: import TraitPreference;
 
@@ -146,6 +147,13 @@ public:
     static RIGHT_REPLY :: 1.0f;
     static WRONG_REPLY :: 0.35f;
     static SMALL_TALK :: 0.5f;
+    // A talk that fell apart (the player lost their Fassung) is an awkward moment: a little conflict, which an impatient
+    // person (a high stress response) takes harder (sonder/edge-mutation.nyx).
+    static AWKWARD_TALK :: 0.3f;
+    // How someone's stress response (0 freezes, 1 fights) sets their patience in a talk: at or past IMPATIENT they put up
+    // with one "Wie bitte?" fewer, at or below PATIENT one more.
+    static IMPATIENT :: 0.7f;
+    static PATIENT :: 0.3f;
     // Answering in shared English always lands, but only as small talk does.
     static ENGLISH_REPLY :: 0.5f;
     static ENGLISH_FALLBACK_LEVEL :: 5;
@@ -671,6 +679,39 @@ public:
         guard world.people.containsKey(personId) return false;
         talkedHere.add(personId);
         return Fire(progress, personId, InteractionKind:::Conversation, intensity);
+    }
+
+    // The player finished a conversation with `personId` (rules/conversation.nyx, rules/topic-talk.nyx), understanding
+    // `understanding` of it (0 to 1). A talk kept going brings them closer, more the more was understood, from a wrong
+    // reply's worth to a right one's; a talk that fell apart is an awkward moment. It counts as this visit's talk with them,
+    // on top of any small talk before it. False when Sonder doesn't know the person.
+    Conversed~: (progress~ Progress, personId: string, understanding: f32, won: bool) -> bool {
+        guard world.people.containsKey(personId) return false;
+        if !talkedHere.contains(personId) {
+            talkedHere.add(personId);
+        }
+        guard won return Fire(progress, personId, InteractionKind:::Conflict, AWKWARD_TALK);
+        understood := Math:::clamp(understanding, 0.0f, 1.0f);
+        return Fire(progress, personId, InteractionKind:::Conversation, WRONG_REPLY + (RIGHT_REPLY - WRONG_REPLY) * understood);
+    }
+
+    // How `personId` will take the talk the player is starting with them (progress/talk-temper.nyx): their patience for
+    // repair comes from their stress response, and the player has more Fassung with a friend, a rival or a partner.
+    // Nothing changes for someone Sonder doesn't know.
+    Temper~: (personId: string) -> TalkTemper {
+        guard world.people.containsKey(personId) return {};
+        person := world.people[personId];
+        stress := person.personality.stressResponse;
+        extraRepairs := stress >= IMPATIENT ? -1 : (stress <= PATIENT ? 1 : 0);
+        found := world.EdgeBetween(personId, PLAYER);
+        close~ bool = false;
+        if edge := found {
+            close = edge.kind == RelationshipKind:::Friend || edge.kind == RelationshipKind:::Rival || edge.kind == RelationshipKind:::Romantic;
+        }
+        patience := extraRepairs > 0 ? "is patient: one more \"Wie bitte?\"" : (extraRepairs < 0 ? "is impatient: one \"Wie bitte?\" fewer" : "");
+        ease := close ? "you are at ease with them: more Fassung" : "";
+        what := patience != "" && ease != "" ? `${patience}; ${ease}` : `${patience}${ease}`;
+        return { name: person.displayName, what: what, extraRepairs: extraRepairs, extraFassung: close ? 1 : 0 };
     }
 
     // The player gave `personId` something they wanted.
