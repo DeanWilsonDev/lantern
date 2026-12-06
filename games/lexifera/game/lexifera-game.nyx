@@ -117,6 +117,7 @@ public:
     map~ TileMap = {};
     sceneArea~ Area = {};
     sceneMap~ TileMap = {};
+    groundSceneMap~ TileMap = {};
     placeMap~ TileMap = {};
     placeOriginX~ i32 = 0;
     placeOriginZ~ i32 = 0;
@@ -124,6 +125,8 @@ public:
     interiorsIndexed~ bool = false;
     // The open world the scene is, or "" when the scene is one area's map (D-580): its areas by world, found once.
     sceneWorldId~ string = "";
+    // The row of tiles the ground is made near when the scene is built: where the player arrives.
+    groundNearZ~ i32 = 0;
     areasByWorld~ Dictionary<string, Array<string>> = {};
     worldsIndexed~ bool = false;
     // The upper storeys laid into the scene: the one the player is on, if any (D-572).
@@ -207,6 +210,8 @@ public:
 
     static TOAST_SECONDS :: 3.5f;
     static BANNER_SECONDS :: 3.0f;
+    // How long the sky, light and fog take to ease into the next area's when the player walks across an open world (D-589).
+    static CROSSING_BLEND_SECONDS :: 2.5f;
     static TIP_SECONDS :: 6.0f;
     // A slow frame (the first one after loading an area can take seconds) counts as this long for what shows on screen,
     // so the plate and the tips aren't gone before they were seen.
@@ -410,6 +415,7 @@ public:
         sceneWorldId = hostArea.worldId;
         sceneArea = sceneWorldId == "" ? hostArea : WorldArea(sceneWorldId, hostArea);
         sceneMap = SceneMapNow();
+        groundSceneMap = GroundFloors();
         area = nextArea;
         placeMap = nextMap;
         SetPlace();
@@ -429,6 +435,7 @@ public:
         atmosphere.Apply(LookNow());
         scene.hiddenPieces = HiddenPieces();
         terrain.Load(sceneMap);
+        groundNearZ = startZ;
         ScaleFigures(FollowsHere() ? 1.0f / followWorldScale : 1.0f);
         BuildScenery();
         ApplyLifts();
@@ -441,7 +448,7 @@ public:
             bike.Mount(shapes, walker.root);
         }
         camera.Snap(terrain.Centre(startX, startZ), FollowsHere(), map.indoors);
-        scene.StreamNear(sceneMap, walker.tileX, walker.tileZ, -1, progress, shapes, atmosphere);
+        scene.StreamNear(groundSceneMap, walker.tileX, walker.tileZ, -1, progress, shapes, atmosphere);
         scene.ShowBuildings(sceneMap, area.id);
         scene.LoadInteriorsNear(sceneMap, walker.tileX, walker.tileZ, progress, shapes, atmosphere);
         if enteringVault {
@@ -550,6 +557,17 @@ public:
         return InteriorLayout:::Laid(hostMap, hostId, floors, groundMaps, groundPlacements);
     }
 
+    // `hostMap` with only the ground floors laid in: the ground and the buildings are built from it, so they look the same
+    // whichever storey the player is on.
+    GroundFloors~: () -> TileMap {
+        guard upstairsShown.length() > 0 return sceneMap;
+        shown := upstairsShown;
+        upstairsShown = [];
+        ground := SceneMapNow();
+        upstairsShown = shown;
+        return ground;
+    }
+
     // Raises the upper storey the player is on to its floor's height, after the ground terrain is baked.
     ApplyLifts~: () -> void {
         terrain.ClearLifts();
@@ -633,7 +651,7 @@ public:
             maps.add(WithInteriors(id, worldMap));
         }
         placements := WorldLayout:::Placements(ids, maps);
-        for problem in WorldLayout:::Overlaps(placements) {
+        for problem in WorldLayout:::Problems(ids, maps, placements) {
             if !contentProblems.contains(problem) {
                 contentProblems.add(problem);
             }
@@ -694,6 +712,10 @@ public:
     CrossInto~: (areaId: string) -> void {
         guard nextArea := library.FindArea(areaId);
         guard nextMap := library.FindTileMap(nextArea.mapPath);
+        if area.id != areaId {
+            ShadowMilestones:::MovedOn(progress, badgeChallenges);
+        }
+        wasOutdoors := !map.indoors;
         area = nextArea;
         placeMap = nextMap;
         SetPlace();
@@ -704,7 +726,16 @@ public:
         if riding && map.indoors {
             GetOffBike();
         }
-        atmosphere.Apply(LookNow());
+        if !riding && ridesOutdoors && !map.indoors && HasGear("ride") {
+            riding = true;
+            bike.Mount(shapes, walker.root);
+            UpdateRide();
+        }
+        if wasOutdoors && !map.indoors {
+            atmosphere.BlendTo(LookNow(), CROSSING_BLEND_SECONDS);
+        } else {
+            atmosphere.Apply(LookNow());
+        }
         camera.SetIndoors(map.indoors);
         scene.ShowBuildings(sceneMap, area.id);
         ShowRelationshipNews();
@@ -809,7 +840,7 @@ public:
         guard !progress.HasFlag(map.PickedFlag(pickup)) return false;
         progress.SetFlag(map.PickedFlag(pickup));
         progress.ChangeItem(pickup.itemId, pickup.count);
-        scene.TakePickup(pickup.id);
+        scene.TakePickup(map.PickedFlag(pickup));
         name := library.FindItem(pickup.itemId)?.displayName ?? pickup.itemId;
         ShowToast(pickup.count > 1 ? `Found ${pickup.count:d} × ${name}!` : `Found a ${name}!`);
         return true;
@@ -900,8 +931,9 @@ public:
     RebuildScene~: () -> void {
         atmosphere.Apply(LookNow());
         scene.hiddenPieces = HiddenPieces();
+        groundNearZ = walker.tileZ;
         BuildScenery();
-        scene.StreamNear(sceneMap, walker.tileX, walker.tileZ, -1, progress, shapes, atmosphere);
+        scene.StreamNear(groundSceneMap, walker.tileX, walker.tileZ, -1, progress, shapes, atmosphere);
         scene.ShowBuildings(sceneMap, area.id);
         scene.LoadInteriorsNear(sceneMap, walker.tileX, walker.tileZ, progress, shapes, atmosphere);
     }
@@ -913,9 +945,9 @@ public:
         scene.drawsGroundPieces = !terrainGround;
         scene.buildingHeightScale = terrainGround ? BUILDING_HEIGHT_SCALE : 1.0f;
         scene.lowWalls = terrainGround && sceneMap.indoors;
-        scene.Build(sceneMap, progress, shapes, atmosphere);
+        scene.Build(groundSceneMap, progress, shapes, atmosphere);
         if terrainGround {
-            groundTerrain.Build(sceneArea.id, sceneMap, terrain, shapes);
+            groundTerrain.Build(sceneArea.id, groundSceneMap, terrain, shapes, groundNearZ);
         }
         scene.BuildDisplays(sceneMap, OwnedKeepsakeIds(), shapes);
     }
@@ -1607,8 +1639,8 @@ public:
     RestAtHome~: () -> void {
         RestoreFassung();
         progress.healAreaId = area.id;
-        progress.healX = walker.tileX;
-        progress.healZ = walker.tileZ;
+        progress.healX = walker.tileX - placeOriginX;
+        progress.healZ = walker.tileZ - placeOriginZ;
         textsBefore := FriendTextsArrived();
         SleepUntilMorning();
         ShowToast(`You sleep at home until ${relationships.Now()}. Your ${pack.healthName} is whole again.${TextNews(textsBefore)}`);
@@ -1668,8 +1700,8 @@ public:
     Heal~: () -> void {
         progress.HealAll(library);
         progress.healAreaId = area.id;
-        progress.healX = walker.tileX;
-        progress.healZ = walker.tileZ;
+        progress.healX = walker.tileX - placeOriginX;
+        progress.healZ = walker.tileZ - placeOriginZ;
     }
 
     // After the whole team was knocked out: back to the last place the player healed, rested.
@@ -1809,7 +1841,10 @@ public:
         shownSeconds := Math:::min(frameSeconds, LONGEST_SHOWN_FRAME_SECONDS);
         TickLocation(exploring, shownSeconds);
         if exploring {
-            scene.StreamNear(sceneMap, walker.tileX, walker.tileZ, CHUNKS_PER_FRAME, progress, shapes, atmosphere);
+            scene.StreamNear(groundSceneMap, walker.tileX, walker.tileZ, CHUNKS_PER_FRAME, progress, shapes, atmosphere);
+            if FollowsHere() {
+                groundTerrain.StreamNear(sceneArea.id, groundSceneMap, terrain, shapes, walker.tileZ);
+            }
         }
         ui.SetClock(exploring || ui.screen == Screen:::Phone ? ClockLine() : "");
         ui.SetNeeds(exploring && LivesHere() ? Needs:::HudViews(progress.needs, progress.HasFlag(Needs:::MOVED_FLAG)) : []);
@@ -1929,9 +1964,9 @@ public:
     TrainerNearby :: (tiles: i32) -> bool {
         for person in people.people {
             challengeId := person.character.challengeId;
-            guard challengeId != "" && !progress.HasFlag(`won:${challengeId}`) continue;
-            guard (library.FindChallenge(challengeId)?.ruleSetId ?? "") != "conversation" continue;
-            if Math:::abs(person.tileX - walker.tileX) + Math:::abs(person.tileZ - walker.tileZ) <= tiles {
+            guard challengeId != "" && Math:::abs(person.tileX - walker.tileX) + Math:::abs(person.tileZ - walker.tileZ) <= tiles continue;
+            guard !progress.HasFlag(`won:${challengeId}`) continue;
+            if (library.FindChallenge(challengeId)?.ruleSetId ?? "") != "conversation" {
                 return true;
             }
         }

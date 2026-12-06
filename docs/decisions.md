@@ -7392,20 +7392,41 @@ the map they were placed on (`MapPickup.mapName`), and cleared-square flags name
 **Why:** Dean's playtest (2026-12-06): "it should be 1 whole open world for the first area and a new map for
 deutschland which is a larger open world". The exit pairs already agree (D-500), and keeping each area's file and
 squares means authoring, saves, Sonder schedules, showcases and tests keep their names. Not reviewed by Dean.
-## D-581: A world's scenery streams by distance with a per-frame budget
+## D-581: A world's scenery, ground and people stream by distance with a per-frame budget
 
-**Decision:** once region 1 is whole, the area the player stands in is built at once and its neighbours' scenery
-(pieces, people, ground chunks) is built when the player comes near and cleared when far, spending a budget of squares
-per frame. The first slice builds Maplebrook and the Field Lane at once, which is small enough not to need it.
+**Decision:** an open world's scenery is built in chunks of 4 by 4 squares (`AreaScene.StreamNear`): the chunks within
+24 squares of the player as the world is entered, then the nearest missing chunk once a frame while exploring, and a
+chunk past 32 squares is cleared. The work is redone only when the player's chunk changes. The ground terrain is made in
+bands of 32 rows of cells (`GroundTerrain`): the bands within 10 rows of tiles of the player as the world is entered,
+then those within 40 rows a few columns at a time, about 3 ms a frame; made bands are kept for the session. People more
+than 40 squares from the player stand still instead of walking their routes, and trainers are checked by distance before
+anything else. A world map finds a square's legend entry with one search (`TileMap.legendSymbols`) instead of a walk
+through its legend, which holds every area's entries.
 
-**Why:** region 1's six outdoor maps hold about 15,400 entities (the true-3D assessment); building them all at once
-would stall and draw far more than the camera sees. Provisional, not reviewed by Dean.
+**Why:** region 1's six outdoor maps hold about 15,400 entities (the true-3D assessment) and 85,000 ground vertices;
+building them all at once took 22 s and made every frame pay for people and trainers across the whole world. With the
+budget, entering region 1 costs about 2.4 s more than Maplebrook alone did and a frame about 2 ms more on lavapipe.
+Provisional, not reviewed by Dean.
+
 ## D-582: The gaps between a world's maps are woods at the nearest map's ground level
 
-**Decision:** the world is a rectangle and its maps aren't one, so squares no map covers are woods: walls with a tree,
-at the ground level of the nearest map square in their row, so no cliff opens beside a path. Lindentown, the Meadow
-Path, Darkwood and Steinburg join the home world in the next slice, with woods drawn sparse or merged so they don't
-cost a piece per square.
+**Decision:** the world is a rectangle and its maps aren't one, so squares no map covers are woods, at the ground level
+of the nearest map square in their row, so no cliff opens beside a path. Every woods square is a wall. Those beside a map
+(any of the eight around it covered) have a tree, so a path's edge reads as a wall of trees; deeper in, a scatter of
+squares has a tree (1 in 4) or undergrowth (1 in 6) and the rest are bare forest floor. All six region 1 outdoor areas
+are in the home world: Steinburg in the north, then Darkwood, the Meadow Path, Lindentown, the Field Lane and Maplebrook
+in the south, 53 by 252 squares.
 
-**Why:** the edges of each map are already lines of trees, so the woods read as the same forest carrying on. Not
-reviewed by Dean.
+**Why:** the edges of each map are already lines of trees, so the woods read as the same forest carrying on, and a
+sparse inside keeps about 4,600 woods squares from each costing a tree. Not reviewed by Dean.
+
+## D-589: Walking across an open world eases the sky, light and fog into the next area's
+
+**Decision:** when the player walks from one outdoor area of a world into the next, `AreaAtmosphere.BlendTo` eases the
+look shown into the new area's over 2.5 seconds: the sky, sun, ambient light, fog and their amounts move together, and
+the lamps keep their glow. A change that goes into or out of the dark, indoors, or during a battle is applied at once,
+as before, since lamps and the night sky can't be half on. The music already eases between its layers (the sound
+director's rates) and the area's name already shows on arrival, so neither changes.
+
+**Why:** in one world the edge between two areas is a step on a path, and a sky that snaps at that step shows the seam
+the open world is meant to hide. Not reviewed by Dean. (The number may be renumbered at merge.)
