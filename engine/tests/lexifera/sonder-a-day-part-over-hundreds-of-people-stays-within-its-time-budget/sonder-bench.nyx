@@ -1,9 +1,11 @@
 InteractionKind :: import InteractionKind;
 PersonalityProfile :: import PersonalityProfile;
+RelationshipKind :: import RelationshipKind;
 ScheduledTask :: import ScheduledTask;
 SonderPerson :: import SonderPerson;
 SonderTestCast :: import SonderTestCast;
 SonderWorld :: import SonderWorld;
+RelationshipEdge :: import RelationshipEdge;
 
 // A made-up town of a few hundred people for timing Sonder. Everyone lives in one of ten areas, knows everyone else in
 // it, and writes to a few people elsewhere. Everyone has a week too: work in one of fifteen workplaces on weekday
@@ -11,17 +13,24 @@ SonderWorld :: import SonderWorld;
 // Friday and Saturday evenings. The host times each step on its
 // own: a new part of the day, the player arriving in another area (waking everyone there after a long absence), a burst
 // of events, one person's schedule changing, and where everyone is worked out for the whole week from nothing, as when
-// a game starts. Each round starts on a
+// a game starts. Everyone is drawn to a memorable voice, which a third of them have, every sixth person is with
+// someone of their area, and some keep to their partner loosely, so straying is weighed too. Each round starts on a
 // Monday evening, with everyone at home: a day part and twenty-seven more come to a week.
 SonderBench :: class : Application {
 public:
     world~ SonderWorld = new SonderWorld();
     nextArea~ i32 = 1;
+    // The world as a game builds it from its maps (games/lexifera/game/world-people.nyx): a thousand townsfolk with no
+    // week, twenty to an area, each knowing the two after them on their map, some as friends or couples.
+    town~ SonderWorld = new SonderWorld();
+    nextTown~ i32 = 1;
 
     static PEOPLE :: 300;
     static AREAS :: 10;
     static PENFRIENDS :: 3;
     static BURST :: 100;
+    static TOWNSFOLK :: 1000;
+    static TOWNS :: 50;
 
     Run :: () -> void { }
 
@@ -35,10 +44,20 @@ public:
 
     Setup~: () -> i32 {
         world.playerLanguages = SonderTestCast:::Speaks("en", 12);
+        world.flags.enableRomanticRelationships = true;
+        world.flags.enableSocialAttractionSystem = true;
+        world.flags.enableLivesOfTheirOwn = true;
         for index~ i32 = 0; index < PEOPLE; index++ {
-            wiring: PersonalityProfile = { socialDrive: f32(index % 7) / 6.0f, stabilityNeed: f32(index % 5) / 4.0f, attachmentStyle: f32(index % 3) / 2.0f };
+            wiring: PersonalityProfile = { socialDrive: f32(index % 7) / 6.0f, stabilityNeed: f32(index % 5) / 4.0f, attachmentStyle: f32(index % 3) / 2.0f, partnerExclusivity: f32(index % 4) / 3.0f, riskTolerance: f32(index % 6) / 5.0f };
             person ~= SonderTestCast:::MakePerson(Id(index), Area(index), wiring, SonderTestCast:::Speaks("en", 12));
             person.schedule = Week(index);
+            person.sex = index % 2 == 0 ? "woman" : "man";
+            person.attraction = {
+                traits: index % 3 == 0 ? ["memorable-voice"] : [],
+                preferences: [{ tag: "memorable-voice", weight: 1.0f }],
+                generalReceptivity: 0.8f,
+                romanticInterest: [index % 2 == 0 ? "man" : "woman"]
+            };
             if index % 3 == 0 {
                 person.languageGrowth = [{ language: "de", sessionsPerStep: 6, cap: 10 }];
             }
@@ -53,9 +72,93 @@ public:
             }
             world.Fire({ instigator: "player", target: Id(index), kind: InteractionKind:::Conversation, intensity: 0.5f });
         }
+        for index~ i32 = 0; index + AREAS < PEOPLE; index += 6 {
+            Couple(Id(index), Id(index + AREAS));
+            Couple(Id(index + AREAS), Id(index));
+        }
         world.AdvanceTo(2);
         world.EnterArea(Area(0));
         return Edges();
+    }
+
+    // Townsfolk are numbered so that the twenty of one town are next to each other: town = index / 20.
+    TownSetup~: () -> i32 {
+        town.playerLanguages = SonderTestCast:::Speaks("en", 12);
+        town.flags.enableRomanticRelationships = true;
+        town.flags.enableSocialAttractionSystem = true;
+        town.flags.enableLivesOfTheirOwn = true;
+        perTown := TOWNSFOLK / TOWNS;
+        tags := ["memorable-voice", "well-groomed", "high-energy", "still-presence", "wiry"];
+        for index~ i32 = 0; index < TOWNSFOLK; index++ {
+            wiring: PersonalityProfile = { socialDrive: f32(index % 7) / 6.0f, stabilityNeed: f32(index % 5) / 4.0f, attachmentStyle: f32(index % 3) / 2.0f, partnerExclusivity: 0.35f + f32(index % 4) / 5.0f, riskTolerance: f32(index % 6) / 5.0f };
+            person ~= SonderTestCast:::MakePerson(`town-${index / perTown}/folk-${index}`, `town-${index / perTown}`, wiring, SonderTestCast:::Speaks("de", 12));
+            person.sex = index % 2 == 0 ? "woman" : "man";
+            person.attraction = {
+                traits: [tags[index % 5], tags[(index * 3 + 1) % 5]],
+                preferences: [{ tag: tags[(index * 7) % 5], weight: 0.8f }, { tag: tags[(index * 2 + 3) % 5], weight: 0.6f }],
+                generalReceptivity: 0.6f,
+                romanticInterest: [index % 2 == 0 ? "man" : "woman"]
+            };
+            town.AddPerson(person);
+        }
+        for index~ i32 = 0; index < TOWNSFOLK; index++ {
+            first := index - index % perTown;
+            for step~ i32 = 1; step <= 2; step++ {
+                other := first + (index - first + step) % perTown;
+                fromId := `town-${index / perTown}/folk-${index}`;
+                toId := `town-${other / perTown}/folk-${other}`;
+                kind := index % 5 == 0 ? RelationshipKind:::Friend : RelationshipKind:::Acquaintance;
+                TownEdge(fromId, toId, kind);
+                TownEdge(toId, fromId, kind);
+            }
+        }
+        for index~ i32 = 0; index + 1 < TOWNSFOLK; index += 10 {
+            TownEdge(`town-${index / perTown}/folk-${index}`, `town-${(index + 1) / perTown}/folk-${index + 1}`, RelationshipKind:::Romantic);
+            TownEdge(`town-${(index + 1) / perTown}/folk-${index + 1}`, `town-${index / perTown}/folk-${index}`, RelationshipKind:::Romantic);
+        }
+        town.AdvanceTo(2);
+        town.EnterArea("town-0");
+        count~ i32 = 0;
+        for person in town.people.values() {
+            count += person.outgoing.length();
+        }
+        return count;
+    }
+
+    TownEdge~: (fromId: string, toId: string, kind: RelationshipKind) -> void {
+        edge ~= new RelationshipEdge();
+        edge.fromId = fromId;
+        edge.toId = toId;
+        edge.kind = kind;
+        edge.affinity = kind == RelationshipKind:::Acquaintance ? 0.2f : 0.6f;
+        edge.trust = 0.4f;
+        edge.familiarity = 0.5f;
+        edge.exclusivity = kind == RelationshipKind:::Romantic ? 0.6f : 0.0f;
+        town.RestoreEdge(edge);
+    }
+
+    TownActiveCount :: () -> i32 {
+        return town.activeIds.length();
+    }
+
+    TownDayPart~: () -> void {
+        town.AdvanceDayPart();
+    }
+
+    // The player comes back to a town they left more than a day ago, which lives one round while they were away.
+    TownArrive~: () -> void {
+        town.dayPart += 5;
+        town.EnterArea(`town-${nextTown % TOWNS}`);
+        nextTown += 1;
+    }
+
+    // Every sixth person is with someone of their area.
+    Couple~: (fromId: string, toId: string) -> void {
+        person ~= world.people[fromId];
+        edge ~= person.outgoing[toId];
+        edge.kind = RelationshipKind:::Romantic;
+        edge.affinity = 0.5f;
+        world.RestoreEdge(edge);
     }
 
     Week :: (index: i32) -> Array<ScheduledTask> {

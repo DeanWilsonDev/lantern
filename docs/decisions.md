@@ -5694,7 +5694,82 @@ the recommendations.
 Not reviewed by Dean: the thresholds, that a partner also teaches the close-friend fields, the smallest-share rule and
 its tie order, mildest-first order, and no content setting.
 
-## D-482: Twelve parts of the Shadow replace the gyms, set off by the old gym leaders
+## D-482: A promise is not a guarantee: partners can stray, feel guilt and break up
+
+Dean's correction (2026-12-06) to P6, which treated a date (Sonder's Commitment) as a promise of exclusivity: Sonder is
+meant to allow people who would cheat on a partner. When it is in their personality and a moment arises, they can; it
+changes them a little (guilt, for those predisposed), it can end the relationship, and it knocks on to everyone involved,
+so the people the player knows change through their own lives. Story `p7-partners-can-stray-temptation-guilt-discovery-and-breakups`.
+
+- **Lives of their own** (`sonder/sonder-lives.nyx`, flag `enableLivesOfTheirOwn`, on in Lexifera). When the clock
+  moves, people in the player's area who know each other may spend the part of the day together: friends, partners and
+  rivals anywhere, acquaintances only when there for the same thing. Free friends who could fall for each other go out
+  (Commitment), and become a couple once both sides allow it. Each person spends a part of the day with one other at
+  most, and has a moment with only the first two they know, so a crowded area costs no more than a small one.
+- **Temptation.** Someone with a partner, with someone else they could fall for (who could fall for them, and is free
+  or keeps to their own partner loosely), may stray: temptation = attraction x (1 - partnerExclusivity) x
+  (0.5 + riskTolerance) x (1 - guilt) x (1.5 - liking for the partner). Strictly faithful people and people weighed down
+  by guilt are never tempted.
+- **What straying does.** Time together for both, a secret kept, guilt up by 0.6 x (1 - selfishness), and how strictly
+  they keep to one partner moves: up by guilt, down by selfishness, so the guilty firm up and the self-serving find it
+  easier each time. Guilt fades 2% a part of the day.
+- **Finding out.** A partner in the same place catches them half the time (the player is always there); otherwise guilt
+  may make them confess later. The betrayed partner feels a Breach (softer when told), resents the lover if they know
+  them, and ends it when their trust or liking falls under 0.3. Their friends who know the one who strayed think less of
+  them. A partner who ends it falls back to friend, rival or acquaintance by the numbers.
+- **The player.** The player's partner can stray. When the player catches them or they confess, the toast says so, the
+  People page says the player hasn't said what they'll do, and the next talk asks to be forgiven: forgiven, they stay
+  together; "It's over" ends it. Someone free who doesn't mind may ask out a player who is taken, and someone tempted
+  may ask though they have a partner; a date then is straying, and the player's partner finds out when they know the
+  other person, or by chance. News of couples forming, ending and straying found out reaches the player when they know
+  someone involved.
+- **Saved** without a new save format: guilt, faithfulness and secrets as `sonder.consciences`; the edges between
+  people that a life event touched go in `sonder.relationships` beside the player's.
+- **Timing.** The timing town now has attraction, couples and lives on; a part of the day took about 4.3 ms on a
+  four-core cloud machine (it was 1.9 before attraction), so its budget went from 4 to 8 ms, twice that as before.
+
+**Why:** Dean's rule above. Not reviewed by Dean: every number, the shape of the temptation formula, that
+acquaintances only keep company at a shared task, that only the first two people someone knows get a moment each part
+of the day, that the player's partner always risks being seen by the player, the forgiveness choice and its lines, the
+asking rules while taken, and the day-part budget. All the writing is placeholder. Supersedes D-480 where it calls a
+date a promise of exclusivity.
+
+## D-484: Everyone on the maps is someone in Sonder
+
+Dean's rule (2026-12-06): every NPC in the world is part of Sonder, the people on the routes between towns too, so the
+world is one web of everyone that changes as they live their own lives. Story `p8-everyone-in-the-world-is-in-sonder`.
+
+- **Who joins.** Every character on every area's map and its map extras, keyed `<area id>/<character id>` (ids repeat
+  across maps), except a character standing at a people-file person's spot, one with a people-file person's name (their
+  story appearances), and creatures (a character with a `definitionId`). About a thousand people.
+- **What they are.** Generated from a hash of their key, the same on every load (`game/world-people.nyx`): nine
+  personality values (most keep to one partner: partnerExclusivity 0.35 to 1; selfishness at most 0.6), two traits of
+  their own and two they like, a little taste in personality, receptivity 0.3 to 0.9, and romantic interest in the other
+  sex (both for one in ten). Their sex comes from a word in their name (Frau, Herr, Tante, Opa, ...), a name ending in
+  -in, -a or -e, else the hash. Children (kind, junge, maedchen, schueler in the id or name) have the sex `child`, which no
+  romantic interest names, and none of their own. German natives with up to A2 English; in the English land (regions 1
+  to 3), English natives with up to A2 German. They keep no week: they live where they stand.
+- **The starting web.** Each person knows the two after them on their map (in a ring), 20% of pairs as couples when both
+  could fall for each other and are free, 30% as friends, the rest acquaintances; the first person of each area knows
+  the first of the next. Built again on every load, after the clock is replayed, with the save's edges laid over it, so
+  only changes are saved and no save format changes.
+- **Talking.** Speaking to any of them is quiet small talk (a conversation at 0.5), so they reach the People page,
+  headed "from <area>".
+- **Coming back.** An area the player left a day or more ago lives one round of people's own lives on arrival, and its
+  news is told like any other part of the day.
+- **Cost.** People without a week are kept as residents of their home area rather than placed in every part of the
+  week; each person weighs at most two strangers a part of the day (further along each time, so every pair gets its
+  turn); contact likelihood reads each person's task once; attraction goes over the preferences once. The game's debug
+  values and People page read `knowPlayer` and the named people instead of everyone. The timing test's new town of a
+  thousand townsfolk, twenty in the player's area, takes about 4.5 ms a part of the day (against 4.4 ms for the 300-person
+  town after P7) and coming back a day later about 0.5 ms; both budgets are 8 ms. Building the townsfolk adds well under
+  a second to loading.
+
+**Why:** Dean's rule above. Not reviewed by Dean: every generated number and share, the sex and child heuristics,
+skipping creatures and name matches, that a return lives one round only (Dean wants more: towns should change a lot
+while the player is away, which a later slice works toward with a per-frame time budget and a queue of owed rounds),
+the two-strangers cap, and the headline. All the writing is placeholder.
+## D-485: Twelve parts of the Shadow replace the gyms, set off by the old gym leaders
 
 2026-12-05, feature `shadow-milestones-replace-gyms-and-badges` (story M1). The story doc's open question 1, answered
 provisionally with placeholder writing (Dean asked for building to go on with placeholders; all of it is his to rewrite).

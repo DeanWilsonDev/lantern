@@ -1,6 +1,7 @@
 // Sonder (games/lexifera/sonder) has to stay cheap in Nyx, so this test times it on a made-up town of 300 people in ten
 // areas, each knowing the thirty people of their area and a few more elsewhere (about 10,000 relationships), and each
-// with a week of work and evenings out. Each step a game makes is timed on its own, best of several rounds: a new part
+// with a week of work and evenings out. Social attraction and people's own lives are on, so a new part of the day also
+// weighs strangers meeting and people who know each other keeping company or straying. Each step a game makes is timed on its own, best of several rounds: a new part
 // of the day (only the thirty active people move on), the player arriving in another area after a week away (thirty
 // dormant people caught up in one step each), a burst of a hundred events, one person's schedule changing, and where
 // everyone is for the whole week worked out from nothing (once, as a game starts). Each must finish inside its budget,
@@ -8,7 +9,11 @@
 // here and raised only on purpose. It takes at least five rounds, and keeps going (up to forty) while a step is still
 // over its budget, so a machine busy with the rest of the test suite gets more chances while a real slowdown, which no
 // round gets under, still fails. On a four-core cloud machine (2026-12-05) the steps took about 1.9, 3.0, 9.0, 0.7
-// and 99 ms; each budget is roughly twice that. Run with SONDER_PRINT_TIMINGS=1 to print the times.
+// and 99 ms; each budget is roughly twice that. The day part's budget went from 4 to 8 ms on 2026-12-06, when attraction
+// and people's own lives joined the town and the step took about 4.3 ms. A second world times what P8 added (2026-12-06): a thousand townsfolk who keep no week, twenty to an area,
+// each knowing a few people on their map, as games/lexifera/game/world-people.nyx builds them from the maps. A part of
+// the day there, with strangers meeting and lives lived, took about 4.5 ms, and coming back to a town a day later (one
+// round of its own lives) about 0.5 ms. Run with SONDER_PRINT_TIMINGS=1 to print the times.
 NyxC :: import NyxC;
 lantern :: import lantern;
 
@@ -16,11 +21,13 @@ TEST_DIRECTORY: string : "tests/lexifera/sonder-a-day-part-over-hundreds-of-peop
 BENCH_FILE: string : "tests/lexifera/sonder-a-day-part-over-hundreds-of-people-stays-within-its-time-budget/sonder-bench.nyx";
 ROUNDS: i32 : 5;
 MAXIMUM_ROUNDS: i32 : 40;
-DAY_PART_BUDGET_MILLISECONDS: f64 : 4.0f;
+DAY_PART_BUDGET_MILLISECONDS: f64 : 8.0f;
 ARRIVAL_BUDGET_MILLISECONDS: f64 : 6.0f;
 BURST_BUDGET_MILLISECONDS: f64 : 16.0f;
 SCHEDULE_CHANGE_BUDGET_MILLISECONDS: f64 : 2.0f;
 WHOLE_WEEK_BUDGET_MILLISECONDS: f64 : 200.0f;
+TOWN_DAY_PART_BUDGET_MILLISECONDS: f64 : 8.0f;
+TOWN_ARRIVAL_BUDGET_MILLISECONDS: f64 : 8.0f;
 
 Call :: (program: lantern:::nyx:::Program*, method: string) -> void {
     noArguments: Array<lantern:::nyx:::Value*>! = [];
@@ -70,14 +77,19 @@ main :: () -> i32 {
     edges := CallCount(program, "Setup");
     assert(edges > 9000, "the made-up town has about ten thousand relationships");
     assert(CallCount(program, "ActiveCount") == 30, "thirty people are where the player is");
+    townEdges := CallCount(program, "TownSetup");
+    assert(townEdges >= 4000, "the thousand townsfolk start with a web of about four thousand relationships");
+    assert(CallCount(program, "TownActiveCount") == 20, "twenty townsfolk are where the player is");
 
     bestDayPart~ f64 = 1000000.0f;
     bestArrival~ f64 = 1000000.0f;
     bestBurst~ f64 = 1000000.0f;
     bestScheduleChange~ f64 = 1000000.0f;
     bestWholeWeek~ f64 = 1000000.0f;
+    bestTownDayPart~ f64 = 1000000.0f;
+    bestTownArrival~ f64 = 1000000.0f;
     for round~ i32 = 0; round < MAXIMUM_ROUNDS; round++ {
-        if round >= ROUNDS && bestDayPart <= DAY_PART_BUDGET_MILLISECONDS && bestArrival <= ARRIVAL_BUDGET_MILLISECONDS && bestBurst <= BURST_BUDGET_MILLISECONDS && bestScheduleChange <= SCHEDULE_CHANGE_BUDGET_MILLISECONDS && bestWholeWeek <= WHOLE_WEEK_BUDGET_MILLISECONDS {
+        if round >= ROUNDS && bestDayPart <= DAY_PART_BUDGET_MILLISECONDS && bestArrival <= ARRIVAL_BUDGET_MILLISECONDS && bestBurst <= BURST_BUDGET_MILLISECONDS && bestScheduleChange <= SCHEDULE_CHANGE_BUDGET_MILLISECONDS && bestWholeWeek <= WHOLE_WEEK_BUDGET_MILLISECONDS && bestTownDayPart <= TOWN_DAY_PART_BUDGET_MILLISECONDS && bestTownArrival <= TOWN_ARRIVAL_BUDGET_MILLISECONDS {
             break;
         }
         bestDayPart = Fastest(bestDayPart, TimedMilliseconds(program, "DayPart"));
@@ -86,12 +98,16 @@ main :: () -> i32 {
         bestBurst = Fastest(bestBurst, TimedMilliseconds(program, "Burst"));
         bestScheduleChange = Fastest(bestScheduleChange, TimedMilliseconds(program, "ScheduleChange"));
         bestWholeWeek = Fastest(bestWholeWeek, TimedMilliseconds(program, "WholeWeek"));
+        bestTownDayPart = Fastest(bestTownDayPart, TimedMilliseconds(program, "TownDayPart"));
+        bestTownArrival = Fastest(bestTownArrival, TimedMilliseconds(program, "TownArrive"));
     }
     ExpectWithinBudget("a new part of the day", bestDayPart, DAY_PART_BUDGET_MILLISECONDS);
     ExpectWithinBudget("arriving in an area after a week away", bestArrival, ARRIVAL_BUDGET_MILLISECONDS);
     ExpectWithinBudget("a burst of a hundred events", bestBurst, BURST_BUDGET_MILLISECONDS);
     ExpectWithinBudget("one person's schedule changing", bestScheduleChange, SCHEDULE_CHANGE_BUDGET_MILLISECONDS);
     ExpectWithinBudget("everyone's week worked out from nothing", bestWholeWeek, WHOLE_WEEK_BUDGET_MILLISECONDS);
+    ExpectWithinBudget("a new part of the day among a thousand townsfolk", bestTownDayPart, TOWN_DAY_PART_BUDGET_MILLISECONDS);
+    ExpectWithinBudget("coming back to a town a day later", bestTownArrival, TOWN_ARRIVAL_BUDGET_MILLISECONDS);
 
     delete program;
     delete runtime;

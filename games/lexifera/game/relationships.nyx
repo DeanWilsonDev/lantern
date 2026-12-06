@@ -16,7 +16,11 @@ RelationshipEdge :: import RelationshipEdge;
 RelationshipKind :: import RelationshipKind;
 RelationshipRecord :: import RelationshipRecord;
 Schools :: import Schools;
+SonderAttraction :: import SonderAttraction;
 SonderLanguages :: import SonderLanguages;
+SonderLifeEvent :: import SonderLifeEvent;
+SonderLifeEventKind :: import SonderLifeEventKind;
+SonderLives :: import SonderLives;
 ScheduledTask :: import ScheduledTask;
 SelfPersonality :: import SelfPersonality;
 SchoolPerson :: import SchoolPerson;
@@ -24,6 +28,7 @@ SonderEdges :: import SonderEdges;
 SonderPerson :: import SonderPerson;
 SonderTime :: import SonderTime;
 SonderWorld :: import SonderWorld;
+WorldPeople :: import WorldPeople;
 TraitPreference :: import TraitPreference;
 
 // How someone the player knows stands with them, for the field guide's People page (modes/people-mode.nyx).
@@ -92,6 +97,18 @@ RelationshipStanding :: data {
 //   puts people first, offers to help in fights. Accepted, they are the player's one ally, saved as `allyId`, and come
 //   along to every fight but the milestones, giving what their kind gives (progress/ally-assist.nyx), scaled by the
 //   player's school's `allyBonusPercent`. Their own words never fight for the player.
+// - Lives of their own (the plan's P7, Dean's rule that a promise is not a guarantee): people the player shares an area
+//   with keep company, friends become couples, and someone with a partner may stray when it is in them (sonder/
+//   sonder-lives.nyx). That includes the player's partner: when the player catches them or they confess, the next talk
+//   with them asks the player to forgive them or end it. Someone who doesn't mind that the player is with someone may
+//   ask them out anyway, and someone tempted may ask though they have a partner of their own; going out with them is
+//   straying too, and the player's partner finds out when they know the other person, or by chance. What happens to
+//   people the player knows is told as news. The edges, guilt, loosened or firmed personalities and secrets it touches
+//   are kept in the progress (`relationships` and `consciences`).
+// - Everyone else (the plan's P8, Dean's rule that every NPC is in Sonder): every map character who isn't from the
+//   people files joins as a person of their own (game/world-people.nyx), with a starting web of people on their map,
+//   built again on every load. Speaking to one is small talk, and a town the player comes back to after a day or more
+//   lives a round of its own lives first.
 // - A loaded game starts the clock at the beginning and moves it to the saved part of the day before the feelings come
 //   back, so what classmates learned needs nothing in the save; each feeling then fades for the time since it was kept.
 Relationships :: class {
@@ -115,6 +132,12 @@ public:
     offeredHere~ Array<string> = [];
     // The people who asked the player out since the player arrived in this area: each asks once a visit.
     askedOutHere~ Array<string> = [];
+    // What happened in people's own lives at the last move of the clock, in a few words, for the tests.
+    lastLives~ string = "";
+    // The people written by hand (the people files and pen pals), by id in order; everyone else came from the maps.
+    namedIds~ Array<string> = [];
+    // How many relationships the townsfolk started with this load (game/world-people.nyx).
+    startingWebSize~ i32 = 0;
 
     static PLAYER :: "player";
     static GERMAN :: "de";
@@ -134,6 +157,14 @@ public:
     static FIRST_REAL_TALK_PREFIX :: "first-real-talk:";
     static ALLY_AFFINITY :: 0.4f;
     static ALLY_PEOPLE_FIRST :: 0.3f;
+    // Someone free asks out a player who is with someone only when they keep to one partner this loosely and dare this
+    // much: (1 - partnerExclusivity) x (0.5 + riskTolerance).
+    static ASK_WHEN_TAKEN :: 0.6f;
+    // Someone with a partner of their own asks the player out only when this tempted.
+    static ASK_WHILE_THEIRS :: 0.3f;
+    // How likely the player's partner is to hear of a date with someone they don't know.
+    static HEARS_BY_CHANCE :: 0.5f;
+    static STRAYED_PREFIX :: "strayed-from-you:";
     static GERMAN_STEPS :: ["A1.1", "A1.2", "A2.1", "A2.2", "B1.1", "B1.2", "B2.1", "B2.2", "C1.1", "C1.2", "C2.1", "C2.2"];
 
     // Builds Sonder's world for a game: everyone in the pack's people files, the player's pen pal, the player's
@@ -149,6 +180,7 @@ public:
         world.flags.enableSchedulerSystem = true;
         world.flags.enableRomanticRelationships = true;
         world.flags.enableSocialAttractionSystem = true;
+        world.flags.enableLivesOfTheirOwn = true;
         SetBadges(badgesWon);
         world.playerProfile = SelfPersonality:::Profile(progress);
         spotOwners = {};
@@ -156,6 +188,7 @@ public:
         doingAt = {};
         roles = {};
         news = "";
+        lastLives = "";
         offeredHere = [];
         askedOutHere = [];
         for file in library.ReadSchoolPeople() {
@@ -163,6 +196,7 @@ public:
             if progress.tastes.containsKey(file.id) {
                 joining.attraction = WithTaste(joining.attraction, progress.tastes[file.id]);
             }
+
             world.AddPerson(joining);
             schools[file.id] = file.school;
             roles[file.id] = file.role;
@@ -182,6 +216,14 @@ public:
         for id in world.people.keys() {
             world.LanguagesNow(id);
         }
+        namedIds = world.people.keys().sort((first: string, second: string) -> first < second);
+        AddEveryoneElse(library);
+        for id in progress.consciences.keys() {
+            if world.people.containsKey(id) {
+                kept ~= world.people[id];
+                WithConscience(kept, progress.consciences[id]);
+            }
+        }
         for key in progress.relationships.keys() {
             record := progress.relationships[key];
             restored ~= EdgeFrom(record);
@@ -195,6 +237,31 @@ public:
         taughtHere = [];
     }
 
+    // Everyone on the maps who isn't in the people files (game/world-people.nyx), with the web they start with. They join
+    // after the clock is replayed, since they keep no week to replay, so the web starts fresh at the saved time.
+    AddEveryoneElse~: (library: ContentLibrary) -> void {
+        namedIds := spotOwners.keys();
+        namedNames~ Array<string> = [];
+        for person in world.people.values() {
+            namedNames.add(person.displayName);
+        }
+        pack := library.ReadPack();
+        joined~ Array<SonderPerson> = [];
+        hashes~ Array<i64> = [];
+        for character in WorldPeople:::Characters(library, namedIds, namedNames) {
+            joining ~= WorldPeople:::Person(character, pack);
+            world.AddPerson(joining);
+            joined.add(joining);
+            hashes.add(character.hash);
+        }
+        web~ Array<RelationshipEdge> = WorldPeople:::StartingWeb(joined, hashes);
+        startingWebSize = web.length();
+        for edge~ RelationshipEdge in web {
+            restored ~= edge;
+            world.RestoreEdge(restored);
+        }
+    }
+
     // The player's German follows their badges: one half-CEFR step each, as far as a native's.
     SetBadges~: (badgesWon: i32) -> void {
         world.playerLanguages = [
@@ -204,12 +271,23 @@ public:
     }
 
     // The player has come into `areaId`: everyone here can be talked to again, and Sonder wakes the people in it.
-    Arrived~: (areaId: string) -> void {
+    // When the player was away a day or more, the people here have lived a little in the meantime, and what happened is
+    // kept and told like any other part of the day.
+    Arrived~: (progress~ Progress, areaId: string) -> void {
         talkedHere = [];
         taughtHere = [];
         offeredHere = [];
         askedOutHere = [];
         world.EnterArea(areaId);
+        TakeLives(progress);
+    }
+
+    // The Sonder id of `characterId` on the map of `areaId`, someone who isn't in the people files, or "" when Sonder
+    // doesn't know them.
+    PersonOnMap :: (areaId: string, characterId: string) -> string {
+        key := WorldPeople:::Key(areaId, characterId);
+        guard world.people.containsKey(key) return "";
+        return key;
     }
 
     // What changed in a relationship at the last event, once: the game shows it as a toast.
@@ -270,28 +348,155 @@ public:
         }
     }
 
-    // Whether `personId` asks the player out now: they are a friend who could fall for the player, the player isn't
-    // with anyone, and they haven't asked this visit.
+    // Whether `personId` asks the player out now: they are a friend who could fall for the player and haven't asked this
+    // visit. When the player is with someone else, only someone who doesn't mind asks; when they have a partner of their
+    // own, only someone tempted enough (sonder/sonder-lives.nyx).
     AsksOut~: (personId: string) -> bool {
         guard world.people.containsKey(personId) && !askedOutHere.contains(personId) return false;
         found := world.EdgeBetween(personId, PLAYER);
         guard edge := found return false;
         guard edge.kind == RelationshipKind:::Friend return false;
-        guard PartnerId() == "" return false;
-        return world.CouldFallFor(personId, PLAYER);
+        guard world.CouldFallFor(personId, PLAYER) return false;
+        theirs := world.PartnerOf(personId);
+        if theirs != "" && theirs != PLAYER {
+            guard world.TemptationToward(personId, PLAYER) >= ASK_WHILE_THEIRS return false;
+        }
+        guard PartnerId() != "" return true;
+        profile := world.ProfileOf(world.people[personId]);
+        return (1.0f - profile.partnerExclusivity) * (0.5f + profile.riskTolerance) >= ASK_WHEN_TAKEN;
     }
 
     // `personId` asked the player out: yes is a date, a promise between them, and the news says when they are together.
-    // Either way they don't ask again this visit.
+    // A date while either is with someone else is straying: the player's partner finds out when they know `personId`,
+    // or by chance, and `personId`'s own partner may catch them. Either way they don't ask again this visit.
     GoOut~: (progress~ Progress, personId: string, accepted: bool) -> void {
         askedOutHere.add(personId);
         guard accepted;
+        partner := PartnerId();
         Fire(progress, personId, InteractionKind:::Commitment, 1.0f);
+        world.lifeEvents = [];
+        theirs := world.PartnerOf(personId);
+        if theirs != "" && theirs != PLAYER {
+            world.Strayed(personId, PLAYER, i64(progress.dayPart), 17);
+        }
+        if partner != "" && partner != personId {
+            knows := world.EdgeBetween(partner, personId) != null;
+            heard := SonderAttraction:::Roll(i64(progress.dayPart), 29, i64(progress.relationships.length())) < HEARS_BY_CHANCE;
+            if knows || heard {
+                world.FoundOut(PLAYER, partner, [personId], false);
+            }
+        }
+        TakeLives(progress);
+    }
+
+    // Whether `personId`, the player's partner, strayed and the player knows but hasn't said what they'll do.
+    Confronts~: (progress: Progress, personId: string) -> bool {
+        return progress.HasFlag(`${STRAYED_PREFIX}${personId}`) && PartnerId() == personId;
+    }
+
+    // The player forgives `personId` for straying: a promise made again.
+    Forgive~: (progress~ Progress, personId: string) -> void {
+        progress.ClearFlag(`${STRAYED_PREFIX}${personId}`);
+        Fire(progress, personId, InteractionKind:::Commitment, SonderLives:::COMPANY_INTENSITY);
+    }
+
+    // The player ends it with `personId`, and the news says so.
+    EndIt~: (progress~ Progress, personId: string) -> void {
+        progress.ClearFlag(`${STRAYED_PREFIX}${personId}`);
+        guard world.people.containsKey(personId);
+        world.EndRelationship(PLAYER, personId);
+        Keep(progress, personId);
+        news = `You and ${world.people[personId].displayName} are over.`;
+    }
+
+    // Debug and showcase: `personId` strays with `loverId` and then tells the player, as the clock would have it.
+    StrayAndConfess~: (progress~ Progress, personId: string, loverId: string) -> void {
+        guard world.people.containsKey(personId) && world.people.containsKey(loverId);
+        world.lifeEvents = [];
+        world.Fire({ instigator: personId, target: loverId, kind: InteractionKind:::SharedExperience, intensity: 1.0f });
+        world.Strayed(personId, loverId, -1, -1);
+        if world.people[personId].secrets.length() > 0 {
+            world.FoundOut(personId, PLAYER, world.people[personId].secrets, true);
+        }
+        TakeLives(progress);
+    }
+
+    // What happened in people's own lives: everything it touched is kept for the save, and what concerns the player or
+    // people they know becomes news.
+    TakeLives~: (progress~ Progress) -> void {
+        told~ Array<string> = [];
+        for event in world.lifeEvents {
+            KeepBetween(progress, event.personId, event.otherId);
+            KeepBetween(progress, event.personId, event.thirdId);
+            KeepBetween(progress, event.otherId, event.thirdId);
+            KeepConscience(progress, event.personId);
+            KeepConscience(progress, event.otherId);
+            KeepConscience(progress, event.thirdId);
+            line := LifeNews(progress, event);
+            if line != "" && !told.contains(line) {
+                told.add(line);
+            }
+        }
+        lastLives = world.DescribeLifeEvents();
+        guard told.length() > 0;
+        joined := told.reduce((all: string, line: string) -> all == "" ? line : `${all} ${line}`, "");
+        news = news == "" ? joined : `${news} ${joined}`;
+    }
+
+    // News of one event in someone's life, when it concerns the player or people they know; "" otherwise. A partner
+    // the player catches or who confesses is flagged, for the next talk with them.
+    LifeNews~: (progress~ Progress, event: SonderLifeEvent) -> string {
+        when event.kind <SonderLifeEventKind> {
+            Caught -> {
+                if event.otherId == PLAYER {
+                    progress.SetFlag(`${STRAYED_PREFIX}${event.personId}`);
+                    return `You saw ${Name(event.personId)} with ${Name(event.thirdId)}.`;
+                }
+                if event.personId == PLAYER {
+                    return `${Name(event.otherId)} found out you went out with ${Name(event.thirdId)}.`;
+                }
+                return Knows(event.otherId) ? `${Name(event.otherId)} found out about ${Name(event.personId)} and ${Name(event.thirdId)}.` : "";
+            },
+            Confessed -> {
+                if event.otherId == PLAYER {
+                    progress.SetFlag(`${STRAYED_PREFIX}${event.personId}`);
+                    return `${Name(event.personId)} told you they were with ${Name(event.thirdId)}.`;
+                }
+                return Knows(event.otherId) ? `${Name(event.personId)} told ${Name(event.otherId)} about ${Name(event.thirdId)}.` : "";
+            },
+            Ended -> {
+                if event.otherId == PLAYER {
+                    return `${Name(event.personId)} ended it with you.`;
+                }
+                if event.personId == PLAYER {
+                    return "";
+                }
+                return Knows(event.personId) || Knows(event.otherId) ? `${Name(event.personId)} ended it with ${Name(event.otherId)}.` : "";
+            },
+            Together -> {
+                return Knows(event.personId) || Knows(event.otherId) ? `${Name(event.personId)} and ${Name(event.otherId)} are together now.` : "";
+            },
+            default -> {
+                return "";
+            }
+        }
+    }
+
+    // A name to show for someone: theirs, "you" for the player, or the id for nobody Sonder knows.
+    Name~: (id: string) -> string {
+        guard id != PLAYER return "you";
+        guard world.people.containsKey(id) return id;
+        return world.people[id].displayName;
+    }
+
+    // Whether the player knows `id`: they have feelings about the player.
+    Knows~: (id: string) -> bool {
+        return world.EdgeBetween(id, PLAYER) != null;
     }
 
     // The player's partner, or "" when they aren't with anyone.
     PartnerId~: () -> string {
-        for id in world.people.keys() {
+        for id in world.knowPlayer {
             found := world.EdgeBetween(id, PLAYER);
             if edge := found {
                 if edge.kind == RelationshipKind:::Romantic {
@@ -302,11 +507,11 @@ public:
         return "";
     }
 
-    // How drawn each person who could fall for anyone is to the player, "<id> <attraction>%" with " could" when they
-    // could fall for the player, by id, for the tests; and who met whom at the last move of the clock.
+    // How drawn each person from the people files who could fall for anyone is to the player, "<id> <attraction>%" with
+    // " could" when they could fall for the player, by id, for the tests; and who met whom at the last move of the clock.
     DescribeAttraction~: () -> string {
         described~ string = "";
-        ids := world.people.keys().sort((first: string, second: string) -> first < second);
+        ids := namedIds;
         for id in ids {
             guard world.people[id].attraction.romanticInterest.length() > 0 continue;
             could := world.CouldFallFor(id, PLAYER) ? " could" : "";
@@ -321,7 +526,8 @@ public:
     }
 
     // How romance stands with `personId`, for the People page.
-    RomanceLine~: (personId: string, kind: RelationshipKind) -> string {
+    RomanceLine~: (progress: Progress, personId: string, kind: RelationshipKind) -> string {
+        guard !(kind == RelationshipKind:::Romantic && progress.HasFlag(`${STRAYED_PREFIX}${personId}`)) return "You are together, but they strayed, and you haven't said what you'll do.";
         guard kind != RelationshipKind:::Romantic return "You are together.";
         guard kind == RelationshipKind:::Friend return "";
         guard !world.CouldFallFor(personId, PLAYER) return "";
@@ -345,6 +551,7 @@ public:
     PassTime~: (progress~ Progress, parts: i32) -> void {
         world.AdvanceDayParts(parts);
         progress.dayPart = i32(world.dayPart);
+        TakeLives(progress);
     }
 
     // The player sleeps until the next morning.
@@ -486,7 +693,7 @@ public:
         person := world.people[personId];
         shared := world.SharedLevelWithPlayer(personId);
         ceiling := world.FamiliarityCeiling(shared);
-        headline := library.FindSchoolPerson(personId)?.headline ?? "your pen pal";
+        headline := library.FindSchoolPerson(personId)?.headline ?? (person.homeAreaId != "" ? `from ${library.FindArea(person.homeAreaId)?.displayName ?? person.homeAreaId}` : "your pen pal");
         firstRealTalk := edge.firstRealConversationDayPart >= 0 ? SonderTime:::Describe(edge.firstRealConversationDayPart, world.calendar) : "";
         return RelationshipStanding {
             personId: personId,
@@ -504,14 +711,14 @@ public:
             firstRealTalk: firstRealTalk,
             theirGerman: TheirGerman(personId),
             ally: AllyLine(progress, library, personId),
-            romance: RomanceLine(personId, edge.kind)
+            romance: RomanceLine(progress, personId, edge.kind)
         };
     }
 
     // Everyone who has an opinion of the player, by name.
     Known~: (progress: Progress, library: ContentLibrary) -> Array<RelationshipStanding> {
         known~ Array<RelationshipStanding> = [];
-        for id in world.people.keys() {
+        for id in world.knowPlayer {
             if standing := Standing(progress, id, library) {
                 known.add(standing);
             }
@@ -523,7 +730,7 @@ public:
     // tests.
     Describe~: () -> string {
         described~ string = "";
-        ids := world.people.keys().sort((first: string, second: string) -> first < second);
+        ids := world.knowPlayer;
         for id in ids {
             found := world.EdgeBetween(id, PLAYER);
             guard edge := found continue;
@@ -533,10 +740,10 @@ public:
         return described;
     }
 
-    // Everyone learning German and how far they have come, "<id> <step>", by id, for the tests.
+    // Everyone from the people files learning German and how far they have come, "<id> <step>", by id, for the tests.
     DescribeTheirGerman~: () -> string {
         described~ string = "";
-        ids := world.people.keys().sort((first: string, second: string) -> first < second);
+        ids := namedIds;
         for id in ids {
             german := TheirGerman(id);
             guard german != "" continue;
@@ -665,6 +872,51 @@ private:
             taste[preference.dimension] = preference.value;
         }
         progress.tastes[personId] = taste;
+    }
+
+    // Copies how `fromId` and `toId` feel about each other (either may be the player, or "") into the progress.
+    KeepBetween~: (progress~ Progress, fromId: string, toId: string) -> void {
+        guard fromId != "" && toId != "" && fromId != toId;
+        for pair in [[fromId, toId], [toId, fromId]] {
+            if pair[1] == PLAYER {
+                Keep(progress, pair[0]);
+                continue;
+            }
+            found := world.EdgeBetween(pair[0], pair[1]);
+            if edge := found {
+                progress.relationships[Key(pair[0], pair[1])] = RecordOf(edge);
+            }
+        }
+    }
+
+    // Copies someone's guilt, how strictly they keep to one partner now, and their secrets into the progress.
+    KeepConscience~: (progress~ Progress, personId: string) -> void {
+        guard world.people.containsKey(personId);
+        person := world.people[personId];
+        kept~ Dictionary<string, f32> = {};
+        kept["guilt"] = person.guilt;
+        kept["partnerExclusivity"] = person.personality.partnerExclusivity;
+        for secret in person.secrets {
+            kept[`${SECRET_PREFIX}${secret}`] = 1.0f;
+        }
+        progress.consciences[personId] = kept;
+    }
+
+    static SECRET_PREFIX :: "secret:";
+
+    // Puts back a kept conscience: guilt, how strictly they keep to one partner, and secrets.
+    static WithConscience :: (person~ SonderPerson, kept: Dictionary<string, f32>) -> void {
+        if kept.containsKey("guilt") {
+            person.guilt = kept["guilt"];
+        }
+        if kept.containsKey("partnerExclusivity") {
+            person.personality = { ...person.personality, partnerExclusivity: kept["partnerExclusivity"] };
+        }
+        for key in kept.keys().sort((first: string, second: string) -> first < second) {
+            if key.startsWith(SECRET_PREFIX) {
+                person.secrets.add(key.substring(SECRET_PREFIX.length(), key.length() - SECRET_PREFIX.length()));
+            }
+        }
     }
 
     // A person's attraction with the personality they like set to a kept taste.
