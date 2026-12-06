@@ -107,6 +107,12 @@ Once rounds are small and owed per area, the away areas move off the main thread
   be larger (it runs while the frame renders).
 - `LANTERN_SONDER_THREADS=0` runs the same work inline, for tests and for comparing.
 
+Status (2026-12-06): waiting on Nox. Moving the world into a job for a frame and taking it back needs a job to give back
+an owner moved into it (NOX0453 today) and an optional `Job<R>` (NOX0200); both are on the Nox board as "[proto] A job
+hands back an owner it was given". Lantern won't work round it with raw pointers, so until then away areas run on the
+main thread under `Step`'s budget. Because every call settles owed rounds first (N4), the job can slot in behind `Step`
+without changing what happens.
+
 ## Determinism
 
 Sonder has no random numbers today: every roll is a hash of the people, the part of the day and a salt, so the same
