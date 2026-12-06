@@ -28,6 +28,7 @@ SonderEdges :: import SonderEdges;
 SonderPerson :: import SonderPerson;
 SonderTime :: import SonderTime;
 SonderWorld :: import SonderWorld;
+WorldPeople :: import WorldPeople;
 TraitPreference :: import TraitPreference;
 
 // How someone the player knows stands with them, for the field guide's People page (modes/people-mode.nyx).
@@ -104,6 +105,10 @@ RelationshipStanding :: data {
 //   straying too, and the player's partner finds out when they know the other person, or by chance. What happens to
 //   people the player knows is told as news. The edges, guilt, loosened or firmed personalities and secrets it touches
 //   are kept in the progress (`relationships` and `consciences`).
+// - Everyone else (the plan's P8, Dean's rule that every NPC is in Sonder): every map character who isn't from the
+//   people files joins as a person of their own (game/world-people.nyx), with a starting web of people on their map,
+//   built again on every load. Speaking to one is small talk, and a town the player comes back to after a day or more
+//   lives a round of its own lives first.
 // - A loaded game starts the clock at the beginning and moves it to the saved part of the day before the feelings come
 //   back, so what classmates learned needs nothing in the save; each feeling then fades for the time since it was kept.
 Relationships :: class {
@@ -129,6 +134,10 @@ public:
     askedOutHere~ Array<string> = [];
     // What happened in people's own lives at the last move of the clock, in a few words, for the tests.
     lastLives~ string = "";
+    // The people written by hand (the people files and pen pals), by id in order; everyone else came from the maps.
+    namedIds~ Array<string> = [];
+    // How many relationships the townsfolk started with this load (game/world-people.nyx).
+    startingWebSize~ i32 = 0;
 
     static PLAYER :: "player";
     static GERMAN :: "de";
@@ -207,6 +216,8 @@ public:
         for id in world.people.keys() {
             world.LanguagesNow(id);
         }
+        namedIds = world.people.keys().sort((first: string, second: string) -> first < second);
+        AddEveryoneElse(library);
         for id in progress.consciences.keys() {
             if world.people.containsKey(id) {
                 kept ~= world.people[id];
@@ -226,6 +237,31 @@ public:
         taughtHere = [];
     }
 
+    // Everyone on the maps who isn't in the people files (game/world-people.nyx), with the web they start with. They join
+    // after the clock is replayed, since they keep no week to replay, so the web starts fresh at the saved time.
+    AddEveryoneElse~: (library: ContentLibrary) -> void {
+        namedIds := spotOwners.keys();
+        namedNames~ Array<string> = [];
+        for person in world.people.values() {
+            namedNames.add(person.displayName);
+        }
+        pack := library.ReadPack();
+        joined~ Array<SonderPerson> = [];
+        hashes~ Array<i64> = [];
+        for character in WorldPeople:::Characters(library, namedIds, namedNames) {
+            joining ~= WorldPeople:::Person(character, pack);
+            world.AddPerson(joining);
+            joined.add(joining);
+            hashes.add(character.hash);
+        }
+        web~ Array<RelationshipEdge> = WorldPeople:::StartingWeb(joined, hashes);
+        startingWebSize = web.length();
+        for edge~ RelationshipEdge in web {
+            restored ~= edge;
+            world.RestoreEdge(restored);
+        }
+    }
+
     // The player's German follows their badges: one half-CEFR step each, as far as a native's.
     SetBadges~: (badgesWon: i32) -> void {
         world.playerLanguages = [
@@ -235,12 +271,23 @@ public:
     }
 
     // The player has come into `areaId`: everyone here can be talked to again, and Sonder wakes the people in it.
-    Arrived~: (areaId: string) -> void {
+    // When the player was away a day or more, the people here have lived a little in the meantime, and what happened is
+    // kept and told like any other part of the day.
+    Arrived~: (progress~ Progress, areaId: string) -> void {
         talkedHere = [];
         taughtHere = [];
         offeredHere = [];
         askedOutHere = [];
         world.EnterArea(areaId);
+        TakeLives(progress);
+    }
+
+    // The Sonder id of `characterId` on the map of `areaId`, someone who isn't in the people files, or "" when Sonder
+    // doesn't know them.
+    PersonOnMap :: (areaId: string, characterId: string) -> string {
+        key := WorldPeople:::Key(areaId, characterId);
+        guard world.people.containsKey(key) return "";
+        return key;
     }
 
     // What changed in a relationship at the last event, once: the game shows it as a toast.
@@ -449,7 +496,7 @@ public:
 
     // The player's partner, or "" when they aren't with anyone.
     PartnerId~: () -> string {
-        for id in world.people.keys() {
+        for id in world.knowPlayer {
             found := world.EdgeBetween(id, PLAYER);
             if edge := found {
                 if edge.kind == RelationshipKind:::Romantic {
@@ -460,11 +507,11 @@ public:
         return "";
     }
 
-    // How drawn each person who could fall for anyone is to the player, "<id> <attraction>%" with " could" when they
-    // could fall for the player, by id, for the tests; and who met whom at the last move of the clock.
+    // How drawn each person from the people files who could fall for anyone is to the player, "<id> <attraction>%" with
+    // " could" when they could fall for the player, by id, for the tests; and who met whom at the last move of the clock.
     DescribeAttraction~: () -> string {
         described~ string = "";
-        ids := world.people.keys().sort((first: string, second: string) -> first < second);
+        ids := namedIds;
         for id in ids {
             guard world.people[id].attraction.romanticInterest.length() > 0 continue;
             could := world.CouldFallFor(id, PLAYER) ? " could" : "";
@@ -646,7 +693,7 @@ public:
         person := world.people[personId];
         shared := world.SharedLevelWithPlayer(personId);
         ceiling := world.FamiliarityCeiling(shared);
-        headline := library.FindSchoolPerson(personId)?.headline ?? "your pen pal";
+        headline := library.FindSchoolPerson(personId)?.headline ?? (person.homeAreaId != "" ? `from ${library.FindArea(person.homeAreaId)?.displayName ?? person.homeAreaId}` : "your pen pal");
         firstRealTalk := edge.firstRealConversationDayPart >= 0 ? SonderTime:::Describe(edge.firstRealConversationDayPart, world.calendar) : "";
         return RelationshipStanding {
             personId: personId,
@@ -671,7 +718,7 @@ public:
     // Everyone who has an opinion of the player, by name.
     Known~: (progress: Progress, library: ContentLibrary) -> Array<RelationshipStanding> {
         known~ Array<RelationshipStanding> = [];
-        for id in world.people.keys() {
+        for id in world.knowPlayer {
             if standing := Standing(progress, id, library) {
                 known.add(standing);
             }
@@ -683,7 +730,7 @@ public:
     // tests.
     Describe~: () -> string {
         described~ string = "";
-        ids := world.people.keys().sort((first: string, second: string) -> first < second);
+        ids := world.knowPlayer;
         for id in ids {
             found := world.EdgeBetween(id, PLAYER);
             guard edge := found continue;
@@ -693,10 +740,10 @@ public:
         return described;
     }
 
-    // Everyone learning German and how far they have come, "<id> <step>", by id, for the tests.
+    // Everyone from the people files learning German and how far they have come, "<id> <step>", by id, for the tests.
     DescribeTheirGerman~: () -> string {
         described~ string = "";
-        ids := world.people.keys().sort((first: string, second: string) -> first < second);
+        ids := namedIds;
         for id in ids {
             german := TheirGerman(id);
             guard german != "" continue;

@@ -39,7 +39,10 @@ game so it can later move out and be rewritten in Nox as an engine system.
 3. `Fire` an `InteractionEvent` whenever something happens between two people. The intensity is how much it mattered;
    for Lexifera, how well the player understood.
 4. `AdvanceDayPart`, `AdvanceDayParts` or `AdvanceTo` (sleep until morning) when the game's clock moves on, and
-   `EnterArea` when the player changes area. People follow their schedules: `AreaNow`, `TaskNow` and `PeopleIn` say
+   `EnterArea` when the player changes area. Someone with no schedule lives at home and is listed by area rather than
+   placed for every part of the week, so a world of a thousand townsfolk costs no more to place than its few with a
+   week. An area the player comes back to a day or more after leaving it lives one round of its own lives at once.
+   People follow their schedules: `AreaNow`, `TaskNow` and `PeopleIn` say
    who is where, and `WillStopFor` whether someone would stop what they're doing to talk. After changing someone's
    schedule, call `ScheduleChanged` with their id. A task that `teaches` a language counts as a class: a person with
    `languageGrowth` gets better at it session by session (`LanguagesNow` reads where they are today).
@@ -49,7 +52,7 @@ game so it can later move out and be rewritten in Nox as an engine system.
 
 6. With social attraction on, give each person a `sex` and an `attraction` profile, and the player a `playerProfile`
    (and, if the game has them, `playerTraits` and `playerSex`). Strangers in the player's area may start talking when the
-   clock moves (`firstContacts` says who), only someone who `CouldFallFor` another can become their partner, and a
+   clock moves (`firstContacts` says who; each person weighs at most `strangersPerPart` strangers a time), only someone who `CouldFallFor` another can become their partner, and a
    partner's taste drifts toward the one they are with.
 
 7. With lives of their own on (`flags.enableLivesOfTheirOwn`), people in the player's area keep company, free friends
@@ -77,11 +80,16 @@ enough becomes a friend, or a real rival when they are the player's rival, and a
 offers after a talk to help in fights: the one ally, saved as `sonder.ally`, helps by the kind of the relationship in
 every battle but a milestone. Everyone's people file says whom they are drawn to; the player is read by the Schatten's
 personality alone, and a close friend who could fall for the player asks them out: three dates and they are a couple.
-A partner's changed taste is saved as `sonder.tastes`. The field guide's People page reads it.
+A partner's changed taste is saved as `sonder.tastes`. The field guide's People page reads it, listing everyone in
+`knowPlayer`. Everyone else on the maps joins too (`game/world-people.nyx`): every map character who isn't a people-file
+person or a creature becomes a Sonder person keyed `<area>/<character id>`, with a personality, attraction and languages
+generated from that key, and a starting web of the people beside them on their map, rebuilt on each load with the
+save's changes laid over it. Speaking to one is small talk that counts.
 
 ## What isn't here yet
 
-The background and warming-up tiers, first meetings away from the player's area, saving who met whom among the
+Away areas that keep living while the player is gone (today they live one round when the player comes back), the
+background and warming-up tiers, first meetings away from the player's area, saving who met whom among the
 people of the world, a sex or traits for the player, pen pals who could fall for the player, and propagation between
 towns. The plan is
 `games/lexifera/docs/technical-plan-schatten-and-sonder.md`.
@@ -89,4 +97,5 @@ towns. The plan is
 ## Tests
 
 `engine/tests/lexifera/sonder-*` run Sonder on a bare Nyx runtime with made-up people
-(`engine/tests/support/sonder-nyx`). One of them times a town of 300 people against a budget.
+(`engine/tests/support/sonder-nyx`). One of them times a town of 300 people against a budget, and a thousand
+townsfolk who keep no week.
