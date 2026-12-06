@@ -30,6 +30,7 @@ game so it can later move out and be rewritten in Nox as an engine system.
 | `scheduled-task.nyx` | `ScheduledTask` and `SonderSchedules`: a person's week, and which task covers a part of it. |
 | `sonder-flags.nyx` | `SonderFlags` and the rules for which parts can be on together. |
 | `attraction-profile.nyx` | `AttractionProfile` and `SonderAttraction`: what draws people to each other, contact likelihood, shifting taste. |
+| `sonder-lives.nyx` | `SonderLives` and `SonderLifeEvent`: people's own lives, keeping company, temptation, guilt, finding out, breaking up. |
 
 ## How a game uses it
 
@@ -51,8 +52,17 @@ game so it can later move out and be rewritten in Nox as an engine system.
    clock moves (`firstContacts` says who), only someone who `CouldFallFor` another can become their partner, and a
    partner's taste drifts toward the one they are with.
 
-7. To save, copy what `AllEdges` returns (or the edges an event changed) into the game's own save, and put each back
-   with `RestoreEdge` after adding the people when a game loads.
+7. With lives of their own on (`flags.enableLivesOfTheirOwn`), people in the player's area keep company, free friends
+   become couples, and someone with a partner may stray when it is in them: a promise is not a guarantee. Straying
+   leaves guilt (for those who care about others), shifts how strictly they keep to one partner, and keeps a secret that
+   a partner may catch or be told; a betrayed partner may end it, and their friends take their side. `lifeEvents` says
+   what happened at the last move of the clock, `PartnerOf` who is with whom, `TemptationToward` how tempted someone
+   is. A game reports the player's own moments with `Strayed` (a date with someone who isn't free), `FoundOut` and
+   `EndRelationship`.
+
+8. To save, copy what `AllEdges` returns (or the edges an event changed) into the game's own save, and put each back
+   with `RestoreEdge` after adding the people when a game loads. With lives of their own, keep each person's `guilt`,
+   `secrets` and `personality.partnerExclusivity` too, which straying changes.
 
 ## How Lexifera uses it
 

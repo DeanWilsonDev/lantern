@@ -1,0 +1,192 @@
+AttractionProfile :: import AttractionProfile;
+PersonalityProfile :: import PersonalityProfile;
+RelationshipEdge :: import RelationshipEdge;
+RelationshipKind :: import RelationshipKind;
+SonderCheck :: import SonderCheck;
+SonderLives :: import SonderLives;
+SonderPerson :: import SonderPerson;
+SonderTestCast :: import SonderTestCast;
+SonderWorld :: import SonderWorld;
+
+// Checks for people's own lives in Sonder (sonder/sonder-lives.nyx and the world's LiveTheirLives), with made-up people
+// who all speak one made-up language. Everyone at the market is with the player; anyone at home is somewhere else.
+LivesChecks :: namespace {
+    // Drawn to a memorable voice, and only that.
+    LikesAVoice :: (interest: string) -> AttractionProfile {
+        return {
+            traits: ["memorable-voice"],
+            preferences: [{ tag: "memorable-voice", weight: 1.0f }],
+            generalReceptivity: 1.0f,
+            romanticInterest: [interest]
+        };
+    }
+
+    // Keeps to one partner loosely, likes a risk, and cares about others: the one who strays and then feels it.
+    Wanderer :: () -> PersonalityProfile {
+        return { partnerExclusivity: 0.0f, riskTolerance: 1.0f, selfishness: 0.0f, socialDrive: 0.5f };
+    }
+
+    // Keeps to one partner loosely, likes a risk, and serves themselves: the one who strays and doesn't look back.
+    Rogue :: () -> PersonalityProfile {
+        return { partnerExclusivity: 0.0f, riskTolerance: 1.0f, selfishness: 1.0f, socialDrive: 0.5f };
+    }
+
+    // Strictly one partner.
+    Faithful :: () -> PersonalityProfile {
+        return { partnerExclusivity: 1.0f, riskTolerance: 1.0f, selfishness: 0.0f, socialDrive: 0.5f };
+    }
+
+    Person :: (id: string, areaId: string, sex: string, interest: string, personality: PersonalityProfile) -> SonderPerson {
+        person ~= SonderTestCast:::MakePerson(id, areaId, personality, SonderTestCast:::Speaks("xx", 12));
+        person.sex = sex;
+        person.attraction = LikesAVoice(interest);
+        return person;
+    }
+
+    Edge :: (fromId: string, toId: string, kind: RelationshipKind, affinity: f32, trust: f32) -> RelationshipEdge {
+        edge ~= new RelationshipEdge();
+        edge.fromId = fromId;
+        edge.toId = toId;
+        edge.kind = kind;
+        edge.affinity = affinity;
+        edge.trust = trust;
+        edge.familiarity = 0.9f;
+        edge.exclusivity = kind == RelationshipKind:::Romantic ? 0.6f : 0.0f;
+        return edge;
+    }
+
+    World :: () -> SonderWorld {
+        world ~= new SonderWorld();
+        world.flags.enableRomanticRelationships = true;
+        world.flags.enableSocialAttractionSystem = true;
+        world.flags.enableLivesOfTheirOwn = true;
+        world.playerLanguages = SonderTestCast:::Speaks("xx", 12);
+        return world;
+    }
+
+    // Ana is with Ben, who is at home; Cal, whom she knows a little, is at the market with her. Dov, a friend of Ben's,
+    // knows Ana too.
+    Triangle :: (anaPersonality: PersonalityProfile, benAreaId: string) -> SonderWorld {
+        world ~= World();
+        world.AddPerson(Person("ana", "market", "woman", "man", anaPersonality));
+        world.AddPerson(Person("ben", benAreaId, "man", "woman", {}));
+        world.AddPerson(Person("cal", "market", "man", "woman", {}));
+        world.AddPerson(Person("dov", "home", "man", "", {}));
+        couple ~= Edge("ana", "ben", RelationshipKind:::Romantic, 0.5f, 0.6f);
+        world.RestoreEdge(couple);
+        partner ~= Edge("ben", "ana", RelationshipKind:::Romantic, 0.6f, 0.5f);
+        world.RestoreEdge(partner);
+        known ~= Edge("ana", "cal", RelationshipKind:::Acquaintance, 0.2f, 0.3f);
+        world.RestoreEdge(known);
+        knows ~= Edge("cal", "ana", RelationshipKind:::Acquaintance, 0.2f, 0.3f);
+        world.RestoreEdge(knows);
+        friendOfBen ~= Edge("dov", "ben", RelationshipKind:::Friend, 0.8f, 0.6f);
+        world.RestoreEdge(friendOfBen);
+        knowsAna ~= Edge("dov", "ana", RelationshipKind:::Acquaintance, 0.3f, 0.4f);
+        world.RestoreEdge(knowsAna);
+        world.EnterArea("market");
+        return world;
+    }
+
+    // Moves the clock on up to `parts` times, stopping at the first move that tells `wanted`; everything told, in order.
+    Run :: (world~ SonderWorld, parts: i32, wanted: string) -> string {
+        told~ string = "";
+        for part~ i32 = 0; part < parts; part++ {
+            world.AdvanceDayPart();
+            said := world.DescribeLifeEvents();
+            if said != "" {
+                told = told == "" ? said : `${told}; ${said}`;
+            }
+            if wanted != "" && said.contains(wanted) {
+                return told;
+            }
+        }
+        return told;
+    }
+
+    Failures :: () -> i32 {
+        check ~= new SonderCheck();
+
+        check.Near(SonderLives:::Temptation(Faithful(), 1.0f, 0.0f, 0.0f), 0.0f, "someone strictly faithful is never tempted");
+        check.Near(SonderLives:::Temptation(Wanderer(), 1.0f, 0.0f, 1.0f), 0.0f, "nor is anyone weighed down by guilt");
+        check.That(SonderLives:::Temptation(Wanderer(), 0.5f, 0.0f, 0.0f) > SonderLives:::Temptation(Wanderer(), 0.5f, 1.0f, 0.0f), "a weak bond with the partner tempts more than a strong one");
+        check.That(SonderLives:::Temptation({ partnerExclusivity: 0.3f, riskTolerance: 0.9f }, 0.5f, 0.5f, 0.0f) > SonderLives:::Temptation({ partnerExclusivity: 0.3f, riskTolerance: 0.1f }, 0.5f, 0.5f, 0.0f), "and someone who likes a risk is tempted more than someone who plays safe");
+        check.Near(SonderLives:::GuiltFromStraying(Rogue()), 0.0f, "the self-serving feel no guilt");
+        check.Near(SonderLives:::GuiltFromStraying(Wanderer()), 0.6f, "those who care about others do");
+        check.That(SonderLives:::AfterStraying(Wanderer(), 0.6f).partnerExclusivity > 0.0f, "guilt makes someone keep to their partner more strictly");
+        check.That(SonderLives:::AfterStraying({ partnerExclusivity: 0.5f, selfishness: 1.0f }, 0.0f).partnerExclusivity < 0.5f, "while straying comes easier each time to the self-serving");
+        check.Near(SonderLives:::ConfessionLikelihood(Wanderer(), 0.1f), 0.0f, "a little guilt never makes anyone confess");
+
+        world ~= Triangle(Wanderer(), "home");
+        told := Run(world, 12, "confessed");
+        check.That(told.startsWith("ana strayed with cal"), "with Ben away, Ana strays with Cal, whose voice she likes");
+        check.That(told.contains("ana confessed to ben"), "and her guilt makes her tell Ben");
+        check.That(world.people["ana"].personality.partnerExclusivity > 0.0f, "straying left her keeping to one partner more strictly");
+        check.That(world.people["ana"].secrets.length() == 0, "she keeps no secret from him once she has told him");
+        ben := world.EdgeBetween("ben", "ana");
+        if edge := ben {
+            check.That(edge.kind != RelationshipKind:::Romantic, "Ben ends it once he can't trust her");
+            check.That(told.contains("ben ended it with ana"), "and the world says so");
+        }
+        dov := world.EdgeBetween("dov", "ana");
+        if edge := dov {
+            check.That(edge.affinity < 0.3f, "Ben's friend Dov thinks less of Ana");
+        }
+        check.That(world.PartnerOf("ana") == "", "Ana is with nobody now");
+
+        rogue ~= Triangle(Rogue(), "home");
+        rogueTold := Run(rogue, 12, "");
+        check.That(rogueTold.contains("ana strayed with cal"), "a self-serving Ana strays too");
+        check.Near(rogue.people["ana"].guilt, 0.0f, "without a pang of guilt");
+        check.That(!rogueTold.contains("confessed"), "so she never confesses");
+        check.That(rogue.PartnerOf("ana") == "ben", "and Ben, who never found out, is still with her");
+
+        faithful ~= Triangle(Faithful(), "home");
+        faithfulTold := Run(faithful, 12, "");
+        check.That(!faithfulTold.contains("strayed"), "someone strictly faithful never strays, however drawn they are");
+
+        watched ~= Triangle(Wanderer(), "market");
+        watchedTold := Run(watched, 12, "caught");
+        check.That(watchedTold.contains("ben caught ana"), "with Ben at the market too, he catches her in the end");
+
+        player ~= Triangle(Wanderer(), "home");
+        withPlayer ~= Edge("ana", "player", RelationshipKind:::Romantic, 0.5f, 0.6f);
+        player.RestoreEdge(withPlayer);
+        playerBen ~= Edge("ana", "ben", RelationshipKind:::Acquaintance, 0.2f, 0.3f);
+        player.RestoreEdge(playerBen);
+        playerTold := Run(player, 12, "player");
+        check.That(playerTold.contains("ana strayed with cal"), "the player's partner can stray as well");
+        check.That(playerTold.contains("player caught ana") || playerTold.contains("ana confessed to player"), "and the player finds out, there or later");
+        check.That(player.PartnerOf("ana") == "player", "but whether it ends is the player's to say");
+        player.EndRelationship("player", "ana");
+        check.That(player.PartnerOf("ana") == "", "and when the player ends it, it is over");
+
+        straying ~= Triangle(Faithful(), "home");
+        straying.FoundOut("player", "ben", ["cal"], false);
+        check.That(straying.DescribeLifeEvents() == "ben caught player", "the player can stray too, and be caught");
+        playerOut ~= Edge("ben", "player", RelationshipKind:::Romantic, 0.6f, 0.4f);
+        straying.RestoreEdge(playerOut);
+        straying.FoundOut("player", "ben", [], false);
+        check.That(straying.EdgeBetween("ben", "player")?.kind != RelationshipKind:::Romantic, "and a partner who stops trusting the player ends it");
+
+        free ~= World();
+        free.AddPerson(Person("fay", "market", "woman", "man", {}));
+        free.AddPerson(Person("gil", "market", "man", "woman", { socialDrive: 1.0f }));
+        fond ~= Edge("fay", "gil", RelationshipKind:::Friend, 0.95f, 0.6f);
+        fond.exclusivity = 0.4f;
+        free.RestoreEdge(fond);
+        fonder ~= Edge("gil", "fay", RelationshipKind:::Friend, 0.95f, 0.6f);
+        fonder.exclusivity = 0.4f;
+        free.RestoreEdge(fonder);
+        free.EnterArea("market");
+        freeTold := Run(free, 24, "together");
+        check.That(freeTold.contains("fay and gil are together"), "two free friends who could fall for each other go out until they are a couple");
+        check.That(free.PartnerOf("fay") == "gil" && free.PartnerOf("gil") == "fay", "and each is the other's partner");
+
+        quiet ~= Triangle(Wanderer(), "home");
+        quiet.flags.enableLivesOfTheirOwn = false;
+        quietTold := Run(quiet, 12, "");
+        check.That(quietTold == "" && quiet.people["ana"].guilt == 0.0f, "with lives of their own off, nothing happens between people on its own");
+        return check.failures;
+    }
+}
