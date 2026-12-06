@@ -6398,8 +6398,11 @@ is the true-3D plan's V5 (D-500). The train is the only way to Deutschland. Plan
 game needs a phone and its mechanic. The day's new German should come from studying in your room, as part of the
 routine, invoked by wanting to talk to the pen pal more in German.
 
-**Decision:** the player has a phone, opened with a key over the world, with notifications and apps: Messages and the
-Sternheim Pen-Pal Agency's app (which replaces the agency's start screen: the same choice as D-439) first; more later.
+**Decision:** the player has a phone, opened with a key over the world, with notifications and apps: Messages and a
+general social media app first; more later. The social app replaces the agency's start screen: signing up asks the same
+question (D-439) and suggests four people from Sternheim as the player's first friend. As relationships grow (Sonder),
+other people's handles unlock and their feed shows what has been happening in their lives, which Sonder changes over
+time.
 The pen pal sends **home texts** a few times a day at set parts of the day, mostly in English, each with a hook the
 player wants to answer in German, and mirrors back the German the player has used. The new German comes from
 **studying at the bedroom desk**: one session takes a part of the day and teaches one phrase and two or three words,
@@ -6513,6 +6516,18 @@ on brings every line back as it was. Test: `the-schatten-stays-hidden-while-its-
 **Why:** one switch keeps the whole Schatten (code, content, saves) ready to come back, and a wording table keeps the
 original lines in their files instead of rewriting them. Rejected: deleting the Schatten (Dean said not to), and a
 second set of hidden lines in every content file (more to maintain than one list in the pack). Not reviewed by Dean.
+
+## D-527: The book and the pause list have no Team
+
+**Context:** there is no team any more, since there is no combat (Dean, 2026-12-06), but the book's top row (D-525) and
+the pause list still opened with Team.
+
+**Decision:** the sections are Bag, Journal, World, You and Settings, and the pause list's lines follow them (the bag is
+its first line). Q and E wrap from the settings round to the bag. The team page is left in the code: Tab and the inn still
+open it, without the book's tabs, until the team is retired for good.
+
+**Why:** the smallest change that takes Team out of what the player sees in the book. Removing the team page, Tab and the
+inn's team screen is its own piece of work. Not reviewed by Dean.
 
 ## D-528: The Words page leaves out "Known by" while the Schatten is hidden
 
