@@ -6563,3 +6563,14 @@ HUD clock.
 
 **Why:** the player already knows each app by its icon, so the swapped name teaches the German word with no lesson. Not
 reviewed by Dean.
+
+## D-530: Photos in the phone are captioned prints, written as "photo:" lines (H11)
+
+A pen pal's text or post written as `photo: <picture> | <caption>` shows as a photo: a white-bordered print with the
+caption under it. The picture is named for the pictures atlas. Until the photos are drawn, the print shows a placeholder.
+Each pen pal gets one photo post: Paulina's cat Wolke on her chair, Ruben's first loaves, a selfie of Selin with her
+cello, and Fabian's dog Hobel in the shavings. The texts work the same way, so selfies can arrive in Messages as the
+home texts are written (H3).
+
+**Why:** a line convention keeps texts and posts as plain lists, which the home texts work is also extending. The print
+works whatever the art turns out to be. Not reviewed by Dean.
