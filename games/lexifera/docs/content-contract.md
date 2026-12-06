@@ -549,7 +549,9 @@ team, and this spot becomes where the player wakes after losing), `giveItem` (`i
 `flag`; asked first, nothing runs when the player can't pay, and a dialog has at most one, with no `collect` or `startChallenge` beside it), `rest` (at home: the pack's health, Fassung for der Schatten,
 comes back, the player sleeps until the next morning, and this spot becomes where the player wakes), `attendClass` (the
 player joins the class going on here at their school, after a question, and a part of the day goes by; the game adds it
-when the player talks to someone in class at their school), `keepsakes` (a page for each keepsake the player owns) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
+when the player talks to someone in class at their school), `spend` (an activity: `label`, `parts` of the day (0 takes
+no time), `coins` and `needs`, an amount to fill for any of sleep, hunger, fun and social; asked first with what it
+costs, paid as `buy` is, then the needs fill, the time goes by and a toast says `line`), `keepsakes` (a page for each keepsake the player owns) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
 
 ### Introduction
 

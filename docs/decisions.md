@@ -6660,3 +6660,55 @@ rather than the pack while the task may still change. A missed shift simply isn'
 `a-weekday-morning-shift-at-the-cafe-pays-and-takes-the-morning`.
 
 **Why:** the smallest job that spends the player's time and pays, built on screens that exist. Not reviewed by Dean.
+
+## D-528: Needs are levels from 0 to 1 that run down per part of the day, shown as pips under the clock
+
+**Context:** story H7 (D-522, D-523). Dean (2026-12-06): sleep, hunger, fun and social to start; hunger and sleep empty
+in about a day, fun and social in about two, tuned by playing; time is spent in whole parts of the day.
+
+**Decision:** `game/needs.nyx` keeps each need as a level from 0 to 1 on the progress (`needs`, saved without a new
+format version: a save without it has every need full). Each part of the day spent awake (`LexiferaGame.PassTime`) uses
+up a quarter of sleep and hunger and an eighth of fun and social; sleeping until morning fills sleep and runs the others
+down through the night, so the player wakes hungry; a talk that counts (`TalkWith`) gives back an eighth of social. When
+sleep runs out in the home hub the player falls asleep and wakes at home the next morning. The HUD shows the four needs
+under the clock while the player walks the home hub, each with an icon, its name and four pips that turn red when it is
+low. The names are English at home and German (Schlaf, Hunger, Spaß, Kontakte) once the progress has
+`moved:deutschland`; the icons are topic-atlas stand-ins until the needs are drawn. Test:
+`the-home-hub-needs-run-down-with-the-day-and-sleep-fills-up`.
+
+**Why:** levels per part of the day follow the clock the routine already runs on, so whatever takes time (a shift, a
+lesson, an evening out) uses up needs without knowing about them. Four pips read at a glance and don't suggest a
+precision the rates don't have. Rejected: draining needs in real time while walking (walking and talking cost no time,
+D-522), and a meter bar (a pip row is simpler to draw in the field guide look). Not reviewed by Dean.
+
+## D-529: Activities are a dialog effect, `spend`, that says what it costs before the player commits
+
+**Context:** story H7 (D-522): each activity costs a part of the day and says so before the player commits; meals, fun
+places and going out fill needs, and meals and fun cost coins (D-523).
+
+**Decision:** a dialog effect `spend` with `label` (the yes button and the question: "Play a game? It takes the
+evening."), `parts` (0 takes no time), `coins` (paid as `buy` is, so a player who can't pay is told and nothing
+happens), `needs` (each need filled by its amount) and `line` (the toast). The needs fill first, then the time goes by
+and uses them up as any time does (D-528). The first two are in the player's house: the kitchen table gives something
+to eat (half of hunger, no time) and the shelf of old games a game (half of fun, a part of the day), from the post-pass
+`collector/tools/german_home_needs.py`. Going out with someone fills half of social and a quarter of fun. A player whose
+sleep runs out while it is already morning sleeps into the afternoon, not round to the next morning. The showcase
+`area:<id>:<x>:<z>:<parts>` lets that much time go by first. Test:
+`the-home-hub-activities-say-what-they-cost-and-fill-needs`.
+
+**Why:** content places activities wherever the hub needs them (the open hub, the café, the cinema) without new code,
+and the question always says what time and money it takes, as D-522 asks. Rejected: an activity content type of its own
+(a second place to look for what a sign does, for no gain yet). Not reviewed by Dean.
+
+## D-530: Each empty need has one mild effect: hungry talks, lonely fun, too bored to study, falling asleep
+
+**Context:** D-523 gives each need one mild effect at empty, never a game over.
+
+**Decision:** in the home hub, with hunger empty a talk starts with one wrong answer's worth less Fassung, and its first
+pages say "you are hungry" (`LexiferaGame.TalkTemperFor`, `Needs:::Hungry`); with social empty an activity fills fun at
+half its amount (`Needs:::Changed`); with fun empty `LexiferaGame.TooBoredToStudy` is true, for the desk (H4) to turn a
+lesson down ("You're too bored to study. Go and do something fun first."); with sleep empty the player falls asleep
+(D-528). Test: `the-home-hub-s-empty-needs-have-mild-effects`.
+
+**Why:** each effect points at the routine that fixes it (eat, see people, have fun, sleep) without blocking anything
+in the move. Not reviewed by Dean.
