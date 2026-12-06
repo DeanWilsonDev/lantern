@@ -32,7 +32,7 @@ each joined by one exit pair whose ground levels agree. Laid out, the world is a
 | V5a | Maplebrook and the Field Lane in one world, built at once | PR #490 |
 | V5c | Stream scenery by distance with a per-frame budget (D-581) | PR #490 |
 | V5b | Lindentown, the Meadow Path, Darkwood and Steinburg join, sparse woods between; ground and people stream too (D-581, D-582) | Built, after #490 |
-| V5d | Gentle crossings: the look blends over 2.5 s (D-589); music already crossfades, the area's name already shows | PR #490 |
+| V5d | Gentle crossings: the look blends over 2.5 s (D-599); music already crossfades, the area's name already shows | PR #490 |
 | V5e | Deutschland as its own, larger world | After Dean signs off region 1 |
 
 ## Known limits
