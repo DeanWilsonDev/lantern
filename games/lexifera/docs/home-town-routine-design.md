@@ -308,7 +308,8 @@ Still open, each on its story with a recommendation:
 3. **How finely is time spent?** Answered (Dean): whole parts of the day to start; Deutschland may change the
    schedule (hours on a day planner, or other parts). (H7)
 4. **Replies.** Answered (Dean): lines from learnt phrases or English, no free typing. (H4)
-5. **Which one or two people know German?** Recommended: Mrs Summer and Mia. (H9)
+5. **Which one or two people know German?** Answered (Dean): Mrs Summer and Mia. Idea for later: a scripted
+   event where Mia eventually moves to the city too, so a friend from home turns up in Deutschland. (H9)
 6. **How soon the idea of moving comes.** Recommended: day 4 or 5; a three-day wait for the acceptance. (H8, H10)
 7. **Saying "Not yet".** Recommended: allowed; asked again at dinner every other day. (H8)
 8. **Does Mum know German?** Recommended: no. (H6)
