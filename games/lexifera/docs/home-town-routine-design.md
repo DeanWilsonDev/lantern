@@ -303,8 +303,8 @@ Still open, each on its story with a recommendation:
 1. **Which needs?** Answered (Dean): sleep, hunger, fun and social to start. Still open: whether there should be
    more, or an adjacent mechanic that nudges the player to use the game's existing systems (the café, the desk, the
    cinema, talking to people). (H7)
-2. **How fast do needs run down?** Recommended: hunger and sleep empty in about a day, fun and social in about two.
-   Tuned by playing. (H7)
+2. **How fast do needs run down?** Answered (Dean): start with hunger and sleep emptying in about a day, fun and
+   social in about two, and tune by playing. (H7)
 3. **How finely is time spent?** Recommended: whole parts of the day first, hours on a day planner later. (H7)
 4. **Replies.** Recommended: lines from learnt phrases or English, no free typing. (H4)
 5. **Which one or two people know German?** Recommended: Mrs Summer and Mia. (H9)
