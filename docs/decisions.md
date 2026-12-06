@@ -6789,7 +6789,7 @@ something fun first." A lesson uses an eighth of fun on top of the part of the d
 **Why:** Dean (2026-12-06): the day's German comes from studying in your room, for the pen pal. The drill is a plain
 choice for now, not the memory vault's engine; the phone's Review app brings the words back later. Not reviewed by Dean.
 
-## D-541: The move to Sternheim is a chain of flags, told through Mum, the postman and the halt
+## D-544: The move to Sternheim is a chain of flags, told through Mum, the postman and the halt
 
 **Context:** D-524 and Dean's answers (2026-12-06): the friend brings up moving around day 4 or 5; nobody asks the
 player, they go to Mum and say they want to go, which starts the Moving checklist; the acceptance is a paper letter by
@@ -6819,9 +6819,7 @@ from the home hub the player has got to know (familiarity 0.15 or more), then sl
 keep it out of the save format while other slices change it. The fee, the price, day 5, the three days and the
 goodbye threshold are first numbers to tune by playing. Not reviewed by Dean.
 
-## D-533: Replying to the first friend: learnt phrases or English, once a part of the day (H4)
-
-## D-542: Replying to the first friend: learnt phrases or English, once a part of the day (H4)
+## D-545: Replying to the first friend: learnt phrases or English, once a part of the day (H4)
 
 A conversation whose newest text is the friend's ends with a Reply button (a list at the end of a scroll can't be kept
 in view while the first button has focus). Reply opens the choices: a casual English line for the part of the day,
@@ -6835,7 +6833,7 @@ in the day. One reply a part of the day.
 **Why:** the reply is the payoff of studying, and German is never wrong, only warmer. Raising closeness with the
 friend waits until pen pals are Sonder people. Not reviewed by Dean.
 
-## D-543: Social shows the people the player has met at home, each posting in their own language (H2, provisional)
+## D-546: Social shows the people the player has met at home, each posting in their own language (H2, provisional)
 
 **Context:** Dean (2026-12-06): a person's Social handle unlocks as soon as the player meets them, even when they don't
 get on, and their posts are in English or German depending on who they are and, for a learner, how far along they are.
