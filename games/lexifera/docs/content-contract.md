@@ -181,6 +181,16 @@ On top of a lexicon word's fields, a field word can carry:
 
 No field word is a headword of the lexicon, the pack's actions or another field; the generator refuses one that is.
 
+### SentenceIndex
+
+Optional, one per pack, at `content/packs/<pack>/sentences` (contract `contract/sentence.nyx`, D-492). Every sentence
+the pack has in its language with its English, for conversations to find answers in. `sentences` lists objects with
+`de`, `en`, `ids`, `source`, `topic` and `band`. `ids` holds one entry per space-separated token of `de`, separated by
+spaces: the id of the action the token is a form of, `~` for a little word, `#` for a number and `=` for a name. The
+pack's generator writes it; `ContentLibrary.SentenceCount` and `SentenceAt` read it one sentence at a time, and
+`ContentCheck:::SentenceProblems` checks that every sentence has an id for each token and names only actions the pack
+has. That check runs only with `LEXIFERA_SENTENCE_CHECK`, since it is too slow for every start.
+
 ### WordForms
 
 Optional, one per pack, at `content/packs/<pack>/word-forms`. With it a text box colours each word by how well the
@@ -614,9 +624,38 @@ this round) and `completedPieces` (a round just finished, shown in gold while it
 
 An outcome lists `messages`, `updatedInstances` (the team's instances as the battle left them), `caught` (definitions to
 add at a level and health), `coinsDelta`, `itemChanges` (`itemId`, `delta`), `collectDefinitionIds`, `setFlags`,
-`finished`, `won` and `defeated` (the whole team fainted: the player wakes at the last place they healed). The game
+`finished`, `won` and `defeated` (the whole team fainted: the player wakes at the last place they healed), and for word
+rule sets `landedWords`, `collectWordIds` with the `collectWordSource` they are recorded as from, and `seenWordIds` (words
+met and not understood). The game
 applies these to the progress, sets `won:<challenge>` on a win against a trainer, opens any gate whose challenge it
 was, and on the first win of a challenge with a `badge` says so in the battle text and with a toast back in the world.
+
+The `conversation` rule set (`rules/conversation.nyx`, D-491) is a talk with a person instead of a fight
+(`conversation-design.md`). Its parameters: `speaker` ("child", "learner", "native", "official" or "shadow": at most 1,
+1, 2, 3 or 3 unknown words a sentence, or `unknownWords` to say), `exchanges` (each with `lines`, what the player may say:
+`german`, `english` and `fits`, false for a line that falls flat; and `answers`, what the other person may say: `german`,
+`english` and `simpler`, said again on "Wie bitte?"), `distractors` (wrong meanings by word id), `fassung` (wrong meanings
+allowed, 4), `repairs` (times the player may ask again, 2), `introPages` and `rewardCoins`. A word of an answer is a
+Leerstelle when the pack's WordForms table names it and the player hasn't collected it; the answer used is the one with
+the most Leerstellen that doesn't pass the speaker's number. An exchange with no `lines` goes straight to the answer;
+when that has no Leerstelle either, the player reads it and goes on.
+
+The `topic-talk` rule set (`rules/topic-talk.nyx`, D-494) is a conversation with no script: the other person brings a
+topic, the player picks a move and fills its gap with one of their own collected words, and the other person answers
+what was said. Its parameters are the conversation rule set's (`speaker`, `unknownWords`, `distractors`, `fassung`,
+`repairs`, `introPages`, `rewardCoins`) plus `topics` (ConversationTopic ids, in the order they come up) and `turns` (the
+most moves the player makes before the other person says goodbye, 12). Fassung, repair and the outcome are as in the
+conversation rule set. All its lines are written by hand; nothing is generated while playing.
+
+A ConversationTopic (the German pack keeps them in `topics/`) has `opening` (lines the other person may open the topic
+with), `lines` and `moves`. A line has `german`, `english`, `simpler` (said again on "Wie bitte?"), `move` (the id of the
+move it makes, "" when it asks for nothing), `after` (the player's move it answers) and `words` (word ids: the line is
+said only when the player's word was one of them, and is preferred over a line without `words`). `{word}` in a line is
+the player's word. A move has `id`, `german` and `english` (with `{word}` for the gap), `after` (the other person's
+moves it may follow; any when empty), `slotTopic` and `slotKind` (which collected words fill the gap: up to four, of
+that topic and kind, as tiles; a move with a gap and no fitting words isn't offered) and `end` (a goodbye that ends the
+talk, won). When nothing answers the player's move, or the other person's line asks for nothing, the next topic opens;
+when none is left, the talk ends won.
 
 A move check (`rules/move-check.nyx`, listed in `rules/move-checks.nyx`) gives `monster-battle` a `MoveQuestion` before
 an action lands (`Attack`) and before the opponent's lands (`Defence`), a page explaining an action (`Lesson`) and a page
