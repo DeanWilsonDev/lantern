@@ -30,9 +30,12 @@ WordForms :: import WordForms;
 //   flat here), and `answers`, the ways the other person may answer (`german`, `english`, and `simpler`, what they say
 //   when asked to repeat). The answer whose unknown words come closest to the speaker's number without passing it is
 //   said; when every answer passes it, the one with the fewest. A line or an answer with only `english` is said in
-//   English: shown as it is, with nothing glossed and no word asked, the way people talk at home (D-524). An answer may
-//   carry its own `ask`: words to work out written by hand (`form`, `meaning`, `choices`, and `wordId` when it is a
-//   lexicon word to collect), so an English talk can teach working a word out from context with an English word.
+//   English: shown as it is, with nothing glossed and no word asked, the way people talk at home (D-524). A German answer
+//   may carry its own `ask`: words to work out written by hand (`form`, `meaning`, `choices`, and `wordId` when it is a
+//   lexicon word to collect). An `ask` on an English answer is ignored: English talks never stop to ask what a word
+//   means (D-584).
+// - An exchange with no `lines` is the other person talking on: what they say goes straight into the speech bubble and
+//   the talk moves on to the player's next line, with nothing to press (D-584).
 // - `distractors`: wrong meanings to offer for a word, by its id (`{"wohnen": ["to work", "to eat", "to sleep"]}`). A
 //   word without any gets meanings of other words of its topic.
 // - `fassung`: how many wrong meanings the player can give before falling silent (4).
@@ -99,6 +102,7 @@ public:
     taught~ bool = false;
     taughtWordIds~ Array<string> = [];
     taughtPhraseIds~ Array<string> = [];
+    saidUnseen~ bool = false;
     random~ RandomNumbers = new RandomNumbers(i64(1));
 }
 
@@ -139,7 +143,7 @@ public:
         temper := progress.talkTemper;
         session.repairsLeft = Math:::max(0, session.repairsLeft + temper.extraRepairs);
         session.fassungMax += temper.extraFassung * WRONG_COST;
-        if temper.what != "" {
+        if temper.what != "" && AnyGerman(session) {
             session.introPages.add(`${temper.name} ${temper.what}.`);
         }
         session.fassung = session.fassungMax;
@@ -149,6 +153,10 @@ public:
             return session;
         }
         StartExchange(session);
+        if session.exchangeIndex >= session.exchanges.length() {
+            session.prompt = "There is nothing to talk about yet.";
+            session.finished = true;
+        }
         return session;
     }
 
@@ -162,10 +170,6 @@ public:
                 line := exchange.lines[talk.shownLines[index]];
                 choices.add({ id: `${index:d}`, label: line.gloss != "" ? `${line.said}  (${line.gloss})` : line.said });
             }
-            return choices;
-        }
-        if talk.step == "heard" {
-            choices.add({ id: "0", label: "Go on" });
             return choices;
         }
         for index~ i32 = 0; index < talk.shownChoices.length(); index++ {
@@ -183,9 +187,6 @@ public:
         guard !talk.finished return outcome;
         if talk.step == "line" {
             return SayLine(talk, choice, outcome);
-        }
-        if talk.step == "heard" {
-            return NextExchange(talk, outcome);
         }
         if choice.id == REPAIR_ID {
             return Repair(talk, outcome);
@@ -306,7 +307,7 @@ public:
                     gloss: inEnglish ? "" : english,
                     inEnglish: inEnglish,
                     simpler: JsonRead:::Text(answer, "simpler", ""),
-                    leerstellen: written.length() > 0 || inEnglish || unknownWords <= 0 ? written : UnknownWords(german, progress, library)
+                    leerstellen: inEnglish ? [] : (written.length() > 0 || unknownWords <= 0 ? written : UnknownWords(german, progress, library))
                 });
             }
             guard answers.length() > 0 continue;
@@ -345,6 +346,17 @@ public:
     // What the player says to hear an answer again: "Wie bitte?" to a German answer, "Sorry?" to an English one.
     static RepairLine :: (talk: ConversationSession) -> string {
         return talk.exchanges[talk.exchangeIndex].answer.inEnglish ? "Sorry?" : "Wie bitte?";
+    }
+
+    // Whether anything in the talk, said by either side, is German: only then does the player's Fassung show.
+    static AnyGerman :: (talk: ConversationSession) -> bool {
+        for exchange in talk.exchanges {
+            guard exchange.answer.inEnglish return true;
+            for line in exchange.lines {
+                guard line.inEnglish return true;
+            }
+        }
+        return false;
     }
 
     // Whether everything the other person says in the talk is English.
@@ -412,22 +424,24 @@ public:
         return random.Shuffled(all);
     }
 
-    // The exchange's lines to pick from, or straight to the answer when there are none.
+    // The exchange's lines to pick from, or straight to the answer when there are none. An exchange with neither lines
+    // nor words to ask is the other person talking on: it goes into the bubble, after what they just said when the
+    // player hasn't seen that on a choice yet, and the next exchange starts. Past the last exchange `exchangeIndex` is
+    // left at the end, for the caller to finish the talk.
     static StartExchange :: (talk~ ConversationSession) -> void {
-        exchange := talk.exchanges[talk.exchangeIndex];
         talk.leerstelleIndex = 0;
         talk.repaired = false;
-        if exchange.lines.length() == 0 && exchange.answer.leerstellen.length() == 0 {
-            talk.step = "heard";
-            talk.shownLines = [];
-            talk.shownChoices = [];
-            talk.expectedChoice = 0;
-            talk.opponentSaid = exchange.answer.said;
-            talk.prompt = `${talk.opponentName}: ${talk.opponentSaid}`;
-            talk.promptDetail = exchange.answer.inEnglish ? "" : (talk.taught && exchange.answer.gloss != "" ? exchange.answer.gloss : "You understand every word.");
-            ShowBars(talk);
-            return;
+        talk.shownLines = [];
+        talk.shownChoices = [];
+        talk.expectedChoice = -1;
+        while talk.exchangeIndex < talk.exchanges.length() {
+            answer := talk.exchanges[talk.exchangeIndex].answer;
+            guard talk.exchanges[talk.exchangeIndex].lines.length() == 0 && answer.leerstellen.length() == 0 break;
+            Say(talk, answer, talk.saidUnseen);
+            talk.exchangeIndex += 1;
         }
+        guard talk.exchangeIndex < talk.exchanges.length();
+        exchange := talk.exchanges[talk.exchangeIndex];
         if exchange.lines.length() == 0 {
             Ask(talk);
             return;
@@ -444,17 +458,25 @@ public:
         }
         talk.step = "line";
         talk.shownLines = shown;
-        talk.shownChoices = [];
-        talk.expectedChoice = -1;
         for index~ i32 = 0; index < shown.length(); index++ {
             if exchange.lines[shown[index]].fits && talk.expectedChoice < 0 {
                 talk.expectedChoice = index;
             }
         }
         talk.opponentSaid = talk.opponentSaid.replace("[", "").replace("]", "");
-        talk.prompt = "What do you say?";
-        talk.promptDetail = `You are talking with ${talk.opponentName}.`;
+        talk.saidUnseen = false;
+        talk.prompt = "";
+        talk.promptDetail = "";
         ShowBars(talk);
+    }
+
+    // Puts an answer in the speech bubble, with its English under it in a taught talk, after what is there already when
+    // `after`.
+    static Say :: (talk~ ConversationSession, answer: ConversationAnswer, after: bool) -> void {
+        meaning := talk.taught && !answer.inEnglish ? answer.gloss : "";
+        talk.opponentSaid = after && talk.opponentSaid != "" ? `${talk.opponentSaid} ${answer.said}` : answer.said;
+        talk.opponentSaidMeaning = after && talk.opponentSaidMeaning != "" ? `${talk.opponentSaidMeaning} ${meaning}`.trim() : meaning;
+        talk.saidUnseen = true;
     }
 
     // The current Leerstelle as a question, or on to the next exchange when the answer has none left.
@@ -466,6 +488,8 @@ public:
         leerstelle := answer.leerstellen[talk.leerstelleIndex];
         sentence := talk.repaired && answer.simpler != "" ? answer.simpler : answer.said;
         talk.opponentSaid = Marked(sentence, leerstelle.form);
+        talk.opponentSaidMeaning = "";
+        talk.saidUnseen = false;
         talk.prompt = `${talk.opponentName}: ${talk.opponentSaid}`;
         talk.promptDetail = talk.repaired && answer.simpler == "" && answer.gloss != ""
             ? `(${answer.gloss}) What does "${leerstelle.form}" mean?`
@@ -525,7 +549,7 @@ public:
         return null;
     }
 
-    // The other person answers. An answer the player follows entirely moves straight on.
+    // The other person answers. An answer with no word to work out goes into the speech bubble and the talk moves on.
     static Hear :: (talk~ ConversationSession, outcome~ BattleOutcome) -> BattleOutcome {
         answer := talk.exchanges[talk.exchangeIndex].answer;
         talk.leerstelleIndex = 0;
@@ -533,19 +557,8 @@ public:
             Ask(talk);
             return outcome;
         }
-        talk.opponentSaid = answer.said;
+        Say(talk, answer, false);
         outcome.messages.add(`${talk.opponentName}: ${answer.said}`);
-        if talk.taught || answer.inEnglish {
-            talk.step = "heard";
-            talk.shownLines = [];
-            talk.shownChoices = [];
-            talk.expectedChoice = 0;
-            talk.prompt = `${talk.opponentName}: ${answer.said}`;
-            talk.promptDetail = answer.gloss;
-            ShowBars(talk);
-            return outcome;
-        }
-        outcome.messages.add("You understand every word.");
         return NextExchange(talk, outcome);
     }
 
@@ -608,10 +621,10 @@ public:
 
     static NextExchange :: (talk~ ConversationSession, outcome~ BattleOutcome) -> BattleOutcome {
         talk.exchangeIndex += 1;
+        StartExchange(talk);
         if talk.exchangeIndex >= talk.exchanges.length() {
             return Finish(talk, outcome, true);
         }
-        StartExchange(talk);
         return outcome;
     }
 
@@ -620,7 +633,7 @@ public:
         return f32(talk.rightAnswers) / f32(talk.questionsAsked);
     }
 
-    // Fassung on the player's card, Understanding on the other person's.
+    // Fassung on the player's card, shown only when the talk has German in it, and Understanding on the other person's.
     static ShowBars :: (talk~ ConversationSession) -> void {
         talk.scene = "conversation";
         talk.cardMeterLabel = "";
@@ -629,6 +642,7 @@ public:
         talk.playerCardHealth = "Your composure";
         talk.playerHealth = f32(talk.fassung) / f32(talk.fassungMax);
         talk.playerCardExperience = -1.0f;
+        talk.playerCardShown = AnyGerman(talk);
         talk.opponentCardName = talk.opponentName;
         talk.opponentCardBadge = "Verstehen";
         talk.opponentCardHealth = `${talk.rightAnswers:d} understood`;

@@ -40,7 +40,9 @@ BattlePhase :: enum {
 // with no change of scene: the two turn to each other, the camera eases in over the player's shoulder onto their face
 // (FollowCamera.FrameTalk), what they say goes in a bubble at the top and the player's choices pop up below, and the
 // camera eases back out when it ends. The area's own music keeps playing, and the end says how the talk went, not who
-// won. Only a conversation with nobody here to have it with goes to the arena.
+// won. Only a conversation with nobody here to have it with goes to the arena. A conversation moves along on its own
+// (D-584): the bubble always holds what was said last, so a choice's messages that only repeat a line ("You: ...", or the
+// other person's line now in the bubble) are left out, and the next choice comes up straight away.
 BattleMode :: class : lantern:::modes:::Mode {
 public:
     static MAX_TYPED :: 40;
@@ -263,7 +265,7 @@ private:
             game.progress.See(session.opponentDefinitionId);
         }
         choices = [];
-        pages = outcome.messages;
+        pages = session.scene == "conversation" ? NotRepeatingTheTalk(outcome.messages) : outcome.messages;
         for note in notes {
             pages.add(note);
         }
@@ -272,6 +274,20 @@ private:
         if pages.length() == 0 {
             StartChoosing();
         }
+    }
+
+    // A conversation's messages without the ones the screen already shows: the line the player picked, and the other
+    // person's line when it is in the bubble.
+    NotRepeatingTheTalk :: (messages: Array<string>) -> Array<string> {
+        shownSaid := session.opponentSaid.replace("[", "").replace("]", "");
+        speaker := `${session.opponentName}: `;
+        kept~ Array<string> = [];
+        for message in messages {
+            guard !message.startsWith("You: ") continue;
+            guard !(message.startsWith(speaker) && shownSaid.contains(message.substring(speaker.length(), message.length() - speaker.length()))) continue;
+            kept.add(message);
+        }
+        return kept;
     }
 
     Leave~: () -> void {
@@ -325,6 +341,11 @@ private:
         player := Side(session.playerCardName, session.playerLine, session.playerCardBadge, session.playerCardTag, game.ChipTopic(session.playerCardTag), game.TopicIcon(session.playerCardTag), session.playerCardHealth, session.playerHealth, session.cardMeterLabel, session.playerCardExperience);
         opponent := Side(session.opponentCardName, session.opponentLine, session.opponentCardBadge, session.opponentCardTag, game.ChipTopic(session.opponentCardTag), game.TopicIcon(session.opponentCardTag), session.opponentCardHealth, session.opponentHealth, session.cardMeterLabel, -1.0f);
         game.ui.SetBattleSides(session.title, player, opponent);
+        game.ui.battlePlayerShown = session.playerCardShown;
+        if session.scene == "conversation" {
+            game.ui.SetTalkSaid(session.opponentName, phase == BattlePhase:::Choosing ? session.opponentSaid : session.opponentSaid.replace("[", "").replace("]", ""));
+            game.ui.SetTalkMeaning(session.opponentSaidMeaning);
+        }
         when phase <BattlePhase> {
             Intro -> {
                 game.ui.SetBattleBody("", "", CurrentPage(), [], `${page + 1:d} / ${pages.length():d}`, [{ key: "Enter", action: "continue" }]);
