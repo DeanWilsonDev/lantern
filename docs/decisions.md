@@ -6105,3 +6105,26 @@ Story C3 of the conversation design (D-486), region 1 first. Both conversation r
 
 **Why:** the first playable step towards the mockup, small enough to judge in play. Not reviewed by Dean.
 
+
+## D-505: Region 1's ground is one terrain baked from the authored map, and the follow view's world is twice the figures' size
+
+**Context:** Dean (2026-12-06): "the world still needs to be recreated with a terrain", before any frame-rate work in
+Dunkelwald; the terrain must be the same every time ("we don't want" procedural); and of the scales tried, "2 is the right
+answer".
+
+**Decision:**
+- In the follow view (region 1 outdoors) the ground is one smooth terrain per area, baked from the map's heights when the
+  area loads (`world/ground-terrain.nyx`): two cells a tile, each tile's middle at the height the walker stands on, shared
+  sides and corners at the highest neighbour, vertex colours mixed from the tiles' ground colours and tinted towards rock
+  where the ground drops more than half a metre. The tile slabs, earth columns, ramps and corner pieces are not built
+  there. Everything else stands where it did. Meshes are kept per area for the session.
+- The engine gains `lantern:::meshes:::BeginTerrain`, `SetTerrainVertex` and `FinishTerrain` (`TerrainDraft`): a
+  rectangular terrain with a colour per vertex, one mesh per 32 by 32 cells so the renderer culls by chunk.
+- Nothing is generated at random: the authored map is the only source, so the same map gives the same ground.
+- The follow view draws the player and people at half size (`LexiferaGame.WORLD_SCALE` 2): one map square reads as two
+  metres. Steps keep their timing for now, so the player covers ground twice as fast for their size until free movement
+  (V3) sets real walking speeds. `LEXIFERA_PREVIEW_WORLD_SCALE` still overrides
+  it for comparing. Houses and doors now look big next to the player; they are adjusted in the next slice.
+
+**Why:** the quickest way to put real ground under region 1 for Dean to steer, with rules, tests and content untouched.
+Hand-designed hills and valleys come later, as does free movement (V3).
