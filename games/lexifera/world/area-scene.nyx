@@ -59,11 +59,17 @@ public:
     // Interiors laid into the map (D-569, D-571) are built into groups of their own, "interior <area id>", when the player
     // comes within NEAR squares of one, and cleared beyond FAR. Their walls are always low, since a building's closed box
     // stands over them until the player walks in (ShowBuildings).
+    // Those NEAR are queued and built a few rows a frame (BuildPendingInteriors, story I2), nearest first; one within
+    // AT_ONCE squares, which the player may be stepping into, is built whole at once.
     static NEAR_SQUARES :: 6;
     static FAR_SQUARES :: 10;
+    static AT_ONCE_SQUARES :: 2;
     buildGroup~ string = "area";
     builtInterior~ string = "";
     loadedInteriors~ Array<string> = [];
+    pendingInteriors~ Array<string> = [];
+    pendingInteriorRow~ i32 = -1;
+    mostInteriorSquaresInAFrame~ i32 = 0;
     buildingEntities~ Array<Array<i64>> = [];
     hiddenBuildings~ i32 = 0;
     // The interior the player is in, as ShowBuildings was last told: its building's closed box stays hidden.
@@ -149,6 +155,7 @@ public:
         for chunk in loadedChunks {
             shapes.Clear(ChunkGroup(chunk));
         }
+        ForgetPendingInteriors(shapes, atmosphere);
         loadedInteriors = [];
         loadedChunks = [];
         loadedChunkKeys = {};
@@ -193,26 +200,119 @@ public:
         return `interior ${areaId}`;
     }
 
-    // Builds the interiors within NEAR squares of (x, z) that aren't built yet, and clears those now beyond FAR.
-    LoadInteriorsNear~: (map: TileMap, x: i32, z: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
+    // Queues the interiors within NEAR squares of (x, z) that aren't built yet, nearest first, builds at once those within
+    // AT_ONCE (every one when `squaresBudget` is below 0, as when the scene is first built), and clears those now beyond FAR.
+    LoadInteriorsNear~: (map: TileMap, x: i32, z: i32, squaresBudget: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         for interior in map.interiors {
             distance := SquaresAway(interior, x, z);
             loaded := loadedInteriors.contains(interior.areaId);
-            if !loaded && distance <= NEAR_SQUARES {
+            pending := pendingInteriors.contains(interior.areaId);
+            if distance > FAR_SQUARES {
+                if loaded || pending {
+                    ForgetInterior(interior.areaId, shapes, atmosphere);
+                }
+            } else if !loaded && (distance <= AT_ONCE_SQUARES || (squaresBudget < 0 && distance <= NEAR_SQUARES)) {
+                if pending {
+                    ForgetInterior(interior.areaId, shapes, atmosphere);
+                }
                 BuildInterior(map, interior, progress, shapes, atmosphere);
                 loadedInteriors.add(interior.areaId);
-            } else if loaded && distance > FAR_SQUARES {
-                shapes.Clear(InteriorGroup(interior.areaId));
-                atmosphere.ForgetGlowGroup(InteriorGroup(interior.areaId));
-                kept~ Array<string> = [];
-                for loadedId in loadedInteriors {
-                    if loadedId != interior.areaId {
-                        kept.add(loadedId);
-                    }
-                }
-                loadedInteriors = kept;
+            } else if !loaded && !pending && distance <= NEAR_SQUARES {
+                pendingInteriors = QueuedByDistance(map, pendingInteriors, interior.areaId, x, z);
             }
         }
+    }
+
+    // `queue` with `areaId` added before the first interior farther from (x, z) than it.
+    static QueuedByDistance :: (map: TileMap, queue: Array<string>, areaId: string, x: i32, z: i32) -> Array<string> {
+        guard adding := map.FindInterior(areaId) return queue;
+        distance := SquaresAway(adding, x, z);
+        queued~ Array<string> = [];
+        placed~ bool = false;
+        for index~ i32 = 0; index < queue.length(); index++ {
+            if !placed && index > 0 {
+                if other := map.FindInterior(queue[index]) {
+                    if SquaresAway(other, x, z) > distance {
+                        queued.add(areaId);
+                        placed = true;
+                    }
+                }
+            }
+            queued.add(queue[index]);
+        }
+        if !placed {
+            queued.add(areaId);
+        }
+        return queued;
+    }
+
+    // Builds queued interiors' rows until about `squaresBudget` squares are built this frame. The first in the queue may
+    // already be part built; it stays first, so it is never left half built for long.
+    BuildPendingInteriors~: (map: TileMap, squaresBudget: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
+        built~ i32 = 0;
+        while pendingInteriors.length() > 0 && built < squaresBudget {
+            areaId := pendingInteriors[0];
+            if interior := map.FindInterior(areaId) {
+                built += BuildPendingRows(map, interior, squaresBudget - built, progress, shapes, atmosphere);
+            } else {
+                ForgetInterior(areaId, shapes, atmosphere);
+            }
+        }
+        mostInteriorSquaresInAFrame = built > mostInteriorSquaresInAFrame ? built : mostInteriorSquaresInAFrame;
+    }
+
+    // Builds rows of the first queued interior, `interior`, until `squaresBudget` squares are built or it is finished.
+    // Returns how many squares it built.
+    BuildPendingRows~: (map: TileMap, interior: MapInterior, squaresBudget: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> i32 {
+        built~ i32 = 0;
+        wasLow := lowWalls;
+        BeginInterior(interior, atmosphere);
+        if pendingInteriorRow < interior.z {
+            pendingInteriorRow = interior.z;
+        }
+        while pendingInteriorRow < interior.z + interior.depth && built < squaresBudget {
+            BuildRow(map, pendingInteriorRow, progress, shapes, atmosphere);
+            pendingInteriorRow++;
+            built += interior.width;
+        }
+        if pendingInteriorRow >= interior.z + interior.depth {
+            FinishInterior(map, interior, shapes);
+            loadedInteriors.add(interior.areaId);
+            pendingInteriors.removeAt(0);
+            pendingInteriorRow = -1;
+        }
+        EndInterior(atmosphere, wasLow);
+        return built;
+    }
+
+    // Clears an interior that is built or queued, part built or not, so it is built again from scratch when wanted.
+    ForgetInterior~: (areaId: string, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
+        shapes.Clear(InteriorGroup(areaId));
+        atmosphere.ForgetGlowGroup(InteriorGroup(areaId));
+        if pendingInteriors.length() > 0 && pendingInteriors[0] == areaId {
+            pendingInteriorRow = -1;
+        }
+        loadedInteriors = Without(loadedInteriors, areaId);
+        pendingInteriors = Without(pendingInteriors, areaId);
+    }
+
+    static Without :: (areaIds: Array<string>, areaId: string) -> Array<string> {
+        kept~ Array<string> = [];
+        for keptId in areaIds {
+            if keptId != areaId {
+                kept.add(keptId);
+            }
+        }
+        return kept;
+    }
+
+    ForgetPendingInteriors~: (shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
+        if pendingInteriors.length() > 0 && pendingInteriorRow >= 0 {
+            shapes.Clear(InteriorGroup(pendingInteriors[0]));
+            atmosphere.ForgetGlowGroup(InteriorGroup(pendingInteriors[0]));
+        }
+        pendingInteriors = [];
+        pendingInteriorRow = -1;
     }
 
     // The height of an upper storey's floor above the ground floor's, as the building's box draws it.
@@ -220,14 +320,16 @@ public:
         return FIRST_STOREY * buildingHeightScale;
     }
 
-    // Builds the interiors near (x, z) again from scratch, after a storey was laid in or taken away.
+    // Builds the interiors near (x, z) again from scratch, after a storey was laid in or taken away: the one the player
+    // stands in at once, the rest a few rows a frame.
     ReloadInteriors~: (map: TileMap, x: i32, z: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         for loaded in loadedInteriors {
             shapes.Clear(InteriorGroup(loaded));
             atmosphere.ForgetGlowGroup(InteriorGroup(loaded));
         }
+        ForgetPendingInteriors(shapes, atmosphere);
         loadedInteriors = [];
-        LoadInteriorsNear(map, x, z, progress, shapes, atmosphere);
+        LoadInteriorsNear(map, x, z, 0, progress, shapes, atmosphere);
     }
 
     // Hides the closed box of the building whose interior `areaId` is, so its rooms show; every other building shows.
@@ -502,18 +604,32 @@ private:
 
     BuildInterior~: (map: TileMap, interior: MapInterior, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         wasLow := lowWalls;
+        BeginInterior(interior, atmosphere);
+        for z~ i32 = interior.z; z < interior.z + interior.depth; z++ {
+            BuildRow(map, z, progress, shapes, atmosphere);
+        }
+        FinishInterior(map, interior, shapes);
+        EndInterior(atmosphere, wasLow);
+    }
+
+    // Points the building at an interior's own group, with low walls, until EndInterior.
+    BeginInterior~: (interior: MapInterior, atmosphere~ AreaAtmosphere) -> void {
         lowWalls = true;
         buildGroup = InteriorGroup(interior.areaId);
         atmosphere.glowGroup = buildGroup;
         builtInterior = interior.areaId;
-        for z~ i32 = interior.z; z < interior.z + interior.depth; z++ {
-            BuildRow(map, z, progress, shapes, atmosphere);
-        }
+    }
+
+    // What an interior gets once all its rows are built: the storey below an upper floor, its thin walls, the cutaway.
+    FinishInterior~: (map: TileMap, interior: MapInterior, shapes~ Shapes) -> void {
         if interior.floor > 0 {
             StoreyBelow(map, interior, shapes);
         }
         ThinWalls(interior, shapes);
         shapes.Cutaway(buildGroup);
+    }
+
+    EndInterior~: (atmosphere~ AreaAtmosphere, wasLow: bool) -> void {
         buildGroup = GROUP;
         atmosphere.glowGroup = "";
         builtInterior = "";
