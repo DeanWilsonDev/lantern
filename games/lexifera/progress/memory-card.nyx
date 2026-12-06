@@ -1,0 +1,118 @@
+Math :: import standard:::Math;
+
+// One thing the player has learnt, on its review schedule (D-550): a word ("word:reis"), a phrase ("phrase:<id>") or a
+// grammar point ("grammar:<id>"). Memory works on real days, so the schedule counts Calendar days, never in-game ones.
+//
+// - `step` is how many real-day reviews it has passed. Its next review comes MemoryLadder:::GapDays(step) days after the
+//   last: 1, 3, 7, 14, 30, 60, then every 120. Past the 30-day review (MASTERED_STEP) it counts as mastered.
+// - `dueDay` is the real day it comes back. It is due on that day and every day after until it is reviewed.
+// - `taughtDay` is the real day it was taught (-1 when that isn't known, for a card from an older save).
+// - `lastReviewDay` is the real day of its last review, pass or miss: only the first review of a card on a day counts.
+// - `lapsed` means a review was missed and it waits to be relearnt. A right use on the same day relearns it and it
+//   comes back tomorrow; it doesn't move up a step for that.
+// - `inGameStep` and `inGameDuePart` are its in-game steps before its first real-day review, counted in Sonder's parts
+//   of the day, so a long sitting brings the day's German back while the real days stay honest (DL1b).
+MemoryCard :: data {
+    id~ string = "";
+    step~ i32 = 0;
+    dueDay~ i32 = 0;
+    taughtDay~ i32 = -1;
+    lastReviewDay~ i32 = -1;
+    lapsed~ bool = false;
+    inGameStep~ i32 = 0;
+    inGameDuePart~ i32 = -1;
+}
+
+// The rules a card's schedule follows. Each takes a card and the real day and gives back the card as it now is.
+MemoryLadder :: namespace {
+    WORD :: "word:";
+    PHRASE :: "phrase:";
+    GRAMMAR :: "grammar:";
+    LAST_STEP :: 6;
+    MASTERED_STEP :: 5;
+
+    GapDays :: (step: i32) -> i32 {
+        return when step {
+            0 -> 1,
+            1 -> 3,
+            2 -> 7,
+            3 -> 14,
+            4 -> 30,
+            5 -> 60,
+            default -> 120
+        };
+    }
+
+    // A card just taught: its first real-day review is tomorrow, and it comes back in the next part of the day in game.
+    Taught :: (cardId: string, day: i32, dayPart: i32) -> MemoryCard {
+        return {
+            id: cardId,
+            step: 0,
+            dueDay: day + GapDays(0),
+            taughtDay: day,
+            lastReviewDay: -1,
+            lapsed: false,
+            inGameStep: 0,
+            inGameDuePart: dayPart + 1
+        };
+    }
+
+    IsDue :: (card: MemoryCard, day: i32) -> bool {
+        return day >= card.dueDay;
+    }
+
+    IsMastered :: (card: MemoryCard) -> bool {
+        return card.step >= MASTERED_STEP;
+    }
+
+    // Days until its next review, 0 when it is due.
+    DaysToReview :: (card: MemoryCard, day: i32) -> i32 {
+        return Math:::max(0, card.dueDay - day);
+    }
+
+    // The card was used right while due. A lapsed card already reviewed today is relearnt and comes back tomorrow;
+    // otherwise this is its review for the day and it moves up a step. A card not due is unchanged.
+    Passed :: (card: MemoryCard, day: i32) -> MemoryCard {
+        guard IsDue(card, day) return card;
+        if card.lapsed && card.lastReviewDay == day {
+            return { ...card, lapsed: false, dueDay: day + GapDays(0) };
+        }
+        step := Math:::min(card.step + 1, LAST_STEP);
+        return { ...card, step: step, dueDay: day + GapDays(step), lastReviewDay: day, lapsed: false };
+    }
+
+    // The card was missed while due: it drops a step and waits to be relearnt, due until it is. Only the first review of
+    // the day counts, so a second miss the same day drops nothing more.
+    Missed :: (card: MemoryCard, day: i32) -> MemoryCard {
+        guard IsDue(card, day) && card.lastReviewDay != day return card;
+        return { ...card, step: Math:::max(0, card.step - 1), dueDay: day, lastReviewDay: day, lapsed: true };
+    }
+
+    // Whether a card still learning (no real-day review yet) has come round again in game: in a long sitting it comes
+    // back the next part of the day, then every in-game day, until its first real-day review. A card due for real is
+    // never in-game due; its real review comes first.
+    IsInGameDue :: (card: MemoryCard, day: i32, dayPart: i32) -> bool {
+        guard !IsDue(card, day) && card.lastReviewDay < 0 && card.inGameDuePart >= 0 return false;
+        return dayPart >= card.inGameDuePart;
+    }
+
+    // A learning card used right in game: its in-game step moves on and it comes back the next in-game day. The real
+    // ladder doesn't move.
+    InGamePassed :: (card: MemoryCard, dayPart: i32, partsPerDay: i32) -> MemoryCard {
+        perDay := Math:::max(1, partsPerDay);
+        return { ...card, inGameStep: card.inGameStep + 1, inGameDuePart: (dayPart / perDay + 1) * perDay };
+    }
+
+    // A learning card missed in game comes back the next part of the day.
+    InGameMissed :: (card: MemoryCard, dayPart: i32) -> MemoryCard {
+        return { ...card, inGameDuePart: dayPart + 1 };
+    }
+
+    // How much of a due card is likely forgotten: a lapsed card most, then the days it is overdue against the gap it
+    // last had to hold, so a card overdue a week after a one-day gap comes before one overdue a week after a month.
+    Risk :: (card: MemoryCard, day: i32) -> f32 {
+        guard !card.lapsed return 1000.0f;
+        heldGap := GapDays(Math:::max(0, card.step - 1));
+        return f32(day - card.dueDay + 1) / f32(heldGap);
+    }
+}

@@ -70,7 +70,7 @@ Places with a use in the loop:
 
 | Place | Use |
 | --- | --- |
-| The WG (`sternheim-zuhause`) | Your room: bed (sleep, save), desk (homework, self-study), kitchen (meals, flatmate talks) |
+| The WG (`sternheim-wg`, a door in the Marktviertel, D-561) | Your room: bed (sleep, save), desk (homework, self-study), kitchen (meals, flatmate talks) |
 | Your school (one of three) | Class, the teacher, classmates, the Friday test, the notice board |
 | Café am Markt | Your part-time job; a place to meet people |
 | Bäckerei, Kaufhaus, Wochenmarkt | Food and errands; ordering, numbers, prices |

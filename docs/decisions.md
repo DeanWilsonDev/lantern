@@ -6952,3 +6952,126 @@ flatmate talks happen. The house in the Brunnengasse (D-456) stays for later.
 
 **Why:** daily German at home with patient speakers, and a cheap, believable first home for a language student. Not
 reviewed by Dean.
+
+## D-555: One card store keyed by kind, and a missed card relearnt the same day comes back tomorrow (DL1a)
+
+**Context:** D-550 puts words, phrases and grammar on one schedule. The game kept word reviews in three maps
+(`wordReviewDue`, `wordReviewStep`, `wordReviewLapsed`) and phrases had none. A word relearnt after a miss came back after
+its dropped step's gap (three days for a word dropped to step 1).
+
+**Decision:** `Progress.memoryCards` holds one `MemoryCard` (progress/memory-card.nyx) per thing learnt, keyed
+`word:<id>`, `phrase:<id>` or `grammar:<id>`, with its step, real due day, taught day, last review day, whether it is
+lapsed, and its in-game step for DL1b. `MemoryLadder` holds the rules: gaps 1, 3, 7, 14, 30, 60, then every 120 days;
+mastered from step 5 (past the 30-day review); a pass moves up one step; a miss drops one, keeps the card due and marks it
+lapsed; a right use the same day relearns it for tomorrow without a step; only the first review of a card on a real day
+counts. The word review calls the vault, the Review app and the team screen use read word cards, so they kept working.
+A collected phrase is taught at once. Words are still taught when landings master them, until DL1c. Save format 15
+writes the cards; a format 14 save's word reviews become cards at the same step and due day, and its phrases are taught
+the day it loads.
+
+**Why:** one schedule for everything learnt, as D-550 asks, without a second source of truth for words; "due again
+tomorrow" is D-550's rule for a miss. Old saves keep their reviews. Not reviewed by Dean.
+
+## D-556: In-game steps until the first real review, risk order after a break, and a soft new-card count (DL1b)
+
+**Context:** D-550 says real days never block play: a long sitting is spaced inside the game, a break is met with a
+gentle catch-up, and past about 25 new cards the world recycles harder without refusing anything.
+
+**Decision:** a card still learning (no real-day review yet, not due) has in-game steps counted in Sonder's parts of the
+day: it comes round the next part of the day after it is taught, and after each right use the next in-game day (a wrong
+one brings it back the next part). `Progress.UseCard(cardId, right)` is the one entry for a use anywhere: a card due for
+real takes its review for the day, a learning card come round takes an in-game step, anything else is practice.
+`InGameDueCards` lists what the world, the reply bar and the warm-up should bring back. Due cards are ordered by risk:
+a lapsed card first, then days overdue divided by the gap it last had to hold, then oldest due. A save keeps the real day
+it was last played (`lastPlayedDay`, no format bump); three or more days away is a break, and `WarmUpCards` takes the most
+at risk first, then the in-game due. `RecyclesHard` is true past the `newCardsBeforeRecycling` setting (25 cards taught
+today); it only tells the world to lean on the day's German.
+
+**Why:** the in-game steps make the first real review likely to pass without moving the real ladder, so the real days
+stay honest. A one-day card a week overdue is far more forgotten than a two-week card a week overdue. Not reviewed by
+Dean.
+
+## D-557: Collecting teaches a card, and every right use is its review (DL1c)
+
+**Context:** D-550: landings no longer decide the schedule, and a review is any right use on or after the due day.
+Until DL1c a word went on the schedule only once five landings mastered it.
+
+**Decision:** collecting a word or a phrase (a talk, the desk, a lesson) teaches its card, first review tomorrow. A
+word used right anywhere (landed in a talk or a practice, known in the Review app) goes through `Progress.UseCard`, as
+does a phrase said again in a talk that is already in the phrasebook and a learnt phrase sent as a phone reply: a due
+card takes its review for the day, a learning card come round takes an in-game step, anything else is practice. Landings
+still count for mastery in the collection and for topic ranks. Grammar cards use the same calls once class content
+(DL3/DL4) teaches them.
+
+**Why:** the world, not a deck, does most of the reviewing, which is why this should beat plain flashcards. Not
+reviewed by Dean.
+## D-558: The language course is content: units, classes and grammar points, with drills in the existing rule sets
+
+**Context:** the Deutschland loop (D-549) builds every class from a course unit, and the class, homework, the Friday
+test and the memory cards (D-550) all need to read the same course.
+
+**Decision:** three content types in `content/packs/german/course/`. A `CourseUnit` has its order, half-level, German
+title and English, topic, the talk topics it opens, the week's errand, the names its German may use, five class ids and
+how many questions its Friday test asks. A `CourseClass` has its unit and number (1 Monday to 5 Friday), a setting and an
+input scene of lines, each with a speaker role (teacher, classmate, player, official) and German and English; at most
+one grammar point; the words and phrases it teaches; drills; a homework page of drills; and a city task (say a phrase to
+N different people, optionally in one area). A `GrammarPoint` has a title, a rule in English, a small table, examples
+and card sentences in the gap-fill question shape, which a grammar card's reviews ask. A drill is a rule set id
+(gap-fill, sequence, sort) plus that rule set's own parameters, so the class plays it with the rule sets the game has.
+Scene and drill German names people with placeholders ({teacher}, {classmate}, {player}, {playerHome},
+{classmateHome}, {friend}) that the class fills in, so one curriculum serves all three schools (D-548). Read through
+`library/course-reader.nyx` (`Course:::Units`, `FindClass`, `FindGrammar`).
+
+**Why:** the class (DL4), homework (DL5), the Friday test (DL9) and the cards (DL1) can be built in parallel against one
+shape, and drills reuse tested rule sets instead of new minigames. Provisional, not reviewed by Dean.
+
+## D-559: A class's German uses only what the course has taught by then
+
+**Decision:** the content check (`library/course-check.nyx`) walks the course in order and refuses any German in a
+scene, drill or grammar sentence that isn't a little word, a number, a name the unit lists, a placeholder, a word of a
+phrase taught so far, or a form (by the pack's WordForms) of a word taught by that class or an earlier one. It also
+checks references, five classes a unit, a word or phrase taught only once, each grammar point taught by one class, four
+choices a question with the answers among them, and the city task's phrase and area. A test probe
+(`LEXIFERA_COURSE_LINE_PROBE`, "class id|German line") shows what a line would need.
+
+**Why:** the course promises a player with no German that class 1 works from zero and that every class is i+1. A
+checker keeps that true as units 2 to 8 are written. Provisional, not reviewed by Dean.
+
+## D-560: Unit 1's shape: four grammar points over four days, Friday for people and the test
+
+**Decision:** unit 1, "Hallo! Ich bin …" (Kennenlernen, A1.1): Monday sein; Tuesday W-questions with the verb second;
+Wednesday regular verbs (ich, du, er/sie, Sie); Thursday du or Sie, as a role play of the Anmeldung, so the week's
+errand is rehearsed in class first. Friday teaches no new grammar: introducing other people (friend, flatmates), then
+the test. Seven words a class (35), nine phrases including the three repair phrases (Wie bitte?, Noch einmal, bitte,
+Langsamer, bitte) by Thursday, three new phrase files (Ich wohne in …, Guten Tag!, Langsamer, bitte). The card's
+"verb second" is folded into the W-question point, and du/Sie gets its own point because the Rathaus needs it.
+
+**Why:** the plan's unit 1 row, fitted to the week's story: the player meets people on Monday and needs Sie at the
+Rathaus. Writing is placeholder quality until Dean reviews it. Provisional, not reviewed by Dean.
+## D-561: The arrival in Sternheim: the journey card, the friend on Gleis 1 and the WG near the market
+
+**Decision:** the end card of the move becomes the journey: it ends with "Step off the train", which puts the player on
+a new platform area, Gleis 1 (`sternheim-gleis`), on the day they boarded and a part of the day later (morning train,
+afternoon arrival). Their first friend from the phone waits there (one map character per friend, shown by the
+`penpal:<id>` flag), welcomes them in English with their first German ("Hallo! Willkommen in Sternheim!") and walks them
+to the WG (the dialog effect `walkToTheWg`). The WG is a new area, `sternheim-wg`, behind a new door in the Marktviertel,
+not `sternheim-zuhause` as D-554 said: that is the interior of the Brunnengasse house (D-456), which stays for later.
+The WG is home from then on (where the player sleeps and wakes after a bad day). In the WG the friend introduces the
+flatmates and leaves. Every step is a progress flag (`arrived:sternheim:<day>`, `arrival:wg`, `arrival:wg:<friend>`,
+`arrival:settled`), as in the moving chain, so saves hold nothing new. Code: `game/arrival.nyx`; content tool
+`german_arrival.py` in the project files.
+
+**Why:** Dean asked for the friend on the platform and a WG (DL6, questions 3 and 4). A separate platform area keeps
+the arrival out of the station hall's existing people, and a separate WG area keeps the house for later. Arriving on a
+Sunday, as the slice's table says, needs the city week's calendar and is left to DL7. Not reviewed by Dean.
+
+## D-562: The flatmates are Lotte, who is German, and Arjun, who is learning
+
+**Decision:** Lotte (Brenner on the doorbell) is from Sternheim and speaks German at home: her first talk is a
+conversation in German with the English beside it, where the player works words out from context (Mitbewohner, Küche).
+Arjun (Rao) moved from Pune in the summer and is learning German too: his first talk is in English and hands the player
+the repair phrases (Wie bitte?, Noch einmal, bitte). Both are untaught conversation challenges in the WG's kitchen, with
+an after-line once won. Their later talks belong to DL8 (Sternheim people talk German) and unit 4's WG house meeting.
+
+**Why:** D-554's two flatmates, one to hear German from every day and one to share being new with. Names and writing
+are placeholder. Not reviewed by Dean.
