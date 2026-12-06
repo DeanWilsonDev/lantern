@@ -80,6 +80,7 @@ guide rustle, turn and flick like paper. Every sound is a placeholder the engine
 | [onboarding-design.md](onboarding-design.md) | How the German pack teaches from zero German: introductions, fading hints, minigame shapes and what each region opens. |
 | [quests-design.md](quests-design.md) | The plan for quests that teach vocabulary: word-stack jobs, kinds of quest from errands to mysteries, less hand-holding region by region, unique rewards and the word budget. |
 | [story-and-world-design.md](story-and-world-design.md) | The story and world direction: moving from an English-speaking land to Sternheim for a pen pal, der Schatten (the inner self that grows with your German), Shadow milestones, Leerstellen, three schools, allies who assist, and a Sonder slice. Design only. |
+| [conversation-design.md](conversation-design.md) | Conversations instead of word battles: exchanges, Leerstellen worked out from context, Fassung, repair phrases, the phrasebook, a bigger Maplebrook, and how it maps onto the Schatten, Sonder and the milestones. |
 | [old-mechanic-talk-audit.md](old-mechanic-talk-audit.md) | Every line in the German pack that still talks about catching, collecting or training monsters, trainers, teams and nets, by region and fix category, with what was rewritten and what is still open. |
 
 The engine pieces it added are recorded in `docs/decisions.md` as D-297 to D-300, and D-301 to D-305 for monsters, words as moves and the larger world.

@@ -5840,3 +5840,136 @@ all sound off or back on, and the notepad has a Sound line (after Mastery) that 
 
 **Why:** Dean's request. Not reviewed by Dean: M as the key, the line's place in the notepad, and the stand-in icons.
 Card: `lexifera-music-mute` story on the `collector-layered-audio-field-guide-sounds-and-area-ambience` epic.
+## D-486: Conversations replace word battles with people (direction approved)
+
+Dean (2026-12-06) asked for a combat overhaul: guided conversations instead of picking a word and naming its meaning,
+with Sonder and the word collection taking the place of the RPG elements. Design:
+`games/lexifera/docs/conversation-design.md`; epic `lexifera-conversations-replace-word-battles`. Nothing is built.
+
+- A conversation is a new rule set, `conversation`, beside `monster-battle`, `gap-fill` and the rest, so it plugs into
+  the battle framework and `BattleOutcome` like every other rule set. The example pack keeps the monster battle.
+- It is a run of exchanges: the player's line, the other person's answer, and working out each word in it the player
+  hasn't collected (the Leerstelle). Fassung falls on a wrong guess; an Understanding bar fills on a right one; reaching
+  the last exchange with Fassung left wins.
+- Understood words are collected at the end, won or lost; missed words are seen.
+- Answers are found, from region 3, in a sentence index of every German sentence the pack has, tokenized into word ids
+  through `word-forms.calamus` and a table of function-word forms, picking a sentence with exactly N words unknown to
+  this player. Regions 1 and 2 use written scripts per situation, since a beginner matches almost no lexicon sentence.
+
+**Why:** Dean's direction above; comprehensible input one step past what the learner knows is how the game should teach.
+Dean approved the direction on 2026-12-06 ("a good direction for now"), with details to be adjusted from playtesting.
+The rule set split, the Understanding bar, the numbers and the sentence index are not individually reviewed.
+
+## D-487: The game offers the player's lines; the player picks one (provisional)
+
+From the conversation design (D-486), question 1 on story C2. The game offers two or three lines that fit the situation,
+built from the player's phrases and collected words, and the player picks one. A line that doesn't fit costs no Fassung
+but moves nothing. Later regions put a grammar gap (article, ending, case) in the player's own line, so the move check's
+question kinds and the introductions schedule still open in order.
+
+**Why:** Dean asked for moves chosen from known words and context; picking among a few keeps the player speaking.
+Not reviewed by Dean; the alternative is the game choosing the line outright.
+
+## D-488: Repair phrases are moves (provisional)
+
+From the conversation design (D-486), question 5, on story C4. "Wie bitte?", "Noch einmal, bitte", "Langsamer, bitte"
+and "Was bedeutet ...?" are phrases the player learns in Maplebrook. Saying one makes the other person say it again more
+simply (the Leerstelle swapped for a known word or explained), costs a little Fassung (a tenth, against a quarter for a
+wrong guess) and some of the speaker's patience, from Sonder's personality.
+
+**Why:** asking again is the real skill a beginner needs with fast speakers. Not reviewed by Dean, nor the numbers.
+
+## D-489: Losing a conversation ends it where it happened (provisional)
+
+From the conversation design (D-486), question 6, on story C7. At zero Fassung the player falls silent and the talk ends
+politely; there is no blackout to the last heal point. Words understood are still collected. Fassung comes back with
+rest, tea and time. A named person likes the player a little less (an awkward moment in Sonder, more with an impatient
+person); a stranger can be talked to again later.
+
+**Why:** Dean: failing someone who speaks over your head can hurt affection in Sonder. Not reviewed by Dean.
+
+## D-490: Maplebrook grows and teaches the first phrases (provisional)
+
+From the conversation design (D-486), question 10, on story C5. Maplebrook (Ahornbach) grows by about half (a square,
+a bakery, a train halt) and gets six phrase quests: Mum (greetings), Mrs Linden (names, ja and nein, the Schatten), Frau
+Sommer (how are you), the baker (please, thanks, ordering), Mr Maple (where is) and Mia (repair phrases). Each ends in a
+taught conversation with every word glossed. About 20 phrases and 30 words by the gate, which asks for the phrasebook's
+first chapter instead of the greetings gap-fill; Mr Maple's greetings become the last taught conversation.
+
+**Why:** Dean asked for quests in a bigger first town that teach a starter set of words and phrases. Not reviewed by
+Dean: the size, the six people and the phrase lists. All writing is placeholder.
+
+## D-491: The conversation rule set's first numbers (provisional)
+
+Story C2 of the conversation design (D-486) builds `rules/conversation.nyx`, a content-neutral rule set, and one test
+conversation, `feldweg-gespraech-lena` (Lena on Field Lane, from the design's sample), which nothing in the world starts
+yet.
+
+- Fassung counts in tenths of a wrong meaning: a conversation's `fassung` (wrong meanings allowed, 4 by default) times
+  10. A wrong meaning costs 10, "Wie bitte?" costs 4, and a line that falls flat costs nothing.
+- A word is a Leerstelle when the pack's WordForms table names it, it isn't one of the pack's little words, it has an
+  `english` meaning, and the player hasn't collected it. Names and words the table doesn't know are never asked, so a
+  talk never asks about "Lena" or "Ahornbach". Until the sentence index (C1) and collectable function words, little words
+  count as known.
+- Wrong meanings come from the challenge's `distractors` first, then from words of the same topic and kind.
+- Won or lost, every understood word is collected (source `conversation:<challengeId>`) and counts a landing; on a win
+  every collected word the player said in a fitting line counts one too; missed words are marked seen. `BattleOutcome`
+  gains `collectWordSource` and `seenWordIds` for this, and the game now collects before it lands, so a word collected in
+  the same outcome counts its landing.
+- Repair re-asks the same Leerstelle: with the answer's `simpler` line when it has one, else with the English of the
+  whole answer as help.
+- The general battle screen shows it for now: the player's lines and the meanings as buttons, the Leerstelle in brackets,
+  Fassung on the player's card and Understanding (right meanings over meanings asked) on the other's. The conversation
+  screen is story C3.
+
+**Why:** Dean approved the direction on 2026-12-06 and wants to tune it from playing it, so the rule set comes first with
+simple numbers that are easy to change. Not reviewed by Dean.
+
+## D-492: The sentence index is baked content, read one sentence at a time (provisional)
+
+Story C1 of the conversation design (D-486). A content tool in the project files,
+`collector/tools/german_sentence_index.py` (run last by `generate_german_pack.py`), writes the German pack's
+`sentences.calamus` (type SentenceIndex, `contract/sentence.nyx`): every lexicon, action and field word's example
+sentences and every gap-fill lesson question, filled in, as text, English, and one id per token. On 2026-12-06 it indexes
+6,478 of 7,606 sentences.
+
+- A token's id comes from `word-forms.calamus`, then from the word's own id, then from the verbs' Präteritum, present
+  and participle forms, then from an inflected adjective's base (neue, alten), an imperative's infinitive (mach, hoer)
+  and a short list of irregular forms (sei, wäre, gib, nimm). Little words are `~`, numbers `#`, names `=` (a list of
+  common names and places, or a word the English repeats).
+- A sentence with any token still unknown is left out, and the run lists those tokens (kam and ging are found; beiden,
+  letzten, aufs and ans are not yet), so the forms table can grow later. A lesson where most tokens are unknown is English
+  (the English road) and is skipped quietly.
+- A sentence whose English is a hint rather than a translation (it has "..." or, for a lesson, brackets) is left out,
+  and a word of its own wins over a phrase the forms table names a part of (kleine is klein, not der-kleine-finger).
+- The game keeps the index as JSON and reads one sentence when asked, instead of building thousands of values at every
+  start. Its content check runs only with `LEXIFERA_SENTENCE_CHECK` (test
+  `the-sentence-index-names-a-word-for-every-token`). It adds about 1.1 MB to `content.json` (9.1 to 10.2 MB).
+- Nothing reads it yet: region 1 and 2 conversations are written scripts (D-486), and the index takes over from region
+  3 (story C11). The situations a sentence fits are not in the index yet; they come with C11.
+
+**Why:** the conversation design needs answers known but for N words, and only a word-level index can count them. Not
+reviewed by Dean.
+
+## D-494: Topic talks, an offline topic engine over hand-written lines (provisional numbers)
+
+Story C12 of the conversation design (D-486). Dean (2026-12-06) asked for conversations where the other person brings a
+topic, the player builds a reply from their own words and the other person responds to it, and chose a topic engine:
+game AI in the older sense, fully offline, with no language model anywhere (not in the game, not as a hook, not to write
+the lines).
+
+- A new rule set, `topic-talk` (`rules/topic-talk.nyx`), beside the scripted `conversation` rule set (D-491), which stays
+  for taught conversations. It shares C2's Fassung, repair, Leerstellen and outcome.
+- Topics are content (type ConversationTopic, `topics/` in the German pack): openings, lines and the player's moves. A
+  move may have a gap filled from the player's collected words of a topic and kind, offered as up to four tiles.
+- The other person's answer is chosen by rules: lines answering the player's move, the ones naming the player's word
+  first, then the one whose unknown words come closest to the speaker's number (C2's rule).
+- A talk ends on the player's goodbye, when the topics run out (won), after `turns` moves (12) or when Fassung does.
+- Two topics so far (herkunft, essen) and one test talk, `feldweg-plaudern-lena` (test
+  `a-topic-talk-answers-the-word-the-player-chose`). Moves are chosen with the same choice keys as a battle until C3's
+  screen draws tiles of their own.
+
+**Why:** a reply built from the player's own words makes what they have collected matter in every talk, and rules over
+written lines keep every sentence checked and the game offline. The numbers (12 turns, four tiles) are not reviewed by
+Dean.
+

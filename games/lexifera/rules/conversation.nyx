@@ -1,0 +1,597 @@
+BattleChoice :: import BattleChoice;
+BattleOutcome :: import BattleOutcome;
+BattleSession :: import BattleSession;
+Challenge :: import Challenge;
+ContentLibrary :: import ContentLibrary;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+LandedWord :: import LandedWord;
+Math :: import standard:::Math;
+Progress :: import Progress;
+RandomNumbers :: import RandomNumbers;
+RuleSet :: import RuleSet;
+WordForms :: import WordForms;
+
+// A conversation (ein Gespräch): talking with a person instead of fighting them (games/lexifera/docs/conversation-design.md,
+// D-486). It is a run of exchanges. In each, the player picks a line to say, the other person answers, and every word
+// of the answer the player hasn't collected is a Leerstelle: the player works out what it means from four choices. A
+// right meaning fills Understanding; a wrong one costs Fassung, the player's composure, and the talk goes on anyway. At
+// zero Fassung the player falls silent and the conversation is lost. Reaching the end with Fassung left wins it. Won or
+// lost, every word the player understood is collected and the missed ones are seen.
+//
+// The rule set knows no language: it reads words through the pack's WordForms table (library/word-forms.nyx), so a word
+// counts as known when the form in the sentence belongs to a word the player has collected. The pack's little words
+// (der, ich, und) and names the table doesn't know are never asked.
+//
+// The challenge's parameters:
+// - `speaker`: how the other person talks: "child" and "learner" use at most one unknown word a sentence, "native" two,
+//   "official" and "shadow" three. `unknownWords` overrides the number.
+// - `exchanges`: each has `lines`, what the player may say (`german`, `english`, and `fits`: false for a line that falls
+//   flat here), and `answers`, the ways the other person may answer (`german`, `english`, and `simpler`, what they say
+//   when asked to repeat). The answer whose unknown words come closest to the speaker's number without passing it is
+//   said; when every answer passes it, the one with the fewest.
+// - `distractors`: wrong meanings to offer for a word, by its id (`{"wohnen": ["to work", "to eat", "to sleep"]}`). A
+//   word without any gets meanings of other words of its topic.
+// - `fassung`: how many wrong meanings the player can give before falling silent (4).
+// - `repairs`: how many times the player may ask for an answer again ("Wie bitte?"), each costing less Fassung than a
+//   wrong meaning (2).
+// - `introPages`: pages shown first. `rewardCoins`: coins for a conversation won.
+ConversationLine :: data {
+    german: string = "";
+    english: string = "";
+    fits: bool = true;
+    knownWordIds: Array<string> = [];
+}
+
+// A word of an answer the player hasn't collected: as it is written in the sentence, its word id, its meaning, and the
+// meanings offered for it.
+Leerstelle :: data {
+    form: string = "";
+    wordId: string = "";
+    meaning: string = "";
+    choices: Array<string> = [];
+}
+
+ConversationAnswer :: data {
+    german: string = "";
+    english: string = "";
+    simpler: string = "";
+    leerstellen: Array<Leerstelle> = [];
+}
+
+ConversationExchange :: data {
+    lines: Array<ConversationLine> = [];
+    answer: ConversationAnswer = {};
+}
+
+ConversationSession :: class : BattleSession {
+public:
+    exchanges~ Array<ConversationExchange> = [];
+    exchangeIndex~ i32 = 0;
+    leerstelleIndex~ i32 = 0;
+    step~ string = "";
+    shownChoices~ Array<string> = [];
+    shownLines~ Array<i32> = [];
+    repaired~ bool = false;
+    fassung~ i32 = 0;
+    fassungMax~ i32 = 0;
+    repairsLeft~ i32 = 0;
+    unknownWords~ i32 = 1;
+    understoodWordIds~ Array<string> = [];
+    missedWordIds~ Array<string> = [];
+    saidWordIds~ Array<string> = [];
+    rightAnswers~ i32 = 0;
+    questionsAsked~ i32 = 0;
+    rewardCoins~ i32 = 0;
+    random~ RandomNumbers = new RandomNumbers(i64(1));
+}
+
+Conversation :: class {
+implements:
+    RuleSet;
+
+public:
+    static WRONG_COST :: 10;
+    static REPAIR_COST :: 4;
+    static REPAIR_ID :: "repair";
+    static SOURCE_PREFIX :: "conversation:";
+
+    Id :: () -> string {
+        return "conversation";
+    }
+
+    Begin :: (challenge: Challenge, progress: Progress, library: ContentLibrary) -> BattleSession {
+        session ~= new ConversationSession();
+        session.challengeId = challenge.id;
+        session.title = challenge.displayName;
+        session.opponentName = challenge.opponentName;
+        session.random = new RandomNumbers(i64(progress.coins * 37 + progress.nextInstanceId * 101 + progress.PlayedFlagCount() * 13 + challenge.id.length() * 11 + 3));
+        session.fassungMax = 4 * WRONG_COST;
+        session.repairsLeft = 2;
+        if parameters := challenge.parameters {
+            session.introPages = JsonRead:::TextList(parameters, "introPages");
+            session.fassungMax = Math:::max(1, JsonRead:::Whole(parameters, "fassung", 4)) * WRONG_COST;
+            session.repairsLeft = JsonRead:::Whole(parameters, "repairs", 2);
+            session.rewardCoins = JsonRead:::Whole(parameters, "rewardCoins", 0);
+            session.unknownWords = JsonRead:::Whole(parameters, "unknownWords", UnknownWordsOf(JsonRead:::Text(parameters, "speaker", "learner")));
+            session.exchanges = ReadExchanges(parameters, session.unknownWords, progress, library, session.random);
+        }
+        session.fassung = session.fassungMax;
+        if session.exchanges.length() == 0 {
+            session.prompt = "There is nothing to talk about yet.";
+            session.finished = true;
+            return session;
+        }
+        StartExchange(session);
+        return session;
+    }
+
+    AvailableActions :: (session: BattleSession) -> Array<BattleChoice> {
+        choices~ Array<BattleChoice> = [];
+        guard !session.finished return choices;
+        guard talk := session as ConversationSession return choices;
+        if talk.step == "line" {
+            exchange := talk.exchanges[talk.exchangeIndex];
+            for index~ i32 = 0; index < talk.shownLines.length(); index++ {
+                line := exchange.lines[talk.shownLines[index]];
+                choices.add({ id: `${index:d}`, label: line.english != "" ? `${line.german}  (${line.english})` : line.german });
+            }
+            return choices;
+        }
+        if talk.step == "heard" {
+            choices.add({ id: "0", label: "Go on" });
+            return choices;
+        }
+        for index~ i32 = 0; index < talk.shownChoices.length(); index++ {
+            choices.add({ id: `${index:d}`, label: talk.shownChoices[index] });
+        }
+        if talk.repairsLeft > 0 && !talk.repaired {
+            choices.add({ id: REPAIR_ID, label: "Wie bitte?", note: "Ask again" });
+        }
+        return choices;
+    }
+
+    Apply :: (session~ BattleSession, choice: BattleChoice, library: ContentLibrary) -> BattleOutcome {
+        outcome~ BattleOutcome = {};
+        guard talk ~= session as ConversationSession return outcome;
+        guard !talk.finished return outcome;
+        if talk.step == "line" {
+            return SayLine(talk, choice, outcome);
+        }
+        if talk.step == "heard" {
+            return NextExchange(talk, outcome);
+        }
+        if choice.id == REPAIR_ID {
+            return Repair(talk, outcome);
+        }
+        return WorkOut(talk, choice, outcome);
+    }
+
+    // How many words a kind of speaker leaves unknown in a sentence, at most.
+    static UnknownWordsOf :: (speaker: string) -> i32 {
+        return when speaker {
+            "child" -> 1,
+            "learner" -> 1,
+            "native" -> 2,
+            "official" -> 3,
+            "shadow" -> 3,
+            default -> 1
+        };
+    }
+
+    // The words of a German sentence that belong to words the player hasn't collected, each once, in the order said.
+    // A word with no meaning to ask about is left out.
+    static UnknownWords :: (sentence: string, progress: Progress, library: ContentLibrary) -> Array<Leerstelle> {
+        found~ Array<Leerstelle> = [];
+        seenIds~ Array<string> = [];
+        for written in sentence.split(" ") {
+            form := WordForms:::Folded(written);
+            guard form != "" && !library.IsPlainWord(form) continue;
+            wordId := library.WordOf(form);
+            guard wordId != "" && !progress.HasCollected(wordId) && !seenIds.contains(wordId) continue;
+            meaning := MeaningOf(wordId, library);
+            guard meaning != "" continue;
+            seenIds.add(wordId);
+            found.add({ form: Unpunctuated(written), wordId: wordId, meaning: meaning });
+        }
+        return found;
+    }
+
+    // The same, for a player whose collected words are the keys of `known`, for a rule set that has no progress to ask.
+    static UnknownWordsAmong :: (sentence: string, known: Dictionary<string, bool>, library: ContentLibrary) -> Array<Leerstelle> {
+        found~ Array<Leerstelle> = [];
+        seenIds~ Array<string> = [];
+        for written in sentence.split(" ") {
+            form := WordForms:::Folded(written);
+            guard form != "" && !library.IsPlainWord(form) continue;
+            wordId := library.WordOf(form);
+            guard wordId != "" && !known.containsKey(wordId) && !seenIds.contains(wordId) continue;
+            meaning := MeaningOf(wordId, library);
+            guard meaning != "" continue;
+            seenIds.add(wordId);
+            found.add({ form: Unpunctuated(written), wordId: wordId, meaning: meaning });
+        }
+        return found;
+    }
+
+    // The words of a German sentence that belong to words the player has collected, each once.
+    static KnownWords :: (sentence: string, progress: Progress, library: ContentLibrary) -> Array<string> {
+        known~ Array<string> = [];
+        for written in sentence.split(" ") {
+            form := WordForms:::Folded(written);
+            guard form != "" continue;
+            wordId := library.WordOf(form);
+            if wordId != "" && progress.HasCollected(wordId) && !known.contains(wordId) {
+                known.add(wordId);
+            }
+        }
+        return known;
+    }
+
+    static MeaningOf :: (wordId: string, library: ContentLibrary) -> string {
+        guard action := library.FindAction(wordId) return "";
+        guard source := action.source return "";
+        return JsonRead:::Text(source, "english", "");
+    }
+
+    // A word's kind ("noun", "verb", "adjective"), so its wrong meanings can be the same kind of word.
+    static KindOf :: (wordId: string, library: ContentLibrary) -> string {
+        guard action := library.FindAction(wordId) return "";
+        guard source := action.source return "";
+        return JsonRead:::Text(source, "kind", "");
+    }
+
+    static Unpunctuated :: (written: string) -> string {
+        bare~ string = written;
+        for mark in WordForms:::PUNCTUATION {
+            bare = bare.replace(mark, "");
+        }
+        return bare;
+    }
+
+    static ReadExchanges :: (parameters: Json:::Value, unknownWords: i32, progress: Progress, library: ContentLibrary, random~ RandomNumbers) -> Array<ConversationExchange> {
+        exchanges~ Array<ConversationExchange> = [];
+        distractors := Json:::get(parameters, "distractors");
+        for item in JsonRead:::Objects(parameters, "exchanges") {
+            lines~ Array<ConversationLine> = [];
+            for line in JsonRead:::Objects(item, "lines") {
+                german := JsonRead:::Text(line, "german", "");
+                guard german != "" continue;
+                lines.add({
+                    german: german,
+                    english: JsonRead:::Text(line, "english", ""),
+                    fits: JsonRead:::Flag(line, "fits", true),
+                    knownWordIds: KnownWords(german, progress, library)
+                });
+            }
+            answers~ Array<ConversationAnswer> = [];
+            for answer in JsonRead:::Objects(item, "answers") {
+                german := JsonRead:::Text(answer, "german", "");
+                guard german != "" continue;
+                answers.add({
+                    german: german,
+                    english: JsonRead:::Text(answer, "english", ""),
+                    simpler: JsonRead:::Text(answer, "simpler", ""),
+                    leerstellen: UnknownWords(german, progress, library)
+                });
+            }
+            guard answers.length() > 0 continue;
+            picked~ ConversationAnswer = Closest(answers, unknownWords);
+            withChoices~ Array<Leerstelle> = [];
+            for leerstelle in picked.leerstellen {
+                withChoices.add({ ...leerstelle, choices: MeaningChoices(leerstelle, distractors, library, random) });
+            }
+            picked = { ...picked, leerstellen: withChoices };
+            exchanges.add({ lines: lines, answer: picked });
+        }
+        return exchanges;
+    }
+
+    // The answer with the most unknown words that still doesn't pass `unknownWords`, or the one with the fewest when
+    // every answer passes it. The first wins a tie.
+    static Closest :: (answers: Array<ConversationAnswer>, unknownWords: i32) -> ConversationAnswer {
+        best~ i32 = -1;
+        for index~ i32 = 0; index < answers.length(); index++ {
+            count := answers[index].leerstellen.length();
+            guard count <= unknownWords continue;
+            if best < 0 || count > answers[best].leerstellen.length() {
+                best = index;
+            }
+        }
+        if best >= 0 {
+            return answers[best];
+        }
+        fewest~ i32 = 0;
+        for index~ i32 = 1; index < answers.length(); index++ {
+            if answers[index].leerstellen.length() < answers[fewest].leerstellen.length() {
+                fewest = index;
+            }
+        }
+        return answers[fewest];
+    }
+
+    // The right meaning and three wrong ones, in a random order: the challenge's own wrong meanings for the word first,
+    // then meanings of other words of its topic.
+    static MeaningChoices :: (leerstelle: Leerstelle, distractors: Json:::Value?, library: ContentLibrary, random~ RandomNumbers) -> Array<string> {
+        wrong~ Array<string> = [];
+        if table := distractors {
+            if Json:::isObject(table) {
+                for meaning in JsonRead:::TextList(table, leerstelle.wordId) {
+                    if meaning != leerstelle.meaning && !wrong.contains(meaning) && wrong.length() < 3 {
+                        wrong.add(meaning);
+                    }
+                }
+            }
+        }
+        topic := library.PoolWordType(leerstelle.wordId);
+        topicType := topic != "" ? topic : (library.FindAction(leerstelle.wordId)?.type ?? "");
+        candidates := random.Shuffled(library.PoolWords(topicType));
+        kind := KindOf(leerstelle.wordId, library);
+        for sameKindOnly in [true, false] {
+            for wordId in candidates {
+                guard wrong.length() < 3 break;
+                guard !sameKindOnly || KindOf(wordId, library) == kind continue;
+                meaning := MeaningOf(wordId, library);
+                if meaning != "" && meaning != leerstelle.meaning && !wrong.contains(meaning) {
+                    wrong.add(meaning);
+                }
+            }
+        }
+        all~ Array<string> = [leerstelle.meaning];
+        for meaning in wrong {
+            all.add(meaning);
+        }
+        return random.Shuffled(all);
+    }
+
+    // The exchange's lines to pick from, or straight to the answer when there are none.
+    static StartExchange :: (talk~ ConversationSession) -> void {
+        exchange := talk.exchanges[talk.exchangeIndex];
+        talk.leerstelleIndex = 0;
+        talk.repaired = false;
+        if exchange.lines.length() == 0 && exchange.answer.leerstellen.length() == 0 {
+            talk.step = "heard";
+            talk.shownLines = [];
+            talk.shownChoices = [];
+            talk.expectedChoice = 0;
+            talk.prompt = `${talk.opponentName}: ${exchange.answer.german}`;
+            talk.promptDetail = "You understand every word.";
+            ShowBars(talk);
+            return;
+        }
+        if exchange.lines.length() == 0 {
+            Ask(talk);
+            return;
+        }
+        shown~ Array<i32> = [];
+        for index~ i32 = 0; index < exchange.lines.length(); index++ {
+            shown.add(index);
+        }
+        for index~ i32 = shown.length() - 1; index > 0; index-- {
+            other := talk.random.Below(index + 1);
+            kept := shown[index];
+            shown[index] = shown[other];
+            shown[other] = kept;
+        }
+        talk.step = "line";
+        talk.shownLines = shown;
+        talk.shownChoices = [];
+        talk.expectedChoice = -1;
+        for index~ i32 = 0; index < shown.length(); index++ {
+            if exchange.lines[shown[index]].fits && talk.expectedChoice < 0 {
+                talk.expectedChoice = index;
+            }
+        }
+        talk.prompt = "What do you say?";
+        talk.promptDetail = `You are talking with ${talk.opponentName}.`;
+        ShowBars(talk);
+    }
+
+    // The current Leerstelle as a question, or on to the next exchange when the answer has none left.
+    static Ask :: (talk~ ConversationSession) -> void {
+        answer := talk.exchanges[talk.exchangeIndex].answer;
+        talk.step = "ask";
+        talk.shownLines = [];
+        guard talk.leerstelleIndex < answer.leerstellen.length();
+        leerstelle := answer.leerstellen[talk.leerstelleIndex];
+        sentence := talk.repaired && answer.simpler != "" ? answer.simpler : answer.german;
+        talk.prompt = `${talk.opponentName}: ${Marked(sentence, leerstelle.form)}`;
+        talk.promptDetail = talk.repaired && answer.simpler == "" && answer.english != ""
+            ? `(${answer.english}) What does "${leerstelle.form}" mean?`
+            : `What does "${leerstelle.form}" mean?`;
+        talk.shownChoices = leerstelle.choices;
+        talk.expectedChoice = -1;
+        for index~ i32 = 0; index < leerstelle.choices.length(); index++ {
+            if leerstelle.choices[index] == leerstelle.meaning && talk.expectedChoice < 0 {
+                talk.expectedChoice = index;
+            }
+        }
+        ShowBars(talk);
+    }
+
+    // The sentence with the Leerstelle in brackets, so the screen can show which word is asked.
+    static Marked :: (sentence: string, form: string) -> string {
+        guard form != "" return sentence;
+        marked~ string = "";
+        done~ bool = false;
+        for written in sentence.split(" ") {
+            word~ string = written;
+            if !done && Unpunctuated(written) == form {
+                word = written.replace(form, `[${form}]`);
+                done = true;
+            }
+            marked = marked == "" ? word : `${marked} ${word}`;
+        }
+        return marked;
+    }
+
+    static SayLine :: (talk~ ConversationSession, choice: BattleChoice, outcome~ BattleOutcome) -> BattleOutcome {
+        exchange := talk.exchanges[talk.exchangeIndex];
+        guard picked := LineIndexOf(talk, choice.id) return outcome;
+        line := exchange.lines[picked];
+        outcome.messages.add(`You: ${line.german}`);
+        if line.fits {
+            for wordId in line.knownWordIds {
+                if !talk.saidWordIds.contains(wordId) {
+                    talk.saidWordIds.add(wordId);
+                }
+            }
+        } else {
+            outcome.messages.add(`${talk.opponentName} looks puzzled.`);
+        }
+        return Hear(talk, outcome);
+    }
+
+    static LineIndexOf :: (talk: ConversationSession, id: string) -> i32? {
+        for index~ i32 = 0; index < talk.shownLines.length(); index++ {
+            if `${index:d}` == id {
+                return talk.shownLines[index];
+            }
+        }
+        return null;
+    }
+
+    // The other person answers. An answer the player follows entirely moves straight on.
+    static Hear :: (talk~ ConversationSession, outcome~ BattleOutcome) -> BattleOutcome {
+        answer := talk.exchanges[talk.exchangeIndex].answer;
+        talk.leerstelleIndex = 0;
+        if answer.leerstellen.length() > 0 {
+            Ask(talk);
+            return outcome;
+        }
+        outcome.messages.add(`${talk.opponentName}: ${answer.german}`);
+        outcome.messages.add("You understand every word.");
+        return NextExchange(talk, outcome);
+    }
+
+    static Repair :: (talk~ ConversationSession, outcome~ BattleOutcome) -> BattleOutcome {
+        guard talk.repairsLeft > 0 && !talk.repaired return outcome;
+        answer := talk.exchanges[talk.exchangeIndex].answer;
+        talk.repairsLeft -= 1;
+        talk.repaired = true;
+        talk.fassung = Math:::max(0, talk.fassung - REPAIR_COST);
+        outcome.messages.add("You: Wie bitte?");
+        outcome.messages.add(`${talk.opponentName}: ${answer.simpler != "" ? answer.simpler : answer.german}`);
+        if talk.fassung <= 0 {
+            return Finish(talk, outcome, false);
+        }
+        Ask(talk);
+        return outcome;
+    }
+
+    static WorkOut :: (talk~ ConversationSession, choice: BattleChoice, outcome~ BattleOutcome) -> BattleOutcome {
+        answer := talk.exchanges[talk.exchangeIndex].answer;
+        guard talk.leerstelleIndex < answer.leerstellen.length() return outcome;
+        leerstelle := answer.leerstellen[talk.leerstelleIndex];
+        picked~ string = "";
+        for index~ i32 = 0; index < talk.shownChoices.length(); index++ {
+            if `${index:d}` == choice.id {
+                picked = talk.shownChoices[index];
+            }
+        }
+        guard picked != "" return outcome;
+        talk.questionsAsked += 1;
+        if picked == leerstelle.meaning {
+            talk.rightAnswers += 1;
+            if !talk.understoodWordIds.contains(leerstelle.wordId) {
+                talk.understoodWordIds.add(leerstelle.wordId);
+            }
+            outcome.messages.add(`Richtig! ${leerstelle.form}: ${leerstelle.meaning}.`);
+        } else {
+            talk.fassung = Math:::max(0, talk.fassung - WRONG_COST);
+            if !talk.missedWordIds.contains(leerstelle.wordId) {
+                talk.missedWordIds.add(leerstelle.wordId);
+            }
+            outcome.messages.add(`${leerstelle.form}: ${leerstelle.meaning}.`);
+            if answer.english != "" && !(talk.repaired && answer.simpler != "") {
+                outcome.messages.add(`${talk.opponentName} said: ${answer.english}`);
+            }
+            if talk.fassung <= 0 {
+                return Finish(talk, outcome, false);
+            }
+        }
+        talk.leerstelleIndex += 1;
+        if talk.leerstelleIndex < answer.leerstellen.length() {
+            Ask(talk);
+            return outcome;
+        }
+        return NextExchange(talk, outcome);
+    }
+
+    static NextExchange :: (talk~ ConversationSession, outcome~ BattleOutcome) -> BattleOutcome {
+        talk.exchangeIndex += 1;
+        if talk.exchangeIndex >= talk.exchanges.length() {
+            return Finish(talk, outcome, true);
+        }
+        StartExchange(talk);
+        return outcome;
+    }
+
+    static Understanding :: (talk: ConversationSession) -> f32 {
+        guard talk.questionsAsked > 0 return talk.exchangeIndex > 0 ? 1.0f : 0.0f;
+        return f32(talk.rightAnswers) / f32(talk.questionsAsked);
+    }
+
+    // Fassung on the player's card, Understanding on the other person's.
+    static ShowBars :: (talk~ ConversationSession) -> void {
+        talk.scene = "arena";
+        talk.cardMeterLabel = "";
+        talk.playerCardName = "Fassung";
+        talk.playerCardBadge = `${talk.fassung:d} / ${talk.fassungMax:d}`;
+        talk.playerCardHealth = "Your composure";
+        talk.playerHealth = f32(talk.fassung) / f32(talk.fassungMax);
+        talk.playerCardExperience = -1.0f;
+        talk.opponentCardName = talk.opponentName;
+        talk.opponentCardBadge = "Verstehen";
+        talk.opponentCardHealth = `${talk.rightAnswers:d} understood`;
+        talk.opponentHealth = Understanding(talk);
+        talk.playerLine = `Fassung ${talk.fassung:d} / ${talk.fassungMax:d}`;
+        talk.opponentLine = `${talk.opponentName}: exchange ${Math:::min(talk.exchangeIndex + 1, talk.exchanges.length()):d} of ${talk.exchanges.length():d}`;
+    }
+
+    // Won or lost, the understood words are collected and count a landing, the words the player said right count one
+    // too, and the missed words are seen.
+    static Finish :: (talk~ ConversationSession, outcome~ BattleOutcome, won: bool) -> BattleOutcome {
+        talk.finished = true;
+        talk.won = won;
+        talk.step = "done";
+        talk.shownChoices = [];
+        talk.shownLines = [];
+        talk.expectedChoice = -1;
+        if won {
+            outcome.messages.add(`${talk.opponentName}: Tschüss!`);
+            if talk.rewardCoins > 0 {
+                outcome.coinsDelta += talk.rewardCoins;
+            }
+        } else {
+            outcome.messages.add("You fall silent.");
+            outcome.messages.add(`${talk.opponentName}: Kein Problem. Tschüss!`);
+        }
+        landed~ Array<LandedWord> = [];
+        for wordId in talk.understoodWordIds {
+            landed.add({ wordId: wordId, landings: 1.0f });
+        }
+        if won {
+            for wordId in talk.saidWordIds {
+                if !talk.understoodWordIds.contains(wordId) {
+                    landed.add({ wordId: wordId, landings: 1.0f });
+                }
+            }
+        }
+        if talk.understoodWordIds.length() > 0 {
+            outcome.messages.add(`Understood: ${talk.understoodWordIds.length():d} new ${talk.understoodWordIds.length() == 1 ? "word" : "words"}.`);
+        }
+        talk.prompt = won ? "Gespräch gelungen!" : "Gespräch vorbei.";
+        talk.promptDetail = won ? "You kept the conversation going." : "You lost your Fassung.";
+        ShowBars(talk);
+        return {
+            ...outcome,
+            finished: true,
+            won: won,
+            collectWordIds: talk.understoodWordIds,
+            collectWordSource: `${SOURCE_PREFIX}${talk.challengeId}`,
+            landedWords: landed,
+            seenWordIds: talk.missedWordIds
+        };
+    }
+}
