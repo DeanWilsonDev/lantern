@@ -6,6 +6,8 @@ AreaLook :: import AreaLook;
 AreaScene :: import AreaScene;
 GroundTerrain :: import GroundTerrain;
 InteriorLayout :: import InteriorLayout;
+WorldLayout :: import WorldLayout;
+RoutePoint :: import RoutePoint;
 MapInterior :: import MapInterior;
 BattleArena :: import BattleArena;
 BattleOutcome :: import BattleOutcome;
@@ -118,6 +120,10 @@ public:
     placeOriginZ~ i32 = 0;
     interiorsByHost~ Dictionary<string, Array<string>> = {};
     interiorsIndexed~ bool = false;
+    // The open world the scene is, or "" when the scene is one area's map (D-573): its areas by world, found once.
+    sceneWorldId~ string = "";
+    areasByWorld~ Dictionary<string, Array<string>> = {};
+    worldsIndexed~ bool = false;
     // The upper storeys laid into the scene: the one the player is on, if any (D-571).
     upstairsShown~ Array<string> = [];
     // How many times a scene was built from scratch (EnterArea): walking through a doorway doesn't add one.
@@ -399,8 +405,9 @@ public:
         guard hostMap := library.FindTileMap(hostArea.mapPath) throw Error:::NotFound(`map '${hostArea.mapPath}' doesn't exist`);
         scenesBuilt++;
         upstairsShown = nextArea.hostFloor > 0 ? [areaId] : [];
-        sceneArea = hostArea;
-        sceneMap = WithInteriors(hostId, hostMap);
+        sceneWorldId = hostArea.worldId;
+        sceneArea = sceneWorldId == "" ? hostArea : WorldArea(sceneWorldId, hostArea);
+        sceneMap = SceneMapNow();
         area = nextArea;
         placeMap = nextMap;
         SetPlace();
@@ -554,9 +561,8 @@ public:
     // and people built, and the player stands on its staircase, all without building the scene again.
     ChangeFloor~: (areaId: string) -> void {
         guard target := library.FindArea(areaId);
-        guard hostMap := library.FindTileMap(sceneArea.mapPath);
         upstairsShown = target.hostFloor > 0 ? [areaId] : [];
-        sceneMap = WithInteriors(sceneArea.id, hostMap);
+        sceneMap = SceneMapNow();
         terrain.Load(sceneMap);
         ApplyLifts();
         scene.ReloadInteriors(sceneMap, walker.tileX, walker.tileZ, progress, shapes, atmosphere);
@@ -568,15 +574,90 @@ public:
     // Where `area` starts in the scene, and the scene map as seen from it: indoors, with the room's own look, inside an
     // interior; the scene map itself outdoors.
     SetPlace~: () -> void {
-        placeOriginX = 0;
-        placeOriginZ = 0;
-        if placement := sceneMap.FindInterior(area.id) {
-            placeOriginX = placement.x;
-            placeOriginZ = placement.z;
+        origin := PlaceOrigin(area.id);
+        placeOriginX = origin.x;
+        placeOriginZ = origin.z;
+        if sceneMap.FindInterior(area.id) != null || sceneMap.FindPart(area.id) != null {
             map = { ...sceneMap, indoors: placeMap.indoors, look: placeMap.look };
             return;
         }
         map = sceneMap;
+    }
+
+    // Where `areaId`'s own map starts in the scene: its interior's or its world area's north-west square, else (0, 0).
+    PlaceOrigin :: (areaId: string) -> RoutePoint {
+        if placement := sceneMap.FindInterior(areaId) {
+            inside: RoutePoint = { x: placement.x, z: placement.z };
+            return inside;
+        }
+        if part := sceneMap.FindPart(areaId) {
+            outside: RoutePoint = { x: part.x, z: part.z };
+            return outside;
+        }
+        start: RoutePoint = { x: 0, z: 0 };
+        return start;
+    }
+
+    // The area square (x, z) of the scene is in: the innermost interior holding it, else the open world's area whose
+    // map holds it, else the scene's own area.
+    PlaceAt :: (x: i32, z: i32) -> string {
+        if inside := sceneMap.InteriorAt(x, z) {
+            return inside.areaId;
+        }
+        if part := sceneMap.PartAt(x, z) {
+            return part.areaId;
+        }
+        return sceneArea.id;
+    }
+
+    // The scene as it stands: the open world with every area's interiors laid in (D-573), or the host's map with its
+    // interiors laid in (D-568), with the upper storey the player is on.
+    SceneMapNow~: () -> TileMap {
+        guard sceneWorldId == "" return WorldMap(sceneWorldId);
+        guard hostMap := library.FindTileMap(sceneArea.mapPath) return sceneMap;
+        return WithInteriors(sceneArea.id, hostMap);
+    }
+
+    // The open world `worldId` laid out as one map: each of its areas' maps with their interiors, placed by the exits
+    // that join them (world/world-layout.nyx). Overlapping areas are content problems.
+    WorldMap~: (worldId: string) -> TileMap {
+        ids~ Array<string> = [];
+        maps~ Array<TileMap> = [];
+        for id in AreasOf(worldId) {
+            guard worldArea := library.FindArea(id) continue;
+            guard worldMap := library.FindTileMap(worldArea.mapPath) continue;
+            ids.add(id);
+            maps.add(WithInteriors(id, worldMap));
+        }
+        placements := WorldLayout:::Placements(ids, maps);
+        for problem in WorldLayout:::Overlaps(placements) {
+            if !contentProblems.contains(problem) {
+                contentProblems.add(problem);
+            }
+        }
+        return WorldLayout:::Laid(worldId, ids, maps, placements);
+    }
+
+    // The scene's own area for an open world: it is named after the world, and stands for the woods between its areas.
+    WorldArea :: (worldId: string, entered: Area) -> Area {
+        world: Area = { id: `world:${worldId}`, displayName: entered.displayName, haven: entered.haven, worldId: worldId };
+        return world;
+    }
+
+    // The outdoor areas of open world `worldId` (Area.worldId), sorted by id, found once for the whole pack.
+    AreasOf~: (worldId: string) -> Array<string> {
+        if !worldsIndexed {
+            worldsIndexed = true;
+            for id in library.IdsOf("Area") {
+                guard found := library.FindArea(id) continue;
+                guard found.worldId != "" continue;
+                listed~ Array<string> = areasByWorld.containsKey(found.worldId) ? areasByWorld[found.worldId] : [];
+                listed.add(id);
+                areasByWorld[found.worldId] = listed.sort((first: string, second: string) -> first < second);
+            }
+        }
+        guard areasByWorld.containsKey(worldId) return [];
+        return areasByWorld[worldId];
     }
 
     // Called on every square the player arrives at: walking through a doorway changes the area they are in without a
@@ -587,10 +668,7 @@ public:
             ChangeFloor(square.toAreaId);
             return;
         }
-        placeId~ string = sceneArea.id;
-        if inside := sceneMap.InteriorAt(walker.tileX, walker.tileZ) {
-            placeId = inside.areaId;
-        }
+        placeId := PlaceAt(walker.tileX, walker.tileZ);
         if placeId != area.id {
             CrossInto(placeId);
         }
@@ -714,8 +792,8 @@ public:
     // scene. True when there was something.
     TakePickupHere~: () -> bool {
         guard pickup := map.PickupAt(walker.tileX, walker.tileZ) return false;
-        guard !progress.HasFlag(map.PickedFlag(pickup.id)) return false;
-        progress.SetFlag(map.PickedFlag(pickup.id));
+        guard !progress.HasFlag(map.PickedFlag(pickup)) return false;
+        progress.SetFlag(map.PickedFlag(pickup));
         progress.ChangeItem(pickup.itemId, pickup.count);
         scene.TakePickup(pickup.id);
         name := library.FindItem(pickup.itemId)?.displayName ?? pickup.itemId;
@@ -760,8 +838,12 @@ public:
         return progress.HasFlag(ClearedFlag(x, z));
     }
 
+    // Squares are flagged by the area they are in and where they are in its own map, so a flag means the same once the
+    // map is laid into another (an interior's host, an open world).
     ClearedFlag :: (x: i32, z: i32) -> string {
-        return `cleared:${area.id}:${x:d}:${z:d}`;
+        placeId := PlaceAt(x, z);
+        origin := PlaceOrigin(placeId);
+        return `cleared:${placeId}:${x - origin.x:d}:${z - origin.z:d}`;
     }
 
     // Uses a clearing skill on the tile at (x, z): it is gone for good, and the area is drawn again without it.

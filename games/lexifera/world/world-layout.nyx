@@ -1,0 +1,335 @@
+LegendEntry :: import LegendEntry;
+MapBuilding :: import MapBuilding;
+MapCharacter :: import MapCharacter;
+MapDisplay :: import MapDisplay;
+MapInterior :: import MapInterior;
+MapPickup :: import MapPickup;
+MapSign :: import MapSign;
+RoutePoint :: import RoutePoint;
+TileKind :: import TileKind;
+TileMap :: import TileMap;
+
+// Lays the outdoor areas of one open world into a single map, so walking from one area into the next needs no load
+// (D-573). Each area keeps its own map file, its own name and its own squares: the world only decides where each map
+// sits, and the game tells which area the player is in by the square they stand on (TileMap.PartAt).
+//
+// - Where the maps sit comes from the exits that join them. An exit on a map's edge that leads to another area of the
+//   world, and the exit in that area that leads back, are laid side by side, so stepping off one map's edge puts the
+//   player on the other's. The first area (by id) sits at the start and the rest are placed from it, one exit at a time.
+// - Those exits become plain floor: the path just carries on.
+// - The squares no area's map covers (the world is a rectangle, the maps aren't one) are woods: walls with a tree on them,
+//   at the ground level of the nearest map square in their row, so no cliff opens up beside a path.
+// - Legend entries that are the same in two maps are shared; one that clashes gets a symbol nobody uses.
+// - People, signs, shelves, pickups, buildings and the interiors already laid into each map move with it, and each person
+//   remembers the area they stand in (MapCharacter.areaId), which is how Sonder knows them.
+WorldLayout :: namespace {
+    SYMBOLS :: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!$%&()+,-/;<=>@[]^_{|}*#.:?~";
+
+    WOODS_PIECE :: "tree";
+
+    // Where each area's map sits in the world, its north-west square, worked out from the exits that join them. `ids` and
+    // `maps` go together; the result has a placement for every area that could be reached from the first one by an exit
+    // within the world, in the order they were reached, with the world's north-west corner at (0, 0).
+    Placements :: (ids: Array<string>, maps: Array<TileMap>) -> Array<MapInterior> {
+        guard ids.length() > 0 return [];
+        placed~ Array<MapInterior> = [{ areaId: ids[0], x: 0, z: 0, width: maps[0].Width(), depth: maps[0].Height() }];
+        for next~ i32 = 0; next < placed.length(); next++ {
+            from := placed[next];
+            fromMap := maps[IndexOf(ids, from.areaId)];
+            for entry in fromMap.legend {
+                guard entry.kind == TileKind:::Exit && ids.contains(entry.toAreaId) continue;
+                guard !IsPlaced(placed, entry.toAreaId) continue;
+                guard exitSquare := fromMap.FindSymbol(entry.symbol) continue;
+                toMap := maps[IndexOf(ids, entry.toAreaId)];
+                guard backSquare := ExitBack(toMap, from.areaId, entry.toX, entry.toZ) continue;
+                step := Outward(fromMap, exitSquare);
+                placed.add({
+                    areaId: entry.toAreaId,
+                    x: from.x + exitSquare.x + step.x - backSquare.x,
+                    z: from.z + exitSquare.z + step.z - backSquare.z,
+                    width: toMap.Width(),
+                    depth: toMap.Height()
+                });
+            }
+        }
+        minimumX~ i32 = 0;
+        minimumZ~ i32 = 0;
+        for placement in placed {
+            minimumX = placement.x < minimumX ? placement.x : minimumX;
+            minimumZ = placement.z < minimumZ ? placement.z : minimumZ;
+        }
+        shifted~ Array<MapInterior> = [];
+        for placement in placed {
+            shifted.add({ ...placement, x: placement.x - minimumX, z: placement.z - minimumZ });
+        }
+        return shifted;
+    }
+
+    // What would be wrong with laying these placements out: two areas' maps overlapping, each named once.
+    Overlaps :: (placements: Array<MapInterior>) -> Array<string> {
+        problems~ Array<string> = [];
+        for first~ i32 = 0; first < placements.length(); first++ {
+            for second~ i32 = first + 1; second < placements.length(); second++ {
+                a := placements[first];
+                b := placements[second];
+                if a.x < b.x + b.width && b.x < a.x + a.width && a.z < b.z + b.depth && b.z < a.z + a.depth {
+                    problems.add(`'${a.areaId}' and '${b.areaId}' overlap when laid out as one world`);
+                }
+            }
+        }
+        return problems;
+    }
+
+    // The world map: every placed area's map (its interiors already laid in) at its placement. `maps` goes with `ids`.
+    Laid :: (worldId: string, ids: Array<string>, maps: Array<TileMap>, placements: Array<MapInterior>) -> TileMap {
+        guard placements.length() > 0 return {};
+        width~ i32 = 0;
+        depth~ i32 = 0;
+        for placement in placements {
+            width = placement.x + placement.width > width ? placement.x + placement.width : width;
+            depth = placement.z + placement.depth > depth ? placement.z + placement.depth : depth;
+        }
+        first := maps[IndexOf(ids, placements[0].areaId)];
+        legend~ Array<LegendEntry> = [];
+        woods := Woods(first);
+        legend.add(woods);
+        filler := Repeated(woods.symbol, width);
+        rows~ Array<string> = [];
+        heights~ Array<string> = [];
+        for z~ i32 = 0; z < depth; z++ {
+            rows.add(filler);
+            heights.add(Repeated("0", width));
+        }
+        laid~ TileMap = { ...first, path: `worlds/${worldId}`, rows: [], heights: [], legend: [], characters: [], signs: [], buildings: [], pickups: [], displays: [], interiors: [], parts: [] };
+        for placement in placements {
+            map := maps[IndexOf(ids, placement.areaId)];
+            renamed~ Dictionary<string, string> = {};
+            for entry in map.legend {
+                shared := Shared(entry, ids, first.groundColor, map.groundColor);
+                symbol := SymbolFor(legend, shared);
+                guard symbol != "" continue;
+                if !HasSymbol(legend, symbol) {
+                    legend.add({ ...shared, symbol: symbol });
+                }
+                renamed[entry.symbol] = symbol;
+            }
+            for z~ i32 = 0; z < map.Height(); z++ {
+                worldZ := placement.z + z;
+                row~ string = rows[worldZ];
+                levels~ string = heights[worldZ];
+                for x~ i32 = 0; x < map.Width(); x++ {
+                    symbol := map.rows[z].substring(x, 1);
+                    guard renamed.containsKey(symbol) continue;
+                    row = Replaced(row, placement.x + x, renamed[symbol]);
+                    levels = Replaced(levels, placement.x + x, TileMap:::LEVEL_DIGITS.substring(map.LevelAt(x, z), 1));
+                }
+                rows[worldZ] = row;
+                heights[worldZ] = levels;
+            }
+            laid = WithThingsOf(laid, map, placement);
+        }
+        return { ...laid, legend: legend, rows: rows, heights: WoodsLevels(heights, placements), parts: placements };
+    }
+
+    // `laid` with `map`'s people, signs, shelves, pickups, buildings and interiors moved to its place in the world.
+    WithThingsOf :: (laid: TileMap, map: TileMap, placement: MapInterior) -> TileMap {
+        characters~ Array<MapCharacter> = laid.characters;
+        for character in map.characters {
+            route~ Array<RoutePoint> = [];
+            for point in character.route {
+                route.add({ x: point.x + placement.x, z: point.z + placement.z });
+            }
+            areaId := character.areaId != "" ? character.areaId : placement.areaId;
+            characters.add({ ...character, x: character.x + placement.x, z: character.z + placement.z, route: route, areaId: areaId });
+        }
+        signs~ Array<MapSign> = laid.signs;
+        for sign in map.signs {
+            signs.add({ ...sign, x: sign.x + placement.x, z: sign.z + placement.z });
+        }
+        displays~ Array<MapDisplay> = laid.displays;
+        for display in map.displays {
+            displays.add({ ...display, x: display.x + placement.x, z: display.z + placement.z });
+        }
+        pickups~ Array<MapPickup> = laid.pickups;
+        mapName := LastPart(map.path);
+        for pickup in map.pickups {
+            pickups.add({ ...pickup, x: pickup.x + placement.x, z: pickup.z + placement.z, mapName: pickup.mapName != "" ? pickup.mapName : mapName });
+        }
+        buildings~ Array<MapBuilding> = laid.buildings;
+        for building in map.buildings {
+            buildings.add({ ...building, x: building.x + placement.x, z: building.z + placement.z });
+        }
+        interiors~ Array<MapInterior> = laid.interiors;
+        for interior in map.interiors {
+            interiors.add({ ...interior, x: interior.x + placement.x, z: interior.z + placement.z });
+        }
+        return { ...laid, characters: characters, signs: signs, displays: displays, pickups: pickups, buildings: buildings, interiors: interiors };
+    }
+
+    // An entry as the world keeps it: an exit to another area of the world is plain floor in the exit's colour, and plain
+    // floor that takes its map's ground colour keeps that colour where the world's first map has another.
+    Shared :: (entry: LegendEntry, ids: Array<string>, worldGround: string, mapGround: string) -> LegendEntry {
+        if entry.kind == TileKind:::Exit && ids.contains(entry.toAreaId) {
+            path: LegendEntry = { symbol: entry.symbol, kind: TileKind:::Floor, color: entry.color == "" ? mapGround : entry.color };
+            return path;
+        }
+        if entry.kind == TileKind:::Floor && entry.color == "" && mapGround != worldGround {
+            ground: LegendEntry = { ...entry, color: mapGround };
+            return ground;
+        }
+        return entry;
+    }
+
+    // The woods between the maps: a wall with a tree on it, on the symbol the first map uses for one when it has one.
+    Woods :: (first: TileMap) -> LegendEntry {
+        for entry in first.legend {
+            if entry.kind == TileKind:::Wall && entry.piece == WOODS_PIECE && entry.needs == "" && entry.gateId == "" {
+                return entry;
+            }
+        }
+        woods: LegendEntry = { symbol: "t", kind: TileKind:::Wall, piece: WOODS_PIECE };
+        return woods;
+    }
+
+    // The symbol `entry` goes by in the world legend: the symbol of an entry the same in everything else, else its own
+    // symbol when that is free, else one nobody uses ("" when every symbol is taken).
+    SymbolFor :: (legend: Array<LegendEntry>, entry: LegendEntry) -> string {
+        for known in legend {
+            if Same(known, entry) {
+                return known.symbol;
+            }
+        }
+        guard HasSymbol(legend, entry.symbol) return entry.symbol;
+        for index~ i32 = 0; index < SYMBOLS.length(); index++ {
+            symbol := SYMBOLS.substring(index, 1);
+            if !HasSymbol(legend, symbol) {
+                return symbol;
+            }
+        }
+        return "";
+    }
+
+    Same :: (first: LegendEntry, second: LegendEntry) -> bool {
+        return first.kind == second.kind && first.zoneId == second.zoneId && first.gateId == second.gateId && first.toAreaId == second.toAreaId && first.toX == second.toX && first.toZ == second.toZ && first.piece == second.piece && first.color == second.color && first.needs == second.needs;
+    }
+
+    HasSymbol :: (legend: Array<LegendEntry>, symbol: string) -> bool {
+        for entry in legend {
+            if entry.symbol == symbol {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    IsPlaced :: (placed: Array<MapInterior>, areaId: string) -> bool {
+        for placement in placed {
+            if placement.areaId == areaId {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The square of `map`'s exit back to `fromAreaId` closest to (nearX, nearZ), where that exit puts the player.
+    ExitBack :: (map: TileMap, fromAreaId: string, nearX: i32, nearZ: i32) -> RoutePoint? {
+        found~ RoutePoint? = null;
+        closest~ i32 = 0;
+        for entry in map.legend {
+            guard entry.kind == TileKind:::Exit && entry.toAreaId == fromAreaId continue;
+            for z~ i32 = 0; z < map.Height(); z++ {
+                for x~ i32 = 0; x < map.Width(); x++ {
+                    guard map.rows[z].substring(x, 1) == entry.symbol continue;
+                    distance := Distance(x, nearX) + Distance(z, nearZ);
+                    if found == null || distance < closest {
+                        square: RoutePoint = { x: x, z: z };
+                        found = square;
+                        closest = distance;
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    // The step off `map`'s edge from an exit square on it: north from the top row, south from the bottom, and so on.
+    Outward :: (map: TileMap, square: RoutePoint) -> RoutePoint {
+        north: RoutePoint = { x: 0, z: -1 };
+        south: RoutePoint = { x: 0, z: 1 };
+        west: RoutePoint = { x: -1, z: 0 };
+        east: RoutePoint = { x: 1, z: 0 };
+        guard square.z != 0 return north;
+        guard square.z != map.Height() - 1 return south;
+        guard square.x != 0 return west;
+        return east;
+    }
+
+    // `heights` with every woods square (one no map covers) at the level of the nearest map square in its row, 0 in a row
+    // no map reaches.
+    WoodsLevels :: (heights: Array<string>, placements: Array<MapInterior>) -> Array<string> {
+        levelled~ Array<string> = [];
+        for z~ i32 = 0; z < heights.length(); z++ {
+            levels~ string = heights[z];
+            for x~ i32 = 0; x < levels.length(); x++ {
+                guard !Covered(placements, x, z) continue;
+                levels = Replaced(levels, x, NearestLevel(heights[z], placements, x, z));
+            }
+            levelled.add(levels);
+        }
+        return levelled;
+    }
+
+    Covered :: (placements: Array<MapInterior>, x: i32, z: i32) -> bool {
+        for placement in placements {
+            if placement.Holds(x, z) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    NearestLevel :: (levels: string, placements: Array<MapInterior>, x: i32, z: i32) -> string {
+        for distance~ i32 = 1; distance < levels.length(); distance++ {
+            left := x - distance;
+            right := x + distance;
+            if left >= 0 && Covered(placements, left, z) {
+                return levels.substring(left, 1);
+            }
+            if right < levels.length() && Covered(placements, right, z) {
+                return levels.substring(right, 1);
+            }
+        }
+        return "0";
+    }
+
+    IndexOf :: (ids: Array<string>, id: string) -> i32 {
+        for index~ i32 = 0; index < ids.length(); index++ {
+            if ids[index] == id {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    Distance :: (first: i32, second: i32) -> i32 {
+        return first > second ? first - second : second - first;
+    }
+
+    Repeated :: (symbol: string, count: i32) -> string {
+        repeated~ string = "";
+        for index~ i32 = 0; index < count; index++ {
+            repeated = `${repeated}${symbol}`;
+        }
+        return repeated;
+    }
+
+    LastPart :: (path: string) -> string {
+        pathParts := path.split("/");
+        return pathParts[pathParts.length() - 1];
+    }
+
+    Replaced :: (row: string, x: i32, symbol: string) -> string {
+        guard x >= 0 && x < row.length() return row;
+        return `${row.substring(0, x)}${symbol}${row.substring(x + 1, row.length() - x - 1)}`;
+    }
+}
