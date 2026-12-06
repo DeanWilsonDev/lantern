@@ -7099,6 +7099,13 @@ signs, some still about nets and arenas, now name the quarters' places and the w
 English directions in brackets, and new signs stand by the WG's door, the café (the Sprachhaus upstairs) and the
 Rathaus. The quarters stay joined by exits until the true-3D work joins them. Content tool `german_city_week.py`.
 
+Work and rent (DL7c): the Café am Markt takes the player on for Greta on Tuesday and Thursday afternoons, the same
+shift as Mr Becker's at home (game/cafe-shift.nyx), but the orders are German with the English after them and the
+plates are named in German, so the player matches the word they hear. Lotte collects the rent, 30 coins a week, when
+the player talks to her on a Sunday at least a week after arriving (dialog `sternheim-wg-lotte-miete`, effect
+`payRent`, flag `rent:paid:<day>`); a player short of money pays what they have and the rest is forgotten. The
+fridge's plan lists both.
+
 **Why:** the slice's day 0 is a Sunday (D-553), and arriving on a Sunday is the design's small lesson: the player finds
 the closed door themselves. Gating the train rather than skipping time keeps every in-game day the player's own, and
 real days never block play. The German clock follows Dean's rule for app and need names: familiar slots, labels
