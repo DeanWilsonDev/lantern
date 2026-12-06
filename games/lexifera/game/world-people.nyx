@@ -1,0 +1,298 @@
+AttractionProfile :: import AttractionProfile;
+AttractionTags :: import AttractionTags;
+ContentLibrary :: import ContentLibrary;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+LanguageLevel :: import LanguageLevel;
+Pack :: import Pack;
+PersonalityPreference :: import PersonalityPreference;
+PersonalityProfile :: import PersonalityProfile;
+RelationshipEdge :: import RelationshipEdge;
+RelationshipKind :: import RelationshipKind;
+SonderAttraction :: import SonderAttraction;
+SonderPerson :: import SonderPerson;
+TraitPreference :: import TraitPreference;
+
+// One character found on a map: the area they stand in and who they are there.
+WorldCharacter :: data {
+    areaId: string = "";
+    characterId: string = "";
+    displayName: string = "";
+    // A number from their key, the same on every load, that everything generated about them comes from.
+    hash: i64 = 0;
+}
+
+// Everyone else in the world, for Sonder (game/relationships.nyx). The people files (content/packs/<pack>/people/) hold
+// the few people written by hand: their weeks, their languages, what draws them. Everyone else the player meets, the
+// shopkeepers, the trainers on the routes, the children in the park, stands on a map as a character with a name and a
+// dialog. This file turns each of them into a Sonder person too, so the world is one web of everyone, and the web changes
+// as they live their own lives (sonder/sonder-lives.nyx) whether the player knows them or not.
+//
+// A map character becomes a Sonder person keyed by their area and id ("lindenstadt/kunde-2"), since the same id is used on
+// many maps. A character standing at a spot a people file names is that person already, and so is a character with the
+// same name as someone in the people files (Ida turning up on a route), so neither is added twice.
+//
+// Nothing about them is written down, so everything is generated from their key, the same every time the game loads:
+// their personality, what draws them, who they could fall for, and the people they already know. The numbers are
+// placeholders until a pack can say more about its townsfolk. Their languages follow where they live: German natives in
+// the German land, and English natives with a little German in the English land the journey starts in.
+//
+// The starting web: everyone knows a few of the people on their own map (STARTING_ACQUAINTANCES after them in the map's
+// order), some of those as friends and some as couples, and the first person of each area knows the first person of the
+// next, so towns are linked too. Only what changes in play is saved, so the web is built again on every load and the
+// save lays its changes over it.
+WorldPeople :: namespace {
+    // The letters a key is hashed by; anything else counts as one more.
+    KEY_LETTERS :: "abcdefghijklmnopqrstuvwxyz0123456789-_/";
+    // How many regions, from the first, are the English land.
+    ENGLISH_REGIONS :: 3;
+    NATIVE_LEVEL :: 12;
+    GERMAN :: "de";
+    ENGLISH :: "en";
+    // How many of the people after them on their map someone already knows when the game starts.
+    STARTING_ACQUAINTANCES :: 2;
+    // Of those, how many are friends, and how many couples when the two could fall for each other and are both free.
+    FRIEND_SHARE :: 0.3f;
+    COUPLE_SHARE :: 0.2f;
+    // A child: in Sonder their sex is this, which no adult's romantic interest names, and they have none of their own.
+    CHILD :: "child";
+    CHILD_WORDS :: ["kind", "junge", "maedchen", "schueler"];
+    WOMAN_WORDS :: ["frau", "tante", "oma", "mutter", "madame"];
+    MAN_WORDS :: ["herr", "onkel", "opa", "vater"];
+
+    // Every character on the pack's maps who isn't already someone from the people files, nor a creature walking about
+    // (a character with a `definitionId`, such as a dog). `namedIds` are the spot
+    // characters people files stand at, and `namedNames` the people files' names.
+    Characters :: (library: ContentLibrary, namedIds: Array<string>, namedNames: Array<string>) -> Array<WorldCharacter> {
+        found~ Array<WorldCharacter> = [];
+        seen~ Dictionary<string, bool> = {};
+        idHashes~ Dictionary<string, i64> = {};
+        for areaId in library.IdsOf("Area") {
+            guard area := library.Raw("Area", areaId) continue;
+            mapPath := JsonRead:::Text(area, "mapPath", "");
+            guard mapPath != "" continue;
+            onMap~ Array<WorldCharacter> = [];
+            if map := library.RawAtPath(mapPath) {
+                for character in JsonRead:::Objects(map, "characters") {
+                    if JsonRead:::Text(character, "definitionId", "") == "" {
+                        onMap.add({ areaId: areaId, characterId: JsonRead:::Text(character, "id", ""), displayName: JsonRead:::Text(character, "displayName", "") });
+                    }
+                }
+            }
+            for character in library.ExtrasFor(mapPath).characters {
+                if character.definitionId == "" {
+                    onMap.add({ areaId: areaId, characterId: character.id, displayName: character.displayName });
+                }
+            }
+            areaHash := Hash(areaId);
+            for character in onMap {
+                guard character.characterId != "" && !namedIds.contains(character.characterId) && !namedNames.contains(character.displayName) continue;
+                key := Key(character.areaId, character.characterId);
+                guard !seen.containsKey(key) continue;
+                seen[key] = true;
+                if !idHashes.containsKey(character.characterId) {
+                    idHashes[character.characterId] = Hash(character.characterId);
+                }
+                found.add({ ...character, hash: Mix(areaHash, idHashes[character.characterId]) });
+            }
+        }
+        return found;
+    }
+
+    // The Sonder id of the character `characterId` on the map of `areaId`.
+    Key :: (areaId: string, characterId: string) -> string {
+        return `${areaId}/${characterId}`;
+    }
+
+    // One map character as a Sonder person, everything about them generated from their key. They live where they stand
+    // and keep no week, so Sonder lists them as residents of their area (SonderWorld.Place).
+    Person :: (character: WorldCharacter, pack: Pack) -> SonderPerson {
+        hash := character.hash;
+        person ~= new SonderPerson();
+        person.id = Key(character.areaId, character.characterId);
+        person.displayName = character.displayName != "" ? character.displayName : character.characterId;
+        person.homeAreaId = character.areaId;
+        region := pack.RegionOf(character.areaId);
+        person.languages = Languages(hash, region >= 0 && region < ENGLISH_REGIONS);
+        person.personality = Personality(hash);
+        person.sex = SexOf(character, hash);
+        person.attraction = Attraction(hash, person.sex);
+        return person;
+    }
+
+    // German natives who may have learned some English; in the English land, English natives who may have learned some
+    // German.
+    Languages :: (hash: i64, englishLand: bool) -> Array<LanguageLevel> {
+        learned := i32(Unit(hash, 11) * 7.0f);
+        guard englishLand return [{ language: GERMAN, level: NATIVE_LEVEL }, { language: ENGLISH, level: learned }];
+        return [{ language: ENGLISH, level: NATIVE_LEVEL }, { language: GERMAN, level: learned }];
+    }
+
+    // Anyone at all on the nine dimensions, except that most people keep to one partner and few are very selfish.
+    Personality :: (hash: i64) -> PersonalityProfile {
+        return {
+            socialDrive: Unit(hash, 21),
+            attachmentStyle: Unit(hash, 22),
+            stressResponse: Unit(hash, 23),
+            decisionBasis: Unit(hash, 24),
+            stabilityNeed: Unit(hash, 25),
+            riskTolerance: Unit(hash, 26),
+            partnerExclusivity: 0.35f + 0.65f * Unit(hash, 27),
+            relationshipPriority: Unit(hash, 28),
+            selfishness: 0.6f * Unit(hash, 29)
+        };
+    }
+
+    // A child by their id or name; a woman or a man by a word in their name ("Frau Berger", "Verkäuferin"), else by a
+    // name ending as German women's names mostly do, else by their key.
+    SexOf :: (character: WorldCharacter, hash: i64) -> string {
+        id := character.characterId.toLower();
+        name := character.displayName.toLower();
+        for word in CHILD_WORDS {
+            if id.contains(word) || name.contains(word) {
+                return CHILD;
+            }
+        }
+        firstWord := name.split(" ")[0];
+        guard !WOMAN_WORDS.contains(firstWord) return "woman";
+        guard !MAN_WORDS.contains(firstWord) return "man";
+        guard !firstWord.endsWith("in") return "woman";
+        lastWord := name.split(" ")[name.split(" ").length() - 1];
+        guard !(lastWord.endsWith("a") || lastWord.endsWith("e")) return "woman";
+        return Unit(hash, 31) < 0.5f ? "woman" : "man";
+    }
+
+    // Two traits of their own, two they like in others, some taste in personality, and for an adult, the other sex as
+    // romantic interest (both for one in ten). A child has no romantic interest.
+    Attraction :: (hash: i64, sex: string) -> AttractionProfile {
+        tags := AttractionTags:::TRAITS;
+        traits~ Array<string> = [];
+        likes~ Array<TraitPreference> = [];
+        for slot~ i32 = 0; slot < 2; slot++ {
+            own := tags[Pick(hash, 41 + i64(slot), tags.length())];
+            if !traits.contains(own) {
+                traits.add(own);
+            }
+            liked := tags[Pick(hash, 43 + i64(slot), tags.length())];
+            likes.add({ tag: liked, weight: 0.5f + 0.5f * Unit(hash, 45 + i64(slot)) });
+        }
+        drawnTo: Array<PersonalityPreference> = [
+            { dimension: "socialDrive", value: Unit(hash, 47), weight: 0.5f },
+            { dimension: "stressResponse", value: Unit(hash, 48), weight: 0.5f }
+        ];
+        interest~ Array<string> = [];
+        if sex != CHILD {
+            both := Unit(hash, 49) < 0.1f;
+            if sex != "man" || both {
+                interest.add("man");
+            }
+            if sex != "woman" || both {
+                interest.add("woman");
+            }
+        }
+        return {
+            traits: traits,
+            preferences: likes,
+            personalityPreferences: drawnTo,
+            generalReceptivity: 0.3f + 0.6f * Unit(hash, 50),
+            romanticInterest: interest
+        };
+    }
+
+    // The web the world starts with, as edges for SonderWorld.RestoreEdge (both directions of every pair). `hashes` are
+    // the people's own (WorldCharacter.hash), in the same order.
+    StartingWeb :: (people: Array<SonderPerson>, hashes: Array<i64>) -> Array<RelationshipEdge> {
+        edges~ Array<RelationshipEdge> = [];
+        partnered~ Dictionary<string, bool> = {};
+        start~ i32 = 0;
+        firstOfArea~ Array<i32> = [];
+        while start < people.length() {
+            end~ i32 = start;
+            while end < people.length() && people[end].homeAreaId == people[start].homeAreaId {
+                end++;
+            }
+            firstOfArea.add(start);
+            count := end - start;
+            for index~ i32 = start; index < end; index++ {
+                for step~ i32 = 1; step <= STARTING_ACQUAINTANCES && step < count; step++ {
+                    if step * 2 > count || (step * 2 == count && index - start >= step) {
+                        continue;
+                    }
+                    other := start + (index - start + step) % count;
+                    for edge~ RelationshipEdge in Pair(people[index], people[other], Mix(hashes[index], hashes[other]), partnered) {
+                        edges.add(edge);
+                    }
+                }
+            }
+            start = end;
+        }
+        for area~ i32 = 0; area + 1 < firstOfArea.length(); area++ {
+            for edge~ RelationshipEdge in Between(people[firstOfArea[area]], people[firstOfArea[area + 1]], Mix(hashes[firstOfArea[area]], hashes[firstOfArea[area + 1]]), RelationshipKind:::Acquaintance) {
+                edges.add(edge);
+            }
+        }
+        return edges;
+    }
+
+    // Two people on one map who know each other: a couple when the roll says so, each could fall for the other and
+    // neither has a partner yet; friends when it says so; else acquaintances. `partnered` keeps who is taken.
+    Pair :: (first: SonderPerson, second: SonderPerson, pairHash: i64, partnered~ Dictionary<string, bool>) -> Array<RelationshipEdge> {
+        roll := Unit(pairHash, 61);
+        free := !partnered.containsKey(first.id) && !partnered.containsKey(second.id);
+        couple := free && roll < COUPLE_SHARE && first.attraction.romanticInterest.contains(second.sex) && second.attraction.romanticInterest.contains(first.sex);
+        if couple {
+            partnered[first.id] = true;
+            partnered[second.id] = true;
+            return Between(first, second, pairHash, RelationshipKind:::Romantic);
+        }
+        guard roll >= COUPLE_SHARE && roll < COUPLE_SHARE + FRIEND_SHARE return Between(first, second, pairHash, RelationshipKind:::Acquaintance);
+        return Between(first, second, pairHash, RelationshipKind:::Friend);
+    }
+
+    // How the two feel about each other, both ways: warmer and closer the closer the kind.
+    Between :: (first: SonderPerson, second: SonderPerson, pairHash: i64, kind: RelationshipKind) -> Array<RelationshipEdge> {
+        return [Edge(first.id, second.id, pairHash, kind), Edge(second.id, first.id, pairHash + 1, kind)];
+    }
+
+    Edge :: (fromId: string, toId: string, hash: i64, kind: RelationshipKind) -> RelationshipEdge {
+        closeness := when kind {
+            RelationshipKind:::Romantic -> 0.7f,
+            RelationshipKind:::Friend -> 0.5f,
+            default -> 0.15f
+        };
+        edge ~= new RelationshipEdge();
+        edge.fromId = fromId;
+        edge.toId = toId;
+        edge.kind = kind;
+        edge.affinity = closeness + 0.25f * Unit(hash, 71);
+        edge.trust = closeness + 0.2f * Unit(hash, 72);
+        edge.familiarity = closeness + 0.2f * Unit(hash, 73);
+        edge.exclusivity = kind == RelationshipKind:::Romantic ? 0.6f : 0.0f;
+        return edge;
+    }
+
+    // A number from a key, the same on every machine and every load.
+    Hash :: (key: string) -> i64 {
+        hash~ i64 = 5381;
+        for index~ i32 = 0; index < key.length(); index++ {
+            letter := KEY_LETTERS.indexOf(key.substring(index, 1), 0);
+            hash = (hash * 33 + i64(letter + 2)) % 2147483647;
+        }
+        return hash;
+    }
+
+    // Two numbers from Hash as one.
+    Mix :: (first: i64, second: i64) -> i64 {
+        return (first * 1000003 + second) % 2147483647;
+    }
+
+    // A number from 0 to 1 for one thing about someone (`salt` says which).
+    Unit :: (hash: i64, salt: i64) -> f32 {
+        return SonderAttraction:::Roll(hash, salt, 7);
+    }
+
+    // One of `count` choices for one thing about someone.
+    Pick :: (hash: i64, salt: i64, count: i32) -> i32 {
+        return i32(Unit(hash, salt) * f32(count)) % count;
+    }
+}

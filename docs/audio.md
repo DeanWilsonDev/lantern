@@ -162,7 +162,7 @@ is loaded by `LoadGeneratedSounds` in `game-assets/game-assets.nyx`, so a file a
   dark, else rain, wind (snow, dust), forest (leaves, mist), spring (steam) or meadow, with the village over it in a
   town. Water within four tiles brings `ambience_water` up, louder the nearer it is. Areas crossfade over 2 seconds.
   Stingers play when a trainer spots the player, a battle is won and a monster is caught.
-  The player can turn all sound off with M out in the world or on the notepad, or with the notepad's Sound line (D-485).
+  The player can turn all sound off with M out in the world or on the notepad, or with the notepad's Sound line (D-493).
   That mutes the `master` bus, while the music stems keep running and easing underneath, so turning it back on comes in
   where the music has got to. The choice is saved on its own as `<prefix>-settings` (`lexifera-settings`
   when playing) by `settings/sound-settings.nyx`, so it holds for the next run and every save slot.
