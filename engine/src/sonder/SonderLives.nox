@@ -1,0 +1,147 @@
+lantern:::sonder :: namespace {
+    /**
+     * What happened in someone's life at the last move of the clock.
+     *
+     * - `Friends`: `personId` and `otherId` became friends, both ways.
+     * - `Together`: `personId` and `otherId` became a couple.
+     * - `Strayed`: `personId` strayed from their partner `thirdId` with `otherId`.
+     * - `Caught`: `otherId` caught `personId`, their partner, who had strayed with `thirdId`.
+     * - `Confessed`: `personId` told their partner `otherId` that they had strayed with `thirdId`.
+     * - `Ended`: `personId` ended it with `otherId`.
+     */
+    SonderLifeEventKind :: enum {
+        Friends,
+        Together,
+        Strayed,
+        Caught,
+        Confessed,
+        Ended,
+    }
+
+    SonderLifeEvent :: struct {
+        kind~ SonderLifeEventKind = SonderLifeEventKind:::Friends;
+        personId~ u32 = 0;
+        otherId~ u32 = 0;
+        thirdId~ u32 = 0;
+    }
+
+    /**
+     * The rules for people's own lives while the player is around: who keeps company with whom, who is tempted to stray
+     * from a partner, what straying does to them, and what the partner does on finding out. The world rolls the dice and
+     * fires the events; this only says how likely things are and how people change. Being with someone is a promise, not
+     * a guarantee.
+     */
+    SonderLives :: namespace {
+        MOMENTS_PER_PART: i32 : 2;
+        COMPANY_INTENSITY: f32 : 0.5f;
+        COMPANY_CHANCE: f32 : 0.35f;
+        GUILT_PER_STRAY: f32 : 0.6f;
+        GUILT_FADE: f32 : 0.02f;
+        FIRMED_BY_GUILT: f32 : 0.15f;
+        LOOSENED_BY_SELFISHNESS: f32 : 0.08f;
+        CATCH_CHANCE: f32 : 0.5f;
+        CONFESSION_GUILT: f32 : 0.3f;
+        CONFESSION_CHANCE: f32 : 0.5f;
+        BREAKUP_TRUST: f32 : 0.3f;
+        BREAKUP_AFFINITY: f32 : 0.3f;
+        CONFESSED_INTENSITY: f32 : 0.6f;
+        RESENTMENT_INTENSITY: f32 : 0.5f;
+        TAKING_SIDES_INTENSITY: f32 : 0.3f;
+        LOOSE_ENOUGH: f32 : 0.5f;
+
+        /**
+         * How likely two people who know each other are to spend this part of the day together, from 0 to 1.
+         */
+        CompanyLikelihood :: (initiator: PersonalityProfile, affinity: f32, sameTask: bool) -> f32 {
+            liking := Math:::clamp(1.0f + affinity, 0.0f, 2.0f);
+            context := sameTask ? 1.0f : 0.5f;
+            return Math:::clamp(
+                COMPANY_CHANCE * (0.5f + initiator.socialDrive) * liking * context,
+                0.0f,
+                1.0f
+            );
+        }
+
+        /**
+         * How tempted someone with a partner is to stray with a person they are drawn to. `bond` is how much they like
+         * their partner. Nobody strictly faithful is ever tempted, and neither is anyone weighed down by guilt.
+         */
+        Temptation :: (profile: PersonalityProfile, attraction: f32, bond: f32, guilt: f32) -> f32 {
+            guard attraction > 0.0f return 0.0f;
+            loose := 1.0f - profile.partnerExclusivity;
+            daring := 0.5f + profile.riskTolerance;
+            conscience := 1.0f - Math:::clamp(guilt, 0.0f, 1.0f);
+            distance := 1.5f - Math:::clamp(bond, 0.0f, 1.0f);
+            return Math:::clamp(attraction * loose * daring * conscience * distance, 0.0f, 1.0f);
+        }
+
+        /**
+         * Whether someone who already has a partner would go along with a stray.
+         */
+        LooseEnough :: (profile: PersonalityProfile, guilt: f32) -> bool {
+            return profile.partnerExclusivity * (1.0f + guilt) < LOOSE_ENOUGH;
+        }
+
+        /**
+         * How much guilt one time straying adds: those who care about others feel it, the self-serving don't.
+         */
+        GuiltFromStraying :: (profile: PersonalityProfile) -> f32 {
+            return GUILT_PER_STRAY * (1.0f - profile.selfishness);
+        }
+
+        /**
+         * Who someone is after straying: guilt makes them keep to their partner more strictly, selfishness less.
+         */
+        AfterStraying :: (profile: PersonalityProfile, guiltAdded: f32) -> PersonalityProfile {
+            changed~ PersonalityProfile = profile;
+            firmer := profile.partnerExclusivity + guiltAdded * FIRMED_BY_GUILT -
+                profile.selfishness * LOOSENED_BY_SELFISHNESS;
+            changed.partnerExclusivity = Math:::clamp(firmer, 0.0f, 1.0f);
+            return changed;
+        }
+
+        /**
+         * Guilt after `dayParts` parts of the day, fading by `GUILT_FADE` each.
+         */
+        Faded :: (guilt: f32, dayParts: i64) -> f32 {
+            guard dayParts > 0 && guilt > 0.0f return guilt;
+            faded := guilt * Math:::pow(1.0f - GUILT_FADE, f32(dayParts));
+            return faded < 0.01f ? 0.0f : faded;
+        }
+
+        /**
+         * How likely someone with a secret is to confess this part of the day.
+         */
+        ConfessionLikelihood :: (profile: PersonalityProfile, guilt: f32) -> f32 {
+            guard guilt >= CONFESSION_GUILT return 0.0f;
+            return Math:::clamp(
+                guilt * (1.0f - profile.selfishness) * CONFESSION_CHANCE,
+                0.0f,
+                1.0f
+            );
+        }
+
+        /**
+         * A life event in a few words, by id ("ana strayed with ben").
+         */
+        Describe :: (event: SonderLifeEvent, names: SonderNames*) -> string! {
+            person := names->TextOf(event.personId);
+            other := names->TextOf(event.otherId);
+            return when event.kind {
+                SonderLifeEventKind:::Friends -> `${person} and ${other} are friends`,
+                SonderLifeEventKind:::Together -> `${person} and ${other} are together`,
+                SonderLifeEventKind:::Strayed -> `${person} strayed with ${other}`,
+                SonderLifeEventKind:::Caught -> `${other} caught ${person}`,
+                SonderLifeEventKind:::Confessed -> `${person} confessed to ${other}`,
+                SonderLifeEventKind:::Ended -> `${person} ended it with ${other}`
+            };
+        }
+
+        /**
+         * Whether a betrayed partner ends it, from how they trust and like the other once they know.
+         */
+        EndsIt :: (trust: f32, affinity: f32) -> bool {
+            return trust < BREAKUP_TRUST || affinity < BREAKUP_AFFINITY;
+        }
+    }
+}
