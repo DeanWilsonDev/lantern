@@ -743,14 +743,20 @@ public:
         ShowRelationshipNews();
     }
 
-    // The area a map character stands in: their interior, else the scene's own area.
+    // The area a map character stands in: their interior (the nearest one with that id), else the scene's own area.
     CharacterAreaId :: (characterId: string) -> string {
+        found~ string = sceneArea.id;
+        nearest~ i32 = -1;
         for character in map.characters {
-            if character.id == characterId && character.areaId != "" {
-                return character.areaId;
+            guard character.id == characterId && character.areaId != "" continue;
+            awayX := character.x > walker.tileX ? character.x - walker.tileX : walker.tileX - character.x;
+            awayZ := character.z > walker.tileZ ? character.z - walker.tileZ : walker.tileZ - character.z;
+            if nearest < 0 || awayX + awayZ < nearest {
+                nearest = awayX + awayZ;
+                found = character.areaId;
             }
         }
-        return sceneArea.id;
+        return found;
     }
 
     // Whether the player can step onto (x, z) from the tile they stand on. Walls and people block; a gate blocks until it
@@ -1372,25 +1378,35 @@ public:
 
     // The player spoke to `characterId` on this map, someone who isn't in the people files: quiet small talk with them in
     // Sonder, which counts like any other (game/world-people.nyx).
-    // Turns the player and the person here who is map character `characterId` to face each other, and eases the camera in
+    // Turns the player and the nearest person here who is map character `characterId` (two inns each have a `wirtin`) to
+    // face each other, and eases the camera in
     // on that person's face (FollowCamera.FrameTalk). False when nobody here is that character.
     FaceForTalk~: (characterId: string) -> bool {
+        nearest~ i32 = -1;
+        nearestDistance~ f32 = 0.0f;
         for index~ i32 = 0; index < people.people.length(); index++ {
-            person := people.people[index];
-            guard person.character.id == characterId continue;
-            people.playerPosition = { x: walker.freeX, z: walker.freeZ };
-            people.FaceTile(index, walker.tileX, walker.tileZ);
-            partner := lantern:::world:::InterpolatedPosition(person.root, 1.0f);
-            toward: lantern:::math:::Vec3 = { x: partner.x - walker.freeX, z: partner.z - walker.freeZ };
-            if toward.x != 0.0f || toward.z != 0.0f {
-                lantern:::world:::SetYaw(walker.root, toward.Yaw());
-                back: lantern:::math:::Vec3 = { x: -toward.x, z: -toward.z };
-                people.TurnAtOnce(index, back.Yaw());
+            guard people.people[index].character.id == characterId continue;
+            at := lantern:::world:::InterpolatedPosition(people.people[index].root, 1.0f);
+            distance := (at.x - walker.freeX) * (at.x - walker.freeX) + (at.z - walker.freeZ) * (at.z - walker.freeZ);
+            if nearest < 0 || distance < nearestDistance {
+                nearest = index;
+                nearestDistance = distance;
             }
-            camera.FrameTalk(partner);
-            return true;
         }
-        return false;
+        guard nearest >= 0 return false;
+        index := nearest;
+        person := people.people[index];
+        people.playerPosition = { x: walker.freeX, z: walker.freeZ };
+        people.FaceTile(index, walker.tileX, walker.tileZ);
+        partner := lantern:::world:::InterpolatedPosition(person.root, 1.0f);
+        toward: lantern:::math:::Vec3 = { x: partner.x - walker.freeX, z: partner.z - walker.freeZ };
+        if toward.x != 0.0f || toward.z != 0.0f {
+            lantern:::world:::SetYaw(walker.root, toward.Yaw());
+            back: lantern:::math:::Vec3 = { x: -toward.x, z: -toward.z };
+            people.TurnAtOnce(index, back.Yaw());
+        }
+        camera.FrameTalk(partner);
+        return true;
     }
 
     TalkWithCharacter~: (characterId: string) -> void {
