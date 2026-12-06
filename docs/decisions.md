@@ -6377,7 +6377,7 @@ they faced once the player leaves. Debug values `Lexifera/Whereabouts` and `Lexi
 **Why:** the cheapest change that makes the people feel alive in 3D. Walking off the tile grid, Sonder destinations
 and avoidance between people come in later V4 slices.
 
-## D-519: The field guide's tabs are two fixed rows: sections, then the shown section's pages
+## D-525: The field guide's tabs are two fixed rows: sections, then the shown section's pages
 
 **Context:** since the pause list grouped the guide into sections, the section shown opened out inline into its own
 pages, so the tab bar changed as you flipped: in the Journal it read Team Bag Journal Leerstellen Words Phrases Notes
