@@ -6131,7 +6131,7 @@ Story C4 of the conversation design (D-486), region 1 first:
 Story C6 of the conversation design (D-486), region 1 only. With grass encounters gone from region 1, a conversation
 starts by walking up to someone you can see:
 
-- Lena, Felix, Anja, Benno, Carla and Max on the Field Lane run the `topic-talk` rule set (D-494) instead of a monster
+- Lena, Lisa, Felix, Anja, Benno, Carla and Max on the Field Lane run the `topic-talk` rule set (D-494) instead of a monster
   battle. They no longer spot the player from a distance (no `sightRange`); the player walks up and talks to them. What
   they say before and after is rewritten for talking, not fighting.
 - Three new hand-written topics carry their words: `tiere` (a dog that jumps, cats that sleep, a horse that is too big),
@@ -6140,7 +6140,8 @@ starts by walking up to someone you can see:
 - Each talk names its own distractors for the words it may ask about, so the wrong meanings are plain words of the
   same kind ("the pear", "the bread") rather than whatever the lexicon has.
 - Winning still pays the old reward as coins, for now (the question on C6 stays open).
-- Lisa stays a monster battle until her six battle tests move to a later region's trainer (C6b).
+- The six tests that fought Lisa as a monster battle now fight Sophie in Lindenstadt (level 6, one Schatten), whose
+  region still battles.
 
 **Why:** region 1 needs a way into conversations now that nothing jumps out of the grass, and the Field Lane's people
 are the first the player meets after Maplebrook. Not reviewed by Dean.
