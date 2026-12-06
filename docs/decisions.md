@@ -7204,7 +7204,7 @@ monsters keep everything. The code stays, as the Schatten's does.
 **Why:** Dean's playtest, 2026-12-06: Tab brought up the Schatten's page, which is outdated and should be hidden. The
 design audit (story R4) listed the other places the old design still shows. Not reviewed by Dean.
 
-## D-580: Walking freely is a light walk, running a jog
+## D-585: Walking freely is a light walk, running a jog
 
 **Decision:** in the follow view a tile (two metres to the figures) takes 1.0 s to walk (2 m/s), 0.5 s to run (4 m/s)
 and 0.25 s to ride. People walking in the follow view take 1.25 s a tile (1.6 m/s), a little slower than the player, so
@@ -7214,7 +7214,7 @@ step's key (keys, D-pad or stick) until the tile changes, for up to 72 frames, s
 **Why:** Dean's playtest, 2026-12-06: walking was far too fast in third person (10 m/s) and running "insanely fast"
 (17 m/s); they should feel like a light walk and a jog. Provisional: tune by playing. Not reviewed by Dean.
 
-## D-581: The mouse looks around while walking
+## D-586: The mouse looks around while walking
 
 **Decision:** while the player walks in the follow view, the cursor is hidden and held in the window (SDL's relative
 mouse mode, through `lantern:::screen:::SetMouseCaptured`) and moving the mouse turns and tilts the camera, with no
