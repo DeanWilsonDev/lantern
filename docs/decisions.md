@@ -6361,7 +6361,7 @@ now gets to know the character over that many talks first.
 **Why:** the design asks that hard or impatient speakers make a talk harder and that relationships matter in talks
 (D-486); the numbers are placeholders to tune by playing. Not reviewed by Dean.
 
-## D-518 (number to be confirmed by the reviewer): In region 1's follow view people stroll, find their way and look at the player
+## D-518: In region 1's follow view people stroll, find their way and look at the player
 
 **Context:** V4 asks for people who move like people once the player walks freely (D-508). They still stepped a tile at
 a time like the player used to, stopped behind anything on the straight line to their next route point, snapped round
