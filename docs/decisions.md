@@ -6141,7 +6141,7 @@ untouched. The tile view keeps 1.
 **Why:** a door a little taller than the half-size player, with the least change. Street lamps and other tall pieces are
 left for a later pass.
 
-## D-507: In region 1's follow view the player walks freely, and the tiles keep their rules
+## D-508: In region 1's follow view the player walks freely, and the tiles keep their rules
 
 **Context:** Dean (D-501): true 3D means "turnable camera with free movement". V3 on the board.
 
