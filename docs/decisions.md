@@ -7106,6 +7106,12 @@ the player talks to her on a Sunday at least a week after arriving (dialog `ster
 `payRent`, flag `rent:paid:<day>`); a player short of money pays what they have and the rest is forgotten. The
 fridge's plan lists both.
 
+The Anmeldung (DL7d): registering the address is a conversation with Frau Siegel at the Rathaus's Bürgeramt
+(challenge `sternheim-anmeldung`, speaker "official", so up to three new words a sentence) in the Sie-form, using the
+phrases the player already has (Guten Tag, Ich heiße, Ich komme aus, Ich wohne in). It is open when the Rathaus is
+(weekday mornings and afternoons). Once won, her desk is the Bürgeramt's job board again; until then the fridge's plan
+lists it. Nothing is locked behind it yet.
+
 **Why:** the slice's day 0 is a Sunday (D-553), and arriving on a Sunday is the design's small lesson: the player finds
 the closed door themselves. Gating the train rather than skipping time keeps every in-game day the player's own, and
 real days never block play. The German clock follows Dean's rule for app and need names: familiar slots, labels
