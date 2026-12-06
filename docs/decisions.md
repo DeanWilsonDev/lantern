@@ -6087,3 +6087,20 @@ Slice V1 of `lexifera-true-3d-world`, before free movement exists:
 
 **Why:** the cheapest way for Dean to feel the turnable camera he asked for (D-501) with nothing else changed. Not
 reviewed by Dean: the distances, the lens, the turn keys and speed, and keeping the turn across areas.
+## D-504: The conversation screen: a speech bubble over the arena and a talk panel (provisional)
+
+Story C3 of the conversation design (D-486), region 1 first. Both conversation rule sets (`conversation`, D-491, and
+`topic-talk`, D-494) set the session's `scene` to "conversation", and the battle screen then draws them its own way:
+
+- What the other person said last (`BattleSession.opponentSaid`) sits in a speech bubble across the middle of the arena
+  (`ui/talk-bubble.chaos`), the word being asked about on an ochre highlight. The bubble stays up through the player's
+  next turn, so they can read it while answering.
+- The panel below (`ui/talk-panel.chaos`) has the player's turn on the left ("The new word" or "Your turn", the question,
+  the line under it) and the choices on the right, two to a row unless a label is long.
+- Fassung and Understanding stay on today's two health cards. The mockup's "You said" card and phrase cards wait for
+  phrases (C4).
+- A word whose English meaning is written the same as the German ("in") is no longer asked about: the player reads it
+  without help.
+
+**Why:** the first playable step towards the mockup, small enough to judge in play. Not reviewed by Dean.
+

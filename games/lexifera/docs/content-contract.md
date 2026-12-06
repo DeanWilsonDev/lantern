@@ -638,7 +638,9 @@ The `conversation` rule set (`rules/conversation.nyx`, D-491) is a talk with a p
 allowed, 4), `repairs` (times the player may ask again, 2), `introPages` and `rewardCoins`. A word of an answer is a
 Leerstelle when the pack's WordForms table names it and the player hasn't collected it; the answer used is the one with
 the most Leerstellen that doesn't pass the speaker's number. An exchange with no `lines` goes straight to the answer;
-when that has no Leerstelle either, the player reads it and goes on.
+when that has no Leerstelle either, the player reads it and goes on. A word whose English meaning is written the same as the German ("in")
+is never a Leerstelle. Both conversation rule sets set `scene` "conversation": the battle screen shows `opponentSaid`, what
+the other person said last, in a speech bubble, the word asked about in [brackets] highlighted (D-504).
 
 The `topic-talk` rule set (`rules/topic-talk.nyx`, D-494) is a conversation with no script: the other person brings a
 topic, the player picks a move and fills its gap with one of their own collected words, and the other person answers
