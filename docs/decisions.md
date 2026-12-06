@@ -6377,7 +6377,7 @@ they faced once the player leaves. Debug values `Lexifera/Whereabouts` and `Lexi
 **Why:** the cheapest change that makes the people feel alive in 3D. Walking off the tile grid, Sonder destinations
 and avoidance between people come in later V4 slices.
 
-## D-519: Lexifera starts as a slow daily routine in the home town (provisional)
+## D-520: Lexifera starts as a slow daily routine in the home town (provisional)
 
 **Context:** Dean (2026-12-06) wants Maplebrook slow: the player lives an ordinary English life there for a while before
 moving to the German land even comes up, and the world may be cut down to the home town and its surroundings plus the
@@ -6391,7 +6391,7 @@ Field Lane to Steinburg, regions 2 to 12 and the pen pals' later letters are par
 **Why:** Dean's direction; parking keeps everything built so far for when the surroundings and the city are planned.
 The train and the closed road are the recommended answers to open questions, not reviewed by Dean.
 
-## D-520: The pen pal teaches the first German, one phrase a day (provisional)
+## D-521: The pen pal teaches the first German, one phrase a day (provisional)
 
 **Context:** Dean (2026-12-06): the pen pal is the main source of early German, not random people in town.
 
@@ -6405,7 +6405,7 @@ and the day's errand, and the errand chooses which of a few words it teaches. Mu
 **Why:** Dean's direction; one phrase a day keeps it slow, and tying the letters to the day makes the routine teach.
 The numbers and the reply builder are recommendations, not reviewed by Dean.
 
-## D-521: A day is four parts on Sonder's clock, moved by what the player does (provisional)
+## D-522: A day is four parts on Sonder's clock, moved by what the player does (provisional)
 
 **Decision:** the routine runs on Sonder's existing clock (morning, afternoon, evening, night; Monday to Sunday). On a
 weekday the morning is a shift at the village post office (sorting post, an English shape of the sort minigame; the pen
@@ -6417,7 +6417,7 @@ second interior upstairs in the house (bed, desk, shelf, pinboard). Evening and 
 **Why:** Dean asked for routine mechanics on the scheduler; the clock, `PassTime` and sleeping until morning exist.
 The post office (over the bakery) and the weekly shape are recommendations, not reviewed by Dean.
 
-## D-522: Stats come back as three routine stats (provisional)
+## D-523: Stats come back as three routine stats (provisional)
 
 **Context:** Dean (2026-12-06): the routine is where stats can possibly come back. Levels, experience and the four
 battle stats were left in place (C10 open).
@@ -6429,7 +6429,7 @@ levels and experience stay as they are, parked.
 
 **Why:** gives the routine something to grow without making the move a grind. A recommendation, not reviewed by Dean.
 
-## D-523: From the idea of moving to the train, with a villager phase in between (provisional)
+## D-524: From the idea of moving to the train, with a villager phase in between (provisional)
 
 **Context:** Dean (2026-12-06): after a couple of days the idea of moving opens, leading to signing up at a school, a
 letter of acceptance after a while and the train to the city. On villagers: once the player has decided to move and

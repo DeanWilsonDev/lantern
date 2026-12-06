@@ -13,7 +13,7 @@ mechanics, and they build the player's relationships with the town before they l
 
 This changes the game's scope. Dean may cut the world down to the home town and its surroundings, then the big German
 city and its surroundings, and grow it from there. **This plan is about the home town only.** Nothing here is built
-yet; this is the design, the cards and the provisional decisions (D-519 to D-523), for Dean to approve before any code.
+yet; this is the design, the cards and the provisional decisions (D-520 to D-524), for Dean to approve before any code.
 
 ## What the player does, in one paragraph
 
@@ -197,7 +197,7 @@ who has to be told.
 Dean (2026-12-06): the routine is where stats can possibly come back. Levels, experience and the four stats were
 left in place when conversations came in (D-487 to D-490 left C10 open). The routine gives them something to mean.
 
-The recommendation (D-522, provisional): **three routine stats in the spirit of Persona's social stats**, each a German
+The recommendation (D-523, provisional): **three routine stats in the spirit of Persona's social stats**, each a German
 word the player learns, each with five ranks, shown on the You page.
 
 | Stat | Grows from | What a rank opens (examples) |
@@ -290,7 +290,7 @@ runs the whole suite). Stories H0 to H10 on the board (epic `lexifera-home-town-
 
 | Story | Slice | Size |
 | --- | --- | --- |
-| H0 | This plan, the cards, D-519 to D-523 | S |
+| H0 | This plan, the cards, D-520 to D-524 | S |
 | H1 | The day on the clock: a HUD line for the time, the bedroom upstairs (bed sleeps and saves), the look by part of the day, routine state saved | M |
 | H2 | The agency in the world: day 1 doormat letter, the first note, a new game starting in the bedroom; the old start screens retired | S |
 | H3 | Home letters (content type or `Job` kind, Paulina first, then the other three) and the letter drawer at the desk | M |
@@ -307,7 +307,7 @@ to H10). Screenshots of each slice go to project files `lexifera-home-town/`.
 
 ## Open questions
 
-Each is on its story with a recommendation; the provisional answers are in D-519 to D-523.
+Each is on its story with a recommendation; the provisional answers are in D-520 to D-524.
 
 1. **Where does the player work?** Recommended: the post office, because the pen pal's letters come through it and the
    round takes the player out west. Alternative: the bakery. (H5)
