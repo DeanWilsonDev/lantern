@@ -6125,3 +6125,27 @@ Story C4 of the conversation design (D-486), region 1 first:
 
 **Why:** phrases need to exist and be kept before the screen and the quests can use them; collecting on use matches
 "understood in a conversation and then used" in the design. Not reviewed by Dean.
+
+## D-506: Maplebrook's phrase quests are taught conversations, and the gate asks for all of them (provisional)
+
+Story C5 of the conversation design (D-490), region 1 first, slice C5a:
+
+- A conversation can be **taught** (`taught` in its parameters, `rules/conversation.nyx`): every answer is shown with its
+  English and no Leerstelle is asked, so it can't be lost. Won, it collects the lexicon words in `teaches` and the
+  phrases in `teachesPhrases` (source `conversation:<id>`), as well as the phrases the player said. A conversation line
+  may name its phrase (`phrase`), and saying it puts the phrase in the phrasebook, in any conversation.
+- Five of Maplebrook's people each teach about four phrases this way, as a quest: a few pages of lesson in English, then
+  the taught talk. Mum: Hallo, Tschüss, Guten Morgen, Gute Nacht. Mrs Linden: Ich heiße ..., Wie heißt du?, Ja, Nein,
+  before her talk about the Schatten. Mrs Summer: Wie geht's?, Gut, danke!, Und dir?, Mir geht's gut. Mr Maple: Wo ist
+  ...?, Hier!, Da, links, Da, rechts. Mia: Wie bitte?, Ich verstehe nicht, Noch einmal, bitte, Bitte. Each is a
+  character with the taught talk as its `challengeId`, the lesson as `dialogId` and what they said before as
+  `afterDialogId`, so a won quest leaves them saying their old lines. Sixteen new phrases; 26 in all.
+- The village gate asks for every quest (`won:ahornbach-phrases-<person>`) and the Schatten talk, and the locked gate
+  names the quests still to do. Mr Maple's greetings, the gate's challenge, become a conversation with nothing glossed
+  built only from the chapter's phrases (slice C5c). The baker's quest comes with the bigger map (C5b).
+- Someone waiting with a conversation doesn't count as a trainer for the music's alert layer.
+- The German lives in the generator (project files, `collector/tools/german_maplebrook_phrases.py`), run after the
+  other Maplebrook passes. All writing is placeholder.
+
+**Why:** the design's six small quests, built from what exists (dialogs, challenges, flags, the gate's requirement)
+without a quest system; a taught talk can't be lost, so the first town teaches without testing. Not reviewed by Dean.
