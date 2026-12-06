@@ -7080,8 +7080,8 @@ are placeholder. Not reviewed by Dean.
 
 ## D-568: Interiors are laid into their host map and stay areas of their own
 
-**Decision:** An outdoor map lists the interiors that stand inside its buildings (`interiors`: area id and top-left
-square). Building the host lays each interior's tiles, people, signs, displays and pickups into the host's grid in one
+**Decision:** An interior's area names the area its building stands in and where it goes (`hostAreaId`, `hostX`,
+`hostZ`, `hostFloor`). Building the host lays each interior's tiles, people, signs, displays and pickups into the host's grid in one
 scene (`world/interior-layout.nyx`); doors between the host and its interiors become doorways (floor). Each interior
 stays an area with its own map file: the area the player is in follows the square they stand on (the innermost interior
 holding it, else the host), and crossing a doorway changes area without a load (Sonder's arrival, look, music, camera
@@ -7095,7 +7095,7 @@ interiors as areas changes the least: authoring, saves, Sonder and tests keep th
 
 **Decision:** An interior laid into the world is its building's footprint: its outer walls are the building's walls.
 Interiors are redrawn at their building's size, and buildings grow where the rooms need it. Maplebrook's house becomes
-9 by 5 squares with the kitchen and the bedroom side by side.
+9 by 5 squares, the kitchen below and the bedroom above.
 
 **Why:** today's interiors are much bigger than their houses (Maplebrook's kitchen alone is 10 by 8 squares against a
 5 by 3 house). Provisional, not reviewed by Dean.
@@ -7109,9 +7109,11 @@ budget comes with towns that need it (story I2).
 
 **Why:** Dean asked for interiors to load only when the player gets close. Provisional, not reviewed by Dean.
 
-## D-571: One floor per building until storeys are built
+## D-571: Upper storeys are laid over the ground floor while the player is on them
 
-**Decision:** Until story I4 (storeys as interiors laid at the same squares on a higher level, reached by stairs), a
-building's interiors share one floor: Maplebrook's bedroom moves from "upstairs" to beside the kitchen.
+**Decision:** An interior with `hostFloor` above 0 is an upper storey over the ground floor's squares. Only the storey
+the player is on is laid into the scene; an exit between storeys becomes a staircase square that swaps the storeys
+without building the scene again. The upper storey's squares are raised by one storey's height (`Terrain.Lift`), and the
+floor below shows as a solid block under it. Maplebrook's bedroom stays upstairs, over the kitchen.
 
-**Why:** the tile map holds one floor per square. Asked Dean on a decision card (2026-12-06); provisional until answered.
+**Why:** the tile map holds one floor per square. Dean chose to keep the bedroom upstairs (decision card, 2026-12-06).

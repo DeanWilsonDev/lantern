@@ -27,17 +27,16 @@ may break meanwhile.
 ## The approach (D-568): interiors are laid into their host map, and stay areas
 
 Keep every interior as its own area and map file, so authoring, saves, Sonder and tests keep their names, and add one
-thing: a host map lists the interiors that stand inside its buildings.
+thing: an interior's area names the area its building stands in, the square its north-west corner goes on, and its storey.
 
 ```
-* interiors:
-*   -
-*     areaId : "ahornbach-home"
-*     x : 2
-*     z : 2
+* hostAreaId : "ahornbach"
+* hostX : 2
+* hostZ : 2
+* hostFloor : 1
 ```
 
-- **One scene.** When the game builds the host area, it lays each listed interior's tiles into the host's grid at (x, z)
+- **One scene.** When the game builds the host area, it lays each of its interiors' tiles into the host's grid at (x, z)
   (`world/interior-layout.nyx`). Its legend symbols are renamed so they can't clash, its people, signs, displays and
   pickups move with it, and its floor takes the host's ground level. Doors between the host and its interiors, or between
   two interiors of the same host, stop being exits: they become doorways, ordinary floor.
@@ -59,7 +58,7 @@ would need rewriting.
 An interior laid into the world has to be the building's size: its outer walls are the building's walls. So each interior
 is redrawn at its building's footprint, and buildings grow where the rooms need it. At the follow view's scale one square is
 two metres, so a 3 by 3 square room is about 6 by 6 metres, a fair kitchen. Content check refuses an interior that doesn't
-fit its building, or one that overlaps another (except along a shared wall and doorway).
+fit its building, or one that overlaps another (except along a shared wall and doorway); that check comes with I3.
 
 ## Loading by distance (D-570)
 
@@ -74,10 +73,17 @@ instead, once a town has interiors big enough to hitch.
 
 ## Storeys (D-571)
 
-The tile map has one floor per square, so an upstairs can't sit over a downstairs in the same grid. The first slice puts
-the bedroom beside the kitchen on one floor (the house grows to 9 by 5 squares). Storeys (I4) come next as layers: a
-building's upper floor is a second interior laid at the same squares on a higher level, reached by stairs, with the floor
-the player isn't on hidden. Sternheim's flats (the WG) need this.
+The tile map has one floor per square, so an upstairs can't sit over a downstairs in the same grid. Dean chose (2026-12-06)
+to keep the bedroom upstairs, so storeys come in the first slice:
+
+- An upper storey is an interior with `hostFloor` 1 (or more), laid at the same squares as the ground floor below it.
+- Only the storey the player is on is laid in. An exit between storeys becomes a staircase square; arriving on it lays
+  the other storey over the building's squares (or takes it away), rebuilds that building's rooms and people, and moves
+  the area, all without building the scene again.
+- The upper storey's squares are raised by a storey's height (`Terrain.Lift`), after the ground terrain is baked, so the
+  player, people and furniture stand on the upper floor. Under it, the floor below shows as one solid block, the way a
+  cutaway drawing shows the floor you aren't on.
+- Maplebrook's house: the kitchen on the ground floor, the bedroom over it, a staircase in the kitchen's corner.
 
 ## Doors and walls
 
@@ -119,9 +125,9 @@ room: `EnterArea` already falls back to the map's spawn square for that.
 | Story | What | Size |
 | --- | --- | --- |
 | I0 | This plan, its decisions and the board. | Docs |
-| I1 | **The player's house in Maplebrook.** Interiors laid into a host map; Maplebrook's house grows to 9 by 5; the kitchen and the bedroom are redrawn to fit, side by side; doorways; the area follows the square; the house box hides inside; furniture built near the house and cleared when far. Tests that name the house's squares move to the new rooms. | Small to medium |
+| I1 | **The player's house in Maplebrook.** Interiors laid into a host map; Maplebrook's house grows to 9 by 5; the kitchen and the bedroom upstairs are redrawn to fit, joined by a staircase; doorways; the area follows the square; the house box hides inside; furniture built near the house and cleared when far. Tests that name the house's squares move to the new rooms. | Medium |
 | I2 | Loading by distance with a per-frame budget, for towns full of interiors. | Small |
 | I3 | Maplebrook's other interiors (the lab, the neighbour's), then region 1's towns. | Medium |
-| I4 | Storeys: upstairs floors and stairs. | Medium |
+| I4 | Storeys beyond the first slice: several upper floors, flats over shops, the camera and people on stairs. | Medium |
 | I5 | Thin walls and doorways. | Medium to large |
 | I6 | Sternheim's interiors (WG, platform hall) inside their buildings, after I4. | Medium |
