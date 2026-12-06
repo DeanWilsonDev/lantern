@@ -86,7 +86,8 @@ Defaults are in brackets. A field left out takes its default.
 | --- | --- | --- |
 | `displayName` | text | The pack's name. |
 | `description` | text | One sentence about it. |
-| `startAreaId` | Area id | Where a new game starts. |
+| `startAreaId` | Area id | Where a new game starts in the tests, and the area behind the title menu. |
+| `wakeAreaId` | Area id | Optional. Where a player's new game wakes up (the bedroom at home); the start area when empty. |
 | `startingCollection` | list of Definition ids | What a new game owns. |
 | `selfDefinitionId` | Definition id [""] | The player's self: a pack with one plays it alone instead of a team of caught monsters. It fights with words of every topic (its band in each from the words of it mastered), has four word slots and one more per badge won (up to 16), picks up a word from each opponent it beats, and can't catch: a wild opponent it beats counts as overcome, and the compendium lists them as Leerstellen (by `leerstelleName` and `leerstelleDescription` where a definition has them). Empty for a collector pack. |
 | `partySize` | whole number [6] | How many travel with the player; 1 for a self pack, whose team screen then has no inn storage, lead or swap. |
