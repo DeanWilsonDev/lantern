@@ -7951,3 +7951,22 @@ compact things down a bit. maybe reduce the text size (add a setting in the sett
 sizes)". Then, on the compact shots: "have it at the bottom just above the responses and then have a little detached
 panel for the english translation ... Try keep dialogue out of the center of the screen". Provisional, not reviewed by
 Dean.
+
+## D-616: The phone has a look of its own, laid out like a real phone
+
+**Decision:** the in-game phone stops borrowing the field guide's cream paper. It is a black handset with a dark screen,
+light text and bright app colours, so it stands out from the rest of the UI. The home screen is a grid of square app
+tiles with white drawings and their names under them, and an unread count is a red dot on a tile's corner. Texts are
+bubbles: the player's on the right in blue, everyone else's on the left in grey, with a reply bar and a send button at
+the bottom of a conversation. The Social app opens on a strip of round pictures (the feed, the first friend, everyone
+met) above the feed. A post of words reads like a short-text app (picture, name, handle and age, the words, then reply,
+share-again, like and send drawings); a photo post reads like a photo app (the writer, the picture the full width of the
+screen, the drawings, then the caption). The Review app's question is a flash card with the answers as pills under it.
+Everywhere, less text: an app tile has only its name, and every action is a drawing. The drawings are stand-ins drawn
+with code (`games/lexifera/icons/phone/`) until Dean draws an atlas for them.
+
+**Why:** Dean: "the color of the ui matches our game Ui which is should probably stand out from. messages should look
+like sent and revieved with different colors and left/right alignments for each. the apps should be squares and laid out
+in a grid with their names underneath. the social feed should probably resemble something like twitter/threads when
+it's just text and instagram when it has images ... probably a general, less text more icons approach on the phone
+across the board."
