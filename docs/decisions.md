@@ -7991,9 +7991,50 @@ turns it off in test mode unless the `LEXIFERA_CONTENT_CHECK` flag is set. The t
 after `lantern:::testing:::CheckLexiferaContentOnNextStart()`, which the thirty tests that read
 `Lexifera/ContentProblems`, `FirstContentProblem` or `OldDesignReachable` call. Without the check `ContentProblems` and
 `OldDesignReachable` read `unchecked` and `FirstContentProblem` says the check didn't run, so a test that forgets the
-call fails instead of passing on an empty list. The game itself
-always runs the check.
+call fails instead of passing on an empty list. D-621 later turned the check off at every start, the game's too.
 
 **Why:** the check took 7 to 8 s of every 13 s Lexifera start on a 4-core cloud machine, and the suite starts the game
 about 350 times, so it was close to a quarter of the full `mist run test`. Its result is the same for every start of the
-same pack, so one test reading it is enough to catch broken content. Provisional, not reviewed by Dean.
+same pack, so one test reading it is enough to catch broken content. Dean approved the plan it belongs to on 2026-12-07
+(`docs/faster-tests-plan.md`).
+
+## D-620: Two tiers of tests: affected tests per push, the whole suite per merge batch
+
+**Decision:** a working thread runs `mist run test-affected` (`engine/tools/run-affected-tests.sh`) before it pushes:
+the tests its branch's changes can affect, chosen by path, with Lexifera's smoke set (`engine/tests/lexifera/smoke.txt`).
+The reviewer runs the whole `mist run test` once per merge batch, on the stacked tree, before merging it. A change the
+rules don't know runs the whole suite.
+
+**Why:** the whole suite took 15 to 45 minutes on a 4-core cloud machine, nearly all of it Lexifera's game tests, and
+running it on every PR stalled every thread. Dean (2026-12-07 17:48 Perth): "waiting 45 mins for tests in extremely
+unacceptable and massively slows down progress so please smash out this plan now". Plan: `docs/faster-tests-plan.md`.
+
+## D-621: Lexifera's content check runs when the content changes, not at every start
+
+**Decision:** the game skips the whole-pack content check at start unless `LEXIFERA_CONTENT_CHECK` is set (an
+environment variable for a player or developer, a flag a test sets through D-619's call). `mist run check-content`
+(`engine/tools/check-lexifera-content.sh`) runs it on the example and German packs and fails on a problem, and the
+suite runs the same two tests. `a-lexifera-start-stays-within-its-time-budget` keeps the start from growing back.
+
+**Why:** the check took 7 to 8 s of every start on a busy 4-core cloud machine, players' starts included, and its answer
+only changes when the content does. Dean approved it with the plan on 2026-12-07.
+
+## D-622: Lexifera's game tests run as scenarios forked from one booted game
+
+**Decision:** a suite's game tests become scenarios of one runner program that boots Lexifera once and forks a child per
+scenario, one per core. Each scenario keeps its name and can be run alone. A spike checks that forking a booted game is
+safe first; if it isn't, the fallback is a fresh Nyx runtime per scenario that reuses the loaded program (a Nyx board
+card).
+
+**Why:** the suite started the game about 357 times, and the start, not the frames, was most of the cost. Dean's idea
+(2026-12-07): "boot up many copies of the game in parallel and test different cases all at once". Approved with the plan.
+
+## D-623: Scenarios check behaviour and screens with recorded snapshots
+
+**Decision:** a scenario may record text snapshots of debug values at named checkpoints and of the Chaos UI tree
+(element, class, rectangle, text), kept beside the test and re-recorded with `LANTERN_UPDATE_SNAPSHOTS=1` after reading
+the diff. About eight key Lexifera screens also get lavapipe pixel references in the screenshot suite, run with the
+whole suite only. Explicit assertions stay where a test means one rule.
+
+**Why:** Dean (2026-12-07) asked for behaviour to be checked and screens validated "(cimmerian snapshots and visual
+snapshots could help with this too)". Text snapshots need no GPU and take milliseconds. Approved with the plan.
