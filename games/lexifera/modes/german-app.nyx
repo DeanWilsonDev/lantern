@@ -1,0 +1,324 @@
+ContentLibrary :: import ContentLibrary;
+Course :: import Course;
+CourseUnit :: import CourseUnit;
+GrammarPoint :: import GrammarPoint;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+MemoryCard :: import MemoryCard;
+MemoryLadder :: import MemoryLadder;
+PhoneBubbleView :: import PhoneBubbleView;
+PhoneRowView :: import PhoneRowView;
+Progress :: import Progress;
+ReviewQuestions :: import ReviewQuestions;
+SchoolClass :: import SchoolClass;
+
+// The phone's German app (modes/phone-mode.nyx): everything about the player's German in one place (Dean, 2026-12-07).
+// Its home page leads with the review of the cards due today, then three numbers for how it is going (what was
+// remembered this week, the words and the phrases), then a page each for the words, the phrases, the grammar and the
+// course. A list shows each card with what it means and when it comes back; picking one shows it whole.
+//
+// Every row and bubble here is a view; PhoneMode keeps which page is open and what a pick does. An item's id is its
+// memory card's id ("word:reis", "phrase:hallo", "grammar:a1-sein") or a course unit's ("unit:<id>").
+GermanApp :: namespace {
+    REVIEW :: "review";
+    WORDS :: "learn-words";
+    PHRASES :: "learn-phrases";
+    GRAMMAR :: "learn-grammar";
+    COURSE :: "learn-course";
+    UNIT :: "unit:";
+    WEEK_DAYS :: 7;
+
+    // The app's home page: the review button first, then a page for each kind of thing learnt. The course shows once
+    // a class has been had.
+    HomeRows :: (library: ContentLibrary, progress: Progress) -> Array<PhoneRowView> {
+        due := progress.DueCards().length();
+        rows~ Array<PhoneRowView> = [{
+            kind: "hero",
+            glyph: "phone/app-review",
+            label: due > 0 ? "Review now" : "All caught up",
+            note: due > 0 ? `${due:d} ${due == 1 ? "card" : "cards"} ready to practise` : NextReviewNote(progress)
+        }];
+        words := progress.collectedWords;
+        rows.add({ kind: "section", glyph: "phone/app-notes", tone: "words", label: "Words", note: CountNote(progress, words, MemoryLadder:::WORD, "word") });
+        phrases := progress.collectedPhrases;
+        rows.add({ kind: "section", glyph: "phone/comment", tone: "phrases", label: "Phrases", note: CountNote(progress, phrases, MemoryLadder:::PHRASE, "phrase") });
+        grammar := GrammarIds(progress);
+        rows.add({ kind: "section", glyph: "phone/app-review", tone: "grammar", label: "Grammar", note: grammar.length() == 0 ? "Comes with your classes" : CountNote(progress, grammar, MemoryLadder:::GRAMMAR, "rule") });
+        if SchoolClass:::Attended(progress) > 0 {
+            rows.add({ kind: "section", glyph: "phone/app-calendar", tone: "course", label: "Course", note: CourseNote(library, progress) });
+        }
+        return rows;
+    }
+
+    // The actions of the home page's rows, in the same order.
+    HomeActions :: (progress: Progress) -> Array<string> {
+        actions~ Array<string> = [REVIEW, WORDS, PHRASES, GRAMMAR];
+        if SchoolClass:::Attended(progress) > 0 {
+            actions.add(COURSE);
+        }
+        return actions;
+    }
+
+    // The three numbers under the title: what came back this week and was remembered, then the words and phrases
+    // collected. Each is a "stat" bubble: the number as its text, what it counts under it.
+    Stats :: (progress: Progress) -> Array<PhoneBubbleView> {
+        percent := progress.RememberedPercent(WEEK_DAYS);
+        return [
+            { kind: "stat", text: percent >= 0 ? `${percent:d}%` : "–", who: "remembered", tone: "review" },
+            { kind: "stat", text: `${progress.collectedWords.length():d}`, who: "words", tone: "words" },
+            { kind: "stat", text: `${progress.collectedPhrases.length():d}`, who: "phrases", tone: "phrases" }
+        ];
+    }
+
+    // A list page's rows and their actions: newest first for words and phrases, the course's order for grammar and
+    // units.
+    ListRows :: (library: ContentLibrary, progress: Progress, page: string) -> Array<PhoneRowView> {
+        rows~ Array<PhoneRowView> = [];
+        for itemId in ListActions(library, progress, page) {
+            rows.add(ItemRow(library, progress, itemId));
+        }
+        return rows;
+    }
+
+    ListActions :: (library: ContentLibrary, progress: Progress, page: string) -> Array<string> {
+        return when page {
+            "learn-words" -> CardIds(Newest(progress.collectedWords), MemoryLadder:::WORD),
+            "learn-phrases" -> CardIds(Newest(progress.collectedPhrases), MemoryLadder:::PHRASE),
+            "learn-grammar" -> CardIds(GrammarIds(progress), MemoryLadder:::GRAMMAR),
+            "learn-course" -> UnitIds(library, progress),
+            default -> []
+        };
+    }
+
+    Title :: (page: string) -> string {
+        return when page {
+            "learn-words" -> "Words",
+            "learn-phrases" -> "Phrases",
+            "learn-grammar" -> "Grammar",
+            "learn-course" -> "Course",
+            default -> ""
+        };
+    }
+
+    // What a list page says under its title, or what it says when it is empty.
+    ListNote :: (library: ContentLibrary, progress: Progress, page: string) -> string {
+        count := ListActions(library, progress, page).length();
+        guard count > 0 return when page {
+            "learn-words" -> "Words you collect show up here.",
+            "learn-phrases" -> "Phrases you pick up show up here.",
+            "learn-grammar" -> "The grammar your classes teach shows up here.",
+            default -> "Your course shows up here once it starts."
+        };
+        return when page {
+            "learn-course" -> `${SchoolClass:::Attended(progress):d} classes so far`,
+            default -> `${count:d} so far, newest first`
+        };
+    }
+
+    // One item in a list: what it says, what it means and when it comes back.
+    ItemRow :: (library: ContentLibrary, progress: Progress, itemId: string) -> PhoneRowView {
+        if itemId.startsWith(UNIT) {
+            guard unit := Course:::FindUnit(library, Rest(itemId, UNIT)) return { label: itemId };
+            return { kind: "item", label: unit.title, note: `${unit.english} · ${UnitClassesNote(library, progress, unit)}` };
+        }
+        badge~ string = "";
+        if card := progress.Card(itemId) {
+            badge = StepLabel(card, progress.RealDay());
+        }
+        return { kind: "item", label: Written(library, itemId), note: Meaning(library, itemId), badge: badge };
+    }
+
+    // An item whole, as the bubbles of its page: the card with the German on it, then its meaning, when it comes back,
+    // and an example or the rule and its table.
+    ItemBubbles :: (library: ContentLibrary, progress: Progress, itemId: string) -> Array<PhoneBubbleView> {
+        if itemId.startsWith(UNIT) {
+            guard unit := Course:::FindUnit(library, Rest(itemId, UNIT)) return [];
+            bubbles~ Array<PhoneBubbleView> = [{ kind: "card", text: unit.title }, { text: `${unit.english}. ${unit.level}, about ${unit.topic}.` }];
+            for courseClass in Course:::ClassesOf(library, unit) {
+                had := progress.HasFlag(SchoolClass:::AttendedFlag(courseClass));
+                bubbles.add({ text: had ? `✓ ${courseClass.title}` : courseClass.title, fromMe: had });
+            }
+            return bubbles;
+        }
+        bubbles~ Array<PhoneBubbleView> = [{ kind: "card", text: Written(library, itemId) }];
+        meaning := Meaning(library, itemId);
+        if meaning != "" {
+            bubbles.add({ text: meaning });
+        }
+        if itemId.startsWith(MemoryLadder:::GRAMMAR) {
+            if point := Course:::FindGrammar(library, Rest(itemId, MemoryLadder:::GRAMMAR)) {
+                for row in point.table {
+                    bubbles.add({ text: `${row.left}   ${row.right}` });
+                }
+                for example in point.examples {
+                    bubbles.add({ text: `${example.german} (${example.english})` });
+                }
+            }
+        } else if itemId.startsWith(MemoryLadder:::WORD) {
+            if word := library.Raw("Action", Rest(itemId, MemoryLadder:::WORD)) {
+                if example := Json:::get(word, "example") {
+                    sentence := JsonRead:::Text(example, "de", "");
+                    if sentence != "" {
+                        bubbles.add({ text: `${sentence} (${JsonRead:::Text(example, "en", "")})` });
+                    }
+                }
+            }
+        }
+        if card := progress.Card(itemId) {
+            bubbles.add({ text: ComesBackNote(card, progress.RealDay()), fromMe: true });
+        }
+        return bubbles;
+    }
+
+    // What an item's page says under its title.
+    ItemNote :: (library: ContentLibrary, progress: Progress, itemId: string) -> string {
+        guard !itemId.startsWith(UNIT) return "Your course";
+        guard card := progress.Card(itemId) return "";
+        return card.step >= MemoryLadder:::MASTERED_STEP ? "You know this one" : `Step ${card.step + 1:d} of ${MemoryLadder:::MASTERED_STEP + 1:d}`;
+    }
+
+    // The German of an item, a noun with its article.
+    Written :: (library: ContentLibrary, itemId: string) -> string {
+        if itemId.startsWith(MemoryLadder:::WORD) {
+            return ReviewQuestions:::WrittenWord(library, Rest(itemId, MemoryLadder:::WORD));
+        }
+        if itemId.startsWith(MemoryLadder:::PHRASE) {
+            guard phrase := library.FindPhrase(Rest(itemId, MemoryLadder:::PHRASE)) return itemId;
+            return phrase.german.replace("{word}", "…");
+        }
+        if itemId.startsWith(MemoryLadder:::GRAMMAR) {
+            guard point := Course:::FindGrammar(library, Rest(itemId, MemoryLadder:::GRAMMAR)) return itemId;
+            return point.title;
+        }
+        return itemId;
+    }
+
+    // What an item means in English: a word's or phrase's meaning, a grammar point's rule.
+    Meaning :: (library: ContentLibrary, itemId: string) -> string {
+        if itemId.startsWith(MemoryLadder:::WORD) {
+            return ReviewQuestions:::WordMeaning(library, Rest(itemId, MemoryLadder:::WORD));
+        }
+        if itemId.startsWith(MemoryLadder:::PHRASE) {
+            guard phrase := library.FindPhrase(Rest(itemId, MemoryLadder:::PHRASE)) return "";
+            return phrase.english.replace("{word}", "…");
+        }
+        if itemId.startsWith(MemoryLadder:::GRAMMAR) {
+            return Course:::FindGrammar(library, Rest(itemId, MemoryLadder:::GRAMMAR))?.rule ?? "";
+        }
+        return "";
+    }
+
+    // How far up the memory ladder a card is, short enough for the corner of a row: "today", "3d", or "known".
+    StepLabel :: (card: MemoryCard, day: i32) -> string {
+        guard !MemoryLadder:::IsMastered(card) return "known";
+        days := MemoryLadder:::DaysToReview(card, day);
+        return days <= 0 ? "today" : `${days:d}d`;
+    }
+
+    ComesBackNote :: (card: MemoryCard, day: i32) -> string {
+        days := MemoryLadder:::DaysToReview(card, day);
+        guard days > 0 return "It's ready to practise today.";
+        return days == 1 ? "It comes back tomorrow." : `It comes back in ${days:d} days.`;
+    }
+
+    // "12 words · 3 known · 2 due" for a home page row.
+    CountNote :: (progress: Progress, ids: Array<string>, prefix: string, noun: string) -> string {
+        guard ids.length() > 0 return "None yet";
+        known~ i32 = 0;
+        due~ i32 = 0;
+        for id in ids {
+            guard card := progress.Card(`${prefix}${id}`) continue;
+            if MemoryLadder:::IsMastered(card) {
+                known++;
+            }
+            if MemoryLadder:::IsDue(card, progress.RealDay()) {
+                due++;
+            }
+        }
+        plural := `${noun}s`;
+        written~ string = `${ids.length():d} ${ids.length() == 1 ? noun : plural}`;
+        if known > 0 {
+            written = `${written} · ${known:d} known`;
+        }
+        if due > 0 {
+            written = `${written} · ${due:d} due`;
+        }
+        return written;
+    }
+
+    // When the review button will have cards again, while it has none.
+    NextReviewNote :: (progress: Progress) -> string {
+        guard progress.memoryCards.length() > 0 return "Learn some German and it comes back here";
+        nearest~ i32 = -1;
+        for cardId in progress.memoryCards.keys() {
+            days := MemoryLadder:::DaysToReview(progress.memoryCards[cardId], progress.RealDay());
+            if nearest < 0 || days < nearest {
+                nearest = days;
+            }
+        }
+        return nearest <= 1 ? "More come back tomorrow" : `More come back in ${nearest:d} days`;
+    }
+
+    CourseNote :: (library: ContentLibrary, progress: Progress) -> string {
+        attended := SchoolClass:::Attended(progress);
+        guard next := SchoolClass:::Next(progress, library) return `${attended:d} classes · course done`;
+        guard unit := SchoolClass:::UnitOf(next, library) return `${attended:d} classes`;
+        return `${attended:d} classes · now: ${unit.title}`;
+    }
+
+    UnitClassesNote :: (library: ContentLibrary, progress: Progress, unit: CourseUnit) -> string {
+        had~ i32 = 0;
+        classes := Course:::ClassesOf(library, unit);
+        for courseClass in classes {
+            if progress.HasFlag(SchoolClass:::AttendedFlag(courseClass)) {
+                had++;
+            }
+        }
+        return `${had:d} of ${classes.length():d} classes`;
+    }
+
+    // The units the player has had a class of, in the course's order.
+    UnitIds :: (library: ContentLibrary, progress: Progress) -> Array<string> {
+        ids~ Array<string> = [];
+        for unit in Course:::Units(library) {
+            for courseClass in Course:::ClassesOf(library, unit) {
+                if progress.HasFlag(SchoolClass:::AttendedFlag(courseClass)) {
+                    ids.add(`${UNIT}${unit.id}`);
+                    break;
+                }
+            }
+        }
+        return ids;
+    }
+
+    // The grammar points the player has been taught: their cards' ids without the prefix, in id order.
+    GrammarIds :: (progress: Progress) -> Array<string> {
+        ids~ Array<string> = [];
+        for cardId in progress.memoryCards.keys() {
+            if cardId.startsWith(MemoryLadder:::GRAMMAR) {
+                ids.add(Rest(cardId, MemoryLadder:::GRAMMAR));
+            }
+        }
+        return ids.sort((a: string, b: string) -> a < b);
+    }
+
+    Newest :: (ids: Array<string>) -> Array<string> {
+        reversed~ Array<string> = [];
+        for index~ i32 = ids.length() - 1; index >= 0; index-- {
+            reversed.add(ids[index]);
+        }
+        return reversed;
+    }
+
+    CardIds :: (ids: Array<string>, prefix: string) -> Array<string> {
+        cardIds~ Array<string> = [];
+        for id in ids {
+            cardIds.add(`${prefix}${id}`);
+        }
+        return cardIds;
+    }
+
+    Rest :: (text: string, prefix: string) -> string {
+        return text.substring(prefix.length(), text.length() - prefix.length());
+    }
+}
