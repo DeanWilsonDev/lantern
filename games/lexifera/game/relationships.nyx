@@ -10,6 +10,8 @@ Math :: import standard:::Math;
 PenPal :: import PenPal;
 PersonalityPreference :: import PersonalityPreference;
 PersonalityProfile :: import PersonalityProfile;
+PersonAppearance :: import PersonAppearance;
+PersonAppearances :: import PersonAppearances;
 PersonWeek :: import PersonWeek;
 Progress :: import Progress;
 RelationshipEdge :: import RelationshipEdge;
@@ -124,6 +126,10 @@ public:
     schools~ Dictionary<string, string> = {};
     // What someone is busy with at a spot, in a few words, from their task's `doing`.
     doingAt~ Dictionary<string, string> = {};
+    // Each person's appearances from their people file (contract/person-appearance.nyx), for those who have any.
+    appearances~ Dictionary<string, Array<PersonAppearance>> = {};
+    // The appearance each person is at now, as Appear last found it.
+    appearingNow~ Dictionary<string, PersonAppearance> = {};
     // Each person's role from their people file ("teacher", "rival", "classmate", "local").
     roles~ Dictionary<string, string> = {};
     // What changed in a relationship at the last event, for a toast ("You and Victoria are friends now."), or "".
@@ -193,6 +199,8 @@ public:
         spotOwners = {};
         schools = {};
         doingAt = {};
+        appearances = {};
+        appearingNow = {};
         roles = {};
         news = "";
         lastLives = "";
@@ -214,6 +222,12 @@ public:
                 if task.spot != "" && task.doing != "" {
                     doingAt[task.spot] = task.doing;
                 }
+            }
+            for appearance in file.appearances {
+                spotOwners[appearance.spot] = file.id;
+            }
+            if file.appearances.length() > 0 {
+                appearances[file.id] = file.appearances;
             }
         }
         for writer in library.ReadPenPals() {
@@ -366,6 +380,13 @@ public:
         guard PartnerId() != "" return true;
         profile := world.ProfileOf(world.people[personId]);
         return (1.0f - profile.partnerExclusivity) * (0.5f + profile.riskTolerance) >= ASK_WHEN_TAKEN;
+    }
+
+    // The player spent a part of the day with `personId` (an invitation, contract/person-invitation.nyx): a shared
+    // experience that brings them closer. False when Sonder doesn't know the person.
+    SpentTimeWith~: (progress~ Progress, personId: string) -> bool {
+        guard world.people.containsKey(personId) return false;
+        return Fire(progress, personId, InteractionKind:::SharedExperience, 1.0f);
     }
 
     // `personId` asked the player out: yes is a date, a promise between them, and the news says when they are together.
@@ -579,6 +600,34 @@ public:
         PassTime(progress, SonderTime:::PartsUntil(world.dayPart, 0, world.calendar));
     }
 
+    // Finds who is turning up for an event in the player's life now (game/person-appearances.nyx), which stands them at
+    // that appearance's spot instead of where their schedule has them.
+    Appear~: (progress: Progress, today: i64) -> void {
+        appearingNow = {};
+        for personId in appearances.keys() {
+            if appearance := PersonAppearances:::Now(progress, today, world.PartOfDay(), appearances[personId]) {
+                appearingNow[personId] = appearance;
+            }
+        }
+    }
+
+    // The map characters that stand for `personId`, wherever their schedule or an appearance puts them.
+    SpotsOf :: (personId: string) -> Array<string> {
+        spots~ Array<string> = [];
+        for spot in spotOwners.keys() {
+            if spotOwners[spot] == personId {
+                spots.add(spot);
+            }
+        }
+        return spots.sort((first: string, second: string) -> first < second);
+    }
+
+    // The dialog of the event `personId` has turned up for now, or "".
+    AppearanceDialog :: (personId: string) -> string {
+        guard appearingNow.containsKey(personId) return "";
+        return appearingNow[personId].dialogId;
+    }
+
     // The scheduled map characters that stand for someone who is somewhere else now: they aren't shown.
     AwaySpots :: () -> Array<string> {
         away~ Array<string> = [];
@@ -598,6 +647,7 @@ public:
 
     // What `personId` is doing now ("class", "work", "out", "home"), or "" when no task of theirs covers now.
     ActivityNow :: (personId: string) -> string {
+        guard !appearingNow.containsKey(personId) return "event";
         found := world.TaskNow(personId);
         guard task := found return "";
         return task.activityTag;
@@ -605,11 +655,13 @@ public:
 
     // What `personId` is busy with now in a few words, by their task's `doing` or else its activity.
     DoingNow :: (personId: string) -> string {
+        guard !appearingNow.containsKey(personId) || appearingNow[personId].doing == "" return appearingNow[personId].doing;
         spot := SpotNow(personId);
         guard !doingAt.containsKey(spot) return doingAt[spot];
         return when ActivityNow(personId) {
             "class" -> "in class",
             "work" -> "at work",
+            "cafe" -> "at the café",
             "home" -> "at home",
             default -> "with something"
         };
@@ -624,7 +676,7 @@ public:
     // Whether `personId` would stop what they're doing for a word with the player: their task's pull against how much
     // they want to talk to them.
     WillTalk~: (personId: string) -> bool {
-        guard world.people.containsKey(personId) return true;
+        guard world.people.containsKey(personId) && !appearingNow.containsKey(personId) return true;
         return world.WillStopFor(personId, PLAYER, PLAYER_PULL, true);
     }
 
@@ -872,6 +924,7 @@ public:
 private:
     // The spot `personId`'s task now stands them at, or "".
     SpotNow :: (personId: string) -> string {
+        guard !appearingNow.containsKey(personId) return appearingNow[personId].spot;
         found := world.TaskNow(personId);
         guard task := found return "";
         return task.spot;

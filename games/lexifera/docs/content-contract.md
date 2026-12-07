@@ -295,7 +295,7 @@ MapExtras file), so the player can meet the other schools' people too.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `displayName`, `sex`, `age`, `headline` | text, `woman`, `man` or `child` (no romance), whole number, text | Who they are. |
+| `displayName`, `sex`, `age`, `headline` | text, `woman` or `man`, whole number (18 or more: everyone is an adult, D-603), text | Who they are. |
 | `role` | `teacher`, `rival`, `classmate` or `local` | What they are at their school, or `local` for someone of the world. |
 | `school` | School id | Their school; "" for someone local. |
 | `languages` | object of whole numbers | Each language they know ("de", "en" …) at a half-CEFR level, 0 to 12; natives 12. |
@@ -308,10 +308,15 @@ MapExtras file), so the player can meet the other schools' people too.
 | `languageGrowth` | list | How they learn from classes: `language`, `classesPerStep` [8] (classes for each half-CEFR step), `cap` [12]. |
 | `teaches` | object [none] | The specialist field they teach: `field` (a FieldLexicon whose `teacher` is `person`), `tier` [3] (the conversation tier it opens at, 1 "a few words" to 4 "anything"), `wordsPerLesson` [4] and `offer` (the German line they offer a lesson with; "" for the game's own). |
 | `talks` | list [none] | Talks they have for the player as their own life moves on, in order, one new one a day at most (game/person-talks.nyx): `challengeId` (a conversation), `leadInDialogId` (said first), `betweenDialogId` (what they say until the next is ready), `language` and `level` (how well they must speak it now, grown by their classes) and `flagPrefix` (a progress flag the player must have, matched by its start). |
+| `texts` | list [none] | What they text the player's phone after their talks (game/person-texts.nyx), shown in Messages as a conversation of their own: `afterTalk` (which talk, from 1, it waits for), `daysAfter` (days after that talk started, 0 the same day), `part` (0 morning to 3 night) and `text` (casual English, their own German glossed in brackets). |
+| `practice` | list [none] | What they try out with the player once both know a phrase (game/person-practice.nyx): between their talks, on a day without one, the first entry whose `phraseId` is in the player's phrasebook and whose `language` and `level` they speak now opens its `dialogId`, once, one a day. |
+| `usualOrder` | object [none] | What they order at the café when Sonder has them there (a schedule task with `activity` "cafe" in the shift's area) while the player works a shift: `line`, `plates` and `rightPlate` (from 0). Regulars are served before the day's turn of the café's own list. |
+| `invitations` | list [none] | Where they ask the player to spend a part of the day with them (game/person-invitations.nyx): on a day without one of their talks, after any practice, the first entry the talks done have reached (`afterTalk`, from 1) that fits the `weekdays` and `dayParts` now ([] any) and that they haven't asked in the last `everyDays` days opens its `dialogId`, a dialog whose `spend` has `withPerson`. |
+| `appearances` | list [none] | Where they turn up for events in the player's life (contract/person-appearance.nyx, game/person-appearances.nyx): from `daysAfter` days after the day kept in the first flag starting with `afterFlag`, until a flag starting with `untilFlag` is set, at one of `dayParts` ([] any), they stand at the map character `spot` in `areaId` instead of where their schedule has them, doing `doing`, and talking to them opens `dialogId`. The first that fits wins. |
 
 A task has `weekdays` (`monday` … `sunday`; none for every day), `dayParts` (`morning`, `afternoon`, `evening`,
 `night`; none for all), `areaId`, `spot` (the id of a map character in that area's map), `activity` (`class`, `work`,
-`out` or `home`), `doing` (what they're busy with in a few words, for when they're too busy to talk), `teaches` (the language a class teaches, ""), and `urgency` and `importance` (0 to 1 [0.5]: the higher
+`out`, `home` or `cafe`, a customer at a café), `doing` (what they're busy with in a few words, for when they're too busy to talk), `teaches` (the language a class teaches, ""), and `urgency` and `importance` (0 to 1 [0.5]: the higher
 is how hard it is to pull them away to talk). A map character named as a spot stands there only while that task is the
 person's task now; with no task covering now, they are at home and can't be met. Characters no schedule names are always
 there. Talking to someone in class at the player's own school asks the player in; someone whose task won't let them
@@ -552,7 +557,8 @@ comes back, the player sleeps until the next morning, and this spot becomes wher
 player joins the class going on here at their school, after a question, and a part of the day goes by; the game adds it
 when the player talks to someone in class at their school), `spend` (an activity: `label`, `parts` of the day (0 takes
 no time), `coins` and `needs`, an amount to fill for any of sleep, hunger, fun and social; asked first with what it
-costs, paid as `buy` is, then the needs fill, the time goes by and a toast says `line`), `keepsakes` (a page for each keepsake the player owns) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
+costs, paid as `buy` is, then the needs fill, the time goes by and a toast says `line`; with `withPerson`, a person id,
+the time was spent with them and brings the two closer as a shared experience does), `keepsakes` (a page for each keepsake the player owns) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
 
 ### Introduction
 
@@ -644,8 +650,8 @@ applies these to the progress, sets `won:<challenge>` on a win against a trainer
 was, and on the first win of a challenge with a `badge` says so in the battle text and with a toast back in the world.
 
 The `conversation` rule set (`rules/conversation.nyx`, D-491) is a talk with a person instead of a fight
-(`conversation-design.md`). Its parameters: `speaker` ("child", "learner", "native", "official" or "shadow": at most 1,
-1, 2, 3 or 3 unknown words a sentence, or `unknownWords` to say), `exchanges` (each with `lines`, what the player may say:
+(`conversation-design.md`). Its parameters: `speaker` ("learner", "native", "official" or "shadow": at most 1,
+2, 3 or 3 unknown words a sentence, or `unknownWords` to say), `exchanges` (each with `lines`, what the player may say:
 `german`, `english` and `fits`, false for a line that falls flat; and `answers`, what the other person may say: `german`,
 `english` and `simpler`, said again on "Wie bitte?"), `distractors` (wrong meanings by word id), `fassung` (wrong meanings
 allowed, 4), `repairs` (times the player may ask again, 2), `introPages` and `rewardCoins`. A word of an answer is a

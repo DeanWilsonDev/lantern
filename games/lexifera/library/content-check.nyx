@@ -68,6 +68,8 @@ ContentCheck :: namespace {
     GAME_NAME :: "lexifera";
     GLOSS_KEYS :: ["english", "meaning", "description", "en"];
     SHADE_ALBEDO :: 0.4f;
+    // Everyone in the game is an adult (D-603).
+    ADULT_AGE :: 18;
 
     // The onboarding schedule (contract/introduction.nyx): every introduction opens something with a known prefix, one
     // that opens on its own has a card to show as written (its pages may all be hidden with the self), and no two share an
@@ -380,6 +382,9 @@ ContentCheck :: namespace {
                 }
                 if effect.kind == "spend" && (effect.label == "" || effect.line == "" || effect.parts < 0 || effect.coins < 0) {
                     problems.add(`dialog ${dialogId}: a spend needs a label and a line, and no negative parts or coins`);
+                }
+                if effect.kind == "spend" && effect.withPerson != "" && library.FindSchoolPerson(effect.withPerson) == null {
+                    problems.add(`dialog ${dialogId}: a spend shares time with '${effect.withPerson}', who isn't in the people files`);
                 }
                 for needId in effect.needs.keys() {
                     if !Needs:::Ids().contains(needId) {
@@ -997,6 +1002,11 @@ ContentCheck :: namespace {
             if profile.posts.length() == 0 {
                 problems.add(`social profile ${profile.id} has no posts`);
             }
+            for post in profile.posts {
+                if post.level > 0 && post.language == "" {
+                    problems.add(`social profile ${profile.id}: a post on day ${post.day:d} needs a language for its level`);
+                }
+            }
         }
         for problem in SchoolProblems(library) {
             problems.add(problem);
@@ -1077,11 +1087,11 @@ ContentCheck :: namespace {
             if !["teacher", "rival", "classmate", "local"].contains(person.role) {
                 problems.add(`${owner}: role must be "teacher", "rival", "classmate" or "local"`);
             }
-            if person.sex != "woman" && person.sex != "man" && person.sex != "child" {
-                problems.add(`${owner}: sex must be "woman", "man" or "child"`);
+            if person.sex != "woman" && person.sex != "man" {
+                problems.add(`${owner}: sex must be "woman" or "man"`);
             }
-            if person.sex == "child" && person.attraction.romanticInterest.length() > 0 {
-                problems.add(`${owner}: a child has no romantic interest`);
+            if person.age < ADULT_AGE {
+                problems.add(`${owner}: everyone in the game is an adult, ${ADULT_AGE:d} or older`);
             }
             for problem in TalkProblems(library, person) {
                 problems.add(problem);
@@ -1218,7 +1228,7 @@ ContentCheck :: namespace {
                 }
             }
             if PersonWeek:::IndexOf(PersonWeek:::ACTIVITIES, task.activity) < 0 {
-                problems.add(`${owner}: activity '${task.activity}' must be "class", "work", "out" or "home"`);
+                problems.add(`${owner}: activity '${task.activity}' must be "class", "work", "out", "home" or "cafe"`);
             }
             found := library.FindArea(task.areaId);
             if found == null {
@@ -1259,6 +1269,77 @@ ContentCheck :: namespace {
             }
             if talk.level > 0 && talk.language == "" {
                 problems.add(`${owner}: talk '${talk.challengeId}' needs a language for its level`);
+            }
+        }
+        for text in person.texts {
+            if text.afterTalk < 1 || text.afterTalk > person.talks.length() {
+                problems.add(`${owner}: a text follows talk ${text.afterTalk:d}, but they have ${person.talks.length():d} talks`);
+            }
+            if text.daysAfter < 0 || text.part < 0 || text.part > 3 {
+                problems.add(`${owner}: a text after talk ${text.afterTalk:d} needs daysAfter 0 or more and a part from 0 to 3`);
+            }
+            if text.text == "" {
+                problems.add(`${owner}: a text after talk ${text.afterTalk:d} says nothing`);
+            }
+        }
+        if person.usualOrder.line != "" && (person.usualOrder.rightPlate < 0 || person.usualOrder.rightPlate >= person.usualOrder.plates.length()) {
+            problems.add(`${owner}: their usual order's right plate isn't one of its plates`);
+        }
+        for invitation in person.invitations {
+            if invitation.afterTalk > person.talks.length() {
+                problems.add(`${owner}: invitation '${invitation.dialogId}' waits for talk ${invitation.afterTalk:d}, but they have ${person.talks.length():d}`);
+            }
+            if library.FindDialog(invitation.dialogId) == null {
+                problems.add(`${owner}: invitation names dialog '${invitation.dialogId}', which doesn't exist`);
+            }
+            for weekday in invitation.weekdays {
+                if PersonWeek:::IndexOf(PersonWeek:::WEEKDAYS, weekday) < 0 {
+                    problems.add(`${owner}: invitation '${invitation.dialogId}' names '${weekday}', which isn't a weekday`);
+                }
+            }
+            for part in invitation.dayParts {
+                if PersonWeek:::IndexOf(PersonWeek:::DAY_PARTS, part) < 0 {
+                    problems.add(`${owner}: invitation '${invitation.dialogId}' names '${part}', which isn't a part of the day`);
+                }
+            }
+        }
+        for appearance in person.appearances {
+            if appearance.afterFlag == "" {
+                problems.add(`${owner}: an appearance needs the afterFlag it waits for`);
+            }
+            if appearance.dialogId != "" && library.FindDialog(appearance.dialogId) == null {
+                problems.add(`${owner}: appearance names dialog '${appearance.dialogId}', which doesn't exist`);
+            }
+            for part in appearance.dayParts {
+                if PersonWeek:::IndexOf(PersonWeek:::DAY_PARTS, part) < 0 {
+                    problems.add(`${owner}: appearance at '${appearance.spot}' names '${part}', which isn't a part of the day`);
+                }
+            }
+            foundArea := library.FindArea(appearance.areaId);
+            if foundArea == null {
+                problems.add(`${owner}: an appearance is in area '${appearance.areaId}', which doesn't exist`);
+            }
+            guard appearanceArea := foundArea continue;
+            guard appearanceMap := library.FindTileMap(appearanceArea.mapPath) continue;
+            standingThere~ bool = false;
+            for character in appearanceMap.characters {
+                if character.id == appearance.spot {
+                    standingThere = true;
+                }
+            }
+            if !standingThere {
+                problems.add(`${owner}: appearance spot '${appearance.spot}' isn't a character in ${appearance.areaId}`);
+            }
+        }
+        for entry in person.practice {
+            if library.FindPhrase(entry.phraseId) == null {
+                problems.add(`${owner}: practice names phrase '${entry.phraseId}', which doesn't exist`);
+            }
+            if library.FindDialog(entry.dialogId) == null {
+                problems.add(`${owner}: practice of '${entry.phraseId}' names dialog '${entry.dialogId}', which doesn't exist`);
+            }
+            if entry.level > 0 && entry.language == "" {
+                problems.add(`${owner}: practice of '${entry.phraseId}' needs a language for its level`);
             }
         }
         return problems;

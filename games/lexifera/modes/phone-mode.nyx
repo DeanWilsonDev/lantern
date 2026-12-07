@@ -7,20 +7,24 @@ MovingChain :: import MovingChain;
 NameMode :: import NameMode;
 PenPal :: import PenPal;
 PenPals :: import PenPals;
+PersonTexts :: import PersonTexts;
 PhoneBubbleView :: import PhoneBubbleView;
 PhoneRowView :: import PhoneRowView;
 PhoneTexts :: import PhoneTexts;
 ReviewQuestion :: import ReviewQuestion;
 ReviewQuestions :: import ReviewQuestions;
+SchoolPerson :: import SchoolPerson;
 SocialFeed :: import SocialFeed;
 SocialProfile :: import SocialProfile;
+SonderLanguages :: import SonderLanguages;
 SonderTime :: import SonderTime;
 Screen :: import Screen;
 UiSound :: import UiSound;
 
 // The player's phone (D-521), taken out with P (View on a pad) over the world and put away with P or Esc from its home
 // screen. It has three apps for now:
-// - Messages: a conversation with Mum, and one with the first friend once there is one. Their texts are in English.
+// - Messages: a conversation with Mum, one with the first friend once there is one, and one with anyone from the people
+//   files who has texted (game/person-texts.nyx). Their texts are in English.
 // - Social, a social media app (working name). A new game signs up here: the player says who they are (a woman or a
 //   man), the app suggests four people in Sternheim as a first friend, and adding one opens your conversation with them
 //   in Messages. After that the app shows the friend's profile and their feed of posts.
@@ -51,6 +55,8 @@ public:
     conversation~ string = "";
     profileId~ string = "";
     penPals~ Array<PenPal> = [];
+    // The people from the people files who text the player (game/person-texts.nyx).
+    texters~ Array<SchoolPerson> = [];
     actions~ Array<string> = [];
     // The review under way: the cards in the order they are asked, the one shown and its question, what the player
     // picked ("" before they answer), and how they did. A missed card is asked once more at the end.
@@ -92,6 +98,7 @@ public:
 
     OnEnter~: () -> void {
         penPals = game.library.ReadPenPals();
+        texters = PersonTexts:::Texters(game.library.ReadSchoolPeople());
         Show();
     }
 
@@ -157,6 +164,7 @@ public:
     // For "social" before signing up, `chosenSex` skips the first question and `suggested` (from 0) opens that person.
     Open~: (app: string, chosenSex: string, suggested: i32) -> void {
         penPals = game.library.ReadPenPals();
+        texters = PersonTexts:::Texters(game.library.ReadSchoolPeople());
         when app {
             "messages" -> {
                 page = MESSAGES;
@@ -203,6 +211,17 @@ public:
     }
 
     static Unread :: (game: LexiferaGame) -> i32 {
+        fromPeople~ i32 = 0;
+        for person in PersonTexts:::Texters(game.library.ReadSchoolPeople()) {
+            fromPeople += PersonTexts:::Unread(person, game.progress, PartsPerDay(game));
+        }
+        guard friend := PenPals:::Find(game.progress, game.library) return fromPeople;
+        moving := MovingChain:::IdeaUnread(game.progress, MovingChain:::Today(game.relationships.world)) ? MovingTexts(game).length() : 0;
+        return PhoneTexts:::Unread(friend, game.progress, game.library, PartsPerDay(game)) + moving + fromPeople;
+    }
+
+    // The unread texts from the friend alone, with their texts about moving.
+    static FriendUnread :: (game: LexiferaGame) -> i32 {
         guard friend := PenPals:::Find(game.progress, game.library) return 0;
         moving := MovingChain:::IdeaUnread(game.progress, MovingChain:::Today(game.relationships.world)) ? MovingTexts(game).length() : 0;
         return PhoneTexts:::Unread(friend, game.progress, game.library, PartsPerDay(game)) + moving;
@@ -520,9 +539,16 @@ private:
             "messages" -> {
                 title = Name(MESSAGES);
                 if friend := PenPals:::Find(game.progress, game.library) {
-                    unread := Unread(game);
+                    unread := FriendUnread(game);
                     rows.add({ icon: Initial(friend.displayName), tone: "person", label: friend.displayName, note: Last(FriendTexts(game, friend)), badge: unread > 0 ? `${unread:d}` : "" });
                     actions.add(friend.id);
+                }
+                for person in texters {
+                    texts := PersonTexts:::Bubbles(person, game.progress, PartsPerDay(game));
+                    guard texts.length() > 0 continue;
+                    unread := PersonTexts:::Unread(person, game.progress, PartsPerDay(game));
+                    rows.add({ icon: Initial(person.displayName), tone: "person", label: person.displayName, note: texts[texts.length() - 1].text, badge: unread > 0 ? `${unread:d}` : "" });
+                    actions.add(person.id);
                 }
                 rows.add({ icon: "M", tone: "person", label: "Mum", note: Last(MumTexts()) });
                 actions.add(MUM);
@@ -533,6 +559,13 @@ private:
                     for line in MumTexts() {
                         bubbles.add({ text: line });
                     }
+                } else if person := Texter(conversation) {
+                    title = person.displayName;
+                    text = person.headline;
+                    for bubble in PersonTexts:::Bubbles(person, game.progress, PartsPerDay(game)) {
+                        bubbles.add(Bubble(bubble.text, ""));
+                    }
+                    PersonTexts:::MarkSeen(game.progress, person, PartsPerDay(game));
                 } else if friend := game.library.FindPenPal(conversation) {
                     title = friend.displayName;
                     text = `${friend.age:d}, ${friend.headline}, in Sternheim`;
@@ -603,7 +636,7 @@ private:
                 } else if profile := Profile(profileId) {
                     title = profile.displayName;
                     text = `${SocialFeed:::Note(profile)}. ${profile.about}`;
-                    for post in SocialFeed:::Posts(profile, Today()) {
+                    for post in SocialFeed:::Posts(profile, Today(), game.progress, (language: string) -> LevelOf(profile, language)) {
                         bubbles.add({ who: profile.displayName, text: post.text });
                     }
                 }
@@ -650,10 +683,17 @@ private:
         return SocialFeed:::Today(game.progress.dayPart, PartsPerDay(game));
     }
 
+    // How well the person standing at `profile`'s spot speaks `language` now, in Sonder; 0 when nobody does.
+    LevelOf :: (profile: SocialProfile, language: string) -> i32 {
+        personId := game.relationships.PersonAtSpot(profile.characterId);
+        guard personId != "" return 0;
+        return SonderLanguages:::LevelIn(game.relationships.world.LanguagesNow(personId), language);
+    }
+
     // The feed: the newest posts of everyone the player has met, then the first friend's posts.
     FeedBubbles :: () -> Array<PhoneBubbleView> {
         feed~ Array<PhoneBubbleView> = [];
-        for post in SocialFeed:::Feed(game.progress, game.library, Today()) {
+        for post in SocialFeed:::Feed(game.progress, game.library, Today(), (profile: SocialProfile, language: string) -> LevelOf(profile, language)) {
             feed.add({ who: post.who, text: post.text });
         }
         if friend := PenPals:::Find(game.progress, game.library) {
@@ -678,6 +718,16 @@ private:
         for profile in game.library.ReadSocialProfiles() {
             if profile.id == id {
                 return profile;
+            }
+        }
+        return null;
+    }
+
+    // The person from the people files who texts the player under `id`, if anyone does.
+    Texter :: (id: string) -> SchoolPerson? {
+        for person in texters {
+            if person.id == id {
+                return person;
             }
         }
         return null;

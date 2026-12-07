@@ -7796,3 +7796,104 @@ it instead of cutting a hole through it.
 so getting off the train feels like having travelled. Saves standing elsewhere in the station quarter are not moved ten
 rows (that would need a save-format bump); they wake ten rows north of where they were, still in the quarter.
 Provisional, not reviewed by Dean.
+
+## D-602: Anyone can sprint, the walk is quicker again, indoors is a little slower with a closer camera; Mia is out in the morning
+
+**Decision:** Shift runs for everyone from the start; the shoemaker no longer gives running shoes (the item stays in the
+pack unused). Walking freely takes 0.75 s a tile outdoors (was 1.0) and running 0.4 s (was 0.5). Inside a laid-in
+room (`map.indoors`) a tile takes 0.9 s walking and 0.5 s running: slower than outdoors, still a little quicker than the
+old outdoor walk. Indoors the follow camera also eases in from 6.4 m behind the player to 3.2 m. Mia is out on the lane in the morning, at class on weekday afternoons and back out in the evening, so
+she is one of the first people a new game meets; her German still grows a step every two classes (D-583).
+
+**Why:** Dean's playtest on 2026-12-07: running shoes were redundant, the walk had become too slow, rooms should feel a
+bit slower, with the camera much closer so a room feels less spacious, and Mia, the childhood friend, should be in town when the player first steps out. Speeds to be tuned by
+playing.
+
+## D-603: Everyone in the game is an adult; Mia is the player's childhood friend
+
+**Decision:** there are no children. A person file's `sex` is "woman" or "man" and its `age` is 18 or more; the content
+check reports anything else. Sonder no longer makes a map character a child from a word in their name (kind, junge,
+mädchen, schüler): everyone gets an adult's romantic interest. The conversation speaker kind "child" is gone. Mia is the
+player's childhood friend, 22 and a woman, learning German at a class in the village hall on weekday afternoons; her
+talks keep their ids and gating (D-583, D-602) with lines rewritten for an adult. Later regions' cave and school
+characters whose names say they are children (Höhlenkind, Kellerjunge) wait for their regions' rework (H9g).
+
+**Why:** Dean, 2026-12-07: Mia should be the childhood friend most of the early game bounces off, the same age as the
+player, and everyone in the game should be adults of various ages.
+
+## D-604: The early game runs through Mia, on generic systems
+
+**Decision:** Mia, the player's childhood friend (D-603), is the first user of the home hub's systems: she texts the
+player, her Social posts follow her class, she hears what the player studied, she is a café regular, she asks the
+player out, and she is there through the move. Each is a generic mechanism on a person file or in Sonder that any
+person can use; nothing in `game/` names her. The early German splits three ways: the desk teaches, the pen pal is the
+reason and mirrors, Mia says it out loud. Plan: `games/lexifera/docs/mia-childhood-friend-plan.md`, slices MF0 to MF6.
+Provisional answers: Mia has no job, the phone still opens on waking, Mum hosts the party.
+
+**Why:** Dean, 2026-12-07: "She should be like the childhood friend, so most of the early game should bounce off of
+her", and (2026-12-06) every person should have more to share each day from going about their routine.
+
+## D-605: People text the player after their talks
+
+**Decision:** a person file may carry `texts` (contract/person-text.nyx): each follows one of their talks (`afterTalk`,
+from 1) and arrives `daysAfter` days after that talk started, at `part` of the day. Messages lists a conversation for
+everyone who has texted, between the first friend and Mum, with an unread count kept by the same `phone:seen:<id>:`
+flag as the friend's; passing time toasts "<name> texted you." for every sender. There is no reply to them yet. Mia
+has seven texts, one or two after each talk (story MF1).
+
+**Why:** the first slice of D-604: Mia is in the player's phone from day 1, and any person can text the same way.
+
+## D-606: Social posts can wait for a person's life to reach them
+
+**Decision:** a Social post may name a `language` and `level` and a `flagPrefix`, as a person's talk does (D-583). It
+shows from its `day` once the person standing at the profile's spot speaks that language at that level now in Sonder,
+and the story has a flag starting with the prefix. Mia's German posts wait for her class: a post on day 8 needs her
+sixth class (story MF2).
+
+**Why:** D-604: what people post should follow their lives, not only the calendar.
+
+## D-607: People try out the phrases the player has learnt
+
+**Decision:** a person file may carry `practice` (contract/person-practice.nyx): a phrase, the language and level they
+need now, and a dialog. Between their talks, on a day without one, the first entry whose phrase is in the player's
+phrasebook and whose level their language has reached opens its dialog, once (flag `practised:<id>:<phrase>:<day>`),
+at most one a day. Mia has six, all phrases from the desk's lessons that her own talks don't teach, each waiting for her
+class to reach it (story MF3). Turning a phrase a talk would teach into practice when the player already has it waits
+for the conversation screen's owners.
+
+**Why:** D-604: what the player studies at the desk should come up with the people who know it.
+
+## D-608: Café regulars come from Sonder
+
+**Decision:** a schedule task may have the activity "cafe" (sitting in a café as a customer), and a person file a
+`usualOrder` (contract/usual-order.nyx). When the player works a shift, the people Sonder has in the café now with a
+usual order are served first, then the day's turn of the café's own list (skipping anyone already served). Mia sits in
+the café on Wednesday mornings with a hot chocolate, and the list's own Mia order became Mr Last's (story MF4).
+
+**Why:** D-604: the people the player serves should be the people living in the village.
+
+## D-609: People ask the player out
+
+**Decision:** a person file may have `invitations` (contract/person-invitation.nyx): a dialog, the talk it waits for,
+the weekdays and parts of the day it fits and how many days apart they ask. On a day without one of their talks, after
+any practice, meeting them opens the first that fits, and the flag `invited:<personId>:<dialogId>:<day>` keeps it from
+coming back too soon. The dialog's `spend` effect takes `withPerson`, so saying yes takes the time, fills needs and
+brings the two closer as a shared experience. Mia asks the player for an evening walk to Darkwood every few days after
+her first talk, and to an old German film in Lindentown on weekend afternoons after her second (story MF5).
+
+**Why:** D-604: time together is how a friendship grows, and it should come from the person, not a menu.
+
+## D-610: People turn up for events in the player's life
+
+**Decision:** a person file may have `appearances` (contract/person-appearance.nyx): a flag that starts it and the
+days after the day it keeps, a flag that ends it, the parts of the day, and a map character (`spot`) in an area with
+what they are doing and a dialog. While one holds, Relationships stands the person at that spot instead of where Sonder's
+schedule has them (their other spots are away, they will always stop to talk, and they aren't in class), and talking to
+them opens its dialog. Mia waits at the post office from the day the school's letter is due until the player has it,
+and is on Maplebrook halt's platform the mornings after the going-away party until the player has gone, each a map
+character of her own (story MF6). Her talk about the idea is her fourth talk, which already waits for the decision,
+and the party already takes the people the player is close to, so neither needed anything new.
+
+**Why:** D-604: the move should feel like leaving a friend behind, and any person can now turn up for an event by adding
+lines to their own file.
+
