@@ -4,7 +4,7 @@ A Lexifera rule test checks a content value or a game rule without starting the 
 runtime that has Lexifera's Nyx and the engine's API, loads the pack once, and asks the checks how many failed. A game
 start costs 6 to 13 seconds; a rule test's runtime and pack cost about one second.
 
-This is part A of the faster-tests plan (decision D-624) (epic `faster-tests-a-fast-tier-a-short-start-and-one-boot-for-many-scenarios`).
+This is part A of the faster-tests plan (decision D-625) (epic `faster-tests-a-fast-tier-a-short-start-and-one-boot-for-many-scenarios`).
 
 ## Writing one
 
