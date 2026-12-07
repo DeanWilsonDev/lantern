@@ -8,6 +8,10 @@ lantern:::host :: namespace {
      */
     SCRIPT_ERROR_LINES: usize : 4;
     /**
+     * The application method `GameHost.RefreshDebugValues` calls to have the game publish its debug values.
+     */
+    PUBLISH_DEBUG_VALUES_METHOD: string : "OnPublishDebugValues";
+    /**
      * The colour of the panel's text, as a 0xRRGGBB number (a light red).
      */
     SCRIPT_ERROR_COLOR: u32 : 16737872;
@@ -73,6 +77,7 @@ lantern:::host :: namespace {
         pixelsPerPoint~ f32 = 1.0f;
         mouse~ MouseForUi = MouseForUi { };
         contentWatcher~ ReloadSource*!? = null;
+        debugValuesStale~ bool = true;
 
         GameHost~: (engineState: EngineState*!, scriptSource: ScriptSource*!) {
             state = engineState!;
@@ -141,6 +146,7 @@ lantern:::host :: namespace {
          */
         Call~: (hook: GameHook, arguments: Array<f32>) -> void {
             guard running ~= session return;
+            debugValuesStale = true;
             timer: u64 = state->debugWindow->budget->Start();
             failure: string!? = running->Call(hook, arguments);
             state->debugWindow->budget->Stop(lantern:::core:::BUDGET_PHASE_SCRIPTING, timer);
@@ -209,6 +215,9 @@ lantern:::host :: namespace {
          */
         CallApplicationMethod~: (method: string) -> bool {
             guard running ~= session return false;
+            if method != PUBLISH_DEBUG_VALUES_METHOD {
+                debugValuesStale = true;
+            }
             guard mountedProgram ~= running->program return false;
             when mountedProgram->DefinesMethod(method) {
                 Result:::Ok(defined) -> {
@@ -222,7 +231,9 @@ lantern:::host :: namespace {
                 }
             }
             noArguments: Array<lantern:::nyx:::Value*>! = [];
+            started: u64 = monotonicNanoseconds();
             result := mountedProgram->CallApplicationMethod(method, noArguments);
+            running->scriptSeconds += SecondsSince(started);
             delete noArguments;
             when result! {
                 Result:::Ok(returned) -> {
@@ -237,6 +248,35 @@ lantern:::host :: namespace {
                     return false;
                 }
             }
+        }
+
+        /**
+         * Asks the game to publish its debug values when anything ran in its script since it last did. A game publishes
+         * them from `OnPublishDebugValues` rather than every frame, because building a few hundred texts each frame costs
+         * more than the rest of its update: the engine calls this every frame while the debug HUD is open, and a reader such
+         * as the test rig calls it before reading. A game without the method publishes its values itself.
+         */
+        RefreshDebugValues~: () -> void {
+            if !debugValuesStale {
+                return;
+            }
+            debugValuesStale = false;
+            timer: u64 = state->debugWindow->budget->Start();
+            CallApplicationMethod(PUBLISH_DEBUG_VALUES_METHOD);
+            state->debugWindow->budget->Stop(lantern:::core:::BUDGET_PHASE_SCRIPTING, timer);
+        }
+
+        /**
+         * The debug values, refreshed first as `RefreshDebugValues` does. Reading them doesn't change the game, so this
+         * takes a shared host: the values are a cache of what the game would publish now, filled on first read after the
+         * script ran. A text read from them stays valid until the script runs again, as before.
+         */
+        PublishedDebugValues :: () -> lantern:::core:::DebugValues* {
+            unsafe {
+                shared: raw GameHost* = this;
+                rawCast<raw GameHost~*>(shared)->RefreshDebugValues();
+            }
+            return state->debugValues;
         }
 
         /**
@@ -591,7 +631,9 @@ lantern:::host :: namespace {
 
         /**
          * Once per frame: updates the screen size and UI scale, handles the engine's own keys (reload, debug HUD), runs
-         * the UI and the script's `OnUpdate`, publishes debug values and tops up the audio queue.
+         * the UI and the script's `OnUpdate`, and tops up the audio queue. While the debug HUD is open it has the game publish
+         * its debug values before `OnUpdate`, so the HUD shows the last frame's values and never waits on work `OnUpdate`
+         * starts, such as a background job.
          */
         FrameUpdate~: (frame: lantern:::engine:::FrameContext, platformBackend: lantern:::platform:::PlatformBackend~*) -> void {
             state->debugWindow->budget->recording = state->debugWindow->visible;
@@ -626,6 +668,9 @@ lantern:::host :: namespace {
                 NavigateUi();
             }
             state->debugWindow->budget->Stop(lantern:::core:::BUDGET_PHASE_UPDATE, beforeScript);
+            if state->debugWindow->visible {
+                RefreshDebugValues();
+            }
             frameArguments: Array<f32>! = [frame.frameSeconds];
             Call(GameHook:::OnUpdate, frameArguments);
             delete frameArguments;
