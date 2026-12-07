@@ -1,0 +1,93 @@
+// Helpers for Lexifera's rule tests: a Nyx runtime that can import Lexifera's Nyx, the shared Nyx check helpers in
+// tests/support/lexifera-nyx and the test's own checks file, and call a namespace of checks that returns how many
+// failed. The engine's API is registered on a headless engine state so Lexifera's files analyse as they do in the game,
+// but no game starts: no world, no UI, no Sonder people and no frames. The checks load the pack themselves, once.
+NyxC :: import NyxC;
+
+lantern:::testing :: namespace {
+    LEXIFERA_CHECKS_GAME_DIRECTORY: string : "../games/lexifera";
+    LEXIFERA_CHECKS_ASSETS_DIRECTORY: string : "../games/lexifera/assets";
+    LEXIFERA_CHECKS_SUPPORT_DIRECTORY: string : "tests/support/lexifera-nyx";
+
+    /**
+     * What a rule test's runtime calls into: the headless engine state and the empty UI state the engine's API was
+     * registered with. They outlive the runtime.
+     */
+    LexiferaChecksHost :: class {
+    public:
+        state~ lantern:::host:::EngineState*!;
+        ui~ lantern:::host:::GameUiState*!;
+        runtime~ lantern:::nyx:::Runtime*!;
+
+        LexiferaChecksHost~: (testDirectory: string) {
+            state = NewLexiferaChecksState();
+            ui = new lantern:::host:::GameUiState();
+            runtime = new lantern:::nyx:::Runtime();
+            math~ lantern:::host:::MathTypes = lantern:::host:::MathTypes { };
+            statePointer~ raw lantern:::host:::EngineState~* = null;
+            uiPointer~ raw lantern:::host:::GameUiState~* = null;
+            unsafe {
+                statePointer = state;
+                uiPointer = ui;
+            }
+            registered: lantern:::nyx:::NyxError*!? = lantern:::host:::RegisterEngineApis(runtime, statePointer, math, uiPointer);
+            if error := registered {
+                text: string! = error->Text();
+                print(`the engine's API failed to register: ${text}`);
+                delete text;
+            }
+            assert(registered == null, "the engine's API registers on a headless state");
+            delete registered;
+            LexiferaChecksSearchPathOrFail(runtime, LEXIFERA_CHECKS_GAME_DIRECTORY);
+            LexiferaChecksSearchPathOrFail(runtime, LEXIFERA_CHECKS_SUPPORT_DIRECTORY);
+            LexiferaChecksSearchPathOrFail(runtime, testDirectory);
+        }
+
+        !LexiferaChecksHost~: () {
+            ui->Release();
+            delete runtime;
+            delete ui;
+            delete state;
+        }
+    }
+
+    LexiferaChecksSearchPathOrFail :: (runtime: lantern:::nyx:::Runtime~*, directory: string) -> void {
+        failure: lantern:::nyx:::NyxError*!? = runtime->AddImportSearchPath(directory);
+        assert(failure == null, "a Lexifera checks directory is a search path");
+        delete failure;
+    }
+
+    NewLexiferaChecksState :: () -> lantern:::host:::EngineState*! {
+        when lantern:::host:::EngineState:::Create(new lantern:::renderer:::HeadlessRenderer(), new lantern:::engine:::AudioSystem(null), LEXIFERA_CHECKS_ASSETS_DIRECTORY) {
+            Result:::Ok(state) -> {
+                return state!;
+            },
+            Result:::Err(message) -> {
+                print(`the engine state failed: ${message}`);
+                delete message;
+                assert(false, "the headless engine state starts");
+                return new lantern:::host:::EngineState(new lantern:::renderer:::HeadlessRenderer(), new lantern:::engine:::AudioSystem(null), null);
+            }
+        }
+    }
+
+    /**
+     * Mounts the test's checks namespace and returns how many of its checks failed, calling
+     * `checksNamespace:::Failures()`.
+     */
+    RunLexiferaChecks :: (testDirectory: string, checksNamespace: string) -> i32 {
+        host := new LexiferaChecksHost(testDirectory);
+        source~ string! = "";
+        source += `${checksNamespace} :: import ${checksNamespace};`;
+        source += "\n";
+        source += `Failures :: () -> i32 { return ${checksNamespace}:::Failures(); }`;
+        program := Mount(host->runtime, source);
+        noArguments: Array<lantern:::nyx:::Value*>! = [];
+        failures := CallI32(program, "Failures", noArguments);
+        delete noArguments;
+        delete source;
+        delete program;
+        delete host;
+        return failures;
+    }
+}

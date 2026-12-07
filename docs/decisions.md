@@ -7983,3 +7983,16 @@ everything else stays in Kalam. Dean's drawn phone icon atlas replaces the stand
 
 **Why:** Dean (2026-12-07 14:37 Perth) sent Roboto and his icon atlas: "can we use this for the font on the phone
 please". A second face is what makes the phone read as a phone next to the hand-written field guide.
+
+## D-624: Lexifera rule tests run their checks without starting the game
+
+**Decision:** a Lexifera test that checks a content value or a rule runs a Nyx checks file (`checks.nyx` beside the test)
+through `lantern:::testing:::RunLexiferaChecks`, on a runtime that has Lexifera's Nyx and the engine's API registered on a
+headless engine state, and loads the pack once (`LexiferaTestPack`). No game starts: no world, UI, Sonder people or
+frames. The checks call the same Nyx functions the game does, and a whole-pack content check runs only in the tests that
+are about it. See [`lexifera-rule-tests.md`](lexifera-rule-tests.md).
+
+**Why:** a game start costs 6 to 13 seconds, and many Lexifera tests started the game only to read one value. Dean
+(2026-12-07): waiting 45 minutes for tests is "extremely unacceptable". The engine's whole API is registered, rather than
+only `lantern:::files`, because Lexifera's content check imports world code, and Nyx's C API has no way to declare names
+without registering them.
