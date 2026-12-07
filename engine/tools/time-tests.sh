@@ -3,7 +3,7 @@ set -euo pipefail
 
 engine_directory="$(cd "$(dirname "$0")/.." && pwd)"
 output_directory="${1:-$engine_directory/../build/test-timings}"
-job_count="${NOX_TEST_JOBS:-$(nproc)}"
+job_count="${NOX_TEST_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
 shift || true
 
 export PATH="${LANTERN_PREFIX:-$HOME/.local}/bin:$PATH"
@@ -45,7 +45,7 @@ time_one_program() {
     exit_status=0
     "$built_program" < /dev/null >> "$log_file" 2>&1 || exit_status=$?
     end_time="$(date +%s.%N)"
-    echo "$suite_name $program_name $exit_status $(echo "$built_time - $start_time" | bc) $(echo "$end_time - $built_time" | bc)"
+    echo "$suite_name $program_name $exit_status $(awk -v from="$start_time" -v to="$built_time" 'BEGIN { printf "%.6f", to - from }') $(awk -v from="$built_time" -v to="$end_time" 'BEGIN { printf "%.6f", to - from }')"
 }
 export -f time_one_program
 export output_directory
@@ -55,4 +55,4 @@ printf '%s\n' "${program_directories[@]}" \
     | xargs -P "$job_count" -I{} bash -c 'time_one_program "$1"' _ {} \
     | tee "$output_directory/timings.txt"
 run_end="$(date +%s.%N)"
-echo "wall $(echo "$run_end - $run_start" | bc) s for ${#program_directories[@]} programs on $job_count jobs" | tee -a "$output_directory/timings.txt"
+echo "wall $(awk -v from="$run_start" -v to="$run_end" 'BEGIN { printf "%.6f", to - from }') s for ${#program_directories[@]} programs on $job_count jobs" | tee -a "$output_directory/timings.txt"
