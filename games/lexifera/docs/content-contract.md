@@ -74,7 +74,10 @@ content/
   files, not the repository); the files they write are ordinary content.
 
 A broken reference doesn't stop the game. It is listed by the content check at start-up (the debug window's
-`Lexifera/ContentProblems`), and the thing that refers to it does nothing.
+`Lexifera/ContentProblems`), and the thing that refers to it does nothing. Engine tests skip the check, since it takes seconds a start:
+a test that reads `Lexifera/ContentProblems`, `FirstContentProblem` or `OldDesignReachable` calls
+`lantern:::testing:::CheckLexiferaContentOnNextStart()` before starting the game, and the three read `unchecked`
+without it.
 
 ## Types
 

@@ -7983,3 +7983,16 @@ everything else stays in Kalam. Dean's drawn phone icon atlas replaces the stand
 
 **Why:** Dean (2026-12-07 14:37 Perth) sent Roboto and his icon atlas: "can we use this for the font on the phone
 please". A second face is what makes the phone read as a phone next to the hand-written field guide.
+
+## D-619: Lexifera tests run the whole-pack content check only when they read it
+
+**Decision:** `LexiferaGame.LoadPack` runs `ContentCheck:::Problems` unless `checksContent` is off, and `main.nyx`
+turns it off in test mode unless the `LEXIFERA_CONTENT_CHECK` flag is set. The test rig sets that flag on the next start
+after `lantern:::testing:::CheckLexiferaContentOnNextStart()`, which the thirty tests that read
+`Lexifera/ContentProblems`, `FirstContentProblem` or `OldDesignReachable` call. Without the check those three debug
+values read `unchecked`, so a test that forgets the call fails instead of passing on an empty list. The game itself
+always runs the check.
+
+**Why:** the check took 7 to 8 s of every 13 s Lexifera start on a 4-core cloud machine, and the suite starts the game
+about 350 times, so it was close to a quarter of the full `mist run test`. Its result is the same for every start of the
+same pack, so one test reading it is enough to catch broken content. Provisional, not reviewed by Dean.
