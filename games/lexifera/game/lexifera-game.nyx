@@ -11,6 +11,7 @@ InteriorLayout :: import InteriorLayout;
 MapCharacter :: import MapCharacter;
 WorldLayout :: import WorldLayout;
 WorldBake :: import WorldBake;
+WorldBakeContents :: import WorldBakeContents;
 RoutePoint :: import RoutePoint;
 MapInterior :: import MapInterior;
 BattleArena :: import BattleArena;
@@ -141,9 +142,8 @@ public:
     // Whether entering an open world reads its bake (world/world-bake.nyx). Off while the bake itself is being made
     // (LEXIFERA_BAKE_WORLDS), so the bake is always worked out from the content.
     useWorldBakes~ bool = true;
-    // Each open world's bake text and stamp, read once.
-    worldBakeTexts~ Dictionary<string, string> = {};
-    worldBakeStamps~ Dictionary<string, string> = {};
+    // What each open world's bake holds, read once: nothing for a world whose bake is missing or stale.
+    worldBakes~ Dictionary<string, WorldBakeContents> = {};
     // The upper storeys laid into the scene: the one the player is on, if any (D-572).
     upstairsShown~ Array<string> = [];
     // How many times a scene was built from scratch (EnterArea): walking through a doorway doesn't add one.
@@ -465,7 +465,7 @@ public:
         }
         atmosphere.Apply(LookNow());
         scene.hiddenPieces = HiddenPieces();
-        terrain.Load(sceneMap);
+        LoadTerrain();
         UseWorldBake();
         groundNearZ = startZ;
         ScaleFigures(FollowsHere() ? 1.0f / followWorldScale : 1.0f);
@@ -616,7 +616,7 @@ public:
         guard target := library.FindArea(areaId);
         upstairsShown = target.hostFloor > 0 ? [areaId] : [];
         sceneMap = SceneMapNow();
-        terrain.Load(sceneMap);
+        LoadTerrain();
         ApplyLifts();
         scene.ReloadInteriors(sceneMap, walker.tileX, walker.tileZ, progress, shapes, atmosphere);
         CrossInto(areaId);
@@ -695,20 +695,37 @@ public:
     // ground is worked out tile by tile.
     UseWorldBake~: () -> void {
         rows~ Array<string> = [];
-        if useWorldBakes && sceneWorldId != "" {
-            WarmWorldBakes();
-            rows = WorldBake:::GroundRows(worldBakeTexts[sceneWorldId], worldBakeStamps[sceneWorldId]);
+        if bake := SceneBake() {
+            rows = bake.groundRows;
         }
         groundTerrain.UseBake(sceneArea.id, rows);
+    }
+
+    // The heights of the scene map: from the open world's bake when it has them for the storey shown, else worked out
+    // from the map.
+    LoadTerrain~: () -> void {
+        if bake := SceneBake() {
+            if terrain.LoadEncoded(sceneMap.Width(), sceneMap.Height(), bake.TerrainFor(upstairsShown.length() > 0 ? upstairsShown[0] : "")) {
+                return;
+            }
+        }
+        terrain.Load(sceneMap);
+    }
+
+    // The scene's open world's bake, or null when the scene isn't a world or bakes aren't used.
+    SceneBake~: () -> WorldBakeContents? {
+        guard useWorldBakes && sceneWorldId != "" && upstairsShown.length() <= 1 return null;
+        WarmWorldBakes();
+        guard worldBakes.containsKey(sceneWorldId) return null;
+        return worldBakes[sceneWorldId];
     }
 
     // Reads every open world's bake now, so a later EnterArea into a world doesn't (for a runner that starts many games
     // from one loaded one).
     WarmWorldBakes~: () -> void {
         for worldId in WorldIds() {
-            if !worldBakeTexts.containsKey(worldId) {
-                worldBakeTexts[worldId] = WorldBake:::Read(worldId);
-                worldBakeStamps[worldId] = WorldBakeStamp(worldId);
+            if !worldBakes.containsKey(worldId) {
+                worldBakes[worldId] = WorldBake:::Parse(WorldBake:::Read(worldId), WorldBakeStamp(worldId));
             }
         }
     }
@@ -741,18 +758,35 @@ public:
         return ids.sort((first: string, second: string) -> first < second);
     }
 
-    // The bake of open world `worldId`, worked out from the content as it is now (world/world-bake.nyx): its ground as
-    // it is drawn with no upper storey shown.
+    // The bake of open world `worldId`, worked out from the content as it is now (world/world-bake.nyx): its terrain with
+    // no upper storey shown and with each upper storey laid in, and its ground as it is drawn with no upper storey shown.
     WorldBakeText~: (worldId: string) -> string {
         shown := upstairsShown;
-        upstairsShown = [];
-        world := WorldMap(worldId);
+        storeys~ Array<string> = [""];
+        for id in WorldAreaIds(worldId) {
+            if upper := library.FindArea(id) {
+                if upper.hostFloor > 0 {
+                    storeys.add(id);
+                }
+            }
+        }
+        terrainLines~ Array<string> = [];
+        groundRows~ Array<string> = [];
+        for storey in storeys {
+            upstairsShown = storey == "" ? [] : [storey];
+            world := WorldMap(worldId);
+            worldTerrain ~= new Terrain();
+            worldTerrain.Load(world);
+            for row in worldTerrain.Encoded() {
+                terrainLines.add(WorldBake:::TerrainLine(storey, row));
+            }
+            if storey == "" {
+                baker ~= new GroundTerrain();
+                groundRows = baker.Baked(`world:${worldId}`, world, worldTerrain);
+            }
+        }
         upstairsShown = shown;
-        worldTerrain ~= new Terrain();
-        worldTerrain.Load(world);
-        baker ~= new GroundTerrain();
-        rows := baker.Baked(`world:${worldId}`, world, worldTerrain);
-        return WorldBake:::Text(WorldBakeStamp(worldId), rows);
+        return WorldBake:::Text(WorldBakeStamp(worldId), terrainLines, groundRows);
     }
 
     // Where everyone on screen stands, "id x,z" each, on the square of the map of the area they are in, for tests.

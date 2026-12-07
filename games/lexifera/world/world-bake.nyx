@@ -10,17 +10,37 @@ Json :: import standard:::Json;
 // - its first line names the format (FORMAT);
 // - its second, "stamp <fingerprint>", is a fingerprint of everything the world is built from: each of its areas' and
 //   their interiors' Area, TileMap and MapExtras content as baked into content.json;
+// - then one "terrain <storey> <row>" line per row of tiles of the world's terrain (Terrain.Encoded): <storey> is "-" for
+//   the world with no upper storey shown, else the id of the upper storey laid in;
 // - then one "ground <row>" line per row of vertices of the world's ground (GroundTerrain.Baked).
 //
 // The game uses a bake only when its stamp matches the content it has loaded. A bake made from other content (someone
 // changed a map and hasn't baked again) is left alone and the world is worked out as before: slower, never wrong. The test
 // fails until the bake is made again.
+// What a bake holds, read once per world: none of it when the bake is missing or stale.
+WorldBakeContents :: class {
+public:
+    groundRows~ Array<string> = [];
+    terrainRows~ Dictionary<string, Array<string>> = {};
+
+    // The terrain rows with `upstairsAreaId`'s storey laid in ("" for none), or none when the bake doesn't have them.
+    TerrainFor :: (upstairsAreaId: string) -> Array<string> {
+        key := upstairsAreaId == "" ? WorldBake:::NO_UPPER_STOREY : upstairsAreaId;
+        guard terrainRows.containsKey(key) return [];
+        return terrainRows[key];
+    }
+}
+
 WorldBake :: namespace {
     FORMAT :: "lexifera world bake 1";
 
     STAMP_PREFIX :: "stamp ";
 
     GROUND_PREFIX :: "ground ";
+
+    TERRAIN_PREFIX :: "terrain ";
+
+    NO_UPPER_STOREY :: "-";
 
     LINE_BREAK :: "\n";
 
@@ -50,9 +70,17 @@ WorldBake :: namespace {
         return lantern:::files:::Fingerprint(inputs);
     }
 
-    // The bake's text, from its stamp and its rows of ground vertices.
-    Text :: (stamp: string, groundRows: Array<string>) -> string {
+    // A terrain line of a bake: one row of `upstairsAreaId`'s variant of the terrain ("" for no upper storey).
+    TerrainLine :: (upstairsAreaId: string, row: string) -> string {
+        return `${upstairsAreaId == "" ? NO_UPPER_STOREY : upstairsAreaId} ${row}`;
+    }
+
+    // The bake's text, from its stamp, its terrain lines (TerrainLine) and its rows of ground vertices.
+    Text :: (stamp: string, terrainLines: Array<string>, groundRows: Array<string>) -> string {
         text~ string = `${FORMAT}${LINE_BREAK}${STAMP_PREFIX}${stamp}`;
+        for line in terrainLines {
+            text = `${text}${LINE_BREAK}${TERRAIN_PREFIX}${line}`;
+        }
         for row in groundRows {
             text = `${text}${LINE_BREAK}${GROUND_PREFIX}${row}`;
         }
@@ -67,17 +95,27 @@ WorldBake :: namespace {
         };
     }
 
-    // The ground rows of a bake's `text`, or none when it isn't a bake of this format made with `stamp`.
-    GroundRows :: (text: string, stamp: string) -> Array<string> {
+    // What a bake's `text` holds, or nothing when it isn't a bake of this format made with `stamp`.
+    Parse :: (text: string, stamp: string) -> WorldBakeContents {
+        contents ~= new WorldBakeContents();
         lines := text.split(LINE_BREAK);
-        guard lines.length() > 2 && lines[0] == FORMAT && lines[1] == `${STAMP_PREFIX}${stamp}` return [];
-        rows~ Array<string> = [];
+        guard lines.length() > 2 && lines[0] == FORMAT && lines[1] == `${STAMP_PREFIX}${stamp}` return contents;
+        ground~ Array<string> = [];
+        terrains~ Dictionary<string, Array<string>> = {};
         for index~ i32 = 2; index < lines.length(); index++ {
             line := lines[index];
             if line.startsWith(GROUND_PREFIX) {
-                rows.add(line.substring(GROUND_PREFIX.length(), line.length() - GROUND_PREFIX.length()));
+                ground.add(line.substring(GROUND_PREFIX.length(), line.length() - GROUND_PREFIX.length()));
+            } else if line.startsWith(TERRAIN_PREFIX) {
+                parts := line.split(" ");
+                guard parts.length() == 3 continue;
+                rows~ Array<string> = terrains.containsKey(parts[1]) ? terrains[parts[1]] : [];
+                rows.add(parts[2]);
+                terrains[parts[1]] = rows;
             }
         }
-        return rows;
+        contents.groundRows = ground;
+        contents.terrainRows = terrains;
+        return contents;
     }
 }
