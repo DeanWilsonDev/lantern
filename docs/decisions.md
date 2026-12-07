@@ -7822,3 +7822,12 @@ flag as the friend's; passing time toasts "<name> texted you." for every sender.
 has seven texts, one or two after each talk (story MF1).
 
 **Why:** the first slice of D-604: Mia is in the player's phone from day 1, and any person can text the same way.
+
+## D-606: Social posts can wait for a person's life to reach them
+
+**Decision:** a Social post may name a `language` and `level` and a `flagPrefix`, as a person's talk does (D-583). It
+shows from its `day` once the person standing at the profile's spot speaks that language at that level now in Sonder,
+and the story has a flag starting with the prefix. Mia's German posts wait for her class: a post on day 8 needs her
+sixth class (story MF2).
+
+**Why:** D-604: what people post should follow their lives, not only the calendar.
