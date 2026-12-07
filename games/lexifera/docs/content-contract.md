@@ -310,10 +310,11 @@ MapExtras file), so the player can meet the other schools' people too.
 | `talks` | list [none] | Talks they have for the player as their own life moves on, in order, one new one a day at most (game/person-talks.nyx): `challengeId` (a conversation), `leadInDialogId` (said first), `betweenDialogId` (what they say until the next is ready), `language` and `level` (how well they must speak it now, grown by their classes) and `flagPrefix` (a progress flag the player must have, matched by its start). |
 | `texts` | list [none] | What they text the player's phone after their talks (game/person-texts.nyx), shown in Messages as a conversation of their own: `afterTalk` (which talk, from 1, it waits for), `daysAfter` (days after that talk started, 0 the same day), `part` (0 morning to 3 night) and `text` (casual English, their own German glossed in brackets). |
 | `practice` | list [none] | What they try out with the player once both know a phrase (game/person-practice.nyx): between their talks, on a day without one, the first entry whose `phraseId` is in the player's phrasebook and whose `language` and `level` they speak now opens its `dialogId`, once, one a day. |
+| `usualOrder` | object [none] | What they order at the café when Sonder has them there (a schedule task with `activity` "cafe" in the shift's area) while the player works a shift: `line`, `plates` and `rightPlate` (from 0). Regulars are served before the day's turn of the café's own list. |
 
 A task has `weekdays` (`monday` … `sunday`; none for every day), `dayParts` (`morning`, `afternoon`, `evening`,
 `night`; none for all), `areaId`, `spot` (the id of a map character in that area's map), `activity` (`class`, `work`,
-`out` or `home`), `doing` (what they're busy with in a few words, for when they're too busy to talk), `teaches` (the language a class teaches, ""), and `urgency` and `importance` (0 to 1 [0.5]: the higher
+`out`, `home` or `cafe`, a customer at a café), `doing` (what they're busy with in a few words, for when they're too busy to talk), `teaches` (the language a class teaches, ""), and `urgency` and `importance` (0 to 1 [0.5]: the higher
 is how hard it is to pull them away to talk). A map character named as a spot stands there only while that task is the
 person's task now; with no task covering now, they are at home and can't be met. Characters no schedule names are always
 there. Talking to someone in class at the player's own school asks the player in; someone whose task won't let them

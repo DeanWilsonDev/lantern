@@ -7842,3 +7842,12 @@ class to reach it (story MF3). Turning a phrase a talk would teach into practice
 for the conversation screen's owners.
 
 **Why:** D-604: what the player studies at the desk should come up with the people who know it.
+
+## D-608: Café regulars come from Sonder
+
+**Decision:** a schedule task may have the activity "cafe" (sitting in a café as a customer), and a person file a
+`usualOrder` (contract/usual-order.nyx). When the player works a shift, the people Sonder has in the café now with a
+usual order are served first, then the day's turn of the café's own list (skipping anyone already served). Mia sits in
+the café on Wednesday mornings with a hot chocolate, and the list's own Mia order became Mr Last's (story MF4).
+
+**Why:** D-604: the people the player serves should be the people living in the village.
