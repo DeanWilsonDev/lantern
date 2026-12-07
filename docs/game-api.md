@@ -148,8 +148,9 @@ the game decides what a kind means.
 | `lantern:::textures:::Bumps(size, cells, steepness) -> i64` | a generated normal map of round bumps; see `normal-maps.md` |
 | `lantern:::meshes:::Load(path) -> i64` | a glTF/GLB mesh; throws `NotFound` |
 | `lantern:::meshes:::Capsule(radius, halfHeight, segments, rings)`, `Sphere(radius, segments, rings)`, `Cube(size)`, `Gem(radius, height)` | generated, `-> i64` |
-| `lantern:::meshes:::BeginTerrain(columns, rows, cellSize)`, `SetTerrainVertex(column, row, height, color)`, `FinishTerrain() -> Array<i64>` | a terrain a game bakes from its own data at run time: `columns` by `rows` vertices (2 to 257 each) `cellSize` metres apart, vertex (0, 0) at the meshes' origin, each vertex with a height and a colour (`"RRGGBB"`, multiplied by the entity's tint). `FinishTerrain` returns one mesh per chunk of 32 by 32 cells, so the renderer leaves out chunks out of view. Every mesh shares the same origin: spawn each chunk at the same position |
+| `lantern:::meshes:::BeginTerrain(columns, rows, cellSize)`, `SetTerrainVertex(column, row, height, color)`, `SetTerrainRow(row, runs, heightStep)`, `FinishTerrain() -> Array<i64>` | a terrain a game bakes from its own data at run time: `columns` by `rows` vertices (2 to 257 each) `cellSize` metres apart, vertex (0, 0) at the meshes' origin, each vertex with a height and a colour (`"RRGGBB"`, multiplied by the entity's tint). `FinishTerrain` returns one mesh per chunk of 32 by 32 cells, so the renderer leaves out chunks out of view. Every mesh shares the same origin: spawn each chunk at the same position. `SetTerrainRow` sets a whole row from a baked line, the heights in whole `heightStep`s then `|` then the colours, each a space-separated run of `value` or `value*count` (`"0*3 2|5E9A48*4"`), so a game that baked its ground spends one call a row instead of one a vertex |
 | `lantern:::files:::ReadText(path) -> string` | a text file in the assets folder, such as the baked `content.json`; throws `NotFound` |
+| `lantern:::files:::Fingerprint(text) -> string` | a 64-bit FNV-1a hash of the text as 16 hex digits, so a bake can record which inputs it was made from |
 
 ### Baked content
 
@@ -712,6 +713,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `Gem` | `(radius: f32, height: f32) -> i64` |
 | `BeginTerrain` | `(columns: i32, rows: i32, cellSize: f32) -> void` |
 | `SetTerrainVertex` | `(column: i32, row: i32, height: f32, color: string) -> void` |
+| `SetTerrainRow` | `(row: i32, runs: string, heightStep: f32) -> void` |
 | `FinishTerrain` | `() -> Array<i64>` |
 
 ### `lantern:::physics`
@@ -874,6 +876,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | Function | Signature |
 | --- | --- |
 | `ReadText` | `(path: string) -> string` |
+| `Fingerprint` | `(text: string) -> string` |
 
 ### `lantern:::modes`
 

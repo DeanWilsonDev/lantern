@@ -8057,3 +8057,39 @@ call fails instead of passing on an empty list. D-621 later turned the check off
 about 350 times, so it was close to a quarter of the full `mist run test`. Its result is the same for every start of the
 same pack, so one test reading it is enough to catch broken content. Dean approved the plan it belongs to on 2026-12-07
 (`docs/faster-tests-plan.md`).
+## D-625: Lexifera rule tests run their checks without starting the game
+
+**Decision:** a Lexifera test that checks a content value or a rule runs a Nyx checks file (`checks.nyx` beside the test)
+through `lantern:::testing:::RunLexiferaChecks`, on a runtime that has Lexifera's Nyx and the engine's API registered on a
+headless engine state, and loads the pack once (`LexiferaTestPack`). No game starts: no world, UI, Sonder people or
+frames. The checks call the same Nyx functions the game does, and a whole-pack content check runs only in the tests that
+are about it. A check that needs a player's progress starts a `LexiferaGame` without its world and sets it up with
+`TestStart` (`games/lexifera/game/test-start.nyx`), the functions main.nyx runs for its debug settings, moved out of
+main.nyx so both kinds of test share them. See [`lexifera-rule-tests.md`](lexifera-rule-tests.md).
+
+**Why:** a game start costs 6 to 13 seconds, and many Lexifera tests started the game only to read one value. Dean
+(2026-12-07): waiting 45 minutes for tests is "extremely unacceptable". The engine's whole API is registered, rather than
+only `lantern:::files`, because Lexifera's content check imports world code, and Nyx's C API has no way to declare names
+without registering them.
+
+
+## D-626: An open world's ground is baked ahead of time, and the game uses the bake only when its stamp matches
+
+**Decision:** each Lexifera open world has a bake, `games/lexifera/assets/worlds/<world id>.bake`, made from the baked
+content by the game's own Nyx (`world/world-bake.nyx`) and committed with the game. It holds a stamp, a fingerprint of
+everything the world is built from (its areas' and their interiors' Area, TileMap and MapExtras values, through
+`lantern:::files:::Fingerprint`), the stitched world map's squares (its legend, rows and heights) and its terrain (each
+tile's level and kind), with no upper storey shown and with each upper storey laid in, any problems laying the world
+out found, and every row of vertices of the world's ground as the engine reads them
+(`lantern:::meshes:::SetTerrainRow`: heights in eighths of a metre, then colours, as runs). Entering the world sets each
+band of ground one row per engine call from the bake, instead of working out every vertex in script, the terrain loads from two characters a tile, and the world map is the baked squares with only its people and things
+gathered from the areas' maps (`WorldLayout:::LaidThings`). A bake whose stamp
+doesn't match the loaded content is ignored and the ground is worked out as before, so a stale bake costs time, never
+correctness. `the-committed-baked-worlds-match-the-content` fails while a committed bake is stale;
+it also checks that each bake reads back as the world it was made from. `LANTERN_UPDATE_BAKED_CONTENT=1` rewrites it, the same switch that rewrites `content.json`. The ground under a building
+comes from its ground floor whichever storey the player is on.
+
+**Why:** faster tests, part C2 (plan approved by Dean 2026-12-07): a game start into region 1 spent about 0.9 s working
+out the ground's vertices in script and 0.7 s working out its terrain. Laying out the world's rows took about 0.4 s more. Entering region 1 went from
+2.4 to 2.7 s to 0.8 to 0.9 s. The asset rule (2026-11-18) says builds bake what
+the game needs; this keeps the bake checked against its sources the way `content.json` is.
