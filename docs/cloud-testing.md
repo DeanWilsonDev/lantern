@@ -7,10 +7,23 @@ A cloud session can run the whole suite with `mist run test`, so a game change c
 | Building from source (Nox 2m17, Mist 0m41, `mist install` 5m23) | about 8m25 |
 | Nox and Mist release downloads, Mist cache seeded from the Lantern bundle | about 1m30 |
 | Nox and Mist release downloads, no cache | about 5m |
-| `mist run test` once set up (suites, then a build of the world editor) | about 15s |
+| `mist run test` once set up (every suite, the screenshots and a build of the world editor) | about 15 to 45 minutes |
+| `mist run test-affected` (the tests a branch's changes can affect) | a few minutes |
 
 Threads should use the default path. The source build is the fallback when a download or checksum fails, or when the
 session isn't Linux x86-64.
+
+## Which tests to run (D-620)
+
+- **A working thread** runs `mist run test-affected` before every push and says so in its report. It runs the tests a
+  branch's changes can affect, with Lexifera's smoke set (`engine/tests/lexifera/smoke.txt`), and prints which it picked
+  and why (`engine/tools/run-affected-tests.sh --list` shows them without running). A change to the test rig,
+  `engine/tools/`, `mist.json` or a file the rules don't know runs the whole suite.
+- **The reviewer** runs the whole `mist run test` once per merge batch, on the stacked tree, before merging the batch.
+- **After writing a Lexifera pack**, run `mist run check-content`: the game no longer checks its content at start
+  (D-621).
+
+The plan to make the whole suite fast again is `docs/faster-tests-plan.md`.
 
 ## Bootstrap
 
@@ -80,7 +93,7 @@ then upload the two files it writes as the release's assets. Settings: `LANTERN_
 
 ## Running tests
 
-- `mist run test` runs every suite under `engine/tests/` in about 12 seconds once built.
+- `mist run test` runs every suite under `engine/tests/`; with Lexifera's 200-odd game tests that took about 15 to 45 minutes on 4 cores in December 2026, so working threads run `mist run test-affected` (above).
 - `mist run test` also runs the screenshot comparison tests when lavapipe is installed (`apt-get install mesa-vulkan-drivers`); `mist run screenshots -- --update` re-records them. See `screenshot-tests.md`.
 - `mist run test --filter TEXT` printed nothing in a trial run, so don't rely on it.
 - `engine/tools/run-one-test.sh TEST-NAME` builds and runs one test program (for example `the-watcher-room`) directly,
