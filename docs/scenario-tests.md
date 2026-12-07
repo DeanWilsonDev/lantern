@@ -33,21 +33,37 @@ Settings:
 
 ## Writing a scenario
 
-A scenario is a Nox function that takes the runner and the prepared host. It starts its game with one of the
-`BeginLexifera…` helpers in `engine/tests/support/scenarios/ScenarioRunner.nox`, which set the same flags and settings
-as the matching `StartLexifera…` helper in `LexiferaRig.nox`, then uses the rig's usual helpers (`TapLexiferaKey`,
-`RunFrames`, `DebugText`, `ExpectWithState`) on that host. The suite's `RunScenario` picks the function by name, and
-`main` lists the names:
+A suite's scenarios live in `programs/NAME.nox` beside its `main.nox`, one file per scenario, each in its own namespace
+`lantern:::scenarios:::NAME_WITH_UNDERSCORES` with a `Run` function. `Run` takes the runner, the manifest and the
+prepared host. It starts the prepared host's game with one of the `BeginLexifera…` helpers in
+`engine/tests/support/scenarios/LexiferaScenarioStarts.nox`, then uses the rig's usual helpers (`TapLexiferaKey`,
+`RunFrames`, `DebugText`, `ExpectWithState`) on that host:
 
 ```nox
-TalkFromBeside :: (runner: lantern:::testing:::ScenarioRunner~*, host: lantern:::host:::GameHost~*) -> void {
+Run :: (runner: lantern:::testing:::ScenarioRunner~*, manifest: lantern:::host:::GameManifest*, host: lantern:::host:::GameHost~*) -> void {
     lantern:::testing:::BeginLexiferaWithShowcase(host, true, false, "chat:feldweg:3:12:feldweg-extra-lena");
     ...
 }
 ```
 
+Every `StartLexifera…` helper in `LexiferaRig.nox` keeps its flags and settings in a matching `ConfigureLexifera…`
+function, and the `Begin…` helper calls the same one, so a scenario's game is set up exactly like the program's was.
+A scenario may still start more games of its own with the `Start…` helpers, after the prepared one has ended: the
+process can hold one game's UI at a time, so a helper that begins the prepared game ends it again
+(`defer host->EndSession();`) before the scenario goes on.
+
 A scenario's name is the name of the program it replaced, so the history of a test can be followed across the move. A
 child that fails an assertion exits with 134, and the runner prints its output.
+
+### Moving programs into a suite
+
+`engine/tools/convert-to-scenarios.py SUITE PROGRAM...` moves Lexifera programs from `engine/tests/lexifera/` into the
+suite: it wraps each program's code in its namespace, turns its first start into the matching `Begin…` call (in `main`,
+or in the first helper `main` calls), removes the old folder with git, and writes the suite's `main.nox`, `nox.json` and
+`expected.txt` again from the files in `programs/`. A program it can't move safely stays where it is, with the reason
+printed: one that starts the title menu, starts a game before the prepared one, or starts a second game while the
+prepared one is still running. Run it with only the suite's name to write the suite's files again after editing them
+by hand.
 
 ### Behaviour snapshots
 

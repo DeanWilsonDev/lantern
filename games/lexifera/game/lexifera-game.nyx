@@ -10,6 +10,8 @@ GroundTerrain :: import GroundTerrain;
 InteriorLayout :: import InteriorLayout;
 MapCharacter :: import MapCharacter;
 WorldLayout :: import WorldLayout;
+WorldBake :: import WorldBake;
+WorldBakeContents :: import WorldBakeContents;
 RoutePoint :: import RoutePoint;
 MapInterior :: import MapInterior;
 BattleArena :: import BattleArena;
@@ -137,6 +139,17 @@ public:
     groundNearZ~ i32 = 0;
     areasByWorld~ Dictionary<string, Array<string>> = {};
     worldsIndexed~ bool = false;
+    // Whether entering an open world reads its bake (world/world-bake.nyx). Off while the bake itself is being made
+    // (LEXIFERA_BAKE_WORLDS), so the bake is always worked out from the content.
+    useWorldBakes~ bool = true;
+    // What each open world's bake holds, read once: nothing for a world whose bake is missing or stale.
+    worldBakes~ Dictionary<string, WorldBakeContents> = {};
+    // When set, the next EnterArea enters the area without building its scene (cleared as it does): a start that goes
+    // straight on to another area (a showcase) then builds only that one. FinishPendingScene builds a scene left so.
+    deferNextScene~ bool = false;
+    scenePending~ bool = false;
+    pendingStartX~ i32 = 0;
+    pendingStartZ~ i32 = 0;
     // The upper storeys laid into the scene: the one the player is on, if any (D-572).
     upstairsShown~ Array<string> = [];
     // How many times a scene was built from scratch (EnterArea): walking through a doorway doesn't add one.
@@ -463,9 +476,23 @@ public:
         if ridesOutdoors && !map.indoors && HasGear("ride") {
             riding = true;
         }
+        if deferNextScene {
+            deferNextScene = false;
+            scenePending = true;
+            pendingStartX = startX;
+            pendingStartZ = startZ;
+            return;
+        }
+        BuildEnteredScene(startX, startZ, enteringVault);
+    }
+
+    // Builds the scene of the area EnterArea just entered, with the player on scene square (startX, startZ).
+    BuildEnteredScene~: (startX: i32, startZ: i32, enteringVault: bool) -> void {
+        scenePending = false;
         atmosphere.Apply(LookNow());
         scene.hiddenPieces = HiddenPieces();
-        terrain.Load(sceneMap);
+        LoadTerrain();
+        UseWorldBake();
         groundNearZ = startZ;
         ScaleFigures(FollowsHere() ? 1.0f / followWorldScale : 1.0f);
         BuildScenery();
@@ -485,6 +512,12 @@ public:
         if enteringVault {
             ShowToast(VaultArrivalLine());
         }
+    }
+
+    // Builds the scene EnterArea left for later (deferNextScene), when no other EnterArea has built one since.
+    FinishPendingScene~: () -> void {
+        guard scenePending;
+        BuildEnteredScene(pendingStartX, pendingStartZ, false);
     }
 
     // What the vault says on a new floor: how many due words it holds, or that it is a practice floor.
@@ -615,7 +648,7 @@ public:
         guard target := library.FindArea(areaId);
         upstairsShown = target.hostFloor > 0 ? [areaId] : [];
         sceneMap = SceneMapNow();
-        terrain.Load(sceneMap);
+        LoadTerrain();
         ApplyLifts();
         scene.ReloadInteriors(sceneMap, walker.tileX, walker.tileZ, progress, shapes, atmosphere);
         CrossInto(areaId);
@@ -682,12 +715,180 @@ public:
             maps.add(WithInteriors(id, worldMap));
         }
         placements := WorldLayout:::Placements(ids, maps);
-        for problem in WorldLayout:::Problems(ids, maps, placements) {
+        if bake := WorldBakeOf(worldId) {
+            storey := upstairsShown.length() > 0 ? upstairsShown[0] : "";
+            if bake.HasGround(storey) {
+                AddContentProblems(bake.problems);
+                key := WorldBake:::StoreyKey(storey);
+                return WorldLayout:::WithGround(WorldLayout:::LaidThings(worldId, ids, maps, placements), bake.legends[key], bake.mapRows[key], bake.mapHeights[key]);
+            }
+        }
+        AddContentProblems(WorldLayout:::Problems(ids, maps, placements));
+        return WorldLayout:::Laid(worldId, ids, maps, placements);
+    }
+
+    AddContentProblems~: (problems: Array<string>) -> void {
+        for problem in problems {
             if !contentProblems.contains(problem) {
                 contentProblems.add(problem);
             }
         }
-        return WorldLayout:::Laid(worldId, ids, maps, placements);
+    }
+
+    // Gives the ground the open world's bake, when the scene is a world whose bake matches the content; else none, so the
+    // ground is worked out tile by tile.
+    UseWorldBake~: () -> void {
+        rows~ Array<string> = [];
+        if bake := SceneBake() {
+            rows = bake.groundRows;
+        }
+        groundTerrain.UseBake(sceneArea.id, rows);
+    }
+
+    // The heights of the scene map: from the open world's bake when it has them for the storey shown, else worked out
+    // from the map.
+    LoadTerrain~: () -> void {
+        if bake := SceneBake() {
+            if terrain.LoadEncoded(sceneMap.Width(), sceneMap.Height(), bake.TerrainFor(upstairsShown.length() > 0 ? upstairsShown[0] : "")) {
+                return;
+            }
+        }
+        terrain.Load(sceneMap);
+    }
+
+    // The scene's open world's bake, or null when the scene isn't a world or bakes aren't used.
+    SceneBake~: () -> WorldBakeContents? {
+        return WorldBakeOf(sceneWorldId);
+    }
+
+    // Open world `worldId`'s bake, or null when bakes aren't used, or more than one upper storey is shown.
+    WorldBakeOf~: (worldId: string) -> WorldBakeContents? {
+        guard useWorldBakes && worldId != "" && upstairsShown.length() <= 1 return null;
+        WarmWorldBakes();
+        guard worldBakes.containsKey(worldId) return null;
+        return worldBakes[worldId];
+    }
+
+    // Reads every open world's bake now, so a later EnterArea into a world doesn't (for a runner that starts many games
+    // from one loaded one).
+    WarmWorldBakes~: () -> void {
+        for worldId in WorldIds() {
+            if !worldBakes.containsKey(worldId) {
+                worldBakes[worldId] = WorldBake:::Parse(WorldBake:::Read(worldId), WorldBakeStamp(worldId));
+            }
+        }
+    }
+
+    // The areas of open world `worldId` and every area laid into them.
+    WorldAreaIds~: (worldId: string) -> Array<string> {
+        ids~ Array<string> = [];
+        for id in AreasOf(worldId) {
+            ids.add(id);
+            for interiorId in InteriorsOf(id) {
+                ids.add(interiorId);
+            }
+        }
+        return ids;
+    }
+
+    WorldBakeStamp~: (worldId: string) -> string {
+        return WorldBake:::Stamp(library, WorldAreaIds(worldId));
+    }
+
+    // Every open world in the pack, by id.
+    WorldIds~: () -> Array<string> {
+        ids~ Array<string> = [];
+        for id in library.IdsOf("Area") {
+            guard found := library.FindArea(id) continue;
+            if found.worldId != "" && !ids.contains(found.worldId) {
+                ids.add(found.worldId);
+            }
+        }
+        return ids.sort((first: string, second: string) -> first < second);
+    }
+
+    // The bake of open world `worldId`, worked out from the content as it is now (world/world-bake.nyx): its terrain with
+    // no upper storey shown and with each upper storey laid in, and its ground as it is drawn with no upper storey shown.
+    WorldBakeText~: (worldId: string) -> string {
+        shown := upstairsShown;
+        storeys~ Array<string> = [""];
+        for id in WorldAreaIds(worldId) {
+            if upper := library.FindArea(id) {
+                if upper.hostFloor > 0 {
+                    storeys.add(id);
+                }
+            }
+        }
+        terrainLines~ Array<string> = [];
+        groundRows~ Array<string> = [];
+        groundLines~ Array<string> = [];
+        problems~ Array<string> = [];
+        for storey in storeys {
+            upstairsShown = storey == "" ? [] : [storey];
+            knownProblems := contentProblems;
+            contentProblems = [];
+            world := WorldMap(worldId);
+            for problem in contentProblems {
+                if !problems.contains(problem) {
+                    problems.add(problem);
+                }
+            }
+            contentProblems = knownProblems;
+            AddContentProblems(problems);
+            for line in WorldBake:::GroundLines(storey, world.legend, world.rows, world.heights) {
+                groundLines.add(line);
+            }
+            worldTerrain ~= new Terrain();
+            worldTerrain.Load(world);
+            for row in worldTerrain.Encoded() {
+                terrainLines.add(WorldBake:::TerrainLine(storey, row));
+            }
+            if storey == "" {
+                baker ~= new GroundTerrain();
+                groundRows = baker.Baked(`world:${worldId}`, world, worldTerrain);
+            }
+        }
+        upstairsShown = shown;
+        return WorldBake:::Text(WorldBakeStamp(worldId), problems, groundLines, terrainLines, groundRows);
+    }
+
+    // Whether `text` (WorldBakeText) reads back as the world it was made from: "" when every storey's squares and terrain
+    // match, else the first difference. For the bake test.
+    WorldBakeDifference~: (worldId: string, text: string) -> string {
+        bake := WorldBake:::Parse(text, WorldBakeStamp(worldId));
+        shown := upstairsShown;
+        storeys~ Array<string> = [""];
+        for id in WorldAreaIds(worldId) {
+            if upper := library.FindArea(id) {
+                if upper.hostFloor > 0 {
+                    storeys.add(id);
+                }
+            }
+        }
+        difference~ string = "";
+        for storey in storeys {
+            guard difference == "" continue;
+            upstairsShown = storey == "" ? [] : [storey];
+            world := WorldMap(worldId);
+            key := WorldBake:::StoreyKey(storey);
+            if !bake.HasGround(storey) {
+                difference = `storey ${key} has no squares`;
+            } else if bake.legends[key] != world.legend {
+                difference = `storey ${key}'s legend differs`;
+            } else if bake.mapRows[key] != world.rows {
+                difference = `storey ${key}'s rows differ`;
+            } else if bake.mapHeights[key] != world.heights {
+                difference = `storey ${key}'s heights differ`;
+            } else {
+                worldTerrain ~= new Terrain();
+                worldTerrain.Load(world);
+                if bake.TerrainFor(storey) != worldTerrain.Encoded() {
+                    difference = `storey ${key}'s terrain differs`;
+                }
+            }
+        }
+        upstairsShown = shown;
+        return difference;
     }
 
     // Where everyone on screen stands, "id x,z" each, on the square of the map of the area they are in, for tests.

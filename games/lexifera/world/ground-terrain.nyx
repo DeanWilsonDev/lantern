@@ -28,6 +28,16 @@ AreaScene :: import AreaScene;
 // A terrain is made in bands of BAND_CELLS rows of cells, each its own set of meshes. A plain area makes all its bands as
 // it loads. An open world (a map with parts, D-580) is too big for that: it makes the bands near the player as it loads
 // and the rest a few rows of vertices a frame as the player nears them (StreamNear, D-581).
+//
+// An open world's vertices are also baked ahead of time (Baked, read back with UseBake): with a bake the ground of each
+// band is set one row of vertices per engine call, instead of working out every vertex in script as the area loads.
+//
+// One vertex of the ground: its height in metres and its colour.
+TerrainVertex :: data {
+    height: f32 = 0.0f;
+    color: string = "";
+}
+
 GroundTerrain :: class {
 public:
     meshesByArea~ Dictionary<string, Array<i64>> = {};
@@ -50,6 +60,8 @@ public:
     static STREAM_TILES :: 40;
     static STREAM_MILLISECONDS :: 3.0f;
     static COLUMNS_PER_SPAN :: 16;
+    // Every height a vertex can have is a whole number of eighths of a metre, so a bake keeps them as whole numbers.
+    static HEIGHT_STEP :: 0.125f;
 
     // Spawns the ground of `areaId` (its map and its heights already loaded), making the bands it hasn't made yet: all of
     // them, or for an open world those near tile row `nearZ`.
@@ -94,6 +106,53 @@ public:
         }
     }
 
+    // The baked rows of vertices to use for `areaId`'s ground from now on, one per row of the whole grid as Baked wrote
+    // them, or none to work every vertex out again.
+    UseBake~: (areaId: string, rows: Array<string>) -> void {
+        bakedAreaId = rows.length() > 0 ? areaId : "";
+        bakedRows = rows;
+    }
+
+    // Every row of vertices of `map`'s ground (its heights already loaded into `terrain`), as the engine's SetTerrainRow
+    // reads them: the heights in HEIGHT_STEPs, then "|", then the colours, each as runs of "value" or "value*count".
+    // None when a height isn't a whole number of steps.
+    Baked~: (areaId: string, map: TileMap, terrain: Terrain) -> Array<string> {
+        PrepareColors(areaId, map);
+        lastRow := (map.Height() + BORDER_TILES * 2) * CELLS_PER_TILE;
+        columns := Columns();
+        rows~ Array<string> = [];
+        for row~ i32 = 0; row <= lastRow; row++ {
+            heights~ string = "";
+            colors~ string = "";
+            heightRun~ string = "";
+            colorRun~ string = "";
+            heightCount~ i32 = 0;
+            colorCount~ i32 = 0;
+            for column~ i32 = 0; column < columns; column++ {
+                vertex := VertexAt(terrain, row, column);
+                steps := i32(vertex.height / HEIGHT_STEP);
+                guard f32(steps) * HEIGHT_STEP == vertex.height return [];
+                height := `${steps:d}`;
+                if height == heightRun {
+                    heightCount++;
+                } else {
+                    heights = WithRun(heights, heightRun, heightCount);
+                    heightRun = height;
+                    heightCount = 1;
+                }
+                if vertex.color == colorRun {
+                    colorCount++;
+                } else {
+                    colors = WithRun(colors, colorRun, colorCount);
+                    colorRun = vertex.color;
+                    colorCount = 1;
+                }
+            }
+            rows.add(`${WithRun(heights, heightRun, heightCount)}|${WithRun(colors, colorRun, colorCount)}`);
+        }
+        return rows;
+    }
+
     // How many bands of `areaId` are made, for tests.
     BandsMade :: (areaId: string) -> i32 {
         guard bandsByArea.containsKey(areaId) return 0;
@@ -112,12 +171,31 @@ private:
     draftLastRow~ i32 = 0;
     draftRow~ i32 = 0;
     draftColumn~ i32 = 0;
+    bakedAreaId~ string = "";
+    bakedRows~ Array<string> = [];
+    colorsReady~ bool = false;
 
+    static WithRun :: (runs: string, value: string, count: i32) -> string {
+        guard count > 0 return runs;
+        run := count == 1 ? value : `${value}*${count:d}`;
+        return runs == "" ? run : `${runs} ${run}`;
+    }
+
+    // Whether the band being made comes from the bake.
+    DraftsFromBake :: () -> bool {
+        return bakedAreaId != "" && bakedAreaId == colorAreaId && bakedRows.length() == (mapDepth + BORDER_TILES * 2) * CELLS_PER_TILE + 1;
+    }
+
+    // Reads the map's size, and the ground colour of every tile unless the ground comes from a bake.
     PrepareColors~: (areaId: string, map: TileMap) -> void {
-        guard colorAreaId != areaId;
-        colorAreaId = areaId;
-        mapWidth = map.Width();
-        mapDepth = map.Height();
+        if colorAreaId != areaId {
+            colorAreaId = areaId;
+            mapWidth = map.Width();
+            mapDepth = map.Height();
+            colorsReady = false;
+        }
+        guard !colorsReady && !DraftsFromBake();
+        colorsReady = true;
         groundReds = [];
         groundGreens = [];
         groundBlues = [];
@@ -167,6 +245,14 @@ private:
     DraftRows~: (terrain: Terrain, budgetMilliseconds: f64) -> bool {
         started := lantern:::time:::Milliseconds();
         columns := Columns();
+        if DraftsFromBake() {
+            while draftRow <= draftLastRow {
+                lantern:::meshes:::SetTerrainRow(draftRow - draftFirstRow, bakedRows[draftRow], HEIGHT_STEP);
+                draftRow++;
+                guard budgetMilliseconds < f64(0) || lantern:::time:::Milliseconds() - started < budgetMilliseconds return draftRow > draftLastRow;
+            }
+            return true;
+        }
         while draftRow <= draftLastRow {
             toColumn := draftColumn + COLUMNS_PER_SPAN < columns ? draftColumn + COLUMNS_PER_SPAN : columns;
             DraftSpan(terrain, draftRow, draftColumn, toColumn);
@@ -207,44 +293,51 @@ private:
 
     // Columns `fromColumn` up to `toColumn` of row `row` of the map's whole grid of vertices, into the band being made.
     DraftSpan :: (terrain: Terrain, row: i32, fromColumn: i32, toColumn: i32) -> void {
+        for column~ i32 = fromColumn; column < toColumn; column++ {
+            vertex := VertexAt(terrain, row, column);
+            lantern:::meshes:::SetTerrainVertex(column, row - draftFirstRow, vertex.height, vertex.color);
+        }
+    }
+
+    // Vertex `column` of row `row` of the map's whole grid: the highest of the heights of the tiles that meet there,
+    // coloured like their ground mixed together, and tinted towards rock where the ground drops steeply.
+    VertexAt :: (terrain: Terrain, row: i32, column: i32) -> TerrainVertex {
         width := mapWidth;
         depth := mapDepth;
-        for column~ i32 = fromColumn; column < toColumn; column++ {
-            highest~ f32 = -1000.0f;
-            lowest~ f32 = 1000.0f;
-            red~ i32 = 0;
-            green~ i32 = 0;
-            blue~ i32 = 0;
-            touching~ i32 = 0;
-            firstX := (column - 1) / CELLS_PER_TILE - BORDER_TILES;
-            lastX := column / CELLS_PER_TILE - BORDER_TILES;
-            firstZ := (row - 1) / CELLS_PER_TILE - BORDER_TILES;
-            lastZ := row / CELLS_PER_TILE - BORDER_TILES;
-            for z~ i32 = firstZ; z <= lastZ; z++ {
-                for x~ i32 = firstX; x <= lastX; x++ {
-                    tileX := x < 0 ? 0 : (x >= width ? width - 1 : x);
-                    tileZ := z < 0 ? 0 : (z >= depth ? depth - 1 : z);
-                    inside := tileX == x && tileZ == z;
-                    if inside || touching == 0 {
-                        offsetX := inside ? f32(column) * CELL_SIZE - f32(x + BORDER_TILES) - 0.5f : 0.0f;
-                        offsetZ := inside ? f32(row) * CELL_SIZE - f32(z + BORDER_TILES) - 0.5f : 0.0f;
-                        height := HeightOfTileAt(terrain, tileX, tileZ, offsetX, offsetZ);
-                        highest = height > highest ? height : highest;
-                        lowest = height < lowest ? height : lowest;
-                        tileIndex := tileZ * width + tileX;
-                        red = red + groundReds[tileIndex];
-                        green = green + groundGreens[tileIndex];
-                        blue = blue + groundBlues[tileIndex];
-                        touching++;
-                    }
+        highest~ f32 = -1000.0f;
+        lowest~ f32 = 1000.0f;
+        red~ i32 = 0;
+        green~ i32 = 0;
+        blue~ i32 = 0;
+        touching~ i32 = 0;
+        firstX := (column - 1) / CELLS_PER_TILE - BORDER_TILES;
+        lastX := column / CELLS_PER_TILE - BORDER_TILES;
+        firstZ := (row - 1) / CELLS_PER_TILE - BORDER_TILES;
+        lastZ := row / CELLS_PER_TILE - BORDER_TILES;
+        for z~ i32 = firstZ; z <= lastZ; z++ {
+            for x~ i32 = firstX; x <= lastX; x++ {
+                tileX := x < 0 ? 0 : (x >= width ? width - 1 : x);
+                tileZ := z < 0 ? 0 : (z >= depth ? depth - 1 : z);
+                inside := tileX == x && tileZ == z;
+                if inside || touching == 0 {
+                    offsetX := inside ? f32(column) * CELL_SIZE - f32(x + BORDER_TILES) - 0.5f : 0.0f;
+                    offsetZ := inside ? f32(row) * CELL_SIZE - f32(z + BORDER_TILES) - 0.5f : 0.0f;
+                    height := HeightOfTileAt(terrain, tileX, tileZ, offsetX, offsetZ);
+                    highest = height > highest ? height : highest;
+                    lowest = height < lowest ? height : lowest;
+                    tileIndex := tileZ * width + tileX;
+                    red = red + groundReds[tileIndex];
+                    green = green + groundGreens[tileIndex];
+                    blue = blue + groundBlues[tileIndex];
+                    touching++;
                 }
             }
-            color~ string = Hex(red / touching, green / touching, blue / touching);
-            if highest - lowest > ROCK_DROP {
-                color = AreaScene:::Mix(color, ROCK, ROCK_MIX);
-            }
-            lantern:::meshes:::SetTerrainVertex(column, row - draftFirstRow, highest, color);
         }
+        color~ string = Hex(red / touching, green / touching, blue / touching);
+        if highest - lowest > ROCK_DROP {
+            color = AreaScene:::Mix(color, ROCK, ROCK_MIX);
+        }
+        return { height: highest, color: color };
     }
 
     // The height of tile (x, z)'s own ground at an offset from its middle (each of offsetX and offsetZ is -0.5, 0 or 0.5):
