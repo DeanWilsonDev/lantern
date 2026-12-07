@@ -7984,7 +7984,7 @@ everything else stays in Kalam. Dean's drawn phone icon atlas replaces the stand
 **Why:** Dean (2026-12-07 14:37 Perth) sent Roboto and his icon atlas: "can we use this for the font on the phone
 please". A second face is what makes the phone read as a phone next to the hand-written field guide.
 
-## D-618: The phone's Review app becomes the German app
+## D-619: The phone's Review app becomes the German app
 
 **Decision:** the phone's third app is the German app ("German", "Deutsch" once the player has moved, under the same
 drawing). Its home page leads with a big Review button that says how many cards are ready (the review itself is the
