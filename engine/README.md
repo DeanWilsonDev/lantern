@@ -64,6 +64,12 @@ Run it from this directory, since the asset paths are relative to it. The compil
 - `LANTERN_GPU_DEBUG=1` turns on SDL GPU's debug mode, `LANTERN_GPU_DRIVER` picks a driver (`vulkan`, `metal`), and
   `LANTERN_VSYNC=0` turns vertical sync off.
 - `LANTERN_SHADER_DIRECTORY` loads the compiled shaders from another directory.
+- `LANTERN_NYX_PROFILE=/some/dir/name` times the game's Nyx with Nyx's profiler. Each game session writes
+  `name-<process id>-<session>-start.txt` (the start: loading the scripts, `OnStart` and the first UI update) and
+  `name-<process id>-<session>-frames.txt` (every frame after it, written when the session ends): a table of script and
+  host functions with their own time, time including callees and call counts. Beside each is a `.folded` file of call
+  stacks for flame graph tools. `LANTERN_NYX_PROFILE_FROM_FRAME=N` leaves the first N frames out. It works in tests too,
+  where each forked scenario writes its own files.
 - `LANTERN_WINDOW_SCRIPT=1` resizes the window to 800x450 on frame 5, minimises it on frame 15, restores it on frame 30
   and asks to quit on frame 45.
 
