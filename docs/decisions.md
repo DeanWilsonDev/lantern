@@ -7776,3 +7776,43 @@ authored with a `#` ring, so content and its checks don't change.
 **Why:** story I5. With whole 2 m wall squares, a 7 by 5 building held a 5 by 3 room, and the front wall hid the room's
 front row. Thin walls give the room the building's whole footprint, with no change to the area files. Doors that swing
 open wait. Provisional, not reviewed by Dean.
+
+## D-611: German lines gloss their learning words on top, not the whole line in brackets
+
+**Decision:** in a German line (speech bubble, talk choice, dialog, sign label, German text message), each word or
+phrase whose memory card is new, learning (step 0 or 1) or lapsed carries a small English gloss on top of it, like
+furigana, in the `word-learning` blue. A known phrase gets one gloss across its words. A Leerstelle has none while it is
+asked. A word's gloss goes when its card reaches step 2 (`TalkLevel:::GlossShown`). When more than half of a line's
+words would be glossed, the line gets a translation note (D-612) instead. Bracketed English in German lines goes.
+
+**Why:** Dean (2026-12-07) asked for something smarter than English in brackets afterwards. Glossing only the words the
+player is still learning keeps the German readable, and makes English fade word by word as cards climb. Plan:
+games/lexifera/docs/translation-display-design.md. Provisional, not reviewed by Dean.
+
+## D-612: A line that teaches something whole gets a translation note under the bubble
+
+**Decision:** the whole English of a line shows only in a note card pinned under the speech bubble, and only when the
+line teaches something as a whole (a taught phrase, a class scene line, a grammar point, an idiom) or would need more
+than half its words glossed. The note can carry one `explain` line. It leaves when the phrase's or grammar point's card
+reaches step 2. The class's "English?" button becomes this note.
+
+**Why:** Dean's idea of a separate English box that comes up only when new concepts are explained. Provisional, not
+reviewed by Dean.
+
+## D-613: A new word gets its own card when it is first taught, and lessons list words as rows
+
+**Decision:** when a word or phrase becomes a memory card for the first time, a field-guide card slides in at the side
+(German with its article colour, English, one line of description or example, topic, where it came from). It never
+blocks, queues, and more than three at once become one list card. The desk lesson and the class's new words use the
+same word rows as the field guide.
+
+**Why:** Dean's idea of a pop-up with a description when a word is taught. Provisional, not reviewed by Dean.
+
+## D-614: Words that belong to a place go on the place; scanned information goes in lists
+
+**Decision:** reading a sign shows its German on a label over the sign, glossed while new, and the dialog box stays in
+one language. Bracketed stage directions become the panel's hint line. Lessons, checklists, hours and menus read as
+rows. Region 1 and Sternheim content loses its bracketed English.
+
+**Why:** Dean asked to clean up how text and information are shown, using lists and elements in the world. Provisional,
+not reviewed by Dean.
