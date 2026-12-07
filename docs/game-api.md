@@ -280,6 +280,7 @@ Keep class names unique across the folder.
 | `lantern:::ui:::Unmount(mount)` | |
 | `lantern:::ui:::SetNavigation(previous, next, confirm)` | the input actions (by name) that move focus and press the focused button |
 | `lantern:::ui:::SetDirections(up, down, left, right)` | the input actions (by name) that move focus to the nearest button that way, so a grid of buttons moves as it looks; a direction wins over previous and next in the same frame |
+| `lantern:::ui:::SetTextScale(scale: f32)` | draws every UI text `scale` times its stylesheet's size (0.75 to 1.5, clamped; 1 as written), from the next UI update; boxes with a fixed size keep it, so a game's text size setting calls it |
 | `lantern:::ui:::FocusedButton() -> i32` | where the focused button comes among the buttons, from 0, or -1 |
 
 - **State**: a field marked `@signal` on a game object re-renders every `<slot>` that read it
@@ -851,6 +852,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `Unmount` | `(mount: i32) -> void` |
 | `SetNavigation` | `(previous: string, next: string, confirm: string) -> void` |
 | `SetDirections` | `(up: string, down: string, left: string, right: string) -> void` |
+| `SetTextScale` | `(scale: f32) -> void` |
 | `FocusedButton` | `() -> i32` |
 
 ### `lantern:::files`

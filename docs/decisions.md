@@ -7816,3 +7816,13 @@ rows. Region 1 and Sternheim content loses its bracketed English.
 
 **Why:** Dean asked to clean up how text and information are shown, using lists and elements in the world. Provisional,
 not reviewed by Dean.
+
+## D-615: Talk panels are compact, and text size is a setting
+
+**Decision:** the engine scales every Cosmos font size by one text scale (`lantern:::ui:::SetTextScale`, 0.75 to 1.5).
+Lexifera's settings page has a "Text size" row (Small 0.875, Normal 1.0, Large 1.125, Larger 1.25), saved with the
+sound setting. The talk bubble, translation note, choices and battle panels use smaller type and tighter padding.
+
+**Why:** Dean, after seeing the translation note mock: "there is a lot of space being taken up on the screen now. can we
+compact things down a bit. maybe reduce the text size (add a setting in the settings page to allow for different
+sizes)". Provisional, not reviewed by Dean.
