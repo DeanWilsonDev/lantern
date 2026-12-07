@@ -7776,3 +7776,15 @@ authored with a `#` ring, so content and its checks don't change.
 **Why:** story I5. With whole 2 m wall squares, a 7 by 5 building held a 5 by 3 room, and the front wall hid the room's
 front row. Thin walls give the room the building's whole footprint, with no change to the area files. Doors that swing
 open wait. Provisional, not reviewed by Dean.
+
+## D-602: Anyone can sprint, the walk is quicker again, indoors is a little slower with a closer camera; Mia is out in the morning
+
+**Decision:** Shift runs for everyone from the start; the shoemaker no longer gives running shoes (the item stays in the
+pack unused). Walking freely takes 0.75 s a tile outdoors (was 1.0) and running 0.4 s (was 0.5). Inside a laid-in
+room (`map.indoors`) a tile takes 0.9 s walking and 0.5 s running: slower than outdoors, still a little quicker than the
+old outdoor walk. Indoors the follow camera also eases in from 6.4 m behind the player to 3.2 m. Mia is out on the lane in the morning, at class on weekday afternoons and back out in the evening, so
+she is one of the first people a new game meets; her German still grows a step every two classes (D-583).
+
+**Why:** Dean's playtest on 2026-12-07: running shoes were redundant, the walk had become too slow, rooms should feel a
+bit slower, with the camera much closer so a room feels less spacious, and Mia, the childhood friend, should be in town when the player first steps out. Speeds to be tuned by
+playing.
