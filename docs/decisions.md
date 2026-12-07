@@ -7812,3 +7812,13 @@ Provisional answers: Mia has no job, the phone still opens on waking, Mum hosts 
 
 **Why:** Dean, 2026-12-07: "She should be like the childhood friend, so most of the early game should bounce off of
 her", and (2026-12-06) every person should have more to share each day from going about their routine.
+
+## D-605: People text the player after their talks
+
+**Decision:** a person file may carry `texts` (contract/person-text.nyx): each follows one of their talks (`afterTalk`,
+from 1) and arrives `daysAfter` days after that talk started, at `part` of the day. Messages lists a conversation for
+everyone who has texted, between the first friend and Mum, with an unread count kept by the same `phone:seen:<id>:`
+flag as the friend's; passing time toasts "<name> texted you." for every sender. There is no reply to them yet. Mia
+has seven texts, one or two after each talk (story MF1).
+
+**Why:** the first slice of D-604: Mia is in the player's phone from day 1, and any person can text the same way.
