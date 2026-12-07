@@ -73,8 +73,18 @@ content/
   `generate_german_pack.py` and `german_maps.py`, and the example's from `generate_example_pack.py` (kept in the project
   files, not the repository); the files they write are ordinary content.
 
-A broken reference doesn't stop the game. It is listed by the content check at start-up (the debug window's
-`Lexifera/ContentProblems`), and the thing that refers to it does nothing.
+A broken reference doesn't stop the game: the thing that refers to it does nothing. The content check lists broken
+references, and it runs when the content changes, not at every start, since it takes seconds:
+
+- `mist run check-content` runs it on the example and German packs and fails on any problem. Run it after a content
+  generator writes the pack.
+- `LEXIFERA_CONTENT_CHECK=1 mist run lexifera` runs it at start, with the result in the debug window's
+  `Lexifera/ContentProblems`.
+- An engine test that reads `Lexifera/ContentProblems`, `FirstContentProblem` or `OldDesignReachable` calls
+  `lantern:::testing:::CheckLexiferaContentOnNextStart()` before starting the game.
+
+Without the check `ContentProblems` and `OldDesignReachable` read `unchecked`, and `FirstContentProblem` says the check
+didn't run and how to ask for it.
 
 ## Types
 
