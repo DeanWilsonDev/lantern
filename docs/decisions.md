@@ -8029,6 +8029,11 @@ card).
 **Why:** the suite started the game about 357 times, and the start, not the frames, was most of the cost. Dean's idea
 (2026-12-07): "boot up many copies of the game in parallel and test different cases all at once". Approved with the plan.
 
+**Measured in the B0 spike (2026-12-07, `docs/scenario-tests.md`):** forking a loaded game is safe (one thread, its own
+save folder and output per child). The part every start shares, the script and the pack, is about 1.6 s of a 6 to 7 s
+start, because 299 of the 363 starts differ; the rest is building the area a start enters, which part C's world bake
+makes cheap and loadable before the fork. Frames turned out to be about half of the suite's time.
+
 ## D-623: Scenarios check behaviour and screens with recorded snapshots
 
 **Decision:** a scenario may record text snapshots of debug values at named checkpoints and of the Chaos UI tree
@@ -8052,6 +8057,21 @@ call fails instead of passing on an empty list. D-621 later turned the check off
 about 350 times, so it was close to a quarter of the full `mist run test`. Its result is the same for every start of the
 same pack, so one test reading it is enough to catch broken content. Dean approved the plan it belongs to on 2026-12-07
 (`docs/faster-tests-plan.md`).
+## D-625: Lexifera rule tests run their checks without starting the game
+
+**Decision:** a Lexifera test that checks a content value or a rule runs a Nyx checks file (`checks.nyx` beside the test)
+through `lantern:::testing:::RunLexiferaChecks`, on a runtime that has Lexifera's Nyx and the engine's API registered on a
+headless engine state, and loads the pack once (`LexiferaTestPack`). No game starts: no world, UI, Sonder people or
+frames. The checks call the same Nyx functions the game does, and a whole-pack content check runs only in the tests that
+are about it. A check that needs a player's progress starts a `LexiferaGame` without its world and sets it up with
+`TestStart` (`games/lexifera/game/test-start.nyx`), the functions main.nyx runs for its debug settings, moved out of
+main.nyx so both kinds of test share them. See [`lexifera-rule-tests.md`](lexifera-rule-tests.md).
+
+**Why:** a game start costs 6 to 13 seconds, and many Lexifera tests started the game only to read one value. Dean
+(2026-12-07): waiting 45 minutes for tests is "extremely unacceptable". The engine's whole API is registered, rather than
+only `lantern:::files`, because Lexifera's content check imports world code, and Nyx's C API has no way to declare names
+without registering them.
+
 
 ## D-626: An open world's ground is baked ahead of time, and the game uses the bake only when its stamp matches
 
