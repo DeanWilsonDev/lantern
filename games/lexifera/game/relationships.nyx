@@ -134,6 +134,9 @@ public:
     askedOutHere~ Array<string> = [];
     // What happened in people's own lives at the last move of the clock, in a few words, for the tests.
     lastLives~ string = "";
+    // Time went by while areas away from the player still owe rounds, so what the player's own area lived waits to be
+    // kept until the background job has lived them (LiveAway), or until something needs it sooner (KeepPendingLives).
+    livesPending~ bool = false;
     // The people written by hand (the people files and pen pals), by id in order; everyone else came from the maps.
     namedIds~ Array<string> = [];
     // How many relationships the townsfolk started with this load (game/world-people.nyx).
@@ -280,6 +283,7 @@ public:
         taughtHere = [];
         offeredHere = [];
         askedOutHere = [];
+        KeepPendingLives(progress);
         world.EnterArea(areaId);
         TakeLives(progress);
     }
@@ -427,19 +431,34 @@ public:
     // What happened in people's own lives: everything it touched is kept for the save, and what concerns the player or
     // people they know becomes news.
     TakeLives~: (progress~ Progress) -> void {
+        livesPending = false;
         KeepLives(progress, world.lifeEvents);
         lastLives = world.DescribeLifeEvents();
     }
 
-    // Keeps what the last frame's away rounds touched, as TakeLives does, then lets areas away from the player live a
-    // little more of what they owe, once a frame (see SonderWorld.Step). The step runs on a background job, so it comes
-    // last: the job lives the rounds while the frame is drawn, and the next frame's call here keeps what they touched.
+    // Keeps what time going by left waiting, living the away rounds still owed on the spot, for a save or a change of
+    // area that can't wait for the background job.
+    KeepPendingLives~: (progress~ Progress) -> void {
+        guard livesPending;
+        world.SettleOwedRounds();
+        TakeLives(progress);
+        LiveAway(progress, 0.0f);
+    }
+
+    // Once a frame, last thing: keeps what the player's own area lived when time went by, once the away rounds are all
+    // lived, and what the last frame's away rounds touched, as TakeLives does; then lets areas away from the player live
+    // a little more of what they owe (see SonderWorld.Step). The step runs on a background job while the frame is drawn,
+    // and the next frame's call here keeps what it touched.
     LiveAway~: (progress~ Progress, budgetMilliseconds: f32) -> void {
+        owed := world.OwedRoundCount();
+        if livesPending && owed == 0 {
+            TakeLives(progress);
+        }
         away := world.TakeAwayLifeEvents();
         if away.length() > 0 {
             KeepLives(progress, away);
         }
-        if world.OwedRoundCount() > 0 {
+        if owed > 0 {
             world.Step(budgetMilliseconds);
         }
     }
@@ -571,7 +590,11 @@ public:
     PassTime~: (progress~ Progress, parts: i32) -> void {
         world.AdvanceDayParts(parts);
         progress.dayPart = i32(world.dayPart);
-        TakeLives(progress);
+        if world.OwedRoundCount() > 0 {
+            livesPending = true;
+        } else {
+            TakeLives(progress);
+        }
     }
 
     // The player sleeps until the next morning.
