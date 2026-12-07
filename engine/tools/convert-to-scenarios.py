@@ -24,7 +24,12 @@ FIRST_START = re.compile(
     r"    defer delete \1;\n",
     re.M,
 )
-ANY_START = re.compile(r"lantern:::testing:::(?:StartLexifera|LoadLexiferaSlot)\w*\(")
+ANY_START = re.compile(r"lantern:::testing:::(?:StartLexifera|LoadLexiferaSlot)\w*\(|new lantern:::host:::GameHost\(")
+BLOCK_START = re.compile(
+    r"^(        +)(\w+) := lantern:::testing:::((?:StartLexifera|LoadLexiferaSlot)\w*)\(manifest((?:, [^;\n]*)?)\);\n"
+    r"\1defer delete \2;\n",
+    re.M,
+)
 IMPORT_LINE = re.compile(r"^(\w+) :: import [\w:]+;\n", re.M)
 NOT_CONVERTED_STARTS = {"StartLexiferaWithMenu"}
 
@@ -44,9 +49,21 @@ def MainBody(source):
     return match
 
 
+def StartingCalls(source):
+    """A pattern for every call that starts a game: a rig start, or a call to one of the program's own functions
+    that makes one."""
+    names = []
+    for functionMatch in re.finditer(r"^(\w+) :: \([^\n]*\{\n(.*?)^\}\n", source, re.S | re.M):
+        if functionMatch.group(1) != "main" and ANY_START.search(functionMatch.group(2)):
+            names.append(functionMatch.group(1))
+    alternatives = [ANY_START.pattern] + [r"\b" + name + r"\(" for name in names]
+    return re.compile("|".join(alternatives))
+
+
 def ConvertProgram(programName):
     sourcePath = os.path.join(PROGRAMS_DIRECTORY, programName, "main.nox")
     source = open(sourcePath).read()
+    startingCall = StartingCalls(source)
     mainMatch = MainBody(source)
     if not mainMatch:
         return None, "no main"
@@ -59,8 +76,25 @@ def ConvertProgram(programName):
     helperSource = ""
     if re.search(r"^    return (?!0;)", body, re.M):
         return None, "main returns something other than 0"
+    blockMatch = BLOCK_START.search(body)
+    if not startMatch and blockMatch and startingCall.search(body[: blockMatch.start()]):
+        return None, "main starts a game before the first start it could give the prepared one"
+    if not startMatch and blockMatch:
+        if blockMatch.group(3) in NOT_CONVERTED_STARTS:
+            return None, "starts with the title menu"
+        indent, blockHostName = blockMatch.group(1), blockMatch.group(2)
+        if re.search(r"\b" + blockHostName + r" = ", body):
+            return None, "main assigns its host again"
+        beginCall = (
+            f"{indent}{blockHostName} := preparedHost;\n"
+            f"{indent}lantern:::testing:::{BeginNameFor(blockMatch.group(3))}({blockHostName}{blockMatch.group(4)});\n"
+            f"{indent}defer {blockHostName}->EndSession();\n"
+        )
+        body = body[: blockMatch.start()] + beginCall + body[blockMatch.end():]
+        rest = (IMPORT_LINE.sub("", source[: mainMatch.start()]) + source[mainMatch.end():]).strip("\n")
+        return Wrapped(programName, source, rest, "preparedHost", body), ""
     if not startMatch:
-        body, helperSource, reason = UseThePreparedHostInAHelper(source, body)
+        body, helperSource, reason = UseThePreparedHostInAHelper(source, body, startingCall)
         if reason:
             return None, reason
         hostName = "preparedHost"
@@ -68,7 +102,7 @@ def ConvertProgram(programName):
         rest = (rest.strip("\n") + "\n\n" + helperSource).strip("\n")
         return Wrapped(programName, source, rest, hostName, body), ""
     hostName = startMatch.group(1)
-    if len(ANY_START.findall(source)) != 1:
+    if startingCall.search(body[: startMatch.start()]) or len(startingCall.findall(source)) != 1:
         return None, "main starts the prepared game and also starts another, which can't share the process with it"
     if re.search(r"\b" + hostName + r" = ", body):
         return None, "main assigns its host again"
@@ -83,11 +117,11 @@ def ConvertProgram(programName):
     return Wrapped(programName, source, rest, hostName, body), ""
 
 
-def UseThePreparedHostInAHelper(source, body):
+def UseThePreparedHostInAHelper(source, body, startingCall):
     """Main has no start of its own: the first helper main calls with the manifest, whose body begins with a start,
     gets a copy that starts the prepared host instead, and main's first call goes to the copy."""
     for callMatch in re.finditer(r"^    (\w+)\(manifest((?:, [^;\n]*)?)\);\n", body, re.M):
-        if ANY_START.search(body[: callMatch.start()]):
+        if startingCall.search(body[: callMatch.start()]):
             return body, "", "main starts a game before the helper that would use the prepared one"
         helperName = callMatch.group(1)
         helperMatch = re.search(
