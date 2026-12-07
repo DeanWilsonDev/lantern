@@ -208,7 +208,7 @@ CLASSES_PER_STEP = {
 # importance, what they're doing, facing). A high importance means they're hard to pull away.
 RIVAL_OUTINGS = {
     "noa": ("sternheim-hafen", (5, 5), ["saturday", "sunday"], ["morning", "afternoon"], "out", 0.3, 0.8, "painting the harbour", "east"),
-    "tomasz": ("sternheim-bahnhof", (20, 17), ["monday", "tuesday", "wednesday", "thursday", "friday"], ["morning", "afternoon"], "work", 0.6, 0.7, "loading parcels", "south"),
+    "tomasz": ("sternheim-bahnhof", (20, 27), ["monday", "tuesday", "wednesday", "thursday", "friday"], ["morning", "afternoon"], "work", 0.6, 0.7, "loading parcels", "south"),
     "victoria": ("sternheim-markt", (42, 12), ["saturday", "sunday"], ["afternoon", "evening"], "out", 0.2, 0.4, "reading on the market square", "west"),
 }
 
