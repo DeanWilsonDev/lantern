@@ -7800,3 +7800,15 @@ characters whose names say they are children (Höhlenkind, Kellerjunge) wait for
 
 **Why:** Dean, 2026-12-07: Mia should be the childhood friend most of the early game bounces off, the same age as the
 player, and everyone in the game should be adults of various ages.
+
+## D-604: The early game runs through Mia, on generic systems
+
+**Decision:** Mia, the player's childhood friend (D-603), is the first user of the home hub's systems: she texts the
+player, her Social posts follow her class, she hears what the player studied, she is a café regular, she asks the
+player out, and she is there through the move. Each is a generic mechanism on a person file or in Sonder that any
+person can use; nothing in `game/` names her. The early German splits three ways: the desk teaches, the pen pal is the
+reason and mirrors, Mia says it out loud. Plan: `games/lexifera/docs/mia-childhood-friend-plan.md`, slices MF0 to MF6.
+Provisional answers: Mia has no job, the phone still opens on waking, Mum hosts the party.
+
+**Why:** Dean, 2026-12-07: "She should be like the childhood friend, so most of the early game should bounce off of
+her", and (2026-12-06) every person should have more to share each day from going about their routine.
