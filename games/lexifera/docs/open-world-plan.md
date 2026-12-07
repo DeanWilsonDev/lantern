@@ -42,3 +42,10 @@ each joined by one exit pair whose ground levels agree. Laid out, the world is a
   about 0.5 s, and loads its heights, about 1 s; the ground terrain is made once a session.
 - While the ground streams in after arriving, a frame costs about 5 ms more on lavapipe, for a few seconds.
 - People past 40 squares stand still until the player comes near.
+
+## Baked worlds (faster tests C2, D-626)
+
+Each open world's ground is baked into `assets/worlds/<world id>.bake` (`world/world-bake.nyx`). After changing any map,
+area or map extras of a world, or the code that lays out the world or draws its ground, run
+`LANTERN_UPDATE_BAKED_CONTENT=1 engine/tools/run-one-test.sh the-committed-baked-worlds-match-the-content` and commit the
+new bake. Until then the game ignores the stale bake and works the ground out as before.
