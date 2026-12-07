@@ -1,0 +1,64 @@
+// Each open world's assets/worlds/<world id>.bake is what the game works out from the baked content right now: the
+// stamp of the content it was made from and its ground's rows of vertices (games/lexifera/world/world-bake.nyx). The game
+// skips a bake whose stamp doesn't match, so a stale one only costs time, but it should never be committed stale.
+// LANTERN_UPDATE_BAKED_CONTENT=1 rewrites the committed bakes.
+NyxC :: import NyxC;
+ChaosUiC :: import ChaosUiC;
+lantern :: import lantern;
+
+WORLDS_FOLDER: string : "../games/lexifera/assets/worlds";
+
+main :: () -> i32 {
+    manifest := lantern:::testing:::LoadLexiferaManifest();
+    defer delete manifest;
+    host := lantern:::testing:::StartLexiferaBakingWorlds(manifest);
+    defer delete host;
+    platform := lantern:::testing:::NewPlatformerPlatform();
+    defer delete platform;
+    frameLoop := lantern:::testing:::NewFrameLoop();
+    defer delete frameLoop;
+    lantern:::testing:::RunFrames(frameLoop, platform, host, 1);
+    lantern:::testing:::AssertNoScriptError(host, "after baking the worlds");
+    worldIds: string = lantern:::testing:::DebugText(host, "Lexifera/WorldBakeIds");
+    assert(worldIds.contains("home"), "region 1's open world is baked");
+    updateRequested: string!? = environmentVariable("LANTERN_UPDATE_BAKED_CONTENT");
+    defer delete updateRequested;
+    updating~ bool = false;
+    if request := updateRequested {
+        updating = request == "1";
+    }
+    stale~ i32 = 0;
+    for worldId in worldIds.split(",") {
+        valuePath: string! = `Lexifera/WorldBake/${worldId}`;
+        defer delete valuePath;
+        baked: string = lantern:::testing:::DebugText(host, valuePath);
+        bakePath: string! = `${WORLDS_FOLDER}/${worldId}.bake`;
+        if !baked.contains("\nground ") {
+            print(`bake of ${worldId}: ${baked.length()} bytes: ${baked}`);
+        }
+        assert(baked.contains("\nground "), "the bake has its ground");
+        if updating {
+            when writeTextFile(bakePath, baked) {
+                Result:::Ok(bytes) -> { },
+                Result:::Err(error) -> {
+                    print(`could not rewrite ${bakePath}: ${error.message()}`);
+                    delete error;
+                }
+            }
+        }
+        committed: string!? = tryReadTextFile(bakePath);
+        matches~ bool = false;
+        if committedText := committed {
+            matches = committedText == baked;
+        }
+        delete committed;
+        if !matches {
+            print(`${bakePath} is stale: run this test with LANTERN_UPDATE_BAKED_CONTENT=1`);
+            stale++;
+        }
+        delete bakePath;
+    }
+    assert(stale == 0, "every committed world bake matches the content");
+    print("the committed baked worlds match the content");
+    return 0;
+}

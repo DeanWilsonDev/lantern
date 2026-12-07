@@ -10,6 +10,7 @@ GroundTerrain :: import GroundTerrain;
 InteriorLayout :: import InteriorLayout;
 MapCharacter :: import MapCharacter;
 WorldLayout :: import WorldLayout;
+WorldBake :: import WorldBake;
 RoutePoint :: import RoutePoint;
 MapInterior :: import MapInterior;
 BattleArena :: import BattleArena;
@@ -137,6 +138,12 @@ public:
     groundNearZ~ i32 = 0;
     areasByWorld~ Dictionary<string, Array<string>> = {};
     worldsIndexed~ bool = false;
+    // Whether entering an open world reads its bake (world/world-bake.nyx). Off while the bake itself is being made
+    // (LEXIFERA_BAKE_WORLDS), so the bake is always worked out from the content.
+    useWorldBakes~ bool = true;
+    // Each open world's bake text and stamp, read once.
+    worldBakeTexts~ Dictionary<string, string> = {};
+    worldBakeStamps~ Dictionary<string, string> = {};
     // The upper storeys laid into the scene: the one the player is on, if any (D-572).
     upstairsShown~ Array<string> = [];
     // How many times a scene was built from scratch (EnterArea): walking through a doorway doesn't add one.
@@ -459,6 +466,7 @@ public:
         atmosphere.Apply(LookNow());
         scene.hiddenPieces = HiddenPieces();
         terrain.Load(sceneMap);
+        UseWorldBake();
         groundNearZ = startZ;
         ScaleFigures(FollowsHere() ? 1.0f / followWorldScale : 1.0f);
         BuildScenery();
@@ -681,6 +689,70 @@ public:
             }
         }
         return WorldLayout:::Laid(worldId, ids, maps, placements);
+    }
+
+    // Gives the ground the open world's bake, when the scene is a world whose bake matches the content; else none, so the
+    // ground is worked out tile by tile.
+    UseWorldBake~: () -> void {
+        rows~ Array<string> = [];
+        if useWorldBakes && sceneWorldId != "" {
+            WarmWorldBakes();
+            rows = WorldBake:::GroundRows(worldBakeTexts[sceneWorldId], worldBakeStamps[sceneWorldId]);
+        }
+        groundTerrain.UseBake(sceneArea.id, rows);
+    }
+
+    // Reads every open world's bake now, so a later EnterArea into a world doesn't (for a runner that starts many games
+    // from one loaded one).
+    WarmWorldBakes~: () -> void {
+        for worldId in WorldIds() {
+            if !worldBakeTexts.containsKey(worldId) {
+                worldBakeTexts[worldId] = WorldBake:::Read(worldId);
+                worldBakeStamps[worldId] = WorldBakeStamp(worldId);
+            }
+        }
+    }
+
+    // The areas of open world `worldId` and every area laid into them.
+    WorldAreaIds~: (worldId: string) -> Array<string> {
+        ids~ Array<string> = [];
+        for id in AreasOf(worldId) {
+            ids.add(id);
+            for interiorId in InteriorsOf(id) {
+                ids.add(interiorId);
+            }
+        }
+        return ids;
+    }
+
+    WorldBakeStamp~: (worldId: string) -> string {
+        return WorldBake:::Stamp(library, WorldAreaIds(worldId));
+    }
+
+    // Every open world in the pack, by id.
+    WorldIds~: () -> Array<string> {
+        ids~ Array<string> = [];
+        for id in library.IdsOf("Area") {
+            guard found := library.FindArea(id) continue;
+            if found.worldId != "" && !ids.contains(found.worldId) {
+                ids.add(found.worldId);
+            }
+        }
+        return ids.sort((first: string, second: string) -> first < second);
+    }
+
+    // The bake of open world `worldId`, worked out from the content as it is now (world/world-bake.nyx): its ground as
+    // it is drawn with no upper storey shown.
+    WorldBakeText~: (worldId: string) -> string {
+        shown := upstairsShown;
+        upstairsShown = [];
+        world := WorldMap(worldId);
+        upstairsShown = shown;
+        worldTerrain ~= new Terrain();
+        worldTerrain.Load(world);
+        baker ~= new GroundTerrain();
+        rows := baker.Baked(`world:${worldId}`, world, worldTerrain);
+        return WorldBake:::Text(WorldBakeStamp(worldId), rows);
     }
 
     // Where everyone on screen stands, "id x,z" each, on the square of the map of the area they are in, for tests.

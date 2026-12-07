@@ -1,0 +1,83 @@
+ContentLibrary :: import ContentLibrary;
+Json :: import standard:::Json;
+
+// Bakes what an open world's scene is made of ahead of time, so entering the world reads it instead of working it all out
+// in script (faster-tests C2). The game never reads Calamus: assets/content.json is baked from it, and each open world's
+// bake, assets/worlds/<world id>.bake, is baked from that content by the-committed-baked-worlds-match-the-content
+// (LANTERN_UPDATE_BAKED_CONTENT=1 rewrites it).
+//
+// A bake is plain text:
+// - its first line names the format (FORMAT);
+// - its second, "stamp <fingerprint>", is a fingerprint of everything the world is built from: each of its areas' and
+//   their interiors' Area, TileMap and MapExtras content as baked into content.json;
+// - then one "ground <row>" line per row of vertices of the world's ground (GroundTerrain.Baked).
+//
+// The game uses a bake only when its stamp matches the content it has loaded. A bake made from other content (someone
+// changed a map and hasn't baked again) is left alone and the world is worked out as before: slower, never wrong. The test
+// fails until the bake is made again.
+WorldBake :: namespace {
+    FORMAT :: "lexifera world bake 1";
+
+    STAMP_PREFIX :: "stamp ";
+
+    GROUND_PREFIX :: "ground ";
+
+    LINE_BREAK :: "\n";
+
+    // Where the bake of `worldId` lives, under the game's assets folder.
+    Path :: (worldId: string) -> string {
+        return `worlds/${worldId}.bake`;
+    }
+
+    // The fingerprint of the content `areaIds` (a world's areas and every area laid into them) are built from.
+    Stamp :: (library: ContentLibrary, areaIds: Array<string>) -> string {
+        inputs~ string = FORMAT;
+        for areaId in areaIds {
+            guard areaValue := library.Raw("Area", areaId) continue;
+            inputs = `${inputs}${LINE_BREAK}${areaId}${LINE_BREAK}${Json:::toString(areaValue)}`;
+            mapPath := library.FindArea(areaId)?.mapPath ?? "";
+            if mapValue := library.RawAtPath(mapPath) {
+                inputs = `${inputs}${LINE_BREAK}${mapPath}${LINE_BREAK}${Json:::toString(mapValue)}`;
+            }
+            if library.extrasByMapPath.containsKey(mapPath) {
+                for extrasId in library.extrasByMapPath[mapPath].ids {
+                    if extrasValue := library.Raw("MapExtras", extrasId) {
+                        inputs = `${inputs}${LINE_BREAK}${extrasId}${LINE_BREAK}${Json:::toString(extrasValue)}`;
+                    }
+                }
+            }
+        }
+        return lantern:::files:::Fingerprint(inputs);
+    }
+
+    // The bake's text, from its stamp and its rows of ground vertices.
+    Text :: (stamp: string, groundRows: Array<string>) -> string {
+        text~ string = `${FORMAT}${LINE_BREAK}${STAMP_PREFIX}${stamp}`;
+        for row in groundRows {
+            text = `${text}${LINE_BREAK}${GROUND_PREFIX}${row}`;
+        }
+        return `${text}${LINE_BREAK}`;
+    }
+
+    // The committed bake of `worldId`, or "" when there is none.
+    Read :: (worldId: string) -> string {
+        return when lantern:::files:::ReadText(Path(worldId)) {
+            (text) -> text,
+            override -> ""
+        };
+    }
+
+    // The ground rows of a bake's `text`, or none when it isn't a bake of this format made with `stamp`.
+    GroundRows :: (text: string, stamp: string) -> Array<string> {
+        lines := text.split(LINE_BREAK);
+        guard lines.length() > 2 && lines[0] == FORMAT && lines[1] == `${STAMP_PREFIX}${stamp}` return [];
+        rows~ Array<string> = [];
+        for index~ i32 = 2; index < lines.length(); index++ {
+            line := lines[index];
+            if line.startsWith(GROUND_PREFIX) {
+                rows.add(line.substring(GROUND_PREFIX.length(), line.length() - GROUND_PREFIX.length()));
+            }
+        }
+        return rows;
+    }
+}
