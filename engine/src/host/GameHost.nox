@@ -77,7 +77,11 @@ lantern:::host :: namespace {
         GameHost~: (engineState: EngineState*!, scriptSource: ScriptSource*!) {
             state = engineState!;
             source = scriptSource!;
-            StartSession();
+            if state->startsScriptOnHostCreation {
+                StartSession();
+            } else {
+                LoadSession();
+            }
         }
 
         !GameHost~: () {
@@ -151,6 +155,16 @@ lantern:::host :: namespace {
          * load failure is reported on screen instead of crashing, so the game can be edited and reloaded with F5.
          */
         StartSession~: () -> void {
+            LoadSession();
+            BeginSession();
+        }
+
+        /**
+         * Resets the engine state and loads the game's script without calling `OnStart`. A host made from an engine state
+         * whose `startsScriptOnHostCreation` is off stops here, so the scenario tests can share one loaded script between
+         * forked children, each setting its own flags before `BeginSession`.
+         */
+        LoadSession~: () -> void {
             state->ResetForNewSession();
             engineState: raw EngineState~* = StatePointer();
             loaded := ScriptSession:::Load(source->scriptsDirectory, source->entryFile, source->applicationClass, engineState);
@@ -163,13 +177,6 @@ lantern:::host :: namespace {
                     session = started!;
                     delete scriptError;
                     scriptError = null;
-                    noArguments: Array<f32>! = [];
-                    Call(GameHook:::OnStart, noArguments);
-                    delete noArguments;
-                    if running ~= session {
-                        running->UpdateUi(0.0f);
-                    }
-                    ReportUiMessages();
                 },
                 Result:::Err(error) -> {
                     message~ string! = OwnedText("the game failed to load (F5 retries):");
@@ -178,6 +185,56 @@ lantern:::host :: namespace {
                     ReportError(message);
                     delete message;
                     delete error;
+                }
+            }
+        }
+
+        /**
+         * Calls `OnStart` on the loaded script and runs a first UI update. Nothing happens when the script failed to load.
+         */
+        BeginSession~: () -> void {
+            guard session != null return;
+            noArguments: Array<f32>! = [];
+            Call(GameHook:::OnStart, noArguments);
+            delete noArguments;
+            if running ~= session {
+                running->UpdateUi(0.0f);
+            }
+            ReportUiMessages();
+        }
+
+        /**
+         * Calls a method with no arguments on the game's application object, as a hook is called, if the game defines it.
+         * Returns false when there is no script or the application has no such method.
+         */
+        CallApplicationMethod~: (method: string) -> bool {
+            guard running ~= session return false;
+            guard mountedProgram ~= running->program return false;
+            when mountedProgram->DefinesMethod(method) {
+                Result:::Ok(defined) -> {
+                    if !defined {
+                        return false;
+                    }
+                },
+                Result:::Err(error) -> {
+                    delete error;
+                    return false;
+                }
+            }
+            noArguments: Array<lantern:::nyx:::Value*>! = [];
+            result := mountedProgram->CallApplicationMethod(method, noArguments);
+            delete noArguments;
+            when result! {
+                Result:::Ok(returned) -> {
+                    delete returned;
+                    return true;
+                },
+                Result:::Err(error) -> {
+                    text: string! = NyxFailureText(error);
+                    delete error;
+                    ReportError(text);
+                    delete text;
+                    return false;
                 }
             }
         }

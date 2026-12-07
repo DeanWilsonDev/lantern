@@ -1,0 +1,386 @@
+lantern:::scenarioprocess :: foreign "c" {
+    fork :: () -> i32;
+    waitpid :: (processId: i32, status: raw i32~*, options: i32) -> i32;
+    creat :: (path: string, mode: u32) -> i32;
+    dup2 :: (from: i32, to: i32) -> i32;
+    close :: (descriptor: i32) -> i32;
+    sysconf :: (name: i32) -> i64;
+    setenv :: (name: string, value: string, overwrite: i32) -> i32;
+    _exit :: (status: i32) -> void;
+    getpid :: () -> i32;
+}
+
+lantern:::testing :: namespace {
+    SCENARIO_LINUX_ONLINE_PROCESSORS: i32 : 84;
+    SCENARIO_MAC_ONLINE_PROCESSORS: i32 : 58;
+    SCENARIO_STANDARD_OUTPUT: i32 : 1;
+    SCENARIO_STANDARD_ERROR: i32 : 2;
+    SCENARIO_FAILED_TO_START: i32 : 120;
+
+    ScenarioJobCount :: () -> usize {
+        requested: string!? = environmentVariable("LANTERN_SCENARIO_JOBS");
+        defer delete requested;
+        if text := requested {
+            count~ usize = 0;
+            for index~ usize = 0; index < text.length(); index++ {
+                digit: u8 = text.byteAt(index);
+                if digit >= 48 && digit <= 57 {
+                    count = count * 10 + usize(digit - 48);
+                }
+            }
+            if count > 0 {
+                return count;
+            }
+        }
+        processorsName: i32 = when const TARGET_PLATFORM <Platform> {
+            MacOS -> SCENARIO_MAC_ONLINE_PROCESSORS,
+            default -> SCENARIO_LINUX_ONLINE_PROCESSORS
+        };
+        online~ i64 = 1;
+        unsafe {
+            online = lantern:::scenarioprocess:::sysconf(processorsName);
+        }
+        return online < 1 ? 1 : usize(online);
+    }
+
+    ScenarioWorkDirectory :: (suiteName: string) -> string! {
+        configured: string!? = environmentVariable("LANTERN_SCENARIO_DIRECTORY");
+        defer delete configured;
+        if directory := configured {
+            if directory.length() > 0 {
+                return `${directory}/${suiteName}`;
+            }
+        }
+        processId~ i32 = 0;
+        unsafe {
+            processId = lantern:::scenarioprocess:::getpid();
+        }
+        return `/tmp/lantern-scenarios-${processId:d}/${suiteName}`;
+    }
+
+    /** The process's threads on Linux, read from /proc; 1 where that can't be read. */
+    ThreadCount :: () -> usize {
+        when listDirectory("/proc/self/task") {
+            Result:::Ok(entries) -> {
+                listed~ Array<string!>! = entries!;
+                count: usize = listed.length();
+                listed.freeAll();
+                return count > 0 ? count : 1;
+            },
+            Result:::Err(failure) -> {
+                delete failure;
+                return 1;
+            }
+        }
+    }
+
+    ScenarioSeconds :: (startNanoseconds: u64) -> f64 {
+        return f64(monotonicNanoseconds() - startNanoseconds) / 1000000000.0f;
+    }
+
+    PrintSnapshotDifference :: (recorded: string, taken: string) -> void {
+        recordedLines := recorded.split("\n");
+        takenLines := taken.split("\n");
+        defer delete recordedLines;
+        defer delete takenLines;
+        count: usize = recordedLines.length() > takenLines.length() ? recordedLines.length() : takenLines.length();
+        for index~ usize = 0; index < count; index++ {
+            was: string = index < recordedLines.length() ? recordedLines[index] : "";
+            now: string = index < takenLines.length() ? takenLines[index] : "";
+            if was != now {
+                print(`  line ${index + 1:d}: recorded '${was}', now '${now}'`);
+            }
+        }
+    }
+
+    ScenarioRun :: struct {
+        name: string!;
+        processId~ i32;
+        startNanoseconds~ u64;
+        exitStatus~ i32;
+        seconds~ f64;
+        finished~ bool;
+    }
+
+    /**
+     * Runs a forked child per scenario of a suite from one prepared game, at most `ScenarioJobCount()` at once
+     * (`LANTERN_SCENARIO_JOBS`), each with its own save folder and its output kept in a file. `LANTERN_SCENARIO=name` runs
+     * only that scenario. A test calls `NextChild` in a loop: it returns true in a child, which runs `ChildName()`'s
+     * scenario and calls `EndChild`, and false in the parent once every child has finished. `Report` then prints each
+     * scenario's result in the order given, a failed scenario's output after it and the times on standard error, and
+     * returns how many failed.
+     */
+    ScenarioRunner :: class {
+    public:
+        suiteName~ string!;
+        workDirectory~ string!;
+        runs~ Array<ScenarioRun>! = [];
+        jobCount~ usize = 1;
+        nextToStart~ usize = 0;
+        running~ usize = 0;
+        childIndex~ usize = 0;
+        suiteStarted~ u64 = 0;
+        testDirectory~ string!;
+        snapshotText~ string! = "";
+        snapshotTaken~ bool = false;
+
+        ScenarioRunner~: (suite: string, suiteTestDirectory: string, scenarioNames: Array<string>) {
+            suiteName = `${suite}`;
+            testDirectory = `${suiteTestDirectory}`;
+            workDirectory = ScenarioWorkDirectory(suite);
+            onlyScenario: string!? = environmentVariable("LANTERN_SCENARIO");
+            for name in scenarioNames {
+                if only := onlyScenario {
+                    if only.length() > 0 && only != name {
+                        continue;
+                    }
+                }
+                runs.push(ScenarioRun { name: `${name}`, processId: 0, startNanoseconds: 0, exitStatus: 0, seconds: 0.0f, finished: false });
+            }
+            delete onlyScenario;
+            jobCount = ScenarioJobCount();
+            suiteStarted = monotonicNanoseconds();
+        }
+
+        !ScenarioRunner~: () {
+            delete testDirectory;
+            delete snapshotText;
+            delete suiteName;
+            delete workDirectory;
+            runs.freeAll();
+        }
+
+        ChildName :: () -> string {
+            return runs[childIndex].name;
+        }
+
+        NextChild~: () -> bool {
+            if nextToStart == 0 && running == 0 {
+                threads: usize = ThreadCount();
+                if threads > 1 {
+                    print(`the game has ${threads:d} threads before the scenarios fork; a forked child gets only one, so the runner needs a single-threaded game (LANTERN_SONDER_THREADS=0)`);
+                }
+                assert(threads <= 1, "the game is single-threaded when the scenarios fork");
+            }
+            while nextToStart < runs.length() || running > 0 {
+                while running < jobCount && nextToStart < runs.length() {
+                    if StartChild(nextToStart) {
+                        childIndex = nextToStart;
+                        return true;
+                    }
+                    nextToStart += 1;
+                }
+                if running > 0 {
+                    WaitForOneChild();
+                }
+            }
+            return false;
+        }
+
+        StartChild~: (index: usize) -> bool {
+            scenarioDirectory: string! = `${workDirectory}/${runs[index].name}`;
+            savesDirectory: string! = `${scenarioDirectory}/saves`;
+            outputPath: string! = `${scenarioDirectory}/output.txt`;
+            defer delete scenarioDirectory;
+            defer delete savesDirectory;
+            defer delete outputPath;
+            when createDirectories(savesDirectory) {
+                Result:::Ok(_) -> { },
+                Result:::Err(failure) -> {
+                    printError(failure.message());
+                    delete failure;
+                }
+            }
+            flushStandardOutput();
+            processId~ i32 = 0;
+            unsafe {
+                processId = lantern:::scenarioprocess:::fork();
+            }
+            if processId == 0 {
+                unsafe {
+                    descriptor: i32 = lantern:::scenarioprocess:::creat(outputPath, 420);
+                    if descriptor >= 0 {
+                        lantern:::scenarioprocess:::dup2(descriptor, SCENARIO_STANDARD_OUTPUT);
+                        lantern:::scenarioprocess:::dup2(descriptor, SCENARIO_STANDARD_ERROR);
+                        lantern:::scenarioprocess:::close(descriptor);
+                    }
+                    lantern:::scenarioprocess:::setenv("LANTERN_SAVE_DIRECTORY", savesDirectory, 1);
+                }
+                return true;
+            }
+            runs[index].processId = processId;
+            runs[index].startNanoseconds = monotonicNanoseconds();
+            if processId < 0 {
+                runs[index].exitStatus = SCENARIO_FAILED_TO_START;
+                runs[index].finished = true;
+            } else {
+                running += 1;
+            }
+            return false;
+        }
+
+        WaitForOneChild~: () -> void {
+            status~ i32 = 0;
+            finishedId~ i32 = 0;
+            unsafe {
+                finishedId = lantern:::scenarioprocess:::waitpid(-1, status, 0);
+            }
+            if finishedId <= 0 {
+                running = 0;
+                return;
+            }
+            for index~ usize = 0; index < runs.length(); index++ {
+                if runs[index].processId == finishedId && !runs[index].finished {
+                    runs[index].finished = true;
+                    runs[index].exitStatus = (status & 127) != 0 ? 128 + (status & 127) : (status >> 8) & 255;
+                    runs[index].seconds = ScenarioSeconds(runs[index].startNanoseconds);
+                    running -= 1;
+                }
+            }
+        }
+
+        /**
+         * Records the debug values at `paths` (comma-separated) under the checkpoint's name, one "path = value" line each, into this
+         * scenario's behaviour snapshot, which `EndChild` compares with `expected/<scenario>.txt` beside the test.
+         */
+        Snapshot~: (gameHost: lantern:::host:::GameHost*, checkpoint: string, paths: string) -> void {
+            snapshotTaken = true;
+            snapshotText += `## ${checkpoint}`;
+            snapshotText += "\n";
+            pathList := paths.split(",");
+            for path in pathList {
+                snapshotText += `${path} = ${DebugText(gameHost, path)}`;
+                snapshotText += "\n";
+            }
+            delete pathList;
+        }
+
+        /**
+         * Ends a child: compares its behaviour snapshot with the recorded one, or records it when
+         * `LANTERN_UPDATE_SNAPSHOTS=1`, and leaves with 0 when it matches (or there is none) and 1 when it doesn't.
+         */
+        EndChild :: () -> void {
+            exitStatus~ i32 = 0;
+            if snapshotTaken {
+                expectedPath: string! = `${testDirectory}/expected/${runs[childIndex].name}.txt`;
+                update: string!? = environmentVariable("LANTERN_UPDATE_SNAPSHOTS");
+                updating~ bool = false;
+                if flag := update {
+                    updating = flag == "1";
+                }
+                delete update;
+                if updating {
+                    directory: string! = `${testDirectory}/expected`;
+                    when createDirectories(directory) {
+                        Result:::Ok(_) -> { },
+                        Result:::Err(failure) -> {
+                            delete failure;
+                        }
+                    }
+                    delete directory;
+                    when writeTextFile(expectedPath, snapshotText) {
+                        Result:::Ok(_) -> {
+                            print(`recorded ${expectedPath}`);
+                        },
+                        Result:::Err(failure) -> {
+                            print(`couldn't record ${expectedPath}: ${failure.message()}`);
+                            delete failure;
+                            exitStatus = 1;
+                        }
+                    }
+                } else {
+                    expected: string!? = tryReadTextFile(expectedPath);
+                    if recorded := expected {
+                        if recorded != snapshotText {
+                            print(`the behaviour snapshot differs from ${expectedPath} (LANTERN_UPDATE_SNAPSHOTS=1 records it after you've read the diff):`);
+                            PrintSnapshotDifference(recorded, snapshotText);
+                            exitStatus = 1;
+                        }
+                    } else {
+                        print(`no behaviour snapshot at ${expectedPath}: run the scenario with LANTERN_UPDATE_SNAPSHOTS=1 to record it`);
+                        exitStatus = 1;
+                    }
+                    delete expected;
+                }
+                delete expectedPath;
+            }
+            flushStandardOutput();
+            unsafe {
+                lantern:::scenarioprocess:::_exit(exitStatus);
+            }
+        }
+
+        Report :: () -> i32 {
+            failures~ i32 = 0;
+            scenarioSeconds~ f64 = 0.0f;
+            for run in runs {
+                scenarioSeconds += run.seconds;
+                timing: string! = `${suiteName}/${run.name}: ${run.seconds:.2f} s, exit ${run.exitStatus:d}`;
+                printError(timing);
+                delete timing;
+                if run.exitStatus == 0 {
+                    print(`scenario passed: ${run.name}`);
+                    continue;
+                }
+                failures += 1;
+                print(`scenario FAILED: ${run.name} (exit ${run.exitStatus:d})`);
+                outputPath: string! = `${workDirectory}/${run.name}/output.txt`;
+                output: string!? = tryReadTextFile(outputPath);
+                if text := output {
+                    print(text);
+                }
+                delete output;
+                delete outputPath;
+            }
+            summary: string! = `${suiteName}: ${runs.length():d} scenarios on ${jobCount:d} jobs in ${ScenarioSeconds(suiteStarted):.2f} s, ${scenarioSeconds:.2f} s of scenario time`;
+            printError(summary);
+            delete summary;
+            return failures;
+        }
+    }
+
+    /**
+     * Starts the script of a Lexifera game whose host was made without starting it, then calls `PrepareForScenarios`, so
+     * the input, the scene and the German pack are loaded once before the scenarios fork.
+     */
+    PrepareLexiferaForScenarios :: (manifest: lantern:::host:::GameManifest*) -> lantern:::host:::GameHost*! {
+        state := LexiferaState(manifest);
+        state->startsScriptOnHostCreation = false;
+        unsafe {
+            lantern:::scenarioprocess:::setenv("LANTERN_SONDER_THREADS", "0", 1);
+        }
+        state->SetFlag("LEXIFERA_TEST", true);
+        state->SetFlag("LEXIFERA_GERMAN", true);
+        loadStarted: u64 = monotonicNanoseconds();
+        gameHost := new lantern:::host:::GameHost(state!, manifest->ScriptSourceFor(LEXIFERA_DIRECTORY));
+        loadText: string! = `load took ${ScenarioSeconds(loadStarted):.2f} s`;
+        printError(loadText);
+        delete loadText;
+        prepareStarted: u64 = monotonicNanoseconds();
+        prepared: bool = gameHost->CallApplicationMethod("PrepareForScenarios");
+        prepareText: string! = `prepare took ${ScenarioSeconds(prepareStarted):.2f} s`;
+        printError(prepareText);
+        delete prepareText;
+        assert(prepared, "Lexifera prepares for the scenarios");
+        return gameHost!;
+    }
+
+    /** Begins a prepared Lexifera game as `StartLexiferaWithShowcase` starts one. */
+    BeginLexiferaWithShowcase :: (gameHost: lantern:::host:::GameHost~*, german: bool, collectAll: bool, showcase: string) -> void {
+        gameHost->state->SetFlag("LEXIFERA_GERMAN", german);
+        gameHost->state->SetFlag("LEXIFERA_NEW_GAME", true);
+        gameHost->state->SetFlag("LEXIFERA_COLLECT_ALL", collectAll);
+        gameHost->state->SetSetting("LEXIFERA_SHOWCASE", showcase);
+        gameHost->BeginSession();
+    }
+
+    /** Begins a prepared Lexifera game as `StartLexiferaWithFlags` starts one. */
+    BeginLexiferaWithFlags :: (gameHost: lantern:::host:::GameHost~*, team: string, flags: string, showcase: string) -> void {
+        gameHost->state->SetFlag("LEXIFERA_NEW_GAME", true);
+        gameHost->state->SetFlag("LEXIFERA_COLLECT_ALL", false);
+        gameHost->state->SetSetting("LEXIFERA_TEAM", team);
+        gameHost->state->SetSetting("LEXIFERA_FLAGS", flags);
+        gameHost->state->SetSetting("LEXIFERA_SHOWCASE", showcase);
+        gameHost->BeginSession();
+    }
+}

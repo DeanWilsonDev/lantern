@@ -1,0 +1,166 @@
+Growth :: import Growth;
+LexiferaGame :: import LexiferaGame;
+OwnedInstance :: import OwnedInstance;
+SelfForms :: import SelfForms;
+
+// What a test or a screenshot asks a game to start with, through main.nyx's debug settings (LEXIFERA_TEAM,
+// LEXIFERA_PHRASES and the rest): each function adds one setting's worth to the game's progress. Rule tests call them
+// on a game that isn't shown (engine/tests/support/lexifera-nyx), so both kinds of test set a game up the same way.
+TestStart :: namespace {
+    // The whole number in `text`, reading only its digits ("" is 0).
+    WholeNumber :: (text: string) -> i32 {
+        value~ i32 = 0;
+        for index~ i32 = 0; index < text.length(); index++ {
+            digit := "0123456789".indexOf(text.substring(index, 1), 0);
+            guard digit >= 0 continue;
+            value = value * 10 + digit;
+        }
+        return value;
+    }
+
+    // "brot:8,reis:3": collects those lexicon words and lands each that many times.
+    AddWordLandings :: (game~ LexiferaGame, landings: string) -> void {
+        for landing in landings.split(",") {
+            parts := landing.split(":");
+            guard parts.length() == 2 && game.library.IsPoolWord(parts[0]) continue;
+            game.progress.Collect(parts[0], "debug");
+            game.progress.LandWord(parts[0], f32(TestStart:::WholeNumber(parts[1])));
+        }
+        game.progress.RecordWhatIsOwned(game.library);
+    }
+
+    // "hallo,ich-esse-gern@feldweg-plaudern-lena": collects those phrases, from a conversation when one is named.
+    AddPhrases :: (game~ LexiferaGame, phrases: string) -> void {
+        for entry in phrases.split(",") {
+            parts := entry.split("@");
+            guard parts[0] != "" && game.library.FindPhrase(parts[0]) != null continue;
+            game.progress.CollectPhrase(parts[0], parts.length() > 1 ? `conversation:${parts[1]}` : "debug");
+        }
+    }
+
+    // "word:reis:2,phrase:hallo:0,grammar:a1-sein:1": each memory card is due today after that many reviews passed,
+    // its word or phrase collected first.
+    AddDueCards :: (game~ LexiferaGame, cards: string) -> void {
+        for entry in cards.split(",") {
+            parts := entry.split(":");
+            guard parts.length() == 3 continue;
+            if parts[0] == "word" {
+                game.progress.Collect(parts[1], "debug");
+            } else if parts[0] == "phrase" {
+                game.progress.CollectPhrase(parts[1], "debug");
+            }
+            game.progress.SetDueCard(`${parts[0]}:${parts[1]}`, TestStart:::WholeNumber(parts[2]), false);
+        }
+    }
+
+    // "reis:2,brot:0": each word comes back for review today, after that many reviews passed. "reis:1!" was missed in
+    // the memory vault and waits to be relearned. "phrase:hallo:0" and "grammar:a1-sein:1" do the same for a phrase or a
+    // grammar point's card.
+    AddDueReviews :: (game~ LexiferaGame, reviews: string) -> void {
+        for review in reviews.split(",") {
+            parts := review.split(":");
+            if parts.length() == 3 {
+                game.progress.SetDueCard(`${parts[0]}:${parts[1]}`, TestStart:::WholeNumber(parts[2]), parts[2].endsWith("!"));
+                continue;
+            }
+            guard parts.length() == 2 && game.progress.HasCollected(parts[0]) continue;
+            game.progress.SetDueCard(game.progress.WordCardId(parts[0]), TestStart:::WholeNumber(parts[1]), parts[1].endsWith("!"));
+        }
+    }
+
+    // The definitions in `seenIds` (comma-separated) count as seen.
+    AddSeen :: (game~ LexiferaGame, seenIds: string) -> void {
+        guard seenIds != "";
+        for definitionId in seenIds.split(",") {
+            game.progress.See(definitionId);
+        }
+    }
+
+    // "brotling:14,pfoetchen:5": owns each definition at that level, in that order, so the first leads the team. A third
+    // part, "brotling:9:reis+kochen", gives it those words from the pool and has it use them, and a fourth,
+    // "brotling:9:reis:7", has it landed each of them that many times already. A third part of "*" names the learnset
+    // words it has instead, without giving it pool words: "brotling:10:*:8" has mastered all of them. A level of
+    // "7+90" gives it that much experience on top of the level's own.
+    AddTeam :: (game~ LexiferaGame, team: string) -> void {
+        guard team != "";
+        for member in team.split(",") {
+            guard member != "collector" continue;
+            parts := member.split(":");
+            guard definition := game.library.FindDefinition(parts[0]) continue;
+            levelParts: Array<string> = parts.length() > 1 ? parts[1].split("+") : [];
+            level := levelParts.length() > 0 ? TestStart:::WholeNumber(levelParts[0]) : game.pack.startingLevel;
+            instanceId~ i32 = 0;
+            if selfDefinition := game.library.FindDefinition(game.pack.selfDefinitionId) {
+                instanceId = game.progress.GrowSelfAsIf(definition, level, selfDefinition);
+            } else {
+                instanceId = game.progress.Add(definition, level, "debug", true);
+            }
+            if levelParts.length() > 1 {
+                if added := game.progress.Instance(instanceId) {
+                    banked~ OwnedInstance = added;
+                    banked.experience = banked.experience + TestStart:::WholeNumber(levelParts[1]);
+                    game.progress.Store(banked);
+                }
+            }
+            learnsetWords := parts.length() > 2 && parts[2] == "*";
+            words: Array<string> = learnsetWords ? definition.LearnedUpTo(level) : (parts.length() > 2 ? parts[2].split("+") : []);
+            if parts.length() > 2 && !learnsetWords {
+                game.progress.SetPoolWords(instanceId, words);
+            }
+            if parts.length() > 3 {
+                for word in words {
+                    game.progress.ChangeInstanceNumber(instanceId, `${Growth:::MASTERY}:${word}`, f32(TestStart:::WholeNumber(parts[3])));
+                }
+            }
+        }
+    }
+
+    // "laufschuhe:1,netz:3": carries that many of each item (1 when the count is left out).
+    AddItems :: (game~ LexiferaGame, items: string) -> void {
+        guard items != "";
+        for entry in items.split(",") {
+            parts := entry.split(":");
+            game.progress.ChangeItem(parts[0], parts.length() > 1 ? TestStart:::WholeNumber(parts[1]) : 1);
+        }
+    }
+
+    // cards:<steps> runs memory-card steps in order, separated by commas: wait=<parts> lets that many parts of the day
+    // go by, right=<cardId> and wrong=<cardId> use a card ("right=phrase:hallo,wait=1,right=phrase:hallo").
+    RunCardScript :: (game~ LexiferaGame, script: string) -> void {
+        for step in script.split(",") {
+            equals := step.indexOf("=", 0);
+            guard equals > 0 continue;
+            kind := step.substring(0, equals);
+            value := step.substring(equals + 1, step.length() - equals - 1);
+            if kind == "wait" {
+                game.PassTime(TestStart:::WholeNumber(value), "Time goes by.", false);
+            } else if kind == "right" || kind == "wrong" {
+                game.UseCard(value, kind == "right");
+            }
+        }
+    }
+
+    // The self's form for made-up mastery, "Essen:30,Tiere:5@12" (words mastered per topic, then the stage) or "every@3"
+    // (every lexicon word), described as Lexifera/SelfForm is; "" without a probe or a self.
+    ProbeSelfForm :: (game: LexiferaGame, probe: string) -> string {
+        guard probe != "" return "";
+        guard selfInstance := game.progress.Self() return "";
+        guard definition := game.library.FindDefinition(selfInstance.definitionId) return "";
+        halves := probe.split("@");
+        stage := halves.length() > 1 ? TestStart:::WholeNumber(halves[1]) : 1;
+        mastered~ Dictionary<string, i32> = {};
+        if halves[0] == "every" {
+            for topic in game.library.PoolTypes() {
+                mastered[topic] = game.library.PoolSize(topic);
+            }
+        } else {
+            for entry in halves[0].split(",") {
+                parts := entry.split(":");
+                if parts.length() == 2 {
+                    mastered[parts[0]] = TestStart:::WholeNumber(parts[1]);
+                }
+            }
+        }
+        return SelfForms:::Describe(SelfForms:::Of(definition, stage, mastered, game.MasteredEveryWord(mastered)));
+    }
+}
