@@ -1,7 +1,7 @@
 # Station platforms at both ends of the move
 
 The move from Maplebrook to Sternheim starts and ends on a platform, and both platforms are part of their hub's open
-world: walking onto them needs no load (D-617). They are built to look like two different places, so stepping off the
+world: walking onto them needs no load (D-618). They are built to look like two different places, so stepping off the
 train feels like having travelled.
 
 | | Maplebrook halt | Sternheim Gleis 1 |

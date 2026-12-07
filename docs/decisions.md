@@ -7777,7 +7777,7 @@ authored with a `#` ring, so content and its checks don't change.
 front row. Thin walls give the room the building's whole footprint, with no change to the area files. Doors that swing
 open wait. Provisional, not reviewed by Dean.
 
-## D-617: Both ends of the move are station platforms laid into their hub's open world, built to look like different places
+## D-618: Both ends of the move are station platforms laid into their hub's open world, built to look like different places
 
 **Decision:** Maplebrook's halt and Sternheim's Gleis 1 are part of their hub's map, walked in the follow view with no
 load. Maplebrook's map gains two rows at its south edge for a village halt: one track on wooden sleepers with rusty
