@@ -116,9 +116,9 @@ what happens is the same as on the main thread (the away-areas test checks this)
 `LANTERN_SONDER_THREADS=0` runs it inline; the debug value `Lexifera/SonderBackground` shows jobs started and time
 waited. Building it needs a nox from proto at or after 034b59c (in `proto-latest` since 2026-12-07).
 
-N5b (2026-12-07): asking who is where, what they are doing and their fixed traits no longer lives owed rounds first,
+N5b (2026-12-07): asking who is where, what they are doing and who is in the world no longer lives owed rounds first,
 since those rounds can't change it. Lexifera keeps what the player's own area lived when time passes only once the away
-rounds are done (`livesPending`, kept at once on a change of area, leaving the slot or quitting), and its debug values
+rounds are done (`livesPending`, kept at once before time passes again, before a date or a confession clears the events, on a change of area, leaving the slot or quitting; what away rounds lived is kept once they are all done), and its debug values
 about how people feel wait for that too. So after time passes the job lives the away rounds over the next frames, with
 8 ms a frame (1 ms inline), instead of the main thread living them all at once. Test
 sonder-away-rounds-run-on-a-background-job-in-the-running-game checks the job runs and the game ends up as it does
