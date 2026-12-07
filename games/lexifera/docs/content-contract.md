@@ -295,7 +295,7 @@ MapExtras file), so the player can meet the other schools' people too.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `displayName`, `sex`, `age`, `headline` | text, `woman`, `man` or `child` (no romance), whole number, text | Who they are. |
+| `displayName`, `sex`, `age`, `headline` | text, `woman` or `man`, whole number (18 or more: everyone is an adult, D-603), text | Who they are. |
 | `role` | `teacher`, `rival`, `classmate` or `local` | What they are at their school, or `local` for someone of the world. |
 | `school` | School id | Their school; "" for someone local. |
 | `languages` | object of whole numbers | Each language they know ("de", "en" …) at a half-CEFR level, 0 to 12; natives 12. |
@@ -644,8 +644,8 @@ applies these to the progress, sets `won:<challenge>` on a win against a trainer
 was, and on the first win of a challenge with a `badge` says so in the battle text and with a toast back in the world.
 
 The `conversation` rule set (`rules/conversation.nyx`, D-491) is a talk with a person instead of a fight
-(`conversation-design.md`). Its parameters: `speaker` ("child", "learner", "native", "official" or "shadow": at most 1,
-1, 2, 3 or 3 unknown words a sentence, or `unknownWords` to say), `exchanges` (each with `lines`, what the player may say:
+(`conversation-design.md`). Its parameters: `speaker` ("learner", "native", "official" or "shadow": at most 1,
+2, 3 or 3 unknown words a sentence, or `unknownWords` to say), `exchanges` (each with `lines`, what the player may say:
 `german`, `english` and `fits`, false for a line that falls flat; and `answers`, what the other person may say: `german`,
 `english` and `simpler`, said again on "Wie bitte?"), `distractors` (wrong meanings by word id), `fassung` (wrong meanings
 allowed, 4), `repairs` (times the player may ask again, 2), `introPages` and `rewardCoins`. A word of an answer is a
