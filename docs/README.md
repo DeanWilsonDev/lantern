@@ -31,6 +31,7 @@ to be read in order: the first three under "Start here" give you the whole pictu
 | [`finding-her-prototypes.md`](finding-her-prototypes.md) | The five Finding Her rooms, the search system, the call, look and vantage, the swap constants and every tunable. |
 | [`playtest-checklist.md`](playtest-checklist.md) | What to try in each prototype room, with and without her, and what to note. |
 | [`screenshot-tests.md`](screenshot-tests.md) | Comparing fixed scenes with reference screenshots on the software renderer: the command, updating references, tolerance, adding a scene. |
+| [`lexifera-rule-tests.md`](lexifera-rule-tests.md) | Lexifera tests that check a content value or a rule without starting the game: writing one, the runtime they use, and which tests became one. |
 | [`night-look.md`](night-look.md) | Why the platformer is played at night, the moon, sky and lamps that make it readable, and the day look. |
 | [`camera.md`](camera.md) | The follow camera, camera volumes, authored shots, blends and how a level designer places them. |
 | [`audio.md`](audio.md) | The mixer and its buses, positional sound, ambience and music layers, footsteps, and how to swap in real recordings. |
