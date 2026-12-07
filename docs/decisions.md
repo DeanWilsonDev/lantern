@@ -7851,3 +7851,29 @@ usual order are served first, then the day's turn of the café's own list (skipp
 the café on Wednesday mornings with a hot chocolate, and the list's own Mia order became Mr Last's (story MF4).
 
 **Why:** D-604: the people the player serves should be the people living in the village.
+
+## D-609: People ask the player out
+
+**Decision:** a person file may have `invitations` (contract/person-invitation.nyx): a dialog, the talk it waits for,
+the weekdays and parts of the day it fits and how many days apart they ask. On a day without one of their talks, after
+any practice, meeting them opens the first that fits, and the flag `invited:<personId>:<dialogId>:<day>` keeps it from
+coming back too soon. The dialog's `spend` effect takes `withPerson`, so saying yes takes the time, fills needs and
+brings the two closer as a shared experience. Mia asks the player for an evening walk to Darkwood every few days after
+her first talk, and to an old German film in Lindentown on weekend afternoons after her second (story MF5).
+
+**Why:** D-604: time together is how a friendship grows, and it should come from the person, not a menu.
+
+## D-610: People turn up for events in the player's life
+
+**Decision:** a person file may have `appearances` (contract/person-appearance.nyx): a flag that starts it and the
+days after the day it keeps, a flag that ends it, the parts of the day, and a map character (`spot`) in an area with
+what they are doing and a dialog. While one holds, Relationships stands the person at that spot instead of where Sonder's
+schedule has them (their other spots are away, they will always stop to talk, and they aren't in class), and talking to
+them opens its dialog. Mia waits at the post office from the day the school's letter is due until the player has it,
+and is on Maplebrook halt's platform the mornings after the going-away party until the player has gone, each a map
+character of her own (story MF6). Her talk about the idea is her fourth talk, which already waits for the decision,
+and the party already takes the people the player is close to, so neither needed anything new.
+
+**Why:** D-604: the move should feel like leaving a friend behind, and any person can now turn up for an event by adding
+lines to their own file.
+

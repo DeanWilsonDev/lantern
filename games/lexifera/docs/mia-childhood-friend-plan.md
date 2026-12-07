@@ -64,6 +64,11 @@ Each slice is a small PR. Only the affected tests run. Writing is placeholder un
 The order follows what the player meets first: texts and posts on day 1, then the café and studying from day 2, then
 invitations, then the move.
 
+Built on 2026-12-07 as D-605 to D-610: people's `texts`, posts gated by `level` and `flagPrefix`, `practice`,
+`usualOrder` with the "cafe" activity, `invitations` with `spend`'s `withPerson`, and `appearances`. Two pieces needed
+nothing new: Mia's talk about the idea is her fourth talk, which waits for the decision, and the going-away party already
+takes the people the player is close to.
+
 ## Questions for Dean (recommended answers taken provisionally)
 
 1. **Does Mia have a job?** Recommended: no. She is between things, taking the German class because she wants to leave

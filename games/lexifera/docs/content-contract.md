@@ -311,6 +311,8 @@ MapExtras file), so the player can meet the other schools' people too.
 | `texts` | list [none] | What they text the player's phone after their talks (game/person-texts.nyx), shown in Messages as a conversation of their own: `afterTalk` (which talk, from 1, it waits for), `daysAfter` (days after that talk started, 0 the same day), `part` (0 morning to 3 night) and `text` (casual English, their own German glossed in brackets). |
 | `practice` | list [none] | What they try out with the player once both know a phrase (game/person-practice.nyx): between their talks, on a day without one, the first entry whose `phraseId` is in the player's phrasebook and whose `language` and `level` they speak now opens its `dialogId`, once, one a day. |
 | `usualOrder` | object [none] | What they order at the café when Sonder has them there (a schedule task with `activity` "cafe" in the shift's area) while the player works a shift: `line`, `plates` and `rightPlate` (from 0). Regulars are served before the day's turn of the café's own list. |
+| `invitations` | list [none] | Where they ask the player to spend a part of the day with them (game/person-invitations.nyx): on a day without one of their talks, after any practice, the first entry the talks done have reached (`afterTalk`, from 1) that fits the `weekdays` and `dayParts` now ([] any) and that they haven't asked in the last `everyDays` days opens its `dialogId`, a dialog whose `spend` has `withPerson`. |
+| `appearances` | list [none] | Where they turn up for events in the player's life (contract/person-appearance.nyx, game/person-appearances.nyx): from `daysAfter` days after the day kept in the first flag starting with `afterFlag`, until a flag starting with `untilFlag` is set, at one of `dayParts` ([] any), they stand at the map character `spot` in `areaId` instead of where their schedule has them, doing `doing`, and talking to them opens `dialogId`. The first that fits wins. |
 
 A task has `weekdays` (`monday` … `sunday`; none for every day), `dayParts` (`morning`, `afternoon`, `evening`,
 `night`; none for all), `areaId`, `spot` (the id of a map character in that area's map), `activity` (`class`, `work`,
@@ -555,7 +557,8 @@ comes back, the player sleeps until the next morning, and this spot becomes wher
 player joins the class going on here at their school, after a question, and a part of the day goes by; the game adds it
 when the player talks to someone in class at their school), `spend` (an activity: `label`, `parts` of the day (0 takes
 no time), `coins` and `needs`, an amount to fill for any of sleep, hunger, fun and social; asked first with what it
-costs, paid as `buy` is, then the needs fill, the time goes by and a toast says `line`), `keepsakes` (a page for each keepsake the player owns) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
+costs, paid as `buy` is, then the needs fill, the time goes by and a toast says `line`; with `withPerson`, a person id,
+the time was spent with them and brings the two closer as a shared experience does), `keepsakes` (a page for each keepsake the player owns) and `introduce` (`introductionId`: opens that introduction, and its pages follow the dialog's own lines the first time).
 
 ### Introduction
 
