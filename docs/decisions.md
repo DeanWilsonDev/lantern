@@ -7970,3 +7970,16 @@ like sent and revieved with different colors and left/right alignments for each.
 in a grid with their names underneath. the social feed should probably resemble something like twitter/threads when
 it's just text and instagram when it has images ... probably a general, less text more icons approach on the phone
 across the board."
+
+## D-617: Text can pick another face of the game font, and the phone is in Roboto
+
+**Decision:** a game can name extra font faces in `game.json` (`"fonts": { "Roboto": "fonts/Roboto-Regular.ttf" }`),
+and a Cosmos rule picks one with `font-family`, inherited by everything inside. Each face is loaded like the game font
+and its glyphs are packed into the game font's atlas below the glyphs it already has, so the overlay keeps one texture
+and one draw call (`lantern:::renderer:::AddFace`, `Font.faces`). Chaos hands the face to the engine as a number: the
+engine names its faces to the bridge (`lantern_chaos_ui_name_font_face`) and a style's `font_face` says which one. A name
+with no face keeps the game font. Lexifera's phone uses Roboto (Regular, and Medium for names, titles and badges);
+everything else stays in Kalam. Dean's drawn phone icon atlas replaces the stand-in icons.
+
+**Why:** Dean (2026-12-07 14:37 Perth) sent Roboto and his icon atlas: "can we use this for the font on the phone
+please". A second face is what makes the phone read as a phone next to the hand-written field guide.

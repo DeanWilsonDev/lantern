@@ -194,6 +194,12 @@ lantern:::renderer :: namespace {
         /** How tall one line of text is when measured, in font pixels: from the top of a capital to the bottom of a `g`. */
         lineBoxHeight~ f32 = 8.0f;
         /**
+         * Room above the first line's capitals, in font pixels, which a measured line box includes and text is drawn
+         * below. Set to the descent, it balances the room `g` and `y` take below the line, so text sits in the middle
+         * of a box with even padding instead of high in it.
+         */
+        topRoom~ f32 = 0.0f;
+        /**
          * The steps text is scaled in, in glyph sizes: whole ones for the 8x8 font, whose pixels would smear between
          * them, and finer ones for a TrueType font, which is rasterised larger than it is drawn.
          */
@@ -202,6 +208,15 @@ lantern:::renderer :: namespace {
         replacementIndex~ usize = 0;
         /** A name for logs, such as `FiraSans-Regular.ttf` or `built-in 8x8`. */
         name~ string!;
+        /**
+         * The names other text can ask for this font's faces by (`AddFace`), such as `Roboto`, in the order of `faces`.
+         */
+        faceNames~ Array<string!>! = [];
+        /**
+         * Other fonts drawn from this font's atlas: their glyphs are packed into it below this font's, so text in any
+         * face still draws with the overlay's one texture.
+         */
+        faces~ Array<Font*!>! = [];
 
         /** A font around an atlas; add the glyphs in code point order, then call `Finish`. */
         Font~: (atlasPixels: TextureData*!, fontName: string) {
@@ -216,6 +231,8 @@ lantern:::renderer :: namespace {
             delete iconCells;
             delete atlas;
             delete name;
+            faceNames.freeAll();
+            faces.freeAll();
         }
 
         /** Remembers which glyph is the replacement once every glyph is in. */
@@ -252,6 +269,24 @@ lantern:::renderer :: namespace {
                 }
             }
             return null;
+        }
+
+        /** The face of that name (`AddFace`), or this font when it has no such face. */
+        Face :: (faceName: string) -> Font* {
+            for index~ usize = 0; index < faceNames.length(); index += 1 {
+                if faceNames[index] == faceName {
+                    return faces[index];
+                }
+            }
+            return this;
+        }
+
+        /** The face at `faceNumber`, counted from 1 in the order the faces were added, or this font for 0 or a number it has no face for. */
+        FaceNumbered :: (faceNumber: i32) -> Font* {
+            if faceNumber > 0 && usize(faceNumber) <= faces.length() {
+                return faces[usize(faceNumber) - 1];
+            }
+            return this;
         }
 
         /** The glyph for a code point, or the replacement `?` when the font doesn't have it. */
@@ -310,7 +345,7 @@ lantern:::renderer :: namespace {
             }
         }
         widest = Math:::max(widest, lineWidth);
-        height: f32 = font->lineBoxHeight + f32(lineCount - 1) * font->lineHeight;
+        height: f32 = font->topRoom + font->lineBoxHeight + f32(lineCount - 1) * font->lineHeight;
         return Vec2 { x: widest * scale, y: height * scale };
     }
 
@@ -320,17 +355,24 @@ lantern:::renderer :: namespace {
      * the pen keeps its fractions so spacing stays even. A character the font lacks shows as `?`.
      */
     PushText :: (overlay: Overlay~*, text: string, topLeft: Vec2, scale: f32, color: lantern:::core:::Color) -> void {
-        pen~ Vec2 = topLeft;
+        PushTextInFace(overlay, 0, text, topLeft, scale, color);
+    }
+
+    /**
+     * `PushText` in one of the overlay font's faces (`Font.FaceNumbered`), whose glyphs are in the same atlas.
+     */
+    PushTextInFace :: (overlay: Overlay~*, faceNumber: i32, text: string, topLeft: Vec2, scale: f32, color: lantern:::core:::Color) -> void {
+        pen~ Vec2 = Vec2 { x: topLeft.x, y: topLeft.y + overlay->font->FaceNumbered(faceNumber)->topRoom * scale };
         for byteIndex~ usize = 0; byteIndex < text.length(); byteIndex += 1 {
             byte: u8 = text.byteAt(byteIndex);
             if IsUtf8Continuation(byte) {
                 continue;
             }
             if byte == NEWLINE {
-                pen = Vec2 { x: topLeft.x, y: pen.y + overlay->font->lineHeight * scale };
+                pen = Vec2 { x: topLeft.x, y: pen.y + overlay->font->FaceNumbered(faceNumber)->lineHeight * scale };
                 continue;
             }
-            glyph: Glyph = overlay->font->GlyphFor(DecodeCodePoint(text, byteIndex));
+            glyph: Glyph = overlay->font->FaceNumbered(faceNumber)->GlyphFor(DecodeCodePoint(text, byteIndex));
             if glyph.size.x > 0.0f && glyph.size.y > 0.0f {
                 corner: Vec2 = Vec2 { x: Math:::round(pen.x + glyph.offset.x * scale), y: Math:::round(pen.y + glyph.offset.y * scale) };
                 overlay->Quad(corner, corner + glyph.size * scale, glyph.uvMinimum, glyph.uvMaximum, color);
