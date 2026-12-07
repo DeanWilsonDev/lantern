@@ -6,7 +6,7 @@ Decisions D-620 to D-623. Board: epic `faster-tests-a-fast-tier-a-short-start-an
 `a-rule-tests-on-a-bare-nyx-runtime`, `b-one-booted-game-many-scenarios`) and one story per item below.
 
 Who builds what:
-- D1 to D3, C1 and the start time-budget test: lantern PR #526, with D-619.
+- D1 to D3, C1 and the start time-budget test: lantern PR #526, with D-624.
 - Part A, part B, and C2 with C3: a thread each.
 - C4: the Nyx board, where Dean updates nyx-proto.
 
@@ -46,7 +46,7 @@ good" and "our approach to testing is fundamentally broken".
   - `terrain.Load` (0.6 s);
   - `BuildScenery` (1.0 s);
   - `StreamNear` (0.55 s).
-- **PR #526 (D-619)** skips the content check in tests unless the test reads it. That takes a game start to about 6 s.
+- **PR #526 (D-624)** skips the content check in tests unless the test reads it. That takes a game start to about 6 s.
 
 ### The target
 
@@ -84,7 +84,7 @@ This is the cheapest part and helps straight away.
     today.
   - It moves into a step that runs once per content change: `mist run check-content`
     (`engine/tools/check-lexifera-content.sh`, the example and German pack tests), run after a content generator writes
-    `content.json`. The suite still runs those tests, and the thirty that read the check ask for it as D-619 says.
+    `content.json`. The suite still runs those tests, and the thirty that read the check ask for it as D-624 says.
   - The game skips it at start unless `LEXIFERA_CONTENT_CHECK` is set, as an environment variable for development.
 - **C2. Bake region 1's open world** (about 2 s of the 2.7 s).
   - Bake the stitched world map, the terrain heights and the scenery placement into files the game reads, the way the
