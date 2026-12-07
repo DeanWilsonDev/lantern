@@ -7831,3 +7831,14 @@ and the story has a flag starting with the prefix. Mia's German posts wait for h
 sixth class (story MF2).
 
 **Why:** D-604: what people post should follow their lives, not only the calendar.
+
+## D-607: People try out the phrases the player has learnt
+
+**Decision:** a person file may carry `practice` (contract/person-practice.nyx): a phrase, the language and level they
+need now, and a dialog. Between their talks, on a day without one, the first entry whose phrase is in the player's
+phrasebook and whose level their language has reached opens its dialog, once (flag `practised:<id>:<phrase>:<day>`),
+at most one a day. Mia has six, all phrases from the desk's lessons that her own talks don't teach, each waiting for her
+class to reach it (story MF3). Turning a phrase a talk would teach into practice when the player already has it waits
+for the conversation screen's owners.
+
+**Why:** D-604: what the player studies at the desk should come up with the people who know it.
