@@ -1,0 +1,76 @@
+lantern :: import lantern;
+
+SolidPicture :: (width: u32, height: u32) -> lantern:::renderer:::TextureData*! {
+    picture := new lantern:::renderer:::TextureData(width, height, lantern:::renderer:::TextureFilter:::Nearest, lantern:::renderer:::TextureWrap:::Clamp);
+    for pixelIndex~ u32 = 0; pixelIndex < width * height; pixelIndex += 1 {
+        picture->rgba8.push(200);
+        picture->rgba8.push(40);
+        picture->rgba8.push(40);
+        picture->rgba8.push(255);
+    }
+    return picture!;
+}
+
+PixelAt :: (atlas: lantern:::renderer:::TextureData*, uv: Vec2) -> u8 {
+    return atlas->rgba8[atlas->PixelOffset(u32(uv.x * f32(atlas->width)), u32(uv.y * f32(atlas->height))) + 3];
+}
+
+GlyphAlphas :: (font: lantern:::renderer:::Font*, atlas: lantern:::renderer:::TextureData*, codePoint: u32) -> u32 {
+    glyph: lantern:::renderer:::Glyph = font->GlyphFor(codePoint);
+    total~ u32 = 0;
+    for row~ u32 = 0; row < 8; row += 1 {
+        for column~ u32 = 0; column < 8; column += 1 {
+            uv: Vec2 = Vec2 {
+                x: glyph.uvMinimum.x + (glyph.uvMaximum.x - glyph.uvMinimum.x) * (f32(column) + 0.5f) / 8.0f,
+                y: glyph.uvMinimum.y + (glyph.uvMaximum.y - glyph.uvMinimum.y) * (f32(row) + 0.5f) / 8.0f
+            };
+            if PixelAt(atlas, uv) > 0 {
+                total += (row * 8 + column + 1);
+            }
+        }
+    }
+    return total;
+}
+
+main :: () -> i32 {
+    reference := lantern:::renderer:::BitmapFont();
+    defer delete reference;
+    letterA: u32 = GlyphAlphas(reference, reference->atlas, 65);
+    letterQ: u32 = GlyphAlphas(reference, reference->atlas, 81);
+    assert(letterA != letterQ && letterA > 0, "the reference glyphs differ");
+
+    font := lantern:::renderer:::BitmapFont();
+    defer delete font;
+    heightBefore: u32 = font->atlas->height;
+    lantern:::renderer:::AddFace(font, "Second", lantern:::renderer:::BitmapFont());
+    assert(font->atlas->height > heightBefore, "the atlas grows to hold the face");
+    assert(font->faces.length() == 1 && font->faceNames[0] == "Second", "the face is kept under its name");
+    assert(font->faces[0]->atlas->width == 1, "the face gives its pixels to the font's atlas");
+    assert(GlyphAlphas(font, font->atlas, 65) == letterA, "the font's own glyphs still point at their pixels");
+    assert(GlyphAlphas(font->Face("Second"), font->atlas, 81) == letterQ, "the face's glyphs point at their pixels in the font's atlas");
+    assert(font->Face("Second")->glyphs[0].uvMinimum.y * f32(font->atlas->height) >= f32(heightBefore), "the face's glyphs sit below the font's");
+    assert(font->Face("Missing")->faces.length() == 1, "a face the font doesn't have is the font itself");
+    assert(font->FaceNumbered(1)->faces.length() == 0 && font->FaceNumbered(0)->faces.length() == 1 && font->FaceNumbered(2)->faces.length() == 1, "faces are numbered from 1");
+    assert(PixelAt(font->atlas, font->whiteUv) == 255, "solid shapes still sample an opaque texel");
+
+    sheet := new lantern:::renderer:::IconSheet(SolidPicture(16, 16));
+    defer delete sheet;
+    sheet->Add("dot", lantern:::renderer:::IconRect { x: 0, y: 0, width: 16, height: 16 });
+    lantern:::renderer:::AddIcons(font, sheet);
+    assert(GlyphAlphas(font->Face("Second"), font->atlas, 81) == letterQ, "the face's glyphs follow when icons grow the atlas");
+    assert(GlyphAlphas(font, font->atlas, 65) == letterA, "and so do the font's");
+
+    overlay := new lantern:::renderer:::Overlay();
+    defer delete overlay;
+    replaced := overlay->UseFont(lantern:::renderer:::BitmapFont());
+    delete replaced;
+    lantern:::renderer:::AddFace(overlay->font, "Second", lantern:::renderer:::BitmapFont());
+    overlay->TextInFace(1, "AQ", Vec2 { x: 0.0f, y: 0.0f }, 1.0f, lantern:::core:::Color:::White());
+    assert(overlay->vertices.length() == 12, "text in a face draws a quad per glyph");
+    faceUv: Vec2 = overlay->font->FaceNumbered(1)->GlyphFor(65).uvMinimum;
+    ownUv: Vec2 = overlay->font->GlyphFor(65).uvMinimum;
+    assert(faceUv.y != ownUv.y, "a face's text samples the face's pixels, not the font's");
+
+    print("font faces share the font atlas");
+    return 0;
+}

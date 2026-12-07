@@ -116,7 +116,8 @@ typedef enum lantern_chaos_ui_style_bits {
     LANTERN_CHAOS_UI_SET_SCROLLBAR_WIDTH = 1ull << 31,
     LANTERN_CHAOS_UI_SET_OPACITY_TRANSITION = 1ull << 32,
     LANTERN_CHAOS_UI_SET_OFFSET_TRANSITION = 1ull << 33,
-    LANTERN_CHAOS_UI_SET_COLOR_TRANSITION = 1ull << 34
+    LANTERN_CHAOS_UI_SET_COLOR_TRANSITION = 1ull << 34,
+    LANTERN_CHAOS_UI_SET_FONT_FACE = 1ull << 35
 } lantern_chaos_ui_style_bits;
 
 /* The values below are Cosmos's own enums, in Cosmos's order. */
@@ -202,6 +203,9 @@ typedef struct lantern_chaos_ui_style {
     lantern_chaos_ui_transition opacity_transition;
     lantern_chaos_ui_transition offset_transition;
     lantern_chaos_ui_transition color_transition;
+    /* `font-family`: the number lantern_chaos_ui_name_font_face gave that name, from 1. Set only
+     * when the family names such a face. */
+    int32_t font_face;
 } lantern_chaos_ui_style;
 
 typedef struct lantern_chaos_ui_node {
@@ -270,6 +274,10 @@ lantern_chaos_ui_status lantern_chaos_ui_snapshot_node(const lantern_chaos_ui* u
 /* Calls the node's handler for `event` (a lantern_chaos_ui_event). Nothing happens when the
  * node has no such handler. */
 lantern_chaos_ui_status lantern_chaos_ui_dispatch(lantern_chaos_ui* ui, uint64_t node_id, int32_t event);
+
+/* Names face `face` (from 1) `name`, so a style whose `font-family` is that name gets
+ * font_face = face. The host names the faces its font has; other families leave font_face unset. */
+void lantern_chaos_ui_name_font_face(int32_t face, const char* name);
 
 /* Everything Chaos and Cosmos reported so far (compile errors, script errors in handlers,
  * stylesheet errors), oldest first, rendered for a log. */

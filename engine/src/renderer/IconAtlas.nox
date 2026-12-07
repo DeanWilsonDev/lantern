@@ -167,16 +167,7 @@ lantern:::renderer :: namespace {
         layout: IconLayout = IconLayoutFor(font, sheet, corners);
         oldWidth: u32 = font->atlas->width;
         oldHeight: u32 = font->atlas->height;
-        stretch: Vec2 = Vec2 { x: f32(oldWidth) / f32(layout.atlasWidth), y: f32(oldHeight) / f32(layout.atlasHeight) };
-        for index~ usize = 0; index < font->glyphs.length(); index += 1 {
-            font->glyphs[index].uvMinimum = Stretched(font->glyphs[index].uvMinimum, stretch);
-            font->glyphs[index].uvMaximum = Stretched(font->glyphs[index].uvMaximum, stretch);
-        }
-        for index~ usize = 0; index < font->iconCells.length(); index += 1 {
-            font->iconCells[index].uvMinimum = Stretched(font->iconCells[index].uvMinimum, stretch);
-            font->iconCells[index].uvMaximum = Stretched(font->iconCells[index].uvMaximum, stretch);
-        }
-        font->whiteUv = Stretched(font->whiteUv, stretch);
+        StretchAtlasUvs(font, Vec2 { x: f32(oldWidth) / f32(layout.atlasWidth), y: f32(oldHeight) / f32(layout.atlasHeight) });
 
         atlasSize: Vec2 = Vec2 { x: f32(layout.atlasWidth), y: f32(layout.atlasHeight) };
         for index~ usize = 0; index < sheet->rects.length(); index += 1 {
@@ -200,6 +191,93 @@ lantern:::renderer :: namespace {
      */
     AddIcons :: (font: Font~*, sheet: IconSheet*) -> void {
         UseIconAtlas(font, sheet, IconAtlasFor(font, sheet));
+    }
+
+    /**
+     * Scales every uv a font has into its atlas, its faces' glyphs included, by `stretch`, for an atlas that grew to the
+     * right and downwards.
+     */
+    StretchAtlasUvs :: (font: Font~*, stretch: Vec2) -> void {
+        StretchGlyphUvs(font, stretch);
+        for index~ usize = 0; index < font->iconCells.length(); index += 1 {
+            font->iconCells[index].uvMinimum = Stretched(font->iconCells[index].uvMinimum, stretch);
+            font->iconCells[index].uvMaximum = Stretched(font->iconCells[index].uvMaximum, stretch);
+        }
+        font->whiteUv = Stretched(font->whiteUv, stretch);
+        for faceIndex~ usize = 0; faceIndex < font->faces.length(); faceIndex += 1 {
+            StretchGlyphUvs(font->faces[faceIndex], stretch);
+        }
+    }
+
+    /** Scales a font's glyph uvs by `stretch`. */
+    StretchGlyphUvs :: (font: Font~*, stretch: Vec2) -> void {
+        for index~ usize = 0; index < font->glyphs.length(); index += 1 {
+            font->glyphs[index].uvMinimum = Stretched(font->glyphs[index].uvMinimum, stretch);
+            font->glyphs[index].uvMaximum = Stretched(font->glyphs[index].uvMaximum, stretch);
+        }
+    }
+
+    /**
+     * Makes `face` one of the font's faces, named `faceName` (see `Font.Face`): its glyph pictures are copied into the
+     * font's atlas below everything already there, and its glyphs point at them, so text in the face draws from the
+     * font's texture and the overlay stays one draw call. The face keeps an empty one-pixel atlas of its own. The caller
+     * uploads the font's atlas again.
+     */
+    AddFace :: (font: Font~*, faceName: string, face: Font*!) -> void {
+        oldWidth: u32 = font->atlas->width;
+        oldHeight: u32 = font->atlas->height;
+        faceWidth: u32 = face->atlas->width;
+        faceHeight: u32 = face->atlas->height;
+        faceTop: u32 = oldHeight + ICON_ATLAS_PADDING;
+        atlasWidth: u32 = oldWidth < faceWidth ? faceWidth : oldWidth;
+        atlasHeight~ u32 = oldHeight;
+        while atlasHeight < faceTop + faceHeight + ICON_ATLAS_PADDING {
+            atlasHeight *= 2;
+        }
+        grown := new TextureData(atlasWidth, atlasHeight, font->atlas->filter, font->atlas->wrap);
+        for y~ u32 = 0; y < atlasHeight; y += 1 {
+            for x~ u32 = 0; x < atlasWidth; x += 1 {
+                if x < oldWidth && y < oldHeight {
+                    from: usize = font->atlas->PixelOffset(x, y);
+                    grown->rgba8.push(font->atlas->rgba8[from]);
+                    grown->rgba8.push(font->atlas->rgba8[from + 1]);
+                    grown->rgba8.push(font->atlas->rgba8[from + 2]);
+                    grown->rgba8.push(font->atlas->rgba8[from + 3]);
+                } else if x < faceWidth && y >= faceTop && y < faceTop + faceHeight {
+                    from: usize = face->atlas->PixelOffset(x, y - faceTop);
+                    grown->rgba8.push(face->atlas->rgba8[from]);
+                    grown->rgba8.push(face->atlas->rgba8[from + 1]);
+                    grown->rgba8.push(face->atlas->rgba8[from + 2]);
+                    grown->rgba8.push(face->atlas->rgba8[from + 3]);
+                } else {
+                    grown->rgba8.push(255);
+                    grown->rgba8.push(255);
+                    grown->rgba8.push(255);
+                    grown->rgba8.push(0);
+                }
+            }
+        }
+        StretchAtlasUvs(font, Vec2 { x: f32(oldWidth) / f32(atlasWidth), y: f32(oldHeight) / f32(atlasHeight) });
+        faceScale: Vec2 = Vec2 { x: f32(faceWidth) / f32(atlasWidth), y: f32(faceHeight) / f32(atlasHeight) };
+        faceShift: f32 = f32(faceTop) / f32(atlasHeight);
+        for index~ usize = 0; index < face->glyphs.length(); index += 1 {
+            minimum: Vec2 = Stretched(face->glyphs[index].uvMinimum, faceScale);
+            maximum: Vec2 = Stretched(face->glyphs[index].uvMaximum, faceScale);
+            face->glyphs[index].uvMinimum = Vec2 { x: minimum.x, y: minimum.y + faceShift };
+            face->glyphs[index].uvMaximum = Vec2 { x: maximum.x, y: maximum.y + faceShift };
+        }
+        empty := new TextureData(1, 1, face->atlas->filter, face->atlas->wrap);
+        for byteIndex~ u32 = 0; byteIndex < 4; byteIndex += 1 {
+            empty->rgba8.push(0);
+        }
+        replacedFaceAtlas: TextureData*! = face->atlas!;
+        face->atlas = empty!;
+        delete replacedFaceAtlas;
+        font->faceNames.push(`${faceName}`);
+        font->faces.push(face!);
+        replaced: TextureData*! = font->atlas!;
+        font->atlas = grown!;
+        delete replaced;
     }
 
     /** A uv scaled by `stretch` on each axis, for an atlas that grew. */

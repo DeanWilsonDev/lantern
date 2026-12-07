@@ -256,6 +256,17 @@ int32_t ToEasing(Cosmos::Easing Curve) {
     return LANTERN_CHAOS_UI_EASE;
 }
 
+std::vector<std::string>& FontFaceNames() {
+    static std::vector<std::string> Names;
+    return Names;
+}
+
+int32_t FontFaceNamed(const std::string& Family) {
+    const auto& Names = FontFaceNames();
+    const auto Found  = std::find(Names.begin(), Names.end(), Family);
+    return Found == Names.end() ? 0 : static_cast<int32_t>(Found - Names.begin()) + 1;
+}
+
 lantern_chaos_ui_style ExportStyle(const Cosmos::ResolvedStyle& Style) {
     lantern_chaos_ui_style Out{};
     auto Mark = [&Out](lantern_chaos_ui_style_bits Bit) { Out.set |= static_cast<std::uint64_t>(Bit); };
@@ -298,6 +309,12 @@ lantern_chaos_ui_style ExportStyle(const Cosmos::ResolvedStyle& Style) {
     } else if (Style.Font) {
         Out.font_size = Style.Font->SizeLogical;
         Mark(LANTERN_CHAOS_UI_SET_FONT_SIZE);
+    }
+    if (Style.FontFamily) {
+        if (const int32_t Face = FontFaceNamed(*Style.FontFamily); Face != 0) {
+            Out.font_face = Face;
+            Mark(LANTERN_CHAOS_UI_SET_FONT_FACE);
+        }
     }
     if (Style.DisplayMode) {
         Out.display = static_cast<int32_t>(*Style.DisplayMode);
@@ -429,6 +446,7 @@ lantern_chaos_ui_style MergeStyle(lantern_chaos_ui_style Base, const lantern_cha
     if (Has(LANTERN_CHAOS_UI_SET_MARGIN)) std::copy(std::begin(Over.margin), std::end(Over.margin), Base.margin);
     if (Has(LANTERN_CHAOS_UI_SET_TEXT_COLOR)) Base.text_color = Over.text_color;
     if (Has(LANTERN_CHAOS_UI_SET_FONT_SIZE)) Base.font_size = Over.font_size;
+    if (Has(LANTERN_CHAOS_UI_SET_FONT_FACE)) Base.font_face = Over.font_face;
     if (Has(LANTERN_CHAOS_UI_SET_DISPLAY)) Base.display = Over.display;
     if (Has(LANTERN_CHAOS_UI_SET_DIRECTION)) Base.direction = Over.direction;
     if (Has(LANTERN_CHAOS_UI_SET_GAP)) Base.gap = Over.gap;
@@ -753,6 +771,13 @@ lantern_chaos_ui_status lantern_chaos_ui_dispatch(lantern_chaos_ui* ui, uint64_t
     }
     ui->CollectDriverDiagnostics();
     return LANTERN_CHAOS_UI_OK;
+}
+
+void lantern_chaos_ui_name_font_face(int32_t face, const char* name) {
+    if (face < 1 || name == nullptr) return;
+    auto& Names = FontFaceNames();
+    if (Names.size() < static_cast<std::size_t>(face)) Names.resize(static_cast<std::size_t>(face));
+    Names[static_cast<std::size_t>(face) - 1] = name;
 }
 
 size_t lantern_chaos_ui_diagnostic_count(const lantern_chaos_ui* ui) { return ui == nullptr ? 0 : ui->Messages.size(); }

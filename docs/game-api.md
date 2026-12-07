@@ -306,6 +306,10 @@ Keep class names unique across the folder.
   `align-items`, `justify-content`, `width`, `height`, `min-width`, `max-width`, `flex-grow`,
   `position: absolute | fixed` with `top`, `right`, `bottom`, `left`, and `z-index`. Lengths are
   px, %, vw or vh. A frame stacks its children in a column unless it says otherwise.
+- **Font faces**: `font-family: "Roboto";` draws an element's text, and its children's, in another face of the game's
+  font. A game names its faces in `game.json` beside `"font"`, as `"fonts": { "Roboto": "fonts/Roboto-Regular.ttf" }`;
+  each face's glyphs are packed into the game font's atlas, so text in any face still draws in one draw call. A name
+  the game doesn't have keeps the game font.
 - **Text that fits**: text stays on one line as written unless its rule says otherwise. `white-space: normal` wraps it at
   spaces to the width it has, measured in the game's font; `text-overflow: ellipsis` cuts a line that is still too wide
   and ends it with `…`. A row that is too wide for its frame gives less room to the children that hold such text, in
@@ -388,7 +392,7 @@ components (`lantern:::ui`); `lantern:::overlay:::` is for quick text and rectan
 | Call | |
 |---|---|
 | `lantern:::overlay:::Rect(x, y, width, height, color)` | screen pixels |
-| `lantern:::overlay:::Text(text, x, y, scale, color)` | in the game's font: the one `game.json` names as `"font"`, else the built-in 8×8 font; `\n` starts a new line |
+| `lantern:::overlay:::Text(text, x, y, scale, color)` | in the game's font: the one `game.json` names as `"font"`, else the built-in 8×8 font; `\n` starts a new line. (Its faces, `"fonts"`, are for UI styles.) |
 | `lantern:::overlay:::TextWidth(text, scale) / TextHeight(text, scale) -> f32`, `lantern:::overlay:::GlyphSize() -> f32` | |
 
 ## Audio
