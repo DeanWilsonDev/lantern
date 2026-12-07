@@ -25,6 +25,11 @@ FIRST_START = re.compile(
     re.M,
 )
 ANY_START = re.compile(r"lantern:::testing:::(?:StartLexifera|LoadLexiferaSlot)\w*\(")
+BLOCK_START = re.compile(
+    r"^(        +)(\w+) := lantern:::testing:::((?:StartLexifera|LoadLexiferaSlot)\w*)\(manifest((?:, [^;\n]*)?)\);\n"
+    r"\1defer delete \2;\n",
+    re.M,
+)
 IMPORT_LINE = re.compile(r"^(\w+) :: import [\w:]+;\n", re.M)
 NOT_CONVERTED_STARTS = {"StartLexiferaWithMenu"}
 
@@ -59,6 +64,21 @@ def ConvertProgram(programName):
     helperSource = ""
     if re.search(r"^    return (?!0;)", body, re.M):
         return None, "main returns something other than 0"
+    blockMatch = BLOCK_START.search(body)
+    if not startMatch and blockMatch and not ANY_START.search(body[: blockMatch.start()]):
+        if blockMatch.group(3) in NOT_CONVERTED_STARTS:
+            return None, "starts with the title menu"
+        indent, blockHostName = blockMatch.group(1), blockMatch.group(2)
+        if re.search(r"\b" + blockHostName + r" = ", body):
+            return None, "main assigns its host again"
+        beginCall = (
+            f"{indent}{blockHostName} := preparedHost;\n"
+            f"{indent}lantern:::testing:::{BeginNameFor(blockMatch.group(3))}({blockHostName}{blockMatch.group(4)});\n"
+            f"{indent}defer {blockHostName}->EndSession();\n"
+        )
+        body = body[: blockMatch.start()] + beginCall + body[blockMatch.end():]
+        rest = (IMPORT_LINE.sub("", source[: mainMatch.start()]) + source[mainMatch.end():]).strip("\n")
+        return Wrapped(programName, source, rest, "preparedHost", body), ""
     if not startMatch:
         body, helperSource, reason = UseThePreparedHostInAHelper(source, body)
         if reason:
