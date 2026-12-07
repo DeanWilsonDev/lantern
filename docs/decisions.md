@@ -7822,7 +7822,12 @@ not reviewed by Dean.
 **Decision:** the engine scales every Cosmos font size by one text scale (`lantern:::ui:::SetTextScale`, 0.75 to 1.5).
 Lexifera's settings page has a "Text size" row (Small 0.875, Normal 1.0, Large 1.125, Larger 1.25), saved with the
 sound setting. The talk bubble, translation note, choices and battle panels use smaller type and tighter padding.
+In a conversation the speech bubble sits at the bottom, just above the replies, and the English note is a small card of
+its own beside it, so the bubble keeps its size and place whether a talk shows the English or not. The player's card
+moves to the top right, and the middle of the screen stays on the world.
 
 **Why:** Dean, after seeing the translation note mock: "there is a lot of space being taken up on the screen now. can we
 compact things down a bit. maybe reduce the text size (add a setting in the settings page to allow for different
-sizes)". Provisional, not reviewed by Dean.
+sizes)". Then, on the compact shots: "have it at the bottom just above the responses and then have a little detached
+panel for the english translation ... Try keep dialogue out of the center of the screen". Provisional, not reviewed by
+Dean.
