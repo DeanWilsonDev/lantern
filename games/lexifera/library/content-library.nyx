@@ -118,8 +118,7 @@ public:
     indexByKey~ Dictionary<string, i32> = {};
     idsByType~ Dictionary<string, ContentIdList> = {};
     poolsByType~ Dictionary<string, ContentIdList> = {};
-    poolWordLevels~ Dictionary<string, i32> = {};
-    poolWordTypes~ Dictionary<string, string> = {};
+    poolWordIndex~ Dictionary<string, i32> = {};
     extrasByMapPath~ Dictionary<string, ContentIdList> = {};
     generatedAreas~ Dictionary<string, Area> = {};
     generatedMaps~ Dictionary<string, TileMap> = {};
@@ -136,6 +135,7 @@ public:
 
     static BAKED_CONTENT_FILE :: "content.json";
     static LEXICON_TYPE :: "Lexicon";
+    static ACTION_TYPE :: "Action";
     static FIELD_LEXICON_TYPE :: "FieldLexicon";
     static SENTENCE_INDEX_TYPE :: "SentenceIndex";
     static PHRASE_TYPE :: "Phrase";
@@ -158,27 +158,40 @@ public:
         indexByKey = {};
         idsByType = {};
         poolsByType = {};
-        poolWordLevels = {};
-        poolWordTypes = {};
+        poolWordIndex = {};
         extrasByMapPath = {};
         ClearGenerated();
         document := Json:::parseString(lantern:::files:::ReadText(BAKED_CONTENT_FILE));
         prefix := `packs/${pack}/`;
-        for file in JsonRead:::Objects(document, "files") {
-            path := JsonRead:::Text(file, "path", "");
-            if !path.startsWith(prefix) {
-                continue;
-            }
+        guard files := Json:::get(document, "files") throw Error:::NotFound(`content/packs/${pack}/pack.calamus is missing`);
+        fileCount := Json:::isArray(files) ? Json:::size(files) : 0;
+        typeIds~ ContentIdList = new ContentIdList();
+        typeOfIds~ string? = null;
+        for fileIndex~ i32 = 0; fileIndex < fileCount; fileIndex++ {
+            file := Json:::at(files, fileIndex);
+            guard Json:::isObject(file) continue;
+            guard pathValue := Json:::get(file, "path") continue;
+            guard Json:::isString(pathValue) continue;
+            path := Json:::asString(pathValue);
+            guard path.startsWith(prefix) continue;
             guard value := Json:::get(file, "value") continue;
-            parts := path.split("/");
             typeName := JsonRead:::Text(file, "type", "");
             if typeName == LEXICON_TYPE {
-                AddLexicon(path, value);
+                AddLexicon(value);
                 continue;
             }
-            AddEntry({ path: path, typeName: typeName, id: parts[parts.length() - 1], value: value });
+            if typeOfIds != typeName {
+                typeIds = IdListOf(typeName);
+                typeOfIds = typeName;
+            }
+            parts := path.split("/");
+            id := parts[parts.length() - 1];
+            indexByKey[`${typeName}:${id}`] = entries.length();
+            indexByKey[`path:${path}`] = entries.length();
+            entries.add({ path: path, typeName: typeName, id: id, value: value });
+            typeIds.ids.add(id);
             if typeName == FIELD_LEXICON_TYPE && TAUGHT_WORD_BY_WORD.contains(JsonRead:::Text(value, "teacher", "")) {
-                AddFieldPhrases(path, value);
+                AddFieldPhrases(value);
             }
         }
         guard Has("Pack", "pack") throw Error:::NotFound(`content/packs/${pack}/pack.calamus is missing`);
@@ -382,19 +395,21 @@ public:
 
     // Whether an action is a lexicon word: one of the pack's pools, not a definition's own learnset action.
     IsPoolWord :: (actionId: string) -> bool {
-        return poolWordTypes.containsKey(actionId);
+        return poolWordIndex.containsKey(actionId);
     }
 
     // A lexicon word's band (its `level`, how hard it is), 0 for an action that isn't one.
     PoolWordLevel :: (actionId: string) -> i32 {
-        guard poolWordLevels.containsKey(actionId) return 0;
-        return poolWordLevels[actionId];
+        guard poolWordIndex.containsKey(actionId) return 0;
+        guard word := entries[poolWordIndex[actionId]].value return 0;
+        return JsonRead:::Whole(word, "level", 1);
     }
 
     // A lexicon word's type, its pool, "" for an action that isn't one.
     PoolWordType :: (actionId: string) -> string {
-        guard poolWordTypes.containsKey(actionId) return "";
-        return poolWordTypes[actionId];
+        guard poolWordIndex.containsKey(actionId) return "";
+        guard word := entries[poolWordIndex[actionId]].value return "";
+        return JsonRead:::Text(word, "type", "");
     }
 
     // The lexicon words of an action type's pool, in the order the pack writes them.
@@ -447,34 +462,65 @@ public:
 
     // A lexicon file holds many words, each the value an Action file would have (with an `id`), so one word needs a few
     // lines instead of a file. Each word is kept as an Action: everything that reads actions reads it the same way.
-    AddLexicon~: (path: string, value: Json:::Value) -> void {
-        for word in JsonRead:::Objects(value, "words") {
-            id := JsonRead:::Text(word, "id", "");
+    // A pack has over ten thousand words, so this loop reads each field with Json directly rather than through
+    // JsonRead, and keeps no path for a word: every call costs a few microseconds here.
+    AddLexicon~: (value: Json:::Value) -> void {
+        guard words := Json:::get(value, "words") return;
+        guard Json:::isArray(words) return;
+        actions ~= IdListOf(ACTION_TYPE);
+        pool~ ContentIdList = new ContentIdList();
+        poolType~ string? = null;
+        count := Json:::size(words);
+        for index~ i32 = 0; index < count; index++ {
+            word := Json:::at(words, index);
+            guard Json:::isObject(word) continue;
+            guard idValue := Json:::get(word, "id") continue;
+            guard Json:::isString(idValue) continue;
+            id := Json:::asString(idValue);
             guard id != "" continue;
-            AddEntry({ path: `${path}#${id}`, typeName: "Action", id: id, value: word });
-            actionType := JsonRead:::Text(word, "type", "");
-            if !poolsByType.containsKey(actionType) {
-                poolsByType[actionType] = new ContentIdList();
+            indexByKey[`Action:${id}`] = entries.length();
+            entries.add({ typeName: ACTION_TYPE, id: id, value: word });
+            actions.ids.add(id);
+            actionType~ string = "";
+            if typeValue := Json:::get(word, "type") {
+                if Json:::isString(typeValue) {
+                    actionType = Json:::asString(typeValue);
+                }
             }
-            pool ~= poolsByType[actionType];
+            if poolType != actionType {
+                if !poolsByType.containsKey(actionType) {
+                    poolsByType[actionType] = new ContentIdList();
+                }
+                pool = poolsByType[actionType];
+                poolType = actionType;
+            }
             pool.ids.add(id);
-            poolWordLevels[id] = JsonRead:::Whole(word, "level", 1);
-            poolWordTypes[id] = actionType;
+            poolWordIndex[id] = entries.length() - 1;
         }
     }
 
     // The words of a field lexicon an archetype teaches (idioms, proverbs) or a person teaches (Erste Hilfe, Chemie) are
     // kept as Actions too, so once taught they are collected, reviewed and asked like any word. They join no topic's
     // pool, so nothing hands them out but their teacher.
-    AddFieldPhrases~: (path: string, value: Json:::Value) -> void {
+    AddFieldPhrases~: (value: Json:::Value) -> void {
+        actions ~= IdListOf(ACTION_TYPE);
         for word in JsonRead:::Objects(value, "words") {
             id := JsonRead:::Text(word, "id", "");
             guard id != "" continue;
-            AddEntry({ path: `${path}#${id}`, typeName: "Action", id: id, value: word });
+            indexByKey[`Action:${id}`] = entries.length();
+            entries.add({ typeName: ACTION_TYPE, id: id, value: word });
+            actions.ids.add(id);
         }
     }
 
-    // The ids of a field lexicon's words, in the order it lists them; none when there is no such field.
+    // The id list of a type, made empty the first time it's asked for.
+    IdListOf~: (typeName: string) -> ContentIdList {
+        if !idsByType.containsKey(typeName) {
+            idsByType[typeName] = new ContentIdList();
+        }
+        return idsByType[typeName];
+    }
+
     // Who teaches the field lexicon `fieldId` ("person", "close-friend", "romantic-partner" or "archetype"), or "" when
     // there is no such field.
     FieldTeacher :: (fieldId: string) -> string {
@@ -500,6 +546,7 @@ public:
         return teachings;
     }
 
+    // The ids of a field lexicon's words, in the order it lists them; none when there is no such field.
     FieldWordIds :: (fieldId: string) -> Array<string> {
         ids~ Array<string> = [];
         guard value := Raw(FIELD_LEXICON_TYPE, fieldId) return ids;
@@ -510,17 +557,6 @@ public:
             }
         }
         return ids;
-    }
-
-    AddEntry~: (entry: ContentEntry) -> void {
-        indexByKey[Key(entry.typeName, entry.id)] = entries.length();
-        indexByKey[`path:${entry.path}`] = entries.length();
-        entries.add(entry);
-        if !idsByType.containsKey(entry.typeName) {
-            idsByType[entry.typeName] = new ContentIdList();
-        }
-        list ~= idsByType[entry.typeName];
-        list.ids.add(entry.id);
     }
 
     ReadPack :: () -> Pack {
