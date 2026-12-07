@@ -7788,3 +7788,15 @@ she is one of the first people a new game meets; her German still grows a step e
 **Why:** Dean's playtest on 2026-12-07: running shoes were redundant, the walk had become too slow, rooms should feel a
 bit slower, with the camera much closer so a room feels less spacious, and Mia, the childhood friend, should be in town when the player first steps out. Speeds to be tuned by
 playing.
+
+## D-603: Everyone in the game is an adult; Mia is the player's childhood friend
+
+**Decision:** there are no children. A person file's `sex` is "woman" or "man" and its `age` is 18 or more; the content
+check reports anything else. Sonder no longer makes a map character a child from a word in their name (kind, junge,
+mädchen, schüler): everyone gets an adult's romantic interest. The conversation speaker kind "child" is gone. Mia is the
+player's childhood friend, 22 and a woman, learning German at a class in the village hall on weekday afternoons; her
+talks keep their ids and gating (D-583, D-602) with lines rewritten for an adult. Later regions' cave and school
+characters whose names say they are children (Höhlenkind, Kellerjunge) wait for their regions' rework (H9g).
+
+**Why:** Dean, 2026-12-07: Mia should be the childhood friend most of the early game bounces off, the same age as the
+player, and everyone in the game should be adults of various ages.
