@@ -1,5 +1,8 @@
 ContentLibrary :: import ContentLibrary;
 Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+LegendEntry :: import LegendEntry;
+TileKind :: import TileKind;
 
 // Bakes what an open world's scene is made of ahead of time, so entering the world reads it instead of working it all out
 // in script (faster-tests C2). The game never reads Calamus: assets/content.json is baked from it, and each open world's
@@ -10,6 +13,10 @@ Json :: import standard:::Json;
 // - its first line names the format (FORMAT);
 // - its second, "stamp <fingerprint>", is a fingerprint of everything the world is built from: each of its areas' and
 //   their interiors' Area, TileMap and MapExtras content as baked into content.json;
+// - then "problem <text>" for each problem laying the world out found (WorldLayout:::Problems);
+// - then for each storey, "legend <storey> <entries as JSON>", one "row <storey> <symbols>" line per row of the stitched
+//   world map and one "height <storey> <levels>" line per row of its heights (WorldLayout:::Laid), so entering the world
+//   only gathers its people and things (WorldLayout:::LaidThings) and lays them on these squares;
 // - then one "terrain <storey> <row>" line per row of tiles of the world's terrain (Terrain.Encoded): <storey> is "-" for
 //   the world with no upper storey shown, else the id of the upper storey laid in;
 // - then one "ground <row>" line per row of vertices of the world's ground (GroundTerrain.Baked).
@@ -22,10 +29,20 @@ WorldBakeContents :: class {
 public:
     groundRows~ Array<string> = [];
     terrainRows~ Dictionary<string, Array<string>> = {};
+    problems~ Array<string> = [];
+    legends~ Dictionary<string, Array<LegendEntry>> = {};
+    mapRows~ Dictionary<string, Array<string>> = {};
+    mapHeights~ Dictionary<string, Array<string>> = {};
+
+    // Whether the bake has the stitched world's squares with `upstairsAreaId`'s storey laid in ("" for none).
+    HasGround :: (upstairsAreaId: string) -> bool {
+        key := WorldBake:::StoreyKey(upstairsAreaId);
+        return legends.containsKey(key) && mapRows.containsKey(key) && mapHeights.containsKey(key);
+    }
 
     // The terrain rows with `upstairsAreaId`'s storey laid in ("" for none), or none when the bake doesn't have them.
     TerrainFor :: (upstairsAreaId: string) -> Array<string> {
-        key := upstairsAreaId == "" ? WorldBake:::NO_UPPER_STOREY : upstairsAreaId;
+        key := WorldBake:::StoreyKey(upstairsAreaId);
         guard terrainRows.containsKey(key) return [];
         return terrainRows[key];
     }
@@ -41,6 +58,90 @@ WorldBake :: namespace {
     TERRAIN_PREFIX :: "terrain ";
 
     NO_UPPER_STOREY :: "-";
+
+    PROBLEM_PREFIX :: "problem ";
+
+    LEGEND_PREFIX :: "legend ";
+
+    ROW_PREFIX :: "row ";
+
+    HEIGHT_PREFIX :: "height ";
+
+    StoreyKey :: (upstairsAreaId: string) -> string {
+        return upstairsAreaId == "" ? NO_UPPER_STOREY : upstairsAreaId;
+    }
+
+    // The lines that keep one storey of the stitched world's squares: its legend, its rows and its heights.
+    GroundLines :: (upstairsAreaId: string, legend: Array<LegendEntry>, rows: Array<string>, heights: Array<string>) -> Array<string> {
+        key := StoreyKey(upstairsAreaId);
+        entries~ string = "";
+        for entry in legend {
+            encoded := `{"symbol":${Quoted(entry.symbol)},"kind":${Quoted(KindName(entry.kind))},"zoneId":${Quoted(entry.zoneId)},"gateId":${Quoted(entry.gateId)},"toAreaId":${Quoted(entry.toAreaId)},"toX":${entry.toX:d},"toZ":${entry.toZ:d},"piece":${Quoted(entry.piece)},"color":${Quoted(entry.color)},"needs":${Quoted(entry.needs)}}`;
+            entries = entries == "" ? encoded : `${entries},${encoded}`;
+        }
+        lines~ Array<string> = [`${LEGEND_PREFIX}${key} [${entries}]`];
+        for row in rows {
+            lines.add(`${ROW_PREFIX}${key} ${row}`);
+        }
+        for levels in heights {
+            lines.add(`${HEIGHT_PREFIX}${key} ${levels}`);
+        }
+        return lines;
+    }
+
+    Quoted :: (text: string) -> string {
+        return Json:::toString(Json:::fromString(text));
+    }
+
+    KindName :: (kind: TileKind) -> string {
+        return when kind {
+            TileKind:::Floor -> "floor",
+            TileKind:::Zone -> "zone",
+            TileKind:::Gate -> "gate",
+            TileKind:::Exit -> "exit",
+            default -> "wall"
+        };
+    }
+
+    ReadLegend :: (encoded: string) -> Array<LegendEntry> {
+        legend~ Array<LegendEntry> = [];
+        document := Json:::parseString(`{"legend":${encoded}}`);
+        for entryValue in JsonRead:::Objects(document, "legend") {
+            kind := when JsonRead:::Text(entryValue, "kind", "") {
+                "floor" -> TileKind:::Floor,
+                "zone" -> TileKind:::Zone,
+                "gate" -> TileKind:::Gate,
+                "exit" -> TileKind:::Exit,
+                default -> TileKind:::Wall
+            };
+            legend.add(LegendEntry {
+                symbol: JsonRead:::Text(entryValue, "symbol", "#"),
+                kind: kind,
+                zoneId: JsonRead:::Text(entryValue, "zoneId", ""),
+                gateId: JsonRead:::Text(entryValue, "gateId", ""),
+                toAreaId: JsonRead:::Text(entryValue, "toAreaId", ""),
+                toX: JsonRead:::Whole(entryValue, "toX", 0),
+                toZ: JsonRead:::Whole(entryValue, "toZ", 0),
+                piece: JsonRead:::Text(entryValue, "piece", ""),
+                color: JsonRead:::Text(entryValue, "color", ""),
+                needs: JsonRead:::Text(entryValue, "needs", "")
+            });
+        }
+        return legend;
+    }
+
+    // The text after a line's prefix and its storey: the storey is the first word after the prefix.
+    AfterStorey :: (line: string, prefix: string) -> string {
+        space := line.indexOf(" ", prefix.length());
+        guard space >= 0 return "";
+        return line.substring(space + 1, line.length() - space - 1);
+    }
+
+    StoreyOf :: (line: string, prefix: string) -> string {
+        space := line.indexOf(" ", prefix.length());
+        guard space >= 0 return "";
+        return line.substring(prefix.length(), space - prefix.length());
+    }
 
     LINE_BREAK :: "\n";
 
@@ -75,9 +176,16 @@ WorldBake :: namespace {
         return `${upstairsAreaId == "" ? NO_UPPER_STOREY : upstairsAreaId} ${row}`;
     }
 
-    // The bake's text, from its stamp, its terrain lines (TerrainLine) and its rows of ground vertices.
-    Text :: (stamp: string, terrainLines: Array<string>, groundRows: Array<string>) -> string {
+    // The bake's text, from its stamp, its problems, its ground lines (GroundLines), its terrain lines (TerrainLine) and
+    // its rows of ground vertices.
+    Text :: (stamp: string, problems: Array<string>, groundLines: Array<string>, terrainLines: Array<string>, groundRows: Array<string>) -> string {
         text~ string = `${FORMAT}${LINE_BREAK}${STAMP_PREFIX}${stamp}`;
+        for problem in problems {
+            text = `${text}${LINE_BREAK}${PROBLEM_PREFIX}${problem}`;
+        }
+        for line in groundLines {
+            text = `${text}${LINE_BREAK}${line}`;
+        }
         for line in terrainLines {
             text = `${text}${LINE_BREAK}${TERRAIN_PREFIX}${line}`;
         }
@@ -102,10 +210,28 @@ WorldBake :: namespace {
         guard lines.length() > 2 && lines[0] == FORMAT && lines[1] == `${STAMP_PREFIX}${stamp}` return contents;
         ground~ Array<string> = [];
         terrains~ Dictionary<string, Array<string>> = {};
+        problems~ Array<string> = [];
+        legends~ Dictionary<string, Array<LegendEntry>> = {};
+        mapRows~ Dictionary<string, Array<string>> = {};
+        mapHeights~ Dictionary<string, Array<string>> = {};
         for index~ i32 = 2; index < lines.length(); index++ {
             line := lines[index];
             if line.startsWith(GROUND_PREFIX) {
                 ground.add(line.substring(GROUND_PREFIX.length(), line.length() - GROUND_PREFIX.length()));
+            } else if line.startsWith(ROW_PREFIX) {
+                storey := StoreyOf(line, ROW_PREFIX);
+                rows~ Array<string> = mapRows.containsKey(storey) ? mapRows[storey] : [];
+                rows.add(AfterStorey(line, ROW_PREFIX));
+                mapRows[storey] = rows;
+            } else if line.startsWith(HEIGHT_PREFIX) {
+                storey := StoreyOf(line, HEIGHT_PREFIX);
+                rows~ Array<string> = mapHeights.containsKey(storey) ? mapHeights[storey] : [];
+                rows.add(AfterStorey(line, HEIGHT_PREFIX));
+                mapHeights[storey] = rows;
+            } else if line.startsWith(LEGEND_PREFIX) {
+                legends[StoreyOf(line, LEGEND_PREFIX)] = ReadLegend(AfterStorey(line, LEGEND_PREFIX));
+            } else if line.startsWith(PROBLEM_PREFIX) {
+                problems.add(line.substring(PROBLEM_PREFIX.length(), line.length() - PROBLEM_PREFIX.length()));
             } else if line.startsWith(TERRAIN_PREFIX) {
                 parts := line.split(" ");
                 guard parts.length() == 3 continue;
@@ -116,6 +242,10 @@ WorldBake :: namespace {
         }
         contents.groundRows = ground;
         contents.terrainRows = terrains;
+        contents.problems = problems;
+        contents.legends = legends;
+        contents.mapRows = mapRows;
+        contents.mapHeights = mapHeights;
         return contents;
     }
 }
