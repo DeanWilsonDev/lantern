@@ -7989,8 +7989,9 @@ please". A second face is what makes the phone read as a phone next to the hand-
 **Decision:** `LexiferaGame.LoadPack` runs `ContentCheck:::Problems` unless `checksContent` is off, and `main.nyx`
 turns it off in test mode unless the `LEXIFERA_CONTENT_CHECK` flag is set. The test rig sets that flag on the next start
 after `lantern:::testing:::CheckLexiferaContentOnNextStart()`, which the thirty tests that read
-`Lexifera/ContentProblems`, `FirstContentProblem` or `OldDesignReachable` call. Without the check those three debug
-values read `unchecked`, so a test that forgets the call fails instead of passing on an empty list. The game itself
+`Lexifera/ContentProblems`, `FirstContentProblem` or `OldDesignReachable` call. Without the check `ContentProblems` and
+`OldDesignReachable` read `unchecked` and `FirstContentProblem` says the check didn't run, so a test that forgets the
+call fails instead of passing on an empty list. The game itself
 always runs the check.
 
 **Why:** the check took 7 to 8 s of every 13 s Lexifera start on a 4-core cloud machine, and the suite starts the game
