@@ -33,6 +33,7 @@ TeamCardView :: import TeamCardView;
 TeamDetailView :: import TeamDetailView;
 TextWrap :: import TextWrap;
 TalkRowView :: import TalkRowView;
+TalkWordView :: import TalkWordView;
 TileRowView :: import TileRowView;
 TitleOptionView :: import TitleOptionView;
 UiSound :: import UiSound;
@@ -89,6 +90,13 @@ public:
     @signal talkSpeaker~ string = "";
     @signal talkRows~ Array<TalkRowView> = [];
     @signal talkMeaningRows~ Array<string> = [];
+    // The bubble's line a word at a time, each with its gloss on top (D-611), and whether any word has one, so a line
+    // with none keeps no room for them.
+    @signal talkWords~ Array<TalkWordView> = [];
+    @signal talkGlossed~ bool = false;
+    // The glosses for the next line the bubble shows, by the word as the line writes it. SetTalkGlosses sets them before
+    // SetTalkSaid draws the line.
+    talkGlossOf~ Dictionary<string, string> = {};
     @signal talkBoxShown~ bool = true;
     @signal battlePlayerShown~ bool = true;
     @signal talkHeading~ string = "";
@@ -412,11 +420,32 @@ public:
     SetTalkSaid~: (speaker: string, said: string) -> void {
         talkSpeaker = speaker;
         talkRows = TalkRows(said);
+        talkWords = TalkWords(said, talkGlossOf);
+        talkGlossed = talkGlossOf.length() > 0 && Glossed(talkWords);
     }
 
-    // The English of what was said, under it in the bubble, in a taught talk. "" for none.
+    // The small English to draw on top of the words of the next line the bubble shows (D-611), by the word as the line
+    // writes it ("Wohnst" to "to live"). An empty dictionary for none.
+    SetTalkGlosses~: (glosses: Dictionary<string, string>) -> void {
+        talkGlossOf = glosses;
+    }
+
+    // The whole English of what was said, in the note at the foot of the bubble (D-612), only for a line that teaches
+    // something whole or would need too many glosses. No brackets: the note's own label says it is the English. "" for
+    // none.
     SetTalkMeaning~: (meaning: string) -> void {
-        talkMeaningRows = meaning == "" ? [] : Wrapped(`(${meaning})`, TALK_ROW_CHARACTERS + 12);
+        talkMeaningRows = meaning == "" ? [] : Wrapped(meaning, TALK_ROW_CHARACTERS + 12);
+    }
+
+    // The bubble's glosses as text, "Wohnst=to live|...", for the tests.
+    TalkGlossText :: () -> string {
+        shown~ Array<string> = [];
+        for word in talkWords {
+            if word.gloss != "" {
+                shown.add(`${word.before}${word.word}=${word.gloss}`);
+            }
+        }
+        return shown.reduce((all: string, part: string) -> all == "" ? part : `${all}|${part}`, "");
     }
 
     // The speech bubble as text, the highlighted word in brackets: "Lena: Ich [wohne] in Lindenstadt.", for the tests.
@@ -436,6 +465,9 @@ public:
         talkSpeaker = "";
         talkRows = [];
         talkMeaningRows = [];
+        talkWords = [];
+        talkGlossed = false;
+        talkGlossOf = {};
         battlePlayerShown = true;
     }
 
@@ -451,6 +483,54 @@ public:
             }
         }
         return rows;
+    }
+
+    // A sentence a word at a time, split at its spaces, for the speech bubble: a word in [brackets] (several words, when
+    // the brackets hold a phrase) is highlighted with the punctuation around it kept outside, and every other word takes
+    // its gloss from `glosses` when it has one.
+    static TalkWords :: (sentence: string, glosses: Dictionary<string, string>) -> Array<TalkWordView> {
+        words~ Array<TalkWordView> = [];
+        marked~ string = "";
+        for written in sentence.split(" ") {
+            guard written != "" continue;
+            if marked != "" {
+                marked = `${marked} ${written}`;
+                if written.contains("]") {
+                    words.add(MarkedWord(marked));
+                    marked = "";
+                }
+            } else if written.contains("[") && !written.contains("]") {
+                marked = written;
+            } else if written.contains("[") {
+                words.add(MarkedWord(written));
+            } else {
+                words.add({ before: written, gloss: glosses.containsKey(written) ? glosses[written] : "" });
+            }
+        }
+        if marked != "" {
+            words.add({ before: marked.replace("[", "") });
+        }
+        return words;
+    }
+
+    // A word written with [brackets] round the part to highlight, split into the highlight and what is either side.
+    static MarkedWord :: (written: string) -> TalkWordView {
+        opening := written.indexOf("[", 0);
+        closing := written.indexOf("]", opening);
+        return {
+            before: written.substring(0, opening),
+            word: written.substring(opening + 1, closing - opening - 1),
+            after: written.substring(closing + 1, written.length() - closing - 1)
+        };
+    }
+
+    static Glossed :: (words: Array<TalkWordView>) -> bool {
+        for word in words {
+            if word.gloss != "" {
+                return true;
+            }
+        }
+        return false;
     }
 
     static ShownOf :: (options: Array<ChoiceView>) -> Array<ChoiceView> {
