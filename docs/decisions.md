@@ -7863,3 +7863,17 @@ everything else stays in Kalam. Dean's drawn phone icon atlas replaces the stand
 
 **Why:** Dean (2026-12-07 14:37 Perth) sent Roboto and his icon atlas: "can we use this for the font on the phone
 please". A second face is what makes the phone read as a phone next to the hand-written field guide.
+
+## D-618: The phone's Review app becomes the German app
+
+**Decision:** the phone's third app is the German app ("German", "Deutsch" once the player has moved, under the same
+drawing). Its home page leads with a big Review button that says how many cards are ready (the review itself is the
+old Review app, unchanged and still free), then three numbers (what came back this week and was remembered, the words
+and the phrases collected) and a page each for Words, Phrases, Grammar and, once a class has been had, the Course. A list
+shows each card with what it means and when it comes back ("today", "3d", "known"); picking one shows it whole: the
+German, its meaning, an example or the rule and its table, and when it comes back. The field guide's Journal pages stay
+as they are for now: Dean will work out what belongs where (a hybrid), and more apps can come as features do.
+
+**Why:** Dean (2026-12-07 15:15 Perth): "maybe the review app should become a german learning app and it holds all the
+information about your german learning progress ... it should allow you to easily access the flash cards for review
+from the apps home page but also give you options to look at everything else."
