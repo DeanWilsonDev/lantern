@@ -90,10 +90,12 @@ Keep explicit `ExpectWithState` checks where a test means one rule; a snapshot i
 - The runner forks after that. A child redirects its standard output and error to its own file, points
   `LANTERN_SAVE_DIRECTORY` at its own save folder, sets its flags on the shared engine state and calls `BeginSession`.
   Nothing a child does reaches the parent or another child.
-- `fork` copies only the thread that calls it, so the game must have one thread when the children fork. The runner
-  sets `LANTERN_SONDER_THREADS=0` before the game loads, and before the first fork it counts the threads in
-  `/proc/self/task` and fails if there is more than one. The headless renderer, the null audio system and the Nyx
-  runtime start none.
+- `fork` copies only the thread that calls it, so the game must have one thread when the children fork. Loading the
+  script and the pack starts none (the headless renderer, the null audio system and the Nyx runtime start none, and the
+  Sonder job only starts on the first frame's step), and before the first fork the runner counts the threads in
+  `/proc/self/task` and fails if there is more than one. Each child then runs the Sonder job as a program does. Keeping
+  the job inline (`LANTERN_SONDER_THREADS=0`) is not the same game: `the-move-to-sternheim-goes-from-telling-mum-to-the-train`
+  fails with it, as a program too.
 - It runs on Linux and macOS. Windows has no `fork`; it isn't a test platform for Lantern yet.
 
 ## What the B0 spike measured (2026-12-07)
