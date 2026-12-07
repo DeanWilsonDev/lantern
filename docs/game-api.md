@@ -482,8 +482,12 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   version did; `StoredEdge` reads a relationship as it was last worked out.
 - With people's own lives on, every area away from the player owes a round of them for each part of the day the clock
   moves on, at most a week. `Step(budgetMilliseconds)` lives owed rounds until the budget is spent (at least one), and a
-  game calls it once a frame; `OwedRoundCount` says how many are left. Every member that reads or changes people lives
-  whatever is still owed first, so the world reads the same whatever the budget. What happens in those rounds is listed
+  game calls it once a frame; `OwedRoundCount` says how many are left. Every member that reads or changes how people
+  feel, what they know or who they are with lives whatever is still owed first, so the world reads the same whatever the
+  budget. Asking who is where and what they are doing (`PeopleIn`, `AreaNow`, `TaskNow`, `TaskNumbersNow`, `IsActive`,
+  `PlacedCount`) or about people's fixed traits (`HasPerson`, `PeopleCount`, `PersonIds`, `ProfileOf`,
+  `PersonalityPreferencesOf`) doesn't, since owed rounds can't change those; nor do the life event lists. A game that
+  leaves its other questions until `OwedRoundCount` is 0 lets the background job do the work. What happens in those rounds is listed
   apart from the player's own (`AwayLifeEventCount`, `AwayLifeEventKind`, `AwayLifeEventIds`, `ClearAwayLifeEvents`).
 - `Step` runs on a background job by default: it hands the world to a job, which lives owed rounds while the frame
   goes on, and returns how many rounds the previous step lived (once; a later step with nothing to hand off returns 0).
