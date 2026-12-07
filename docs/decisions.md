@@ -8029,6 +8029,11 @@ card).
 **Why:** the suite started the game about 357 times, and the start, not the frames, was most of the cost. Dean's idea
 (2026-12-07): "boot up many copies of the game in parallel and test different cases all at once". Approved with the plan.
 
+**Measured in the B0 spike (2026-12-07, `docs/scenario-tests.md`):** forking a loaded game is safe (one thread, its own
+save folder and output per child). The part every start shares, the script and the pack, is about 1.6 s of a 6 to 7 s
+start, because 299 of the 363 starts differ; the rest is building the area a start enters, which part C's world bake
+makes cheap and loadable before the fork. Frames turned out to be about half of the suite's time.
+
 ## D-623: Scenarios check behaviour and screens with recorded snapshots
 
 **Decision:** a scenario may record text snapshots of debug values at named checkpoints and of the Chaos UI tree
