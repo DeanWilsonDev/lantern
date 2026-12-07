@@ -8058,7 +8058,9 @@ same pack, so one test reading it is enough to catch broken content. Dean approv
 through `lantern:::testing:::RunLexiferaChecks`, on a runtime that has Lexifera's Nyx and the engine's API registered on a
 headless engine state, and loads the pack once (`LexiferaTestPack`). No game starts: no world, UI, Sonder people or
 frames. The checks call the same Nyx functions the game does, and a whole-pack content check runs only in the tests that
-are about it. See [`lexifera-rule-tests.md`](lexifera-rule-tests.md).
+are about it. A check that needs a player's progress starts a `LexiferaGame` without its world and sets it up with
+`TestStart` (`games/lexifera/game/test-start.nyx`), the functions main.nyx runs for its debug settings, moved out of
+main.nyx so both kinds of test share them. See [`lexifera-rule-tests.md`](lexifera-rule-tests.md).
 
 **Why:** a game start costs 6 to 13 seconds, and many Lexifera tests started the game only to read one value. Dean
 (2026-12-07): waiting 45 minutes for tests is "extremely unacceptable". The engine's whole API is registered, rather than
