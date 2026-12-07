@@ -7776,3 +7776,210 @@ authored with a `#` ring, so content and its checks don't change.
 **Why:** story I5. With whole 2 m wall squares, a 7 by 5 building held a 5 by 3 room, and the front wall hid the room's
 front row. Thin walls give the room the building's whole footprint, with no change to the area files. Doors that swing
 open wait. Provisional, not reviewed by Dean.
+
+## D-618: Both ends of the move are station platforms laid into their hub's open world, built to look like different places
+
+**Decision:** Maplebrook's halt and Sternheim's Gleis 1 are part of their hub's map, walked in the follow view with no
+load. Maplebrook's map gains two rows at its south edge for a village halt: one track on wooden sleepers with rusty
+rails and weeds, a low platform of weathered slabs with an old stone edge and a painted yellow safety line, a timber
+shelter, flower boxes, a white name board and the timetable sign. Sternheim's station quarter (`sternheim-bahnhof`)
+gains ten rows at its north edge for a city station: two tracks on concrete sleepers under a contact wire on masts, a
+red train standing on track 1, a high concrete platform with a white line and a ribbed guide strip, a long steel roof,
+a departure board, a clock, a ticket machine, cool white lamps and a level crossing where the Auenwald road crosses.
+The `sternheim-gleis` scene is gone: the friend waits on the new platform (`Arrival:::PLATFORM_AREA`), the hall's far
+door opens onto it, and everything pointing into the station quarter moved ten rows south. A save standing on the old
+Gleis 1 loads on the new platform. The railway's pieces live in `games/lexifera/world/station-pieces.nyx`; the
+platform roof stands 4.4 high, above the train and the follow view's eye, so the camera looks along the platform under
+it instead of cutting a hole through it.
+
+**Why:** Dean (2026-12-06) asked for the platforms at both ends to exist in each hub's open world and to look different,
+so getting off the train feels like having travelled. Saves standing elsewhere in the station quarter are not moved ten
+rows (that would need a save-format bump); they wake ten rows north of where they were, still in the quarter.
+Provisional, not reviewed by Dean.
+
+## D-602: Anyone can sprint, the walk is quicker again, indoors is a little slower with a closer camera; Mia is out in the morning
+
+**Decision:** Shift runs for everyone from the start; the shoemaker no longer gives running shoes (the item stays in the
+pack unused). Walking freely takes 0.75 s a tile outdoors (was 1.0) and running 0.4 s (was 0.5). Inside a laid-in
+room (`map.indoors`) a tile takes 0.9 s walking and 0.5 s running: slower than outdoors, still a little quicker than the
+old outdoor walk. Indoors the follow camera also eases in from 6.4 m behind the player to 3.2 m. Mia is out on the lane in the morning, at class on weekday afternoons and back out in the evening, so
+she is one of the first people a new game meets; her German still grows a step every two classes (D-583).
+
+**Why:** Dean's playtest on 2026-12-07: running shoes were redundant, the walk had become too slow, rooms should feel a
+bit slower, with the camera much closer so a room feels less spacious, and Mia, the childhood friend, should be in town when the player first steps out. Speeds to be tuned by
+playing.
+
+## D-603: Everyone in the game is an adult; Mia is the player's childhood friend
+
+**Decision:** there are no children. A person file's `sex` is "woman" or "man" and its `age` is 18 or more; the content
+check reports anything else. Sonder no longer makes a map character a child from a word in their name (kind, junge,
+mädchen, schüler): everyone gets an adult's romantic interest. The conversation speaker kind "child" is gone. Mia is the
+player's childhood friend, 22 and a woman, learning German at a class in the village hall on weekday afternoons; her
+talks keep their ids and gating (D-583, D-602) with lines rewritten for an adult. Later regions' cave and school
+characters whose names say they are children (Höhlenkind, Kellerjunge) wait for their regions' rework (H9g).
+
+**Why:** Dean, 2026-12-07: Mia should be the childhood friend most of the early game bounces off, the same age as the
+player, and everyone in the game should be adults of various ages.
+
+## D-604: The early game runs through Mia, on generic systems
+
+**Decision:** Mia, the player's childhood friend (D-603), is the first user of the home hub's systems: she texts the
+player, her Social posts follow her class, she hears what the player studied, she is a café regular, she asks the
+player out, and she is there through the move. Each is a generic mechanism on a person file or in Sonder that any
+person can use; nothing in `game/` names her. The early German splits three ways: the desk teaches, the pen pal is the
+reason and mirrors, Mia says it out loud. Plan: `games/lexifera/docs/mia-childhood-friend-plan.md`, slices MF0 to MF6.
+Provisional answers: Mia has no job, the phone still opens on waking, Mum hosts the party.
+
+**Why:** Dean, 2026-12-07: "She should be like the childhood friend, so most of the early game should bounce off of
+her", and (2026-12-06) every person should have more to share each day from going about their routine.
+
+## D-605: People text the player after their talks
+
+**Decision:** a person file may carry `texts` (contract/person-text.nyx): each follows one of their talks (`afterTalk`,
+from 1) and arrives `daysAfter` days after that talk started, at `part` of the day. Messages lists a conversation for
+everyone who has texted, between the first friend and Mum, with an unread count kept by the same `phone:seen:<id>:`
+flag as the friend's; passing time toasts "<name> texted you." for every sender. There is no reply to them yet. Mia
+has seven texts, one or two after each talk (story MF1).
+
+**Why:** the first slice of D-604: Mia is in the player's phone from day 1, and any person can text the same way.
+
+## D-606: Social posts can wait for a person's life to reach them
+
+**Decision:** a Social post may name a `language` and `level` and a `flagPrefix`, as a person's talk does (D-583). It
+shows from its `day` once the person standing at the profile's spot speaks that language at that level now in Sonder,
+and the story has a flag starting with the prefix. Mia's German posts wait for her class: a post on day 8 needs her
+sixth class (story MF2).
+
+**Why:** D-604: what people post should follow their lives, not only the calendar.
+
+## D-607: People try out the phrases the player has learnt
+
+**Decision:** a person file may carry `practice` (contract/person-practice.nyx): a phrase, the language and level they
+need now, and a dialog. Between their talks, on a day without one, the first entry whose phrase is in the player's
+phrasebook and whose level their language has reached opens its dialog, once (flag `practised:<id>:<phrase>:<day>`),
+at most one a day. Mia has six, all phrases from the desk's lessons that her own talks don't teach, each waiting for her
+class to reach it (story MF3). Turning a phrase a talk would teach into practice when the player already has it waits
+for the conversation screen's owners.
+
+**Why:** D-604: what the player studies at the desk should come up with the people who know it.
+
+## D-608: Café regulars come from Sonder
+
+**Decision:** a schedule task may have the activity "cafe" (sitting in a café as a customer), and a person file a
+`usualOrder` (contract/usual-order.nyx). When the player works a shift, the people Sonder has in the café now with a
+usual order are served first, then the day's turn of the café's own list (skipping anyone already served). Mia sits in
+the café on Wednesday mornings with a hot chocolate, and the list's own Mia order became Mr Last's (story MF4).
+
+**Why:** D-604: the people the player serves should be the people living in the village.
+
+## D-609: People ask the player out
+
+**Decision:** a person file may have `invitations` (contract/person-invitation.nyx): a dialog, the talk it waits for,
+the weekdays and parts of the day it fits and how many days apart they ask. On a day without one of their talks, after
+any practice, meeting them opens the first that fits, and the flag `invited:<personId>:<dialogId>:<day>` keeps it from
+coming back too soon. The dialog's `spend` effect takes `withPerson`, so saying yes takes the time, fills needs and
+brings the two closer as a shared experience. Mia asks the player for an evening walk to Darkwood every few days after
+her first talk, and to an old German film in Lindentown on weekend afternoons after her second (story MF5).
+
+**Why:** D-604: time together is how a friendship grows, and it should come from the person, not a menu.
+
+## D-610: People turn up for events in the player's life
+
+**Decision:** a person file may have `appearances` (contract/person-appearance.nyx): a flag that starts it and the
+days after the day it keeps, a flag that ends it, the parts of the day, and a map character (`spot`) in an area with
+what they are doing and a dialog. While one holds, Relationships stands the person at that spot instead of where Sonder's
+schedule has them (their other spots are away, they will always stop to talk, and they aren't in class), and talking to
+them opens its dialog. Mia waits at the post office from the day the school's letter is due until the player has it,
+and is on Maplebrook halt's platform the mornings after the going-away party until the player has gone, each a map
+character of her own (story MF6). Her talk about the idea is her fourth talk, which already waits for the decision,
+and the party already takes the people the player is close to, so neither needed anything new.
+
+**Why:** D-604: the move should feel like leaving a friend behind, and any person can now turn up for an event by adding
+lines to their own file.
+
+## D-611: German lines gloss their learning words on top, not the whole line in brackets
+
+**Decision:** in a German line (speech bubble, talk choice, dialog, sign label, German text message), each word or
+phrase whose memory card is new, learning (step 0 or 1) or lapsed carries a small English gloss on top of it, like
+furigana, in the `word-learning` blue. A known phrase gets one gloss across its words. A Leerstelle has none while it is
+asked. A word's gloss goes when its card reaches step 2 (`TalkLevel:::GlossShown`). When more than half of a line's
+words would be glossed, the line gets a translation note (D-612) instead. Bracketed English in German lines goes.
+
+**Why:** Dean (2026-12-07) asked for something smarter than English in brackets afterwards. Glossing only the words the
+player is still learning keeps the German readable, and makes English fade word by word as cards climb. Plan:
+games/lexifera/docs/translation-display-design.md. Provisional, not reviewed by Dean.
+
+## D-612: A line that teaches something whole gets a translation note under the bubble
+
+**Decision:** the whole English of a line shows only in a note card pinned under the speech bubble, and only when the
+line teaches something as a whole (a taught phrase, a class scene line, a grammar point, an idiom) or would need more
+than half its words glossed. The note can carry one `explain` line. It leaves when the phrase's or grammar point's card
+reaches step 2. The class's "English?" button becomes this note.
+
+**Why:** Dean's idea of a separate English box that comes up only when new concepts are explained. Provisional, not
+reviewed by Dean.
+
+## D-613: A new word gets its own card when it is first taught, and lessons list words as rows
+
+**Decision:** when a word or phrase becomes a memory card for the first time, a field-guide card slides in at the side
+(German with its article colour, English, one line of description or example, topic, where it came from). It never
+blocks, queues, and more than three at once become one list card. The desk lesson and the class's new words use the
+same word rows as the field guide.
+
+**Why:** Dean's idea of a pop-up with a description when a word is taught. Provisional, not reviewed by Dean.
+
+## D-614: Words that belong to a place go on the place; scanned information goes in lists
+
+**Decision:** reading a sign shows its German on a label over the sign, glossed while new, and the dialog box stays in
+one language. Bracketed stage directions become the panel's hint line. Lessons, checklists, hours and menus read as
+rows. Region 1 and Sternheim content loses its bracketed English.
+
+**Why:** Dean asked to clean up how text and information are shown, using lists and elements in the world. Provisional,
+not reviewed by Dean.
+
+## D-615: Talk panels are compact, and text size is a setting
+
+**Decision:** the engine scales every Cosmos font size by one text scale (`lantern:::ui:::SetTextScale`, 0.75 to 1.5).
+Lexifera's settings page has a "Text size" row (Small 0.875, Normal 1.0, Large 1.125, Larger 1.25), saved with the
+sound setting. The talk bubble, translation note, choices and battle panels use smaller type and tighter padding.
+In a conversation the speech bubble sits at the bottom, just above the replies, and the English note is a small card of
+its own beside it, so the bubble keeps its size and place whether a talk shows the English or not. The player's card
+moves to the top right, and the middle of the screen stays on the world.
+
+**Why:** Dean, after seeing the translation note mock: "there is a lot of space being taken up on the screen now. can we
+compact things down a bit. maybe reduce the text size (add a setting in the settings page to allow for different
+sizes)". Then, on the compact shots: "have it at the bottom just above the responses and then have a little detached
+panel for the english translation ... Try keep dialogue out of the center of the screen". Provisional, not reviewed by
+Dean.
+
+## D-616: The phone has a look of its own, laid out like a real phone
+
+**Decision:** the in-game phone stops borrowing the field guide's cream paper. It is a black handset with a dark screen,
+light text and bright app colours, so it stands out from the rest of the UI. The home screen is a grid of square app
+tiles with white drawings and their names under them, and an unread count is a red dot on a tile's corner. Texts are
+bubbles: the player's on the right in blue, everyone else's on the left in grey, with a reply bar and a send button at
+the bottom of a conversation. The Social app opens on a strip of round pictures (the feed, the first friend, everyone
+met) above the feed. A post of words reads like a short-text app (picture, name, handle and age, the words, then reply,
+share-again, like and send drawings); a photo post reads like a photo app (the writer, the picture the full width of the
+screen, the drawings, then the caption). The Review app's question is a flash card with the answers as pills under it.
+Everywhere, less text: an app tile has only its name, and every action is a drawing. The drawings are stand-ins drawn
+with code (`games/lexifera/icons/phone/`) until Dean draws an atlas for them.
+
+**Why:** Dean: "the color of the ui matches our game Ui which is should probably stand out from. messages should look
+like sent and revieved with different colors and left/right alignments for each. the apps should be squares and laid out
+in a grid with their names underneath. the social feed should probably resemble something like twitter/threads when
+it's just text and instagram when it has images ... probably a general, less text more icons approach on the phone
+across the board."
+
+## D-617: Text can pick another face of the game font, and the phone is in Roboto
+
+**Decision:** a game can name extra font faces in `game.json` (`"fonts": { "Roboto": "fonts/Roboto-Regular.ttf" }`),
+and a Cosmos rule picks one with `font-family`, inherited by everything inside. Each face is loaded like the game font
+and its glyphs are packed into the game font's atlas below the glyphs it already has, so the overlay keeps one texture
+and one draw call (`lantern:::renderer:::AddFace`, `Font.faces`). Chaos hands the face to the engine as a number: the
+engine names its faces to the bridge (`lantern_chaos_ui_name_font_face`) and a style's `font_face` says which one. A name
+with no face keeps the game font. Lexifera's phone uses Roboto (Regular, and Medium for names, titles and badges);
+everything else stays in Kalam. Dean's drawn phone icon atlas replaces the stand-in icons.
+
+**Why:** Dean (2026-12-07 14:37 Perth) sent Roboto and his icon atlas: "can we use this for the font on the phone
+please". A second face is what makes the phone read as a phone next to the hand-written field guide.

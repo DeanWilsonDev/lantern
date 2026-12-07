@@ -10,6 +10,8 @@ Math :: import standard:::Math;
 PenPal :: import PenPal;
 PersonalityPreference :: import PersonalityPreference;
 PersonalityProfile :: import PersonalityProfile;
+PersonAppearance :: import PersonAppearance;
+PersonAppearances :: import PersonAppearances;
 PersonWeek :: import PersonWeek;
 Progress :: import Progress;
 RelationshipEdge :: import RelationshipEdge;
@@ -124,6 +126,10 @@ public:
     schools~ Dictionary<string, string> = {};
     // What someone is busy with at a spot, in a few words, from their task's `doing`.
     doingAt~ Dictionary<string, string> = {};
+    // Each person's appearances from their people file (contract/person-appearance.nyx), for those who have any.
+    appearances~ Dictionary<string, Array<PersonAppearance>> = {};
+    // The appearance each person is at now, as Appear last found it.
+    appearingNow~ Dictionary<string, PersonAppearance> = {};
     // Each person's role from their people file ("teacher", "rival", "classmate", "local").
     roles~ Dictionary<string, string> = {};
     // What changed in a relationship at the last event, for a toast ("You and Victoria are friends now."), or "".
@@ -134,6 +140,9 @@ public:
     askedOutHere~ Array<string> = [];
     // What happened in people's own lives at the last move of the clock, in a few words, for the tests.
     lastLives~ string = "";
+    // Time went by while areas away from the player still owe rounds, so what the player's own area lived waits to be
+    // kept until the background job has lived them (LiveAway), or until something needs it sooner (KeepPendingLives).
+    livesPending~ bool = false;
     // The people written by hand (the people files and pen pals), by id in order; everyone else came from the maps.
     namedIds~ Array<string> = [];
     // How many relationships the townsfolk started with this load (game/world-people.nyx).
@@ -193,6 +202,8 @@ public:
         spotOwners = {};
         schools = {};
         doingAt = {};
+        appearances = {};
+        appearingNow = {};
         roles = {};
         news = "";
         lastLives = "";
@@ -214,6 +225,12 @@ public:
                 if task.spot != "" && task.doing != "" {
                     doingAt[task.spot] = task.doing;
                 }
+            }
+            for appearance in file.appearances {
+                spotOwners[appearance.spot] = file.id;
+            }
+            if file.appearances.length() > 0 {
+                appearances[file.id] = file.appearances;
             }
         }
         for writer in library.ReadPenPals() {
@@ -280,6 +297,7 @@ public:
         taughtHere = [];
         offeredHere = [];
         askedOutHere = [];
+        KeepPendingLives(progress);
         world.EnterArea(areaId);
         TakeLives(progress);
     }
@@ -368,6 +386,13 @@ public:
         return (1.0f - profile.partnerExclusivity) * (0.5f + profile.riskTolerance) >= ASK_WHEN_TAKEN;
     }
 
+    // The player spent a part of the day with `personId` (an invitation, contract/person-invitation.nyx): a shared
+    // experience that brings them closer. False when Sonder doesn't know the person.
+    SpentTimeWith~: (progress~ Progress, personId: string) -> bool {
+        guard world.people.containsKey(personId) return false;
+        return Fire(progress, personId, InteractionKind:::SharedExperience, 1.0f);
+    }
+
     // `personId` asked the player out: yes is a date, a promise between them, and the news says when they are together.
     // A date while either is with someone else is straying: the player's partner finds out when they know `personId`,
     // or by chance, and `personId`'s own partner may catch them. Either way they don't ask again this visit.
@@ -427,19 +452,36 @@ public:
     // What happened in people's own lives: everything it touched is kept for the save, and what concerns the player or
     // people they know becomes news.
     TakeLives~: (progress~ Progress) -> void {
+        livesPending = false;
         KeepLives(progress, world.lifeEvents);
         lastLives = world.DescribeLifeEvents();
     }
 
-    // Lets areas away from the player live a little of what they owe, once a frame (see SonderWorld.Step), and keeps what
-    // it touched as TakeLives does.
+    // Keeps what time going by left waiting, living the away rounds still owed on the spot, for a save or a change of
+    // area that can't wait for the background job.
+    KeepPendingLives~: (progress~ Progress) -> void {
+        guard livesPending;
+        world.SettleOwedRounds();
+        TakeLives(progress);
+        LiveAway(progress, 0.0f);
+    }
+
+    // Once a frame, last thing: keeps what the player's own area lived when time went by, once the away rounds are all
+    // lived, and what the last frame's away rounds touched, as TakeLives does; then lets areas away from the player live
+    // a little more of what they owe (see SonderWorld.Step). The step runs on a background job while the frame is drawn,
+    // and the next frame's call here keeps what it touched.
     LiveAway~: (progress~ Progress, budgetMilliseconds: f32) -> void {
-        if world.OwedRoundCount() > 0 {
-            world.Step(budgetMilliseconds);
+        owed := world.OwedRoundCount();
+        if livesPending && owed == 0 {
+            TakeLives(progress);
         }
         away := world.TakeAwayLifeEvents();
-        guard away.length() > 0;
-        KeepLives(progress, away);
+        if away.length() > 0 {
+            KeepLives(progress, away);
+        }
+        if owed > 0 {
+            world.Step(budgetMilliseconds);
+        }
     }
 
     KeepLives~: (progress~ Progress, events: Array<SonderLifeEvent>) -> void {
@@ -569,12 +611,44 @@ public:
     PassTime~: (progress~ Progress, parts: i32) -> void {
         world.AdvanceDayParts(parts);
         progress.dayPart = i32(world.dayPart);
-        TakeLives(progress);
+        if world.OwedRoundCount() > 0 {
+            livesPending = true;
+        } else {
+            TakeLives(progress);
+        }
     }
 
     // The player sleeps until the next morning.
     SleepUntilMorning~: (progress~ Progress) -> void {
         PassTime(progress, SonderTime:::PartsUntil(world.dayPart, 0, world.calendar));
+    }
+
+    // Finds who is turning up for an event in the player's life now (game/person-appearances.nyx), which stands them at
+    // that appearance's spot instead of where their schedule has them.
+    Appear~: (progress: Progress, today: i64) -> void {
+        appearingNow = {};
+        for personId in appearances.keys() {
+            if appearance := PersonAppearances:::Now(progress, today, world.PartOfDay(), appearances[personId]) {
+                appearingNow[personId] = appearance;
+            }
+        }
+    }
+
+    // The map characters that stand for `personId`, wherever their schedule or an appearance puts them.
+    SpotsOf :: (personId: string) -> Array<string> {
+        spots~ Array<string> = [];
+        for spot in spotOwners.keys() {
+            if spotOwners[spot] == personId {
+                spots.add(spot);
+            }
+        }
+        return spots.sort((first: string, second: string) -> first < second);
+    }
+
+    // The dialog of the event `personId` has turned up for now, or "".
+    AppearanceDialog :: (personId: string) -> string {
+        guard appearingNow.containsKey(personId) return "";
+        return appearingNow[personId].dialogId;
     }
 
     // The scheduled map characters that stand for someone who is somewhere else now: they aren't shown.
@@ -596,6 +670,7 @@ public:
 
     // What `personId` is doing now ("class", "work", "out", "home"), or "" when no task of theirs covers now.
     ActivityNow :: (personId: string) -> string {
+        guard !appearingNow.containsKey(personId) return "event";
         found := world.TaskNow(personId);
         guard task := found return "";
         return task.activityTag;
@@ -603,11 +678,13 @@ public:
 
     // What `personId` is busy with now in a few words, by their task's `doing` or else its activity.
     DoingNow :: (personId: string) -> string {
+        guard !appearingNow.containsKey(personId) || appearingNow[personId].doing == "" return appearingNow[personId].doing;
         spot := SpotNow(personId);
         guard !doingAt.containsKey(spot) return doingAt[spot];
         return when ActivityNow(personId) {
             "class" -> "in class",
             "work" -> "at work",
+            "cafe" -> "at the café",
             "home" -> "at home",
             default -> "with something"
         };
@@ -622,7 +699,7 @@ public:
     // Whether `personId` would stop what they're doing for a word with the player: their task's pull against how much
     // they want to talk to them.
     WillTalk~: (personId: string) -> bool {
-        guard world.people.containsKey(personId) return true;
+        guard world.people.containsKey(personId) && !appearingNow.containsKey(personId) return true;
         return world.WillStopFor(personId, PLAYER, PLAYER_PULL, true);
     }
 
@@ -870,6 +947,7 @@ public:
 private:
     // The spot `personId`'s task now stands them at, or "".
     SpotNow :: (personId: string) -> string {
+        guard !appearingNow.containsKey(personId) return appearingNow[personId].spot;
         found := world.TaskNow(personId);
         guard task := found return "";
         return task.spot;

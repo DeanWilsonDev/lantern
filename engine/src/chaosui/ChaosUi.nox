@@ -9,11 +9,17 @@ lantern:::chaosuicalls :: foreign "lantern-native" {
     lantern_chaos_ui_mount :: (ui: raw ChaosUiC:::lantern_chaos_ui~*, file: string, component: string, args: Array<raw NyxC:::nyx_value~*>, count: usize, out_mount: u32~*) -> u32;
     lantern_chaos_ui_snapshot :: (ui: raw ChaosUiC:::lantern_chaos_ui~*, out_nodes: raw ChaosUiC:::lantern_chaos_ui_node*~*, out_count: usize~*) -> u32;
     lantern_chaos_ui_snapshot_node :: (ui: raw ChaosUiC:::lantern_chaos_ui~*, index: usize, out_node: ChaosUiC:::lantern_chaos_ui_node~*) -> u32;
+    lantern_chaos_ui_name_font_face :: (face: i32, name: string) -> void;
     lantern_chaos_ui_diagnostic :: (ui: raw ChaosUiC:::lantern_chaos_ui~*, index: usize, out_text: raw u8*~*, out_length: usize~*) -> u32;
 }
 
 // True while a ChaosUi exists. Chaos keeps global state, so a process can have only one.
 chaosUiRunning~ bool = false;
+
+// How much bigger or smaller than its stylesheet the UI draws its text: 1 as written, 0.75 to 1.5 from the game's text
+// size setting (lantern:::ui:::SetTextScale). StyleFromRaw multiplies every font size by it, so text is measured and
+// drawn at the same size, and only text changes: boxes with a fixed size keep it.
+chaosUiTextScale~ f32 = 1.0f;
 
 lantern:::chaosui :: namespace {
     /**
@@ -87,6 +93,8 @@ lantern:::chaosui :: namespace {
         focusScrolledTo~ u64? = null;
         /** The UI scale of the last Draw, for wheel steps and hit tests between draws. */
         lastScale~ f32 = 1.0f;
+        /** How many of the overlay font's faces Chaos knows the names of, so styles can ask for them by `font-family`. */
+        namedFaceCount~ usize = 0;
         /** Where each node with transitions has got to, in node order, by id. */
         motions~ Array<NodeMotion>! = [];
         /** The time passed since the last Draw, for the transitions. */
@@ -746,10 +754,27 @@ lantern:::chaosui :: namespace {
         }
 
         /**
+         * Tells Chaos the names of the font's faces (`Font.Face`), numbered from 1, when it doesn't know them yet. Styles
+         * pick up a face from the next update.
+         */
+        NameFontFaces~: (font: lantern:::renderer:::Font*) -> void {
+            if font->faceNames.length() == namedFaceCount {
+                return;
+            }
+            for index~ usize = 0; index < font->faceNames.length(); index += 1 {
+                unsafe {
+                    lantern:::chaosuicalls:::lantern_chaos_ui_name_font_face(i32(index + 1), font->faceNames[index]);
+                }
+            }
+            namedFaceCount = font->faceNames.length();
+        }
+
+        /**
          * Lays the tree out for a screen of `screen` pixels at `scale`, remembers the rectangles for ButtonAt, and draws
          * everything into the overlay.
          */
         Draw~: (overlay: lantern:::renderer:::Overlay~*, screen: Vec2, scale: f32) -> void {
+            NameFontFaces(overlay->font);
             styles~ Array<Style>! = ChosenStyles();
             offsets: Array<Vec2>! = Animate(styles);
             defer delete offsets;
@@ -909,7 +934,8 @@ lantern:::chaosui :: namespace {
      * Where a text node's text lands on screen: from the corner inside its padding, as wide and tall as the text drawn
      * there after it is wrapped or cut to fit (FittedText).
      */
-    DrawnTextRect :: (font: lantern:::renderer:::Font*, text: string, style: Style, rect: Rect, scale: f32) -> Rect {
+    DrawnTextRect :: (overlayFont: lantern:::renderer:::Font*, text: string, style: Style, rect: Rect, scale: f32) -> Rect {
+        font: lantern:::renderer:::Font* = TextFont(overlayFont, style);
         border: f32 = style.borderWidth * scale;
         padding: Insets = style.padding.Scaled(scale);
         origin: Vec2 = rect.min + Vec2 { x: padding.left + border, y: padding.top + border };

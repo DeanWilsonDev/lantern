@@ -1,0 +1,305 @@
+AreaAtmosphere :: import AreaAtmosphere;
+LegendEntry :: import LegendEntry;
+Shapes :: import Shapes;
+Terrain :: import Terrain;
+
+// The railway's scenery pieces: tracks, the platform's walls and furniture, and a train standing at the platform. A map
+// names them in its legend like any other piece ("citytrack", "canopy", "departures"), and AreaScene.ScenePiece hands
+// any piece it doesn't know itself to Build here.
+//
+// The two ends of the move use them to look like two different places (games/lexifera/docs/station-platforms.md):
+// - Maplebrook's halt is a village stop: one track on wooden sleepers with rusty rails and grass growing through
+//   ("track"), a low platform of weathered slabs edged with old stone ("stoneedge-*") and a yellow safety line
+//   ("edgeline-village"), a timber shelter with a bench ("shelter"), wooden flower boxes ("flowerbox") and a white name
+//   board ("stationsign" in the board's colour).
+// - Sternheim's Gleis 1 is a city station: two tracks on concrete sleepers with shiny rails and a contact wire
+//   overhead ("citytrack"), masts carrying the wire ("mast"), a red train standing at the platform ("train",
+//   "traincab"), a high concrete platform ("platformwall-*") with a white line and a ribbed guide strip for blind
+//   travellers along its edge ("edgeline-city"), under a long steel roof ("canopy"), a departure board,
+//   a clock, a ticket machine, cool white lamps and a level crossing where the road to the Auenwald crosses the line.
+//
+// A square is one map tile, which is two metres of ground in the follow view; heights that should look like a person's
+// size are multiplied by `scale` (AreaScene.buildingHeightScale), as lamps and houses are.
+StationPieces :: namespace {
+    RUST :: "7A4E36";
+    STEEL :: "B8BEC6";
+    CONCRETE :: "B8B4AC";
+    OLD_STONE :: "8E8676";
+    SLEEPER_WOOD :: "4A3A2C";
+    SLEEPER_CONCRETE :: "9C9890";
+    MAST_GREY :: "6A7078";
+    WIRE :: "2A2E34";
+    TRAIN_RED :: "C0302A";
+    TRAIN_WHITE :: "E8E6E0";
+    TRAIN_GLASS :: "26303C";
+    TRAIN_ROOF :: "8A8E94";
+    BOARD_DARK :: "1A1E26";
+    AMBER :: "FFB020";
+    COOL_LIGHT :: "E6EEFF";
+    WARM_WOOD :: "8A6A48";
+    DARK_WOOD :: "5E4632";
+    RAIL_HALF_GAUGE :: 0.36f;
+    WIRE_HEIGHT :: 3.4f;
+    CANOPY_HEIGHT :: 4.4f;
+    VILLAGE_LINE :: "E8C030";
+    CITY_LINE :: "F4F4F0";
+    GUIDE_STRIP :: "D8D4CA";
+
+    // Builds `tile.piece` on the square (x, z) whose middle is `centre`, and says whether it was a railway piece.
+    Build :: (group: string, tile: LegendEntry, x: i32, z: i32, centre: lantern:::math:::Vec3, scale: f32, terrain: Terrain, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> bool {
+        name := `${tile.piece} ${x:d},${z:d}`;
+        handled~ bool = true;
+        when tile.piece {
+            "track" -> VillageTrack(group, name, x, z, centre, shapes),
+            "citytrack" -> CityTrack(group, name, centre, scale, shapes),
+            "crossing" -> Crossing(group, name, centre, shapes),
+            "train" -> TrainBody(group, name, x, centre, scale, shapes, false),
+            "traincab" -> TrainBody(group, name, x, centre, scale, shapes, true),
+            "mast" -> Mast(group, name, centre, scale, shapes),
+            "platformwall-south" -> PlatformWall(group, name, centre, terrain.GroundY(x, z + 1), 0.0f, 1.0f, CONCRETE, shapes),
+            "platformwall-west" -> PlatformWall(group, name, centre, terrain.GroundY(x - 1, z), -1.0f, 0.0f, CONCRETE, shapes),
+            "stoneedge-north" -> PlatformWall(group, name, centre, terrain.GroundY(x, z - 1), 0.0f, -1.0f, OLD_STONE, shapes),
+            "canopy" -> Canopy(group, name, centre, scale, shapes, atmosphere),
+            "departures" -> Departures(group, name, centre, scale, shapes, atmosphere),
+            "clock" -> Clock(group, name, centre, scale, shapes),
+            "ticketmachine" -> TicketMachine(group, name, centre, shapes),
+            "platformlamp" -> PlatformLamp(group, name, centre, scale, shapes, atmosphere),
+            "stationsign" -> StationSign(group, name, centre, scale, tile.color == "" ? "1F4E9C" : tile.color, shapes),
+            "shelter" -> Shelter(group, name, centre, scale, shapes),
+            "barrier" -> Barrier(group, name, centre, scale, shapes),
+            "edgeline-village" -> EdgeLine(group, name, centre, shapes, false),
+            "edgeline-city" -> EdgeLine(group, name, centre, shapes, true),
+            "flowerbox" -> FlowerBox(group, name, x, z, centre, shapes),
+            default -> {
+                handled = false;
+            }
+        }
+        return handled;
+    }
+
+    At :: (centre: lantern:::math:::Vec3, x: f32, y: f32, z: f32) -> lantern:::math:::Vec3 {
+        return { x: centre.x + x, y: centre.y + y, z: centre.z + z };
+    }
+
+    // A number from 0 to 1 that depends only on the square, so the same station always looks the same.
+    Variation :: (x: i32, z: i32, salt: i32) -> f32 {
+        mixed := ((x * 37 + z * 101 + salt * 53) * 97 + 13 + x * z) % 211;
+        return f32(mixed < 0 ? -mixed : mixed) / 211.0f;
+    }
+
+    // Two rails running east and west, a little apart either side of the square's middle line.
+    Rails :: (group: string, name: string, centre: lantern:::math:::Vec3, y: f32, color: string, shapes~ Shapes) -> void {
+        for side in [-1.0f, 1.0f] {
+            rail := shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, y, side * RAIL_HALF_GAUGE), { x: 1.0f, y: 0.06f, z: 0.05f }, color);
+            lantern:::world:::SetSurface(rail, color == STEEL ? 0.8f : 0.2f, color == STEEL ? 0.3f : 0.8f, "000000");
+        }
+    }
+
+    // The village line: two wooden sleepers a square, rusty rails, and now and then a weed coming up through the gravel.
+    VillageTrack :: (group: string, name: string, x: i32, z: i32, centre: lantern:::math:::Vec3, shapes~ Shapes) -> void {
+        for offset in [-0.25f, 0.25f] {
+            shapes.Part(group, name, -1, shapes.cube, At(centre, offset, 0.03f, 0.0f), { x: 0.16f, y: 0.06f, z: 1.15f }, SLEEPER_WOOD);
+        }
+        Rails(group, name, centre, 0.09f, RUST, shapes);
+        if Variation(x, z, 7) > 0.45f {
+            shapes.Part(group, name, -1, shapes.cone, At(centre, (Variation(x, z, 8) - 0.5f) * 0.8f, 0.0f, (Variation(x, z, 9) - 0.5f) * 0.3f), { x: 0.3f, y: 0.35f, z: 0.3f }, "6A8A3A");
+        }
+    }
+
+    // The city line: three concrete sleepers a square, shiny rails, and the contact wire above.
+    CityTrack :: (group: string, name: string, centre: lantern:::math:::Vec3, scale: f32, shapes~ Shapes) -> void {
+        for offset in [-0.33f, 0.0f, 0.33f] {
+            shapes.Part(group, name, -1, shapes.cube, At(centre, offset, 0.04f, 0.0f), { x: 0.14f, y: 0.08f, z: 1.2f }, SLEEPER_CONCRETE);
+        }
+        Rails(group, name, centre, 0.11f, STEEL, shapes);
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, WIRE_HEIGHT * scale, 0.0f), { x: 1.0f, y: 0.025f, z: 0.025f }, WIRE);
+    }
+
+    // Where a road crosses the line: the rails sit flush in dark rubber panels the road runs over.
+    Crossing :: (group: string, name: string, centre: lantern:::math:::Vec3, shapes~ Shapes) -> void {
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, 0.01f, 0.0f), { x: 1.0f, y: 0.02f, z: 1.0f }, "3A3C40");
+        Rails(group, name, centre, 0.025f, STEEL, shapes);
+    }
+
+    // One square of a train: a red lower body, a white band with dark windows, and a grey roof. Every ninth square has a
+    // door. A cab square (an end of the train) has a dark windscreen on both ends and lit headlights.
+    TrainBody :: (group: string, name: string, x: i32, centre: lantern:::math:::Vec3, scale: f32, shapes~ Shapes, cab: bool) -> void {
+        height := 3.6f * scale;
+        width := 1.4f;
+        floorY := 0.55f * scale;
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, floorY * 0.5f + 0.1f, 0.0f), { x: 1.0f, y: floorY, z: width * 0.9f }, "2A2A2E");
+        lower := height * 0.45f;
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, floorY + lower * 0.5f, 0.0f), { x: 1.0f, y: lower, z: width }, TRAIN_RED);
+        upper := height - lower - floorY;
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, floorY + lower + upper * 0.5f, 0.0f), { x: 1.0f, y: upper, z: width }, TRAIN_WHITE);
+        roof := shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, height + 0.05f, 0.0f), { x: 1.0f, y: 0.12f, z: width * 0.92f }, TRAIN_ROOF);
+        lantern:::world:::SetSurface(roof, 0.5f, 0.5f, "000000");
+        door := !cab && x % 9 == 4;
+        windowY := floorY + lower + upper * 0.45f;
+        for side in [-1.0f, 1.0f] {
+            if door {
+                shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, floorY + (lower + upper * 0.8f) * 0.5f, side * (width * 0.5f + 0.01f)), { x: 0.7f, y: lower + upper * 0.8f, z: 0.02f }, "D8D0B8");
+            } else {
+                glass := shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, windowY, side * (width * 0.5f + 0.01f)), { x: 0.86f, y: upper * 0.55f, z: 0.02f }, TRAIN_GLASS);
+                lantern:::world:::SetSurface(glass, 0.3f, 0.1f, "000000");
+            }
+        }
+        guard cab;
+        for end in [-1.0f, 1.0f] {
+            screen := shapes.Part(group, name, -1, shapes.cube, At(centre, end * 0.51f, windowY, 0.0f), { x: 0.02f, y: upper * 0.6f, z: width * 0.8f }, TRAIN_GLASS);
+            lantern:::world:::SetSurface(screen, 0.3f, 0.1f, "000000");
+            for side in [-1.0f, 1.0f] {
+                lamp := shapes.Part(group, name, -1, shapes.sphere, At(centre, end * 0.51f, floorY + lower * 0.35f, side * width * 0.32f), { x: 0.12f, y: 0.12f, z: 0.06f }, "FFF4D0");
+                lantern:::world:::SetGlow(lamp, "FFF0C0", 2.0f);
+            }
+        }
+    }
+
+    // A mast for the contact wire: a grey pole on the ballast between the tracks with an arm out over each of them.
+    Mast :: (group: string, name: string, centre: lantern:::math:::Vec3, scale: f32, shapes~ Shapes) -> void {
+        top := (WIRE_HEIGHT + 0.5f) * scale;
+        pole := shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, top * 0.5f, 0.0f), { x: 0.14f, y: top, z: 0.14f }, MAST_GREY);
+        lantern:::world:::SetSurface(pole, 0.6f, 0.5f, "000000");
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, top - 0.1f, 0.0f), { x: 0.08f, y: 0.08f, z: 4.4f }, MAST_GREY);
+        for side in [-1.0f, 1.0f] {
+            shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, (top + WIRE_HEIGHT * scale) * 0.5f, side * 2.0f), { x: 0.04f, y: top - WIRE_HEIGHT * scale, z: 0.04f }, WIRE);
+        }
+    }
+
+    // A platform's wall above the track bed: it fills the half of the square next to the higher platform, from below the
+    // ballast up to the platform's ground, so the smooth ground's slope down to the tracks is hidden behind a straight
+    // edge. (toX, toZ) points at the platform.
+    PlatformWall :: (group: string, name: string, centre: lantern:::math:::Vec3, platformY: f32, toX: f32, toZ: f32, color: string, shapes~ Shapes) -> void {
+        bottom := centre.y - 0.3f;
+        height := platformY - bottom + 0.03f;
+        size: lantern:::math:::Vec3 = { x: toX == 0.0f ? 1.0f : 0.52f, y: height, z: toZ == 0.0f ? 1.0f : 0.52f };
+        shapes.Part(group, name, -1, shapes.cube, { x: centre.x + toX * 0.26f, y: bottom + height * 0.5f, z: centre.z + toZ * 0.26f }, size, color);
+    }
+
+    // A pillar of the platform's long roof, carrying a stretch of roof six squares long and three deep, with a strip of
+    // cool light under it. The roof sits high, above the train, the way a big station's does: that also keeps it above
+    // the follow view's eye (FollowCamera.FOLLOW_DISTANCE back and about three squares up), so the camera looks along
+    // the platform under the roof instead of down through it, and the cutaway only opens it when the view is tilted high.
+    Canopy :: (group: string, name: string, centre: lantern:::math:::Vec3, scale: f32, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
+        height := CANOPY_HEIGHT * scale;
+        pillar := shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, height * 0.5f, 0.0f), { x: 0.18f, y: height, z: 0.18f }, "4A5058");
+        lantern:::world:::SetSurface(pillar, 0.7f, 0.4f, "000000");
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.5f, height, 0.0f), { x: 6.0f, y: 0.12f, z: 0.3f }, "4A5058");
+        roof := shapes.Part(group, name, -1, shapes.cube, At(centre, 0.5f, height + 0.12f, 0.0f), { x: 6.0f, y: 0.08f, z: 3.0f }, "7A8590");
+        lantern:::world:::SetSurface(roof, 0.5f, 0.35f, "000000");
+        strip := shapes.Part(group, name, -1, shapes.cube, At(centre, 0.5f, height - 0.08f, 0.0f), { x: 5.0f, y: 0.04f, z: 0.12f }, COOL_LIGHT);
+        lantern:::world:::SetGlow(strip, COOL_LIGHT, 1.4f);
+        atmosphere.AddGlowLight(At(centre, 0.5f, height - 0.2f, 0.0f), "D8E4FF", 1.6f, 6.0f);
+    }
+
+    // A departure board on two legs: a dark panel with three amber lines of trains.
+    Departures :: (group: string, name: string, centre: lantern:::math:::Vec3, scale: f32, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
+        boardY := 2.0f * scale;
+        for side in [-0.4f, 0.4f] {
+            shapes.Part(group, name, -1, shapes.cube, At(centre, side, boardY * 0.5f, 0.0f), { x: 0.07f, y: boardY, z: 0.07f }, "3A3E46");
+        }
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, boardY + 0.25f, 0.0f), { x: 1.1f, y: 0.6f, z: 0.12f }, BOARD_DARK);
+        for line~ i32 = 0; line < 3; line++ {
+            for side in [-1.0f, 1.0f] {
+                text := shapes.Part(group, name, -1, shapes.cube, At(centre, -0.05f + 0.05f * f32(line), boardY + 0.42f - 0.15f * f32(line), side * 0.065f), { x: 0.85f - 0.15f * f32(line), y: 0.05f, z: 0.01f }, AMBER);
+                lantern:::world:::SetGlow(text, AMBER, 1.6f);
+            }
+        }
+        atmosphere.AddGlowLight(At(centre, 0.0f, boardY + 0.25f, 0.3f), "FFB040", 1.0f, 3.0f);
+    }
+
+    // A station clock on a post: a white face with black hands on both sides.
+    Clock :: (group: string, name: string, centre: lantern:::math:::Vec3, scale: f32, shapes~ Shapes) -> void {
+        faceY := 2.4f * scale;
+        shapes.Part(group, name, -1, shapes.capsule, At(centre, 0.0f, faceY * 0.5f, 0.0f), { x: 0.09f, y: faceY, z: 0.09f }, "3A3E46");
+        shapes.Part(group, name, -1, shapes.sphere, At(centre, 0.0f, faceY + 0.3f, 0.0f), { x: 0.6f, y: 0.6f, z: 0.12f }, "2A2E34");
+        face := shapes.Part(group, name, -1, shapes.sphere, At(centre, 0.0f, faceY + 0.3f, 0.0f), { x: 0.52f, y: 0.52f, z: 0.14f }, "F4F2EC");
+        lantern:::world:::SetGlow(face, "F4F2EC", 0.3f);
+        for side in [-1.0f, 1.0f] {
+            shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, faceY + 0.39f, side * 0.075f), { x: 0.03f, y: 0.18f, z: 0.01f }, "101010");
+            shapes.Part(group, name, -1, shapes.cube, At(centre, 0.06f, faceY + 0.3f, side * 0.075f), { x: 0.13f, y: 0.03f, z: 0.01f }, "101010");
+        }
+    }
+
+    // A ticket machine: a red box with a lit screen.
+    TicketMachine :: (group: string, name: string, centre: lantern:::math:::Vec3, shapes~ Shapes) -> void {
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, 0.5f, 0.0f), { x: 0.55f, y: 1.0f, z: 0.4f }, "B8302A");
+        screen := shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, 0.72f, 0.205f), { x: 0.32f, y: 0.22f, z: 0.01f }, "A8D0F0");
+        lantern:::world:::SetGlow(screen, "A8D0F0", 1.2f);
+    }
+
+    // A platform lamp: a tall grey pole with a flat head and a cool white light, unlike the village's warm lamps.
+    PlatformLamp :: (group: string, name: string, centre: lantern:::math:::Vec3, scale: f32, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
+        height := 2.6f * scale;
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, height * 0.5f, 0.0f), { x: 0.08f, y: height, z: 0.08f }, MAST_GREY);
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, height, 0.0f), { x: 0.5f, y: 0.08f, z: 0.18f }, MAST_GREY);
+        glow := shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, height - 0.05f, 0.0f), { x: 0.4f, y: 0.03f, z: 0.12f }, COOL_LIGHT);
+        lantern:::world:::SetGlow(glow, COOL_LIGHT, 2.0f);
+        atmosphere.AddGlowLight(At(centre, 0.0f, height - 0.1f, 0.0f), "DDE6FF", 3.0f, 7.0f);
+    }
+
+    // A station's name board on two legs, in `color`: blue in the city, white in the village. The name itself is the
+    // map's sign on that square, read like any other sign.
+    StationSign :: (group: string, name: string, centre: lantern:::math:::Vec3, scale: f32, color: string, shapes~ Shapes) -> void {
+        boardY := 1.7f * scale;
+        legColor := color == "1F4E9C" ? "3A3E46" : "2E5A3A";
+        for side in [-0.6f, 0.6f] {
+            shapes.Part(group, name, -1, shapes.cube, At(centre, side, boardY * 0.5f, 0.0f), { x: 0.07f, y: boardY, z: 0.07f }, legColor);
+        }
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, boardY + 0.2f, 0.0f), { x: 1.5f, y: 0.5f, z: 0.08f }, legColor);
+        board := shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, boardY + 0.2f, 0.0f), { x: 1.4f, y: 0.4f, z: 0.1f }, color);
+        lantern:::world:::SetSurface(board, 0.1f, 0.4f, "000000");
+        for side in [-1.0f, 1.0f] {
+            shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, boardY + 0.2f, side * 0.055f), { x: 0.9f, y: 0.08f, z: 0.01f }, color == "1F4E9C" ? "F4F4F4" : "2A2A2A");
+        }
+    }
+
+    // The village shelter: a timber back wall, two posts at the front, a pitched roof and a bench inside.
+    Shelter :: (group: string, name: string, centre: lantern:::math:::Vec3, scale: f32, shapes~ Shapes) -> void {
+        height := 2.2f * scale;
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, height * 0.5f, -0.42f), { x: 1.0f, y: height, z: 0.1f }, WARM_WOOD);
+        for side in [-0.45f, 0.45f] {
+            shapes.Part(group, name, -1, shapes.cube, At(centre, side, height * 0.5f, 0.4f), { x: 0.09f, y: height, z: 0.09f }, DARK_WOOD);
+        }
+        shapes.Part(group, name, -1, shapes.roof, At(centre, 0.0f, height + 0.25f, 0.0f), { x: 1.1f, y: 0.5f, z: 1.15f }, "6A3A2A");
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, 0.42f, -0.22f), { x: 0.9f, y: 0.07f, z: 0.35f }, WARM_WOOD);
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, 0.2f, -0.22f), { x: 0.7f, y: 0.4f, z: 0.25f }, DARK_WOOD);
+    }
+
+    // The line along a platform's edge that tells people where to stand back, on the track's side (north) of the square.
+    // The village paints a plain yellow line; the city paints a white one and lays a ribbed guide strip behind it that a
+    // white cane can follow.
+    EdgeLine :: (group: string, name: string, centre: lantern:::math:::Vec3, shapes~ Shapes, city: bool) -> void {
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, 0.012f, -0.36f), { x: 1.0f, y: 0.02f, z: 0.1f }, city ? CITY_LINE : VILLAGE_LINE);
+        guard city;
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, 0.012f, -0.05f), { x: 1.0f, y: 0.02f, z: 0.3f }, GUIDE_STRIP);
+        for rib~ i32 = 0; rib < 4; rib++ {
+            shapes.Part(group, name, -1, shapes.cube, At(centre, -0.375f + 0.25f * f32(rib), 0.03f, -0.05f), { x: 0.05f, y: 0.02f, z: 0.28f }, "C4C0B6");
+        }
+    }
+
+    // A wooden flower box someone in the village keeps planted: a plank trough with a mound of leaves and a few flowers,
+    // which colour depending on the square.
+    FlowerBox :: (group: string, name: string, x: i32, z: i32, centre: lantern:::math:::Vec3, shapes~ Shapes) -> void {
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, 0.2f, 0.0f), { x: 0.8f, y: 0.4f, z: 0.4f }, WARM_WOOD);
+        shapes.Part(group, name, -1, shapes.sphere, At(centre, 0.0f, 0.42f, 0.0f), { x: 0.76f, y: 0.3f, z: 0.36f }, "4E7A34");
+        colors := ["D84A5A", "F0C040", "8A5AC8", "F4F0E8"];
+        for flower~ i32 = 0; flower < 4; flower++ {
+            pick := i32(Variation(x, z, 20 + flower) * 4.0f) % 4;
+            bloom := shapes.Part(group, name, -1, shapes.sphere, At(centre, -0.27f + 0.18f * f32(flower), 0.55f, (Variation(x, z, 30 + flower) - 0.5f) * 0.2f), { x: 0.12f, y: 0.12f, z: 0.12f }, colors[pick]);
+            lantern:::world:::SetGlow(bloom, colors[pick], 0.15f);
+        }
+    }
+
+    // A level crossing's barrier: a post with the red and white boom raised up, since no train is coming.
+    Barrier :: (group: string, name: string, centre: lantern:::math:::Vec3, scale: f32, shapes~ Shapes) -> void {
+        shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, 0.5f, 0.0f), { x: 0.3f, y: 1.0f, z: 0.3f }, "D8D4CC");
+        boomHeight := 3.0f * scale;
+        for band~ i32 = 0; band < 6; band++ {
+            bandHeight := boomHeight / 6.0f;
+            shapes.Part(group, name, -1, shapes.cube, At(centre, 0.0f, 1.0f + bandHeight * (f32(band) + 0.5f), 0.0f), { x: 0.09f, y: bandHeight, z: 0.09f }, band % 2 == 0 ? "D03030" : "F4F4F4");
+        }
+        light := shapes.Part(group, name, -1, shapes.sphere, At(centre, 0.0f, 0.85f, 0.16f), { x: 0.14f, y: 0.14f, z: 0.06f }, "802020");
+        lantern:::world:::SetGlow(light, "802020", 0.2f);
+    }
+}

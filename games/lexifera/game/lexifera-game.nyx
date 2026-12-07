@@ -45,6 +45,7 @@ Needs :: import Needs;
 OwnedInstance :: import OwnedInstance;
 Pack :: import Pack;
 PenPals :: import PenPals;
+PersonTexts :: import PersonTexts;
 PhoneTexts :: import PhoneTexts;
 SonderTime :: import SonderTime;
 People :: import People;
@@ -61,6 +62,7 @@ ShadowMilestones :: import ShadowMilestones;
 Shapes :: import Shapes;
 SoundDirector :: import SoundDirector;
 SoundSettings :: import SoundSettings;
+TextSize :: import TextSize;
 StudyTable :: import StudyTable;
 TalkTemper :: import TalkTemper;
 TalkLevel :: import TalkLevel;
@@ -208,6 +210,8 @@ public:
     sound~ SoundDirector = new SoundDirector();
     // Where the player's sound choices are saved (settings/sound-settings.nyx); "" keeps them for this run only.
     settingsSlot~ string = "";
+    // The text size the player picked on the settings page (settings/sound-settings.nyx), "normal" until they pick one.
+    textSizeId~ string = "normal";
     // The pack's onboarding schedule (game/introductions.nyx), and whether the walk should look for an introduction
     // that is due to open on its own (set on arriving somewhere and whenever a screen closes).
     schedule~ Array<Introduction> = [];
@@ -227,6 +231,8 @@ public:
     static LONGEST_SHOWN_FRAME_SECONDS :: 0.1f;
     // How long a frame may spend on the rounds of people's own lives that areas away from the player owe (Sonder).
     static SONDER_MILLISECONDS_PER_FRAME :: 1.0f;
+    // The same on Sonder's background job, which lives them while the frame is drawn, so it can take longer.
+    static SONDER_JOB_MILLISECONDS_PER_FRAME :: 8.0f;
     // The play clock counts the game being played: not the pause list or the title menu, not a frame longer than this
     // (a hitch, or the window asleep), and not once nobody has touched the controls for IDLE_SECONDS.
     static LONGEST_COUNTED_FRAME_SECONDS :: 0.25f;
@@ -234,11 +240,13 @@ public:
     static WALK_STEP_SECONDS :: 0.2f;
     static RUN_STEP_SECONDS :: 0.12f;
     static RIDE_STEP_SECONDS :: 0.075f;
-    // Walking freely in the follow view (D-508), seconds a tile takes. A tile is two metres to the figures, so walking is
-    // a light walk of 2 m/s, running a jog of 4 m/s and riding 8 m/s. The grid's steps above stay quick: the overhead
-    // view reads like a board game.
-    static FREE_WALK_SECONDS_PER_TILE :: 1.0f;
-    static FREE_RUN_SECONDS_PER_TILE :: 0.5f;
+    // Walking freely in the follow view (D-508), seconds a tile takes. A tile is two metres to the figures, so walking
+    // outdoors is a brisk 2.7 m/s and running a jog of 5 m/s; indoors the player is a little slower (2.2 m/s and
+    // 4 m/s), and riding is 8 m/s. The grid's steps above stay quick: the overhead view reads like a board game.
+    static FREE_WALK_SECONDS_PER_TILE :: 0.75f;
+    static FREE_RUN_SECONDS_PER_TILE :: 0.4f;
+    static FREE_INDOOR_WALK_SECONDS_PER_TILE :: 0.9f;
+    static FREE_INDOOR_RUN_SECONDS_PER_TILE :: 0.5f;
     static FREE_RIDE_SECONDS_PER_TILE :: 0.25f;
     static BIKE_NEED :: "bike";
     static KEEPSAKE_KIND :: "keepsake";
@@ -331,6 +339,7 @@ public:
 
     // Stops playing the slot's game, after saving it, so the title menu can show.
     LeaveSlot~: () -> void {
+        relationships.KeepPendingLives(progress);
         Save();
         saveSlot = "";
     }
@@ -802,19 +811,21 @@ public:
         return false;
     }
 
-    // How long the next step takes: riding beats running, and running beats walking. Holding the run button only
-    // counts with running shoes.
+    // How long the next step takes: riding beats running, and running beats walking. Anyone can run.
     StepSeconds :: (runHeld: bool) -> f32 {
         guard !riding return RIDE_STEP_SECONDS;
-        guard !(runHeld && HasGear("run")) return RUN_STEP_SECONDS;
+        guard !runHeld return RUN_STEP_SECONDS;
         return WALK_STEP_SECONDS;
     }
 
     // How long crossing a tile takes when walking freely, the same choice StepSeconds makes on the grid.
+    // Indoors the player moves a little slower.
     FreeSecondsPerTile :: (runHeld: bool) -> f32 {
         guard !riding return FREE_RIDE_SECONDS_PER_TILE;
-        guard !(runHeld && HasGear("run")) return FREE_RUN_SECONDS_PER_TILE;
-        return FREE_WALK_SECONDS_PER_TILE;
+        if map.indoors {
+            return runHeld ? FREE_INDOOR_RUN_SECONDS_PER_TILE : FREE_INDOOR_WALK_SECONDS_PER_TILE;
+        }
+        return runHeld ? FREE_RUN_SECONDS_PER_TILE : FREE_WALK_SECONDS_PER_TILE;
     }
 
     // Draws the player (and the camera's distances) at `scale` of their size; BuildPeople does the same for people.
@@ -1519,7 +1530,8 @@ public:
 
     // Who isn't on the map now: anyone whose schedule has them elsewhere, and in the city, anyone who comes only at certain
     // times (the Wochenmarkt's stalls, the Stammtisch) outside them.
-    AwayNow :: () -> Array<string> {
+    AwayNow~: () -> Array<string> {
+        relationships.Appear(progress, SonderTime:::Day(relationships.world.dayPart, relationships.world.calendar));
         away~ Array<string> = relationships.AwaySpots();
         guard CityWeek:::LivesIn(area.id, progress) return away;
         for characterId in CityWeek:::AwayNow(relationships.world.Weekday(), relationships.world.PartOfDay()) {
@@ -1574,7 +1586,7 @@ public:
     }
 
     PassTime~: (parts: i32, what: string, tiring: bool = true) -> void {
-        textsBefore := FriendTextsArrived();
+        textsBefore := TextsArrived();
         relationships.PassTime(progress, parts);
         progress.needs = Needs:::Awake(progress.needs, parts);
         if tiring && LivesHere() && Needs:::IsEmpty(progress.needs, Needs:::SLEEP) {
@@ -1586,16 +1598,34 @@ public:
         ShowToast(`${what} It is ${relationships.Now()} now.${TextNews(textsBefore)}`);
     }
 
-    FriendTextsArrived :: () -> i32 {
-        guard friend := PenPals:::Find(progress, library) return 0;
-        return PhoneTexts:::Arrived(friend, progress, library, SonderTime:::PartsPerDay(relationships.world.calendar));
+    // How many texts have arrived from each sender, by name: the first friend, and anyone from the people files who
+    // texts (game/person-texts.nyx).
+    TextsArrived :: () -> Dictionary<string, i32> {
+        partsPerDay := SonderTime:::PartsPerDay(relationships.world.calendar);
+        arrived~ Dictionary<string, i32> = {};
+        if friend := PenPals:::Find(progress, library) {
+            arrived[friend.displayName] = PhoneTexts:::Arrived(friend, progress, library, partsPerDay);
+        }
+        for person in PersonTexts:::Texters(library.ReadSchoolPeople()) {
+            arrived[person.displayName] = PersonTexts:::Arrived(person, progress, partsPerDay);
+        }
+        return arrived;
     }
 
-    TextNews :: (before: i32) -> string {
-        guard friend := PenPals:::Find(progress, library) return "";
-        arrived := FriendTextsArrived() - before;
-        guard arrived > 0 return "";
-        return arrived == 1 ? ` ${friend.displayName} texted you.` : ` ${friend.displayName} sent you ${arrived:d} texts.`;
+    // " Paulina texted you." for each sender with texts that came since `before`.
+    TextNews :: (before: Dictionary<string, i32>) -> string {
+        news~ string = "";
+        now := TextsArrived();
+        for name in now.keys() {
+            earlier := before.containsKey(name) ? before[name] : 0;
+            arrived := now[name] - earlier;
+            if arrived == 1 {
+                news = `${news} ${name} texted you.`;
+            } else if arrived > 1 {
+                news = `${news} ${name} sent you ${arrived:d} texts.`;
+            }
+        }
+        return news;
     }
 
     // What an activity costs, for the question before it: "It takes the evening." or "It takes no time. It costs 4
@@ -1720,7 +1750,7 @@ public:
         progress.healAreaId = area.id;
         progress.healX = walker.tileX - placeOriginX;
         progress.healZ = walker.tileZ - placeOriginZ;
-        textsBefore := FriendTextsArrived();
+        textsBefore := TextsArrived();
         SleepUntilMorning();
         ShowToast(`You sleep at home until ${relationships.Now()}. Your ${pack.healthName} is whole again.${TextNews(textsBefore)}`);
     }
@@ -1891,6 +1921,23 @@ public:
         ShowToast(sound.soundMuted ? "Sound off. Press M to bring it back." : "Sound on.");
     }
 
+    // Steps the UI's text to the next size (Small, Normal, Large, Larger, round again), at once, and remembers it for
+    // the next run.
+    NextTextSize~: () -> void {
+        sizes := SoundSettings:::TextSizes();
+        next~ TextSize = sizes[0];
+        for index~ i32 = 0; index < sizes.length(); index++ {
+            if sizes[index].id == textSizeId {
+                next = sizes[(index + 1) % sizes.length()];
+            }
+        }
+        textSizeId = next.id;
+        lantern:::ui:::SetTextScale(next.scale);
+        if settingsSlot != "" {
+            SoundSettings:::SaveTextSize(settingsSlot, textSizeId);
+        }
+    }
+
     ShowToast~: (message: string) -> void {
         toast = message;
         toastSeconds = TOAST_SECONDS;
@@ -1902,6 +1949,14 @@ public:
     static CountedPlaySeconds :: (frameSeconds: f32, idle: f32, screen: Screen) -> f32 {
         guard idle < IDLE_SECONDS && screen != Screen:::Pause && screen != Screen:::Title return 0.0f;
         return Math:::clamp(frameSeconds, 0.0f, LONGEST_COUNTED_FRAME_SECONDS);
+    }
+
+    // The last thing a frame does (Lexifera.OnUpdate, after the debug values): Sonder's away areas live a little of
+    // what they owe. The engine runs that on a background job while the frame is drawn, and the first call into Sonder
+    // next frame takes the world back (sonder/sonder-world.nyx, Step), so nothing else this frame may ask Sonder
+    // anything after it.
+    LiveAwayAtFrameEnd~: () -> void {
+        relationships.LiveAway(progress, relationships.world.Background() ? SONDER_JOB_MILLISECONDS_PER_FRAME : SONDER_MILLISECONDS_PER_FRAME);
     }
 
     Tick~: (frameSeconds: f32) -> void {
@@ -1929,7 +1984,6 @@ public:
         ui.SetClock(exploring || ui.screen == Screen:::Phone ? ClockLine() : "");
         ui.SetNeeds(exploring && LivesHere() ? Needs:::HudViews(progress.needs, progress.HasFlag(Needs:::MOVED_FLAG)) : []);
         TickTips(exploring, shownSeconds);
-        relationships.LiveAway(progress, SONDER_MILLISECONDS_PER_FRAME);
         ui.SetGamepad(lantern:::input:::UsingGamepad());
     }
 
@@ -1985,9 +2039,7 @@ public:
             walking.add({ key: "P", action: "phone" });
         }
         tips~ Array<ControlTip> = [{ id: "walk", hints: walking }];
-        if HasGear("run") {
-            tips.add({ id: "run", hints: [{ key: "Shift", action: "hold to run" }] });
-        }
+        tips.add({ id: "run", hints: [{ key: "Shift", action: "hold to run" }] });
         if HasGear("ride") {
             tips.add({ id: "bike", hints: [{ key: "B", action: "get on or off the bike" }] });
         }

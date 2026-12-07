@@ -280,6 +280,7 @@ Keep class names unique across the folder.
 | `lantern:::ui:::Unmount(mount)` | |
 | `lantern:::ui:::SetNavigation(previous, next, confirm)` | the input actions (by name) that move focus and press the focused button |
 | `lantern:::ui:::SetDirections(up, down, left, right)` | the input actions (by name) that move focus to the nearest button that way, so a grid of buttons moves as it looks; a direction wins over previous and next in the same frame |
+| `lantern:::ui:::SetTextScale(scale: f32)` | draws every UI text `scale` times its stylesheet's size (0.75 to 1.5, clamped; 1 as written), from the next UI update; boxes with a fixed size keep it, so a game's text size setting calls it |
 | `lantern:::ui:::FocusedButton() -> i32` | where the focused button comes among the buttons, from 0, or -1 |
 
 - **State**: a field marked `@signal` on a game object re-renders every `<slot>` that read it
@@ -305,6 +306,10 @@ Keep class names unique across the folder.
   `align-items`, `justify-content`, `width`, `height`, `min-width`, `max-width`, `flex-grow`,
   `position: absolute | fixed` with `top`, `right`, `bottom`, `left`, and `z-index`. Lengths are
   px, %, vw or vh. A frame stacks its children in a column unless it says otherwise.
+- **Font faces**: `font-family: "Roboto";` draws an element's text, and its children's, in another face of the game's
+  font. A game names its faces in `game.json` beside `"font"`, as `"fonts": { "Roboto": "fonts/Roboto-Regular.ttf" }`;
+  each face's glyphs are packed into the game font's atlas, so text in any face still draws in one draw call. A name
+  the game doesn't have keeps the game font.
 - **Text that fits**: text stays on one line as written unless its rule says otherwise. `white-space: normal` wraps it at
   spaces to the width it has, measured in the game's font; `text-overflow: ellipsis` cuts a line that is still too wide
   and ends it with `…`. A row that is too wide for its frame gives less room to the children that hold such text, in
@@ -387,7 +392,7 @@ components (`lantern:::ui`); `lantern:::overlay:::` is for quick text and rectan
 | Call | |
 |---|---|
 | `lantern:::overlay:::Rect(x, y, width, height, color)` | screen pixels |
-| `lantern:::overlay:::Text(text, x, y, scale, color)` | in the game's font: the one `game.json` names as `"font"`, else the built-in 8×8 font; `\n` starts a new line |
+| `lantern:::overlay:::Text(text, x, y, scale, color)` | in the game's font: the one `game.json` names as `"font"`, else the built-in 8×8 font; `\n` starts a new line. (Its faces, `"fonts"`, are for UI styles.) |
 | `lantern:::overlay:::TextWidth(text, scale) / TextHeight(text, scale) -> f32`, `lantern:::overlay:::GlyphSize() -> f32` | |
 
 ## Audio
@@ -481,9 +486,19 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   version did; `StoredEdge` reads a relationship as it was last worked out.
 - With people's own lives on, every area away from the player owes a round of them for each part of the day the clock
   moves on, at most a week. `Step(budgetMilliseconds)` lives owed rounds until the budget is spent (at least one), and a
-  game calls it once a frame; `OwedRoundCount` says how many are left. Every member that reads or changes people lives
-  whatever is still owed first, so the world reads the same whatever the budget. What happens in those rounds is listed
+  game calls it once a frame; `OwedRoundCount` says how many are left. Every member that reads or changes how people
+  feel, what they know or who they are with lives whatever is still owed first, so the world reads the same whatever the
+  budget. Asking who is where and what they are doing (`PeopleIn`, `AreaNow`, `TaskNow`, `TaskNumbersNow`, `IsActive`,
+  `PlacedCount`) or about people's fixed traits (`HasPerson`, `PeopleCount`, `PersonIds`, `ProfileOf`,
+  `PersonalityPreferencesOf`) doesn't, since owed rounds can't change those; nor do the life event lists. A game that
+  leaves its other questions until `OwedRoundCount` is 0 lets the background job do the work. What happens in those rounds is listed
   apart from the player's own (`AwayLifeEventCount`, `AwayLifeEventKind`, `AwayLifeEventIds`, `ClearAwayLifeEvents`).
+- `Step` runs on a background job by default: it hands the world to a job, which lives owed rounds while the frame
+  goes on, and returns how many rounds the previous step lived (once; a later step with nothing to hand off returns 0).
+  The next call to any member except `Background` and `DescribeBackground` waits for the job and takes the world back
+  first, so a game calls `Step` last in its frame to give the job the most time. `SetBackground(false)`,
+  or `LANTERN_SONDER_THREADS=0`, runs it inline instead; `DescribeBackground` says how many jobs ran and how long
+  members waited for them.
 
 The full list of members is in the signature index below.
 
@@ -851,6 +866,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `Unmount` | `(mount: i32) -> void` |
 | `SetNavigation` | `(previous: string, next: string, confirm: string) -> void` |
 | `SetDirections` | `(up: string, down: string, left: string, right: string) -> void` |
+| `SetTextScale` | `(scale: f32) -> void` |
 | `FocusedButton` | `() -> i32` |
 
 ### `lantern:::files`
@@ -1090,6 +1106,9 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `FirstContacts` | `() -> Array<string>` |
 | method `Step`~ | `(budgetMilliseconds: f32) -> i32` |
 | method `OwedRoundCount` | `() -> i32` |
+| method `SetBackground`~ | `(on: bool) -> void` |
+| method `Background` | `() -> bool` |
+| method `DescribeBackground` | `() -> string` |
 | method `SettleOwedRounds`~ | `() -> void` |
 | method `AwayLifeEventCount` | `() -> i32` |
 | method `AwayLifeEventKind` | `(index: i32) -> i32` |

@@ -166,21 +166,89 @@ lantern:::host :: namespace {
         }
     }
 
+    /**
+     * A script's Sonder world, and the background job that lives its away areas' owed rounds (story N5).
+     *
+     * `Step` (once a frame) moves the whole simulation into a Nox job, which lives owed rounds for the frame's budget
+     * while the main thread renders, and hands the simulation back. Nothing on the main thread can touch it meanwhile:
+     * every member reaches it through `World`, which first waits for the job and takes the simulation back. So the
+     * world reads the same whether the job ran or not (every read settles what is still owed first, as before), and
+     * the two threads never share anything. With `background` off (LANTERN_SONDER_THREADS=0, or `SetBackground`), `Step`
+     * lives the rounds inline as it did before the job.
+     */
     ScriptSonderWorld :: class {
     implements:
         lantern:::nyx:::HostObject;
     public:
-        simulation~ lantern:::sonder:::SonderWorld*!;
+        simulation~ lantern:::sonder:::SonderWorld*!? = null;
+        running~ Job<lantern:::sonder:::SonderWorld*!>? = null;
         draft~ SonderPersonDraft*!;
+        background~ bool = true;
+        jobsStarted~ i32 = 0;
+        waitedNanoseconds~ u64 = 0;
 
         ScriptSonderWorld~: () {
             simulation = new lantern:::sonder:::SonderWorld();
             draft = new SonderPersonDraft();
+            threads: string!? = environmentVariable("LANTERN_SONDER_THREADS");
+            if setting := threads {
+                background = setting != "0";
+            }
+            delete threads;
         }
 
-        !ScriptSonderWorld~: () {
+        !ScriptSonderWorld~: () : running {
             delete simulation;
             delete draft;
+        }
+
+        /**
+         * The simulation, taken back from the background job first if one has it.
+         */
+        World~: () -> lantern:::sonder:::SonderWorld~* {
+            TakeBack();
+            if simulation == null {
+                simulation = new lantern:::sonder:::SonderWorld();
+            }
+            if kept ~= simulation {
+                return kept;
+            }
+            return World();
+        }
+
+        /**
+         * Waits for the background job, if one is running, and takes the simulation back from it.
+         */
+        TakeBack~: () -> void {
+            if job := running! {
+                running = null;
+                started := monotonicNanoseconds();
+                simulation = wait(job!);
+                waitedNanoseconds += monotonicNanoseconds() - started;
+            }
+        }
+
+        /**
+         * Lives owed rounds for up to `budgetMilliseconds`, on the background job when `background` is on, and returns
+         * how many rounds the last step lived: with the job, the one that just handed the simulation back.
+         */
+        Step~: (budgetMilliseconds: f64) -> i32 {
+            if !background {
+                return World()->Step(budgetMilliseconds);
+            }
+            lived := World()->lastStepRounds;
+            World()->lastStepRounds = 0;
+            if World()->OwedRoundCount() == 0 {
+                return lived;
+            }
+            handedOff := simulation! ?? new lantern:::sonder:::SonderWorld();
+            simulation = null;
+            jobsStarted += 1;
+            running = submit(() -> lantern:::sonder:::SonderWorld*! [handedOff!, budgetMilliseconds] {
+                handedOff->Step(budgetMilliseconds);
+                return handedOff!;
+            });
+            return lived;
         }
 
         HostTypeName :: () -> string {
@@ -337,7 +405,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->flags = lantern:::sonder:::SonderFlags { enablePersonalitySystem: personality, enableRelationshipSystem: relationships, enableRomanticRelationships: romance, enableSchedulerSystem: scheduler, enableSocialAttractionSystem: attraction, enableLivesOfTheirOwn: lives };
             }
         });
@@ -353,7 +421,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->familiarityCeilingWithoutTier = familiarityCeilingWithoutTier;
                 simulation->relaxRatePerDayPart = relaxRatePerDayPart;
                 simulation->realConversationTier = realConversationTier;
@@ -372,7 +440,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SetCalendar(dayPartNames, weekdayNames);
             }
             dayPartNames.freeAll();
@@ -380,7 +448,7 @@ lantern:::host :: namespace {
         });
         worlds->Method("ClearConversationTiers", "() -> void", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->conversationTiers.clear();
             }
         });
@@ -392,7 +460,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->conversationTiers.push(lantern:::sonder:::ConversationTier { minimumSharedLevel: minimumSharedLevel, familiarityCeiling: familiarityCeiling, opensKinds: u32(opensKinds) });
             }
         });
@@ -405,7 +473,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->playerId = simulation->Name(id);
                 simulation->playerSex = simulation->Name(sex);
             }
@@ -426,13 +494,13 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->playerProfile = lantern:::sonder:::PersonalityProfile { socialDrive: socialDrive, attachmentStyle: attachmentStyle, stressResponse: stressResponse, decisionBasis: decisionBasis, stabilityNeed: stabilityNeed, riskTolerance: riskTolerance, partnerExclusivity: partnerExclusivity, relationshipPriority: relationshipPriority, selfishness: selfishness };
             }
         });
         worlds->Method("ClearPlayerLanguages", "() -> void", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->playerLanguages.clear();
             }
         });
@@ -444,7 +512,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 code := simulation->Name(language);
                 simulation->playerLanguages.push(lantern:::sonder:::LanguageLevel { language: code, level: level });
             }
@@ -452,7 +520,7 @@ lantern:::host :: namespace {
         });
         worlds->Method("ClearPlayerTraits", "() -> void", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->playerTraits.clear();
             }
         });
@@ -463,7 +531,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 code := simulation->Name(tag);
                 simulation->playerTraits.push(code);
             }
@@ -650,7 +718,7 @@ lantern:::host :: namespace {
             if script ~= SonderWorldOf(context) {
                 finished := script->draft!;
                 script->draft = new SonderPersonDraft();
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 made := finished->Person(simulation);
                 simulation->AddPerson(made!);
@@ -664,7 +732,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 if simulation->HasPerson(person) {
@@ -692,7 +760,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 task := lantern:::sonder:::ScheduledTask { weekdays: u32(weekdays), dayParts: u32(dayParts), areaId: simulation->Name(areaId), spot: simulation->Name(spot), activityTag: simulation->Name(activityTag), teaches: simulation->Name(teaches), urgency: urgency, importance: importance };
@@ -713,7 +781,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 simulation->ScheduleChanged(person);
@@ -728,8 +796,7 @@ lantern:::host :: namespace {
             }
             result~ bool = false;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
-                simulation->SettleOwedRounds();
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 person := simulation->Name(id);
                 result = simulation->HasPerson(person);
             }
@@ -739,8 +806,7 @@ lantern:::host :: namespace {
         worlds->Method("PeopleCount", "() -> i32", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ i32 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
-                simulation->SettleOwedRounds();
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 result = i32(simulation->people.length());
             }
             context->ReturnI32(result);
@@ -748,8 +814,7 @@ lantern:::host :: namespace {
         worlds->Method("PlacedCount", "() -> i32", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ i32 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
-                simulation->SettleOwedRounds();
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 for person in simulation->people {
                     if person->isPlaced && !person->isResident {
                         result += 1;
@@ -760,8 +825,7 @@ lantern:::host :: namespace {
         });
         worlds->Method("WorkOutWhereabouts", "() -> void", true, new (context: lantern:::nyx:::CallContext~*) -> void {
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
-                simulation->SettleOwedRounds();
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->whereaboutsSlots = 0;
                 simulation->WorkOutWhereabouts();
             }
@@ -769,8 +833,7 @@ lantern:::host :: namespace {
         worlds->Method("PersonIds", "() -> Array<string>", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ Array<string!>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
-                simulation->SettleOwedRounds();
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 ids := simulation->PeopleIdsByText();
                 result.freeAll();
                 result = IdTexts(simulation, ids);
@@ -787,8 +850,7 @@ lantern:::host :: namespace {
             }
             result~ Array<f64>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
-                simulation->SettleOwedRounds();
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 person := simulation->Name(id);
                 profile~ lantern:::sonder:::PersonalityProfile = lantern:::sonder:::PersonalityProfile { };
                 if simulation->HasPerson(person) {
@@ -809,8 +871,7 @@ lantern:::host :: namespace {
             }
             result~ Array<f64>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
-                simulation->SettleOwedRounds();
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 person := simulation->Name(id);
                 if simulation->HasPerson(person) {
                     for preference in simulation->PersonOf(person)->attraction->personalityPreferences {
@@ -832,7 +893,7 @@ lantern:::host :: namespace {
             }
             result~ f32 = 0.0f;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 if simulation->HasPerson(person) {
@@ -850,7 +911,7 @@ lantern:::host :: namespace {
             }
             result~ Array<string!>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 if simulation->HasPerson(person) {
@@ -871,7 +932,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 if simulation->HasPerson(person) {
@@ -891,7 +952,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 other := simulation->Name(otherId);
@@ -910,7 +971,7 @@ lantern:::host :: namespace {
             }
             result~ string! = "".copy();
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 delete result;
@@ -928,7 +989,7 @@ lantern:::host :: namespace {
             }
             result~ Array<string!>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 languages := simulation->LanguagesNow(person);
@@ -949,7 +1010,7 @@ lantern:::host :: namespace {
             }
             result~ Array<i64>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 languages := simulation->LanguagesNow(person);
@@ -969,7 +1030,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 area := simulation->Name(areaId);
                 simulation->EnterArea(area);
@@ -978,7 +1039,7 @@ lantern:::host :: namespace {
         });
         worlds->Method("AdvanceDayPart", "() -> void", true, new (context: lantern:::nyx:::CallContext~*) -> void {
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 simulation->AdvanceDayPart();
             }
@@ -989,7 +1050,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 simulation->AdvanceDayParts(count);
             }
@@ -1000,7 +1061,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 simulation->AdvanceTo(partOfDay);
             }
@@ -1008,7 +1069,7 @@ lantern:::host :: namespace {
         worlds->Method("DayPart", "() -> i64", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ i64 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 result = simulation->dayPart;
             }
             context->ReturnI64(result);
@@ -1019,7 +1080,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 simulation->dayPart = dayPart;
             }
@@ -1027,7 +1088,7 @@ lantern:::host :: namespace {
         worlds->Method("Now", "() -> string", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ string! = "".copy();
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 delete result;
                 result = simulation->Now();
             }
@@ -1037,7 +1098,7 @@ lantern:::host :: namespace {
         worlds->Method("PartOfDay", "() -> i32", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ i32 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 result = simulation->PartOfDay();
             }
             context->ReturnI32(result);
@@ -1045,7 +1106,7 @@ lantern:::host :: namespace {
         worlds->Method("Weekday", "() -> i32", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ i32 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 result = simulation->Weekday();
             }
             context->ReturnI32(result);
@@ -1053,7 +1114,7 @@ lantern:::host :: namespace {
         worlds->Method("PlayerAreaId", "() -> string", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ string! = "".copy();
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 delete result;
                 result = simulation->TextOf(simulation->playerAreaId).copy();
             }
@@ -1063,7 +1124,7 @@ lantern:::host :: namespace {
         worlds->Method("ActiveIds", "() -> Array<string>", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ Array<string!>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 result.freeAll();
                 result = IdTexts(simulation, simulation->activeIds);
             }
@@ -1078,8 +1139,7 @@ lantern:::host :: namespace {
             }
             result~ Array<string!>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
-                simulation->SettleOwedRounds();
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 area := simulation->Name(areaId);
                 present := simulation->PeopleIn(area);
                 result.freeAll();
@@ -1098,8 +1158,7 @@ lantern:::host :: namespace {
             }
             result~ string! = "".copy();
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
-                simulation->SettleOwedRounds();
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 person := simulation->Name(id);
                 delete result;
                 result = simulation->TextOf(simulation->AreaNow(person)).copy();
@@ -1116,8 +1175,7 @@ lantern:::host :: namespace {
             }
             result~ Array<string!>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
-                simulation->SettleOwedRounds();
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 person := simulation->Name(id);
                 if task := simulation->TaskNow(person) {
                     result.push(simulation->TextOf(task.areaId).copy());
@@ -1138,8 +1196,7 @@ lantern:::host :: namespace {
             }
             result~ Array<f64>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
-                simulation->SettleOwedRounds();
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 person := simulation->Name(id);
                 if task := simulation->TaskNow(person) {
                     result.push(f64(task.weekdays));
@@ -1164,7 +1221,7 @@ lantern:::host :: namespace {
             }
             result~ bool = false;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 interrupter := simulation->Name(interrupterId);
@@ -1187,7 +1244,7 @@ lantern:::host :: namespace {
             }
             result~ bool = false;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 event := lantern:::sonder:::InteractionEvent { instigator: simulation->Name(instigator), target: simulation->Name(target), kind: InteractionKindAt(kind), intensity: intensity, dayPart: dayPart };
                 result = simulation->Fire(event);
@@ -1206,7 +1263,7 @@ lantern:::host :: namespace {
             }
             result~ Array<f64>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 from := simulation->Name(fromId);
                 to := simulation->Name(toId);
@@ -1235,7 +1292,7 @@ lantern:::host :: namespace {
             }
             result~ Array<f64>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 from := simulation->Name(fromId);
                 to := simulation->Name(toId);
@@ -1265,7 +1322,7 @@ lantern:::host :: namespace {
             }
             result~ Array<f64>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 from := simulation->Name(fromId);
                 to := simulation->Name(toId);
@@ -1293,7 +1350,7 @@ lantern:::host :: namespace {
             }
             result~ Array<string!>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 from := simulation->Name(fromId);
                 to := simulation->Name(toId);
@@ -1318,7 +1375,7 @@ lantern:::host :: namespace {
             }
             result~ Array<string!>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 if simulation->HasPerson(person) {
@@ -1349,7 +1406,7 @@ lantern:::host :: namespace {
             }
             result~ bool = false;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 edge~ lantern:::sonder:::RelationshipEdge = lantern:::sonder:::RelationshipEdge { };
                 edge.fromId = simulation->Name(fromId);
@@ -1382,7 +1439,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 from := simulation->Name(fromId);
                 to := simulation->Name(toId);
@@ -1407,7 +1464,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 from := simulation->Name(fromId);
                 to := simulation->Name(toId);
@@ -1426,7 +1483,7 @@ lantern:::host :: namespace {
             }
             result~ Array<i64>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 from := simulation->Name(fromId);
                 to := simulation->Name(toId);
@@ -1452,7 +1509,7 @@ lantern:::host :: namespace {
             }
             result~ bool = false;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 from := simulation->Name(fromId);
                 to := simulation->Name(toId);
@@ -1473,7 +1530,7 @@ lantern:::host :: namespace {
             }
             result~ bool = false;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 from := simulation->Name(fromId);
                 to := simulation->Name(toId);
@@ -1498,7 +1555,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 from := simulation->Name(fromId);
                 to := simulation->Name(toId);
@@ -1518,7 +1575,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 lover := simulation->Name(loverId);
@@ -1539,7 +1596,7 @@ lantern:::host :: namespace {
                 return;
             }
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 cheater := simulation->Name(cheaterId);
                 partner := simulation->Name(partnerId);
@@ -1564,7 +1621,7 @@ lantern:::host :: namespace {
             }
             result~ f32 = 0.0f;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 first := simulation->Name(id);
                 second := simulation->Name(otherId);
@@ -1584,7 +1641,7 @@ lantern:::host :: namespace {
             }
             result~ f32 = 0.0f;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 first := simulation->Name(fromId);
                 second := simulation->Name(toId);
@@ -1604,7 +1661,7 @@ lantern:::host :: namespace {
             }
             result~ bool = false;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 first := simulation->Name(fromId);
                 second := simulation->Name(toId);
@@ -1624,7 +1681,7 @@ lantern:::host :: namespace {
             }
             result~ bool = false;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 first := simulation->Name(fromId);
                 second := simulation->Name(toId);
@@ -1644,7 +1701,7 @@ lantern:::host :: namespace {
             }
             result~ i32 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 first := simulation->Name(firstId);
                 second := simulation->Name(secondId);
@@ -1662,7 +1719,7 @@ lantern:::host :: namespace {
             }
             result~ i32 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 result = simulation->SharedLevelWithPlayer(person);
@@ -1677,7 +1734,7 @@ lantern:::host :: namespace {
             }
             result~ f32 = 0.0f;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 result = simulation->FamiliarityCeiling(sharedLevel);
             }
@@ -1691,8 +1748,7 @@ lantern:::host :: namespace {
             }
             result~ bool = false;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
-                simulation->SettleOwedRounds();
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 person := simulation->Name(id);
                 if simulation->HasPerson(person) {
                     result = simulation->PersonOf(person)->tier == lantern:::sonder:::SimulationTier:::Active;
@@ -1709,7 +1765,7 @@ lantern:::host :: namespace {
             }
             result~ i64 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 if simulation->HasPerson(person) {
@@ -1729,7 +1785,7 @@ lantern:::host :: namespace {
             }
             result~ i32 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 person := simulation->Name(id);
                 code := simulation->Name(language);
@@ -1753,7 +1809,7 @@ lantern:::host :: namespace {
             }
             result~ f32 = 0.0f;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 first := simulation->Name(fromId);
                 second := simulation->Name(toId);
@@ -1766,7 +1822,7 @@ lantern:::host :: namespace {
         worlds->Method("LifeEventCount", "() -> i32", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ i32 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 result = i32(simulation->lifeEvents.length());
             }
             context->ReturnI32(result);
@@ -1778,7 +1834,7 @@ lantern:::host :: namespace {
             }
             result~ i32 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 result = -1;
                 if index >= 0 && usize(index) < simulation->lifeEvents.length() {
                     result = LifeKindIndex(simulation->lifeEvents[usize(index)].kind);
@@ -1793,7 +1849,7 @@ lantern:::host :: namespace {
             }
             result~ Array<string!>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 if index >= 0 && usize(index) < simulation->lifeEvents.length() {
                     event := simulation->lifeEvents[usize(index)];
                     result.push(simulation->TextOf(event.personId).copy());
@@ -1806,14 +1862,14 @@ lantern:::host :: namespace {
         });
         worlds->Method("ClearLifeEvents", "() -> void", true, new (context: lantern:::nyx:::CallContext~*) -> void {
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->lifeEvents.clear();
             }
         });
         worlds->Method("DescribeLifeEvents", "() -> string", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ string! = "".copy();
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 delete result;
                 result = simulation->DescribeLifeEvents();
             }
@@ -1823,7 +1879,7 @@ lantern:::host :: namespace {
         worlds->Method("FirstContacts", "() -> Array<string>", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ Array<string!>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 for contact in simulation->firstContacts {
                     result.push(`${simulation->TextOf(contact.initiatorId)}>${simulation->TextOf(contact.targetId)}`);
                 }
@@ -1838,29 +1894,56 @@ lantern:::host :: namespace {
             }
             result~ i32 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
-                result = simulation->Step(f64(budgetMilliseconds));
+                result = script->Step(f64(budgetMilliseconds));
             }
             context->ReturnI32(result);
         });
         worlds->Method("OwedRoundCount", "() -> i32", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ i32 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 result = simulation->OwedRoundCount();
             }
             context->ReturnI32(result);
         });
+        worlds->Method("SetBackground", "(on: bool) -> void", true, new (context: lantern:::nyx:::CallContext~*) -> void {
+            on := context->Bool(0);
+            if SonderCallStopped(context) {
+                return;
+            }
+            if script ~= SonderWorldOf(context) {
+                script->TakeBack();
+                script->background = on;
+            }
+        });
+        worlds->Method("Background", "() -> bool", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            result~ bool = false;
+            if script ~= SonderWorldOf(context) {
+                result = script->background;
+            }
+            context->ReturnBool(result);
+        });
+        worlds->Method("DescribeBackground", "() -> string", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            result~ string! = "off".copy();
+            if script ~= SonderWorldOf(context) {
+                if script->background {
+                    delete result;
+                    result = `${script->jobsStarted} jobs, ${f64(script->waitedNanoseconds) / 1000000.0f:.2f} ms waited`;
+                }
+            }
+            context->ReturnText(result);
+            delete result;
+        });
         worlds->Method("SettleOwedRounds", "() -> void", true, new (context: lantern:::nyx:::CallContext~*) -> void {
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
             }
         });
         worlds->Method("AwayLifeEventCount", "() -> i32", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ i32 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 result = i32(simulation->awayLifeEvents.length());
             }
             context->ReturnI32(result);
@@ -1872,7 +1955,7 @@ lantern:::host :: namespace {
             }
             result~ i32 = 0;
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 result = -1;
                 if index >= 0 && usize(index) < simulation->awayLifeEvents.length() {
                     result = LifeKindIndex(simulation->awayLifeEvents[usize(index)].kind);
@@ -1887,7 +1970,7 @@ lantern:::host :: namespace {
             }
             result~ Array<string!>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 if index >= 0 && usize(index) < simulation->awayLifeEvents.length() {
                     event := simulation->awayLifeEvents[usize(index)];
                     result.push(simulation->TextOf(event.personId).copy());
@@ -1900,14 +1983,14 @@ lantern:::host :: namespace {
         });
         worlds->Method("ClearAwayLifeEvents", "() -> void", true, new (context: lantern:::nyx:::CallContext~*) -> void {
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->awayLifeEvents.clear();
             }
         });
         worlds->Method("KnowPlayer", "() -> Array<string>", false, new (context: lantern:::nyx:::CallContext~*) -> void {
             result~ Array<string!>! = [];
             if script ~= SonderWorldOf(context) {
-                simulation: lantern:::sonder:::SonderWorld~* = script->simulation;
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
                 simulation->SettleOwedRounds();
                 result.freeAll();
                 result = IdTexts(simulation, simulation->knowPlayer);
