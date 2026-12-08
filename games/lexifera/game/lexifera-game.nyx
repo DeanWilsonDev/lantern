@@ -1,6 +1,7 @@
 Area :: import Area;
 Arrival :: import Arrival;
 CityWeek :: import CityWeek;
+GameClock :: import GameClock;
 StreetTalk :: import StreetTalk;
 MovingChain :: import MovingChain;
 AreaAtmosphere :: import AreaAtmosphere;
@@ -176,6 +177,8 @@ public:
     // False in the tests: a new game then starts at the pack's start area, where they expect it, instead of waking in
     // the pack's wake area (the bedroom at home).
     wakesAtHome~ bool = true;
+    // How many game minutes go by each second of play while the clock flows (game/clock.nyx); 0 stops it.
+    clockMinutesPerSecond~ f32 = 1.0f;
     wantsTitleMenu~ bool = false;
     // The field guide tab a guide page asked for as it closed ("" for none): see modes/guide.nyx.
     guideRequest~ string = "";
@@ -1189,9 +1192,10 @@ public:
     // ("Montag, Morgen"); "" anywhere else.
     ClockLine :: () -> string {
         world := relationships.world;
-        guard !CityWeek:::LivesIn(area.id, progress) return CityWeek:::ClockLine(world.Weekday(), world.PartOfDay());
+        time := GameClock:::TimeText(world.PartOfDay(), progress.minutesIntoPart);
+        guard !CityWeek:::LivesIn(area.id, progress) return CityWeek:::ClockLine(world.Weekday(), time);
         guard InHomeHub() return "";
-        return `${world.calendar.weekdayNames[world.Weekday()]}, ${world.calendar.dayPartNames[world.PartOfDay()]}`;
+        return `${world.calendar.weekdayNames[world.Weekday()]}, ${time}`;
     }
 
     // Builds the area's scenery again where the player stands, after something in it changed.
@@ -1797,6 +1801,7 @@ public:
 
     PassTime~: (parts: i32, what: string, tiring: bool = true) -> void {
         textsBefore := TextsArrived();
+        progress.minutesIntoPart = 0.0f;
         relationships.PassTime(progress, parts);
         progress.needs = Needs:::Awake(progress.needs, parts);
         if tiring && LivesHere() && Needs:::IsEmpty(progress.needs, Needs:::SLEEP) {
@@ -1805,7 +1810,26 @@ public:
         }
         RebuildScene();
         BuildPeople();
-        ShowToast(`${what} It is ${relationships.Now()} now.${TextNews(textsBefore)}`);
+        lead := what == "" ? "" : what + " ";
+        ShowToast(`${lead}It is ${relationships.Now()} now.${TextNews(textsBefore)}`);
+    }
+
+    // The clock runs on while the player walks around or has the phone out in the home hub or the city (game/clock.nyx),
+    // but not in talks or menus, and not while nobody touches the controls. When it runs past the end of a part of the
+    // day, that part has gone by as if the player had spent it.
+    FlowTime~: (frameSeconds: f32) -> void {
+        guard clockMinutesPerSecond > 0.0f && idleSeconds < IDLE_SECONDS && LivesHere() return;
+        guard ui.screen == Screen:::Exploring || ui.screen == Screen:::Phone return;
+        flowed := GameClock:::Flowed(progress.minutesIntoPart, Math:::min(frameSeconds, LONGEST_COUNTED_FRAME_SECONDS), clockMinutesPerSecond);
+        part := relationships.world.PartOfDay();
+        crossed := GameClock:::PartsCrossed(part, flowed);
+        if crossed == 0 {
+            progress.minutesIntoPart = flowed;
+        } else {
+            left := GameClock:::MinutesLeftAfter(part, flowed);
+            PassTime(crossed, "");
+            progress.minutesIntoPart = left;
+        }
     }
 
     // How many texts have arrived from each sender, by name: the first friend, and anyone from the people files who
@@ -1885,6 +1909,7 @@ public:
     }
 
     SleepFor~: (parts: i32) -> void {
+        progress.minutesIntoPart = 0.0f;
         relationships.PassTime(progress, parts);
         progress.needs = Needs:::Slept(progress.needs, parts);
         RebuildScene();
@@ -2177,6 +2202,7 @@ public:
             progress.playSeconds += CountedPlaySeconds(frameSeconds, idleSeconds, ui.screen);
         }
         exploring := ui.screen == Screen:::Exploring;
+        FlowTime(frameSeconds);
         if exploring {
             toastSeconds = Math:::max(toastSeconds - frameSeconds, 0.0f);
         }
