@@ -8240,6 +8240,17 @@ placeholder for Dean.
 **Why:** the plan's MS3 gives each new person "an English talk or two that open as their life moves on".
 
 **How to undo:** delete `challenges/home-talk-*` and the `talks` of those 26 person files.
+## D-636: Old region 1 dialogs and challenges that nothing names move to an archive outside the content
+
+**Decision:** the dialogs and challenges of the old region 1 (Field Lane, the Meadow Path, Darkwood, Lindentown,
+Steinburg and Mrs Linden's lab) that no pack file, game code or test names any more move to
+`games/lexifera/archive/content/german/`, which the game neither bakes nor loads. Its README says not to build from
+them. Files that later regions still use stay where they are. The move comes in two pull requests to stay under 100
+files: the paths, woods and lab first, Lindentown and Steinburg second.
+
+**Why:** Dean (2026-12-08): "feel free to archive the old stuff", once the new cast's talks were in.
+
+**How to undo:** move a file back into `content/packs/german/` under the same folder.
 
 ## D-640: Scenery near the player streams in over a wider ring and grows in with the cutaway's inked edge
 
@@ -8260,3 +8271,33 @@ counting sort (2 ms).
 
 **How to undo:** set `NEAR_CHUNK_SQUARES` and `FAR_CHUNK_SQUARES` back to 24 and 32 and drop the `shapes.FadeIn` call in
 `AreaScene.StreamNear`; the engine call can stay unused.
+
+## D-645: Lexifera's conversations are built on a finished Sonder
+
+**Decision:** The player's texts and talks become procedural: lines tagged by speech act, topics each person pulls
+toward, news and gossip from Sonder, open threads, mood, plans, a shared vocabulary per relationship, async texts with
+left-on-read, and lies both ways. Everything is hidden from the player, who picks whole lines. Sonder is finished first
+(archetypes, knowledge and gossip, the attention digest, mood, plans), then the conversation layer is built on it,
+mostly in Nox inside Sonder and content-neutral. Lexifera keeps German rendering, shared vocabulary and teaching on the
+game side. The plan is `games/lexifera/docs/procedural-conversations-plan.md`, and the engine-neutral design is in
+fearless-hq's `projects/sonder-social-simulation-engine/` (`knowledge-and-gossip.md`, `mood-and-plans.md`,
+`conversation-system.md`, and the v4 milestone in `overview.md`).
+
+**Why:** Dean (2026-12-08) found the player barely gets to say anything: Mia's texts can't be answered and Paulina's
+four replies rarely fit. In a design session he chose systems over per-person scripts, with scripted conversations
+layered on top.
+
+**How to undo:** keep the fixed reply list in `game/phone-texts.nyx` and drop the PC epic.
+
+## D-646: Sonder and Lexifera move to clock time
+
+**Decision:** Sonder's clock counts minutes. Tasks have a start, a duration and optionally a duration range. Lexifera
+shows 24-hour time, and morning, afternoon, evening and night become names for ranges of hours, derived from the
+clock, until every user of day parts has been moved over. Time flows while the player walks around and pauses in
+talks and menus, but not on the phone, which opens over the world while the player keeps walking. Activities jump the
+clock by their length. The rate is tuned by playing.
+
+**Why:** Dean (2026-12-08): plans should be real (meet Mia at a time, be late, not show), which day parts can't
+express. He chose flowing time on a decision card the same day.
+
+**How to undo:** keep the day-part counter (`SonderCalendar`, `progress.dayPart`).
