@@ -4,11 +4,13 @@ JsonRead :: import JsonRead;
 Math :: import standard:::Math;
 SonderWorld :: import SonderWorld;
 
-// One piece of a line: its English, and later the German a learner may get instead (D-655). `{listener}`, `{speaker}`
-// and the game's other slot names in braces are filled when the line is said.
+// One piece of a line: its English, and the German said instead once both sides share the learnt phrase `phrase`
+// (D-659): `german`, or the phrase's own German when that is empty. `{listener}`, `{speaker}`, `{thing}` and the game's
+// other slot names in braces are filled when the line is said.
 LineSegment :: data {
     english: string = "";
     german: string = "";
+    phrase: string = "";
 }
 
 // A speech act from the pack (`SpeechActs` files): how each personality dimension and mood leans toward it, from -1 to 1,
@@ -60,12 +62,21 @@ public:
     lines~ Dictionary<string, ConversationLineEntry> = {};
     lineOrder~ Array<string> = [];
     topics~ Array<TopicEntry> = [];
+    phraseGerman~ Dictionary<string, string> = {};
+    unknownPhrases~ Array<string> = [];
 
     Load~: (library: ContentLibrary) -> void {
         acts = [];
         lines = {};
         lineOrder = [];
         topics = [];
+        phraseGerman = {};
+        unknownPhrases = [];
+        for phraseId in library.IdsOf(ContentLibrary:::PHRASE_TYPE) {
+            if phrase := library.FindPhrase(phraseId) {
+                phraseGerman[phraseId] = phrase.german.replace("{word}", "…");
+            }
+        }
         for fileId in library.IdsOf(TOPICS_TYPE) {
             guard raw := library.Raw(TOPICS_TYPE, fileId) continue;
             for entry in JsonRead:::Objects(raw, "topics") {
@@ -113,7 +124,11 @@ public:
             for entry in JsonRead:::Objects(raw, "lines") {
                 segments~ Array<LineSegment> = [];
                 for segment in JsonRead:::Objects(entry, "segments") {
-                    segments.add({ english: Json:::stringOr(segment, "english", ""), german: Json:::stringOr(segment, "german", "") });
+                    phraseId := Json:::stringOr(segment, "phrase", "");
+                    if phraseId != "" && !phraseGerman.containsKey(phraseId) {
+                        unknownPhrases.add(`line ${Json:::stringOr(entry, "id", "")}: phrase '${phraseId}' isn't a phrase`);
+                    }
+                    segments.add({ english: Json:::stringOr(segment, "english", ""), german: Json:::stringOr(segment, "german", ""), phrase: phraseId });
                 }
                 text := Json:::stringOr(entry, "english", "");
                 if text != "" && segments.length() == 0 {
@@ -227,7 +242,7 @@ public:
     // What is wrong with the loaded library, for the content check: every act needs a line for any topic, voice,
     // closeness, mood and channel to fall back on, and every reply and line must name a known act.
     Problems :: () -> Array<string> {
-        problems~ Array<string> = [];
+        problems~ Array<string> = unknownPhrases;
         fallbacks~ Dictionary<string, bool> = {};
         for lineId in lineOrder {
             line := lines[lineId];
@@ -291,16 +306,45 @@ public:
 
     // A picked line's English, its slots filled: `slots` maps a slot's name to its text.
     Render :: (lineId: string, slots: Dictionary<string, string>) -> string {
+        return RenderFor(lineId, slots, [], {});
+    }
+
+    // A picked line, its segments in German where their phrase is in `german`, and a phrase in `swaps` said as the
+    // German of the phrase it maps to (one taught wrong). Slots are filled as for Render.
+    RenderFor :: (lineId: string, slots: Dictionary<string, string>, german: Array<string>, swaps: Dictionary<string, string>) -> string {
         guard lines.containsKey(lineId) return "";
         text~ string = "";
         for segment in lines[lineId].segments {
-            if segment.english != "" {
-                text = text == "" ? segment.english : `${text} ${segment.english}`;
+            piece := GermanOf(segment, german, swaps);
+            said := piece != "" ? piece : segment.english;
+            if said != "" {
+                text = text == "" ? said : `${text} ${said}`;
             }
         }
         for slot in slots.keys() {
             text = text.replace(`{${slot}}`, slots[slot]);
         }
         return text;
+    }
+
+    // The German a segment is said in, or "" when it stays English.
+    GermanOf :: (segment: LineSegment, german: Array<string>, swaps: Dictionary<string, string>) -> string {
+        guard segment.phrase != "" && german.contains(segment.phrase) return "";
+        if swaps.containsKey(segment.phrase) {
+            return phraseGerman.containsKey(swaps[segment.phrase]) ? phraseGerman[swaps[segment.phrase]] : (segment.german != "" ? segment.german : "");
+        }
+        return segment.german != "" ? segment.german : (phraseGerman.containsKey(segment.phrase) ? phraseGerman[segment.phrase] : "");
+    }
+
+    // The learnt phrases a line said in German, given what `german` allowed.
+    GermanPhrases :: (lineId: string, german: Array<string>) -> Array<string> {
+        guard lines.containsKey(lineId) return [];
+        said~ Array<string> = [];
+        for segment in lines[lineId].segments {
+            if segment.phrase != "" && german.contains(segment.phrase) && !said.contains(segment.phrase) {
+                said.add(segment.phrase);
+            }
+        }
+        return said;
     }
 }

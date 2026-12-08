@@ -8,6 +8,7 @@ Math :: import standard:::Math;
 PhoneTexts :: import PhoneTexts;
 Relationships :: import Relationships;
 Screen :: import Screen;
+SharedWords :: import SharedWords;
 TextChats :: import TextChats;
 WordColours :: import WordColours;
 
@@ -18,6 +19,11 @@ WordColours :: import WordColours;
 // runs low), the newest German phrase the player learnt, and goodbye. Their interest stays hidden; it shows in what they say, and when
 // it runs out they end the talk. How keen they were at the end decides how much closer it brings them, and the talk is
 // kept so texts and the next talk carry on from it.
+//
+// Lines come out in German where the two share the phrase (game/shared-words.nyx, D-659): the player's own lines use
+// every phrase they learnt, and someone learning German now and then asks how to say one they don't share yet. The
+// player teaches it (it is shared from then on), gives the wrong phrase (they keep saying that one, a running joke), or
+// doesn't know.
 TalkMode :: class : lantern:::modes:::Mode {
 public:
     game~ LexiferaGame;
@@ -34,6 +40,8 @@ public:
     closing~ bool = false;
     spokeGerman~ bool = false;
     knownLevels~ Dictionary<string, i32> = {};
+    // The phrase they asked how to say, while the player's answer waits; "" otherwise.
+    asking~ string = "";
     pageWords~ Array<DialogWordView> = [];
 
     static PLAYER :: "player";
@@ -47,6 +55,11 @@ public:
     static WANING_ACT :: "deflect";
     static GERMAN_ACT :: "react";
     static THREAD_WEIGHT :: 0.5f;
+    static ASK_ACT :: "ask-how-to-say";
+    static TEACH_ACT :: "teach";
+    static LANGUAGE_TOPIC :: "language";
+    static JOKE_THREAD :: 1;
+    static ASK_EVERY :: 3;
 
     TalkMode~: (owner~ LexiferaGame, talkWith: string, speakerName: string, openingPages: Array<string>) {
         game = owner;
@@ -135,12 +148,46 @@ private:
         salt := TextChats:::Stamp(game.progress) * 31 + i64(turns);
         act = chosenAct;
         lineId := game.relationships.world.PickLine(personId, PLAYER, act, topic, SPOKEN_CHANNEL, salt);
-        line = game.relationships.conversationLines.Render(lineId, TextChats:::Slots(game.relationships, PLAYER));
+        lines := game.relationships.conversationLines;
+        german := SharedWords:::GermanFor(game.progress, game.relationships, personId, PLAYER);
+        line = lines.RenderFor(lineId, Slots(PLAYER), german, SharedWords:::Mistakes(game.progress, personId));
+        SharedWords:::ShareAll(game.progress, personId, lines.GermanPhrases(lineId, german));
         if line == "" {
             line = "...";
         }
         closing = act == FAREWELL_ACT;
-        options = closing ? [] : Offer();
+        options = closing ? [] : (asking != "" ? TeachOptions() : Offer());
+    }
+
+    Slots~: (listener: string) -> Dictionary<string, string> {
+        slots~ Dictionary<string, string> = TextChats:::Slots(game.relationships, listener);
+        if asking != "" {
+            slots["thing"] = (game.library.FindPhrase(asking)?.english ?? asking).replace("{word}", "…");
+        }
+        return slots;
+    }
+
+    // A player's line `lineId` of `offeredAct`, in their German where they know the phrase.
+    PlayerLine~: (offeredAct: string, lineTopic: string, lineId: string) -> ChatOption {
+        text := game.relationships.conversationLines.RenderFor(lineId, Slots(personId), game.progress.collectedPhrases, {});
+        return { act: offeredAct, topic: lineTopic, lineId: lineId, text: text };
+    }
+
+    // What the player can answer when asked how to say `asking`: the phrase, another they know (a mistake), not knowing,
+    // and goodbye.
+    TeachOptions~: () -> Array<ChatOption> {
+        offered~ Array<ChatOption> = [{ act: TEACH_ACT, topic: LANGUAGE_TOPIC, lineId: asking, text: PhoneTexts:::ReplyText(asking, game.library), german: true }];
+        for index~ i32 = game.progress.collectedPhrases.length() - 1; index >= 0; index-- {
+            phraseId := game.progress.collectedPhrases[index];
+            if phraseId != asking {
+                offered.add({ act: TEACH_ACT, topic: LANGUAGE_TOPIC, lineId: phraseId, text: PhoneTexts:::ReplyText(phraseId, game.library), german: true });
+                break;
+            }
+        }
+        unsure := game.relationships.world.PickLine(PLAYER, personId, "deflect", LANGUAGE_TOPIC, SPOKEN_CHANNEL, TextChats:::Stamp(game.progress) + i64(turns));
+        offered.add({ ...PlayerLine("deflect", LANGUAGE_TOPIC, unsure), text: "No idea, sorry." });
+        offered.add(Goodbye());
+        return offered.length() > 4 ? [offered[0], offered[1], offered[2], offered[3]] : offered;
     }
 
     // What the player could say back to their last line.
@@ -156,7 +203,7 @@ private:
             guard offeredAct != "silence" && offeredAct != FAREWELL_ACT continue;
             lineId := game.relationships.world.PickLine(PLAYER, personId, offeredAct, topic, SPOKEN_CHANNEL, salt + i64(offered.length()));
             guard lineId != "" continue;
-            offered.add({ act: offeredAct, topic: topic, lineId: lineId, text: lines.Render(lineId, TextChats:::Slots(game.relationships, personId)) });
+            offered.add(PlayerLine(offeredAct, topic, lineId));
         }
         if waning {
             for lead in world.LeadTopics(personId, PLAYER, topic, 1) {
@@ -177,8 +224,8 @@ private:
 
     Goodbye~: () -> ChatOption {
         lineId := game.relationships.world.PickLine(PLAYER, personId, FAREWELL_ACT, "", SPOKEN_CHANNEL, TextChats:::Stamp(game.progress) + i64(turns));
-        text := game.relationships.conversationLines.Render(lineId, TextChats:::Slots(game.relationships, personId));
-        return { act: FAREWELL_ACT, lineId: lineId, text: text == "" ? "Bye!" : text };
+        said := PlayerLine(FAREWELL_ACT, "", lineId);
+        return { ...said, text: said.text == "" ? "Bye!" : said.text };
     }
 
     // The player said `option`: their interest moves with what it was about, and they answer, or say goodbye when the
@@ -186,9 +233,18 @@ private:
     Answered~: (option: ChatOption) -> void {
         world := game.relationships.world;
         turns++;
+        playerGerman := game.relationships.conversationLines.GermanPhrases(option.lineId, game.progress.collectedPhrases);
+        SharedWords:::ShareAll(game.progress, personId, playerGerman);
+        if playerGerman.length() > 0 {
+            spokeGerman = true;
+        }
         if option.german {
             spokeGerman = true;
             PhoneTexts:::MarkSaid(game.progress, option.lineId);
+        }
+        if asking != "" {
+            Teach(option);
+            return;
         }
         if option.act == FAREWELL_ACT {
             Say(FAREWELL_ACT);
@@ -205,8 +261,18 @@ private:
             topic = option.act == "change-subject" ? option.topic : world.NextTopic(personId, PLAYER, option.topic, salt);
         }
         if option.german {
+            SharedWords:::Share(game.progress, personId, option.lineId);
             Say(GERMAN_ACT);
             return;
+        }
+        if band == 2 && turns % ASK_EVERY == 1 && SharedWords:::Learner(game.relationships, personId) {
+            phraseId := SharedWords:::ToAsk(game.progress, personId);
+            if phraseId != "" {
+                asking = phraseId;
+                topic = LANGUAGE_TOPIC;
+                Say(ASK_ACT);
+                return;
+            }
         }
         if band == 1 && turns % 2 == 0 {
             Say(WANING_ACT);
@@ -214,6 +280,23 @@ private:
         }
         replyAct := world.PickReplyAct(personId, PLAYER, option.act, salt);
         Say(replyAct == "" || replyAct == FAREWELL_ACT ? "react" : replyAct);
+    }
+
+    // The player answered how to say `asking`: taught right, it is shared; taught wrong, they keep the wrong phrase and
+    // it becomes a running joke between the two; not knowing changes nothing. They react, on language.
+    Teach~: (option: ChatOption) -> void {
+        phraseId := asking;
+        asking = "";
+        topic = LANGUAGE_TOPIC;
+        if option.act == TEACH_ACT {
+            SharedWords:::Taught(game.progress, personId, phraseId, option.lineId);
+            if option.lineId != phraseId {
+                game.relationships.world.OpenThread(personId, PLAYER, LANGUAGE_TOPIC, JOKE_THREAD, 1.0f);
+            }
+            Say(GERMAN_ACT);
+            return;
+        }
+        Say("deflect");
     }
 
     Show~: () -> void {

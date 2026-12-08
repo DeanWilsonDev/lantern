@@ -8541,3 +8541,22 @@ through two channels, and scripts that take over and hand off to the procedural 
 fixed line between their talks.
 
 **How to undo:** remove `interests` from a people file; that person's own dialog shows as before.
+
+## D-659: Lines turn German as people share phrases, and teach each other (PC12)
+
+**Decision:** A line's segments may name a learnt phrase (`phrase`, with an optional `german` of their own; otherwise the
+phrase's German is said). The player's lines say every phrase they learnt in German, so "Anyway, I should go. See you!"
+becomes "Anyway, I should go. Tschüss!" once they know Tschüss. Someone else says a phrase's German only when the player
+knows it too, and then always if they speak German at level 2 or better, else only when the two share it. A phrase is
+shared (`vocab:<personId>:<phraseId>` flags, `game/shared-words.nyx`) once either says it to the other, by text or face
+to face. In a talk, a learner (German level 1 to 5, Mia in region 1) who is engaged asks every third turn how to say the
+newest phrase the player knows that they don't share ("Wait, how do you say "Hello!" in German?"). The player teaches it
+(shared from then on), gives another phrase they know (shared as that one, `vocab:<personId>:<phraseId>:as:<givenId>`, and
+a running-joke thread on language opens: they keep saying the wrong German where the line has the phrase), or doesn't
+know. A native pen pal who isn't in Sonder writes German as a native. Region 1 lines with German pieces are a handful of
+greetings, goodbyes and how-are-yous; PC14 adds more.
+
+**Why:** conversation-system.md "Shared vocabulary" and Dean's answers (2026-12-08): lines turn German, hybrid lines
+stitched from tokens, and Mia and the player teach each other, with mistakes becoming inside jokes.
+
+**How to undo:** take `phrase` off the segments; lines are then English as before and nobody asks how to say anything.

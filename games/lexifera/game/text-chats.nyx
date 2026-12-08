@@ -8,6 +8,7 @@ PhoneTexts :: import PhoneTexts;
 Progress :: import Progress;
 Relationships :: import Relationships;
 ScheduledTask :: import ScheduledTask;
+SharedWords :: import SharedWords;
 
 // Texting that answers what was said (D-657, conversation-system.md "Channels: Talk and Text"). The player picks a whole
 // line to send: one for each act Sonder thinks fits after their last text, a learnt German phrase, or a new subject when
@@ -128,7 +129,7 @@ TextChats :: namespace {
             guard act != "silence" && act != "farewell" continue;
             lineId := relationships.world.PickLine(PLAYER, personId, act, topic, TEXT_CHANNEL, salt + i64(options.length()));
             guard lineId != "" continue;
-            options.add({ act: act, topic: topic, lineId: lineId, text: lines.Render(lineId, Slots(relationships, personId)), note: "in English" });
+            options.add({ act: act, topic: topic, lineId: lineId, text: lines.RenderFor(lineId, Slots(relationships, personId), progress.collectedPhrases, {}), note: "in English" });
         }
         if last != null && relationships.world.InterestBand(last?.interest ?? 1.0f) < 2 {
             for lead in relationships.world.LeadTopics(personId, PLAYER, topic, LEAD_OFFERS) {
@@ -150,6 +151,7 @@ TextChats :: namespace {
     Slots :: (relationships: Relationships, personId: string) -> Dictionary<string, string> {
         slots~ Dictionary<string, string> = {};
         slots["listener"] = relationships.world.people.containsKey(personId) ? relationships.world.people[personId].displayName : "you";
+        slots["thing"] = "that";
         return slots;
     }
 
@@ -170,8 +172,10 @@ TextChats :: namespace {
             german: option.german
         });
         relationships.world.NoteAttention(personId, SENT_ATTENTION);
+        SharedWords:::ShareAll(progress, personId, relationships.conversationLines.GermanPhrases(option.lineId, progress.collectedPhrases));
         if option.german {
             PhoneTexts:::MarkSaid(progress, option.lineId);
+            SharedWords:::Share(progress, personId, option.lineId);
         }
     }
 
@@ -206,7 +210,7 @@ TextChats :: namespace {
     }
 
     // `personId`'s answer to the player's text `sent`.
-    Answer :: (progress: Progress, relationships~ Relationships, personId: string, sent: ChatMessage, stamp: i64) -> ChatMessage {
+    Answer :: (progress~ Progress, relationships~ Relationships, personId: string, sent: ChatMessage, stamp: i64) -> ChatMessage {
         world := relationships.world;
         earlier := LastFrom(progress, personId);
         interest := world.NextInterest(personId, PLAYER, earlier?.interest ?? world.StartInterest(personId, PLAYER), sent.topic);
@@ -223,7 +227,10 @@ TextChats :: namespace {
         }
         topic := sent.topic == "" ? sent.topic : world.NextTopic(personId, PLAYER, sent.topic, salt);
         lineId := relationships.world.PickLine(personId, PLAYER, act, topic, TEXT_CHANNEL, salt);
-        return { personId: personId, act: act, topic: topic, lineId: lineId, text: relationships.conversationLines.Render(lineId, Slots(relationships, PLAYER)), sentAt: stamp, interest: interest };
+        german := SharedWords:::GermanFor(progress, relationships, personId, PLAYER);
+        text := relationships.conversationLines.RenderFor(lineId, Slots(relationships, PLAYER), german, SharedWords:::Mistakes(progress, personId));
+        SharedWords:::ShareAll(progress, personId, relationships.conversationLines.GermanPhrases(lineId, german));
+        return { personId: personId, act: act, topic: topic, lineId: lineId, text: text, sentAt: stamp, interest: interest };
     }
 
     LastFrom :: (progress: Progress, personId: string) -> ChatMessage? {
