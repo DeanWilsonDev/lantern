@@ -184,7 +184,9 @@ lantern:::sonder :: namespace {
             while i32(partStartMinutes.length()) <= part {
                 partStartMinutes.push(0);
             }
-            partStartMinutes[usize(part)] = ((startMinute % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+            wrapped := ((startMinute % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+            guard partStartMinutes[usize(part)] != wrapped return;
+            partStartMinutes[usize(part)] = wrapped;
             whereaboutsSlots = 0;
         }
 
@@ -416,8 +418,9 @@ lantern:::sonder :: namespace {
             seen := new HashMap<u32, bool>();
             defer delete seen;
             areas~ Array<u32>! = [];
+            slot := HourSlotNow();
             for person in people {
-                areaId := AreaAt(person, Weekday(), HourOfDayNow());
+                areaId := AreaInSlot(person, slot);
                 if areaId != 0 && areaId != playerAreaId && !seen->containsKey(areaId) {
                     seen->insert(areaId, true);
                     areas.push(areaId);
@@ -534,7 +537,7 @@ lantern:::sonder :: namespace {
          */
         AreaNow :: (id: u32) -> u32 {
             guard HasPerson(id) return 0;
-            return AreaAt(PersonOf(id), Weekday(), HourOfDayNow());
+            return AreaInSlot(PersonOf(id), HourSlotNow());
         }
 
         /**
@@ -1546,6 +1549,14 @@ lantern:::sonder :: namespace {
             return person->schedule[usize(index)].areaId;
         }
 
+        /**
+         * Where someone is in hour `slot` of the week: from where they were placed when they have been, else worked out.
+         */
+        AreaInSlot :: (person: SonderPerson*, slot: i32) -> u32 {
+            guard !person->isPlaced || person->isResident || usize(slot) >= person->placedAreas.length() return person->placedAreas[usize(slot)];
+            return AreaAt(person, slot / HOURS_PER_DAY, slot % HOURS_PER_DAY);
+        }
+
         WhereaboutsKey :: (slot: i32, areaId: u32) -> u64 {
             return (u64(slot) << 32) | u64(areaId);
         }
@@ -1587,10 +1598,19 @@ lantern:::sonder :: namespace {
             for partSlot~ i32 = 0; partSlot < SonderTime:::SlotsPerWeek(calendar); partSlot++ {
                 person->placedTeaching.push(0);
             }
+            hourParts~ Array<i32>! = [];
+            defer delete hourParts;
+            hourMinutes~ Array<i32>! = [];
+            defer delete hourMinutes;
+            for hour~ i32 = 0; hour < HOURS_PER_DAY; hour++ {
+                hourParts.push(PartOfHour(hour));
+                hourMinutes.push(ClockMinuteOfHour(hour));
+            }
             keys~ Array<u64>! = [];
             defer delete keys;
             for slot~ i32 = 0; slot < whereaboutsSlots; slot++ {
-                index := TaskIndexAt(person, slot / HOURS_PER_DAY, slot % HOURS_PER_DAY);
+                hour := usize(slot % HOURS_PER_DAY);
+                index := SonderSchedules:::TaskIndexAt(person->schedule, slot / HOURS_PER_DAY, hourParts[hour], hourMinutes[hour]);
                 areaId~ u32 = person->homeAreaId;
                 taught~ u32 = 0;
                 task~ u64 = TASK_AT_HOME;
@@ -1603,7 +1623,7 @@ lantern:::sonder :: namespace {
                 }
                 person->placedTasks.push(task);
                 person->placedAreas.push(areaId);
-                partSlot := usize((slot / HOURS_PER_DAY) * parts + PartOfHour(slot % HOURS_PER_DAY));
+                partSlot := usize((slot / HOURS_PER_DAY) * parts + hourParts[hour]);
                 if taught != 0 && person->placedTeaching[partSlot] == 0 {
                     person->placedTeaching[partSlot] = taught;
                 }
