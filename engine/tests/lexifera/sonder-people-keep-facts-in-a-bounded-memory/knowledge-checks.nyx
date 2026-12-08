@@ -1,0 +1,85 @@
+InteractionKind :: import InteractionKind;
+SonderCheck :: import SonderCheck;
+SonderFact :: import SonderFact;
+SonderFactKinds :: import SonderFactKinds;
+SonderTestCast :: import SonderTestCast;
+SonderWorld :: import SonderWorld;
+
+KnowledgeChecks :: namespace {
+    World :: () -> SonderWorld {
+        world ~= new SonderWorld();
+        world.flags.enableKnowledgeSystem = true;
+        world.playerLanguages = SonderTestCast:::Speaks("en", 12);
+        world.AddPerson(SonderTestCast:::MakePerson("baker", "town", {}, SonderTestCast:::Speaks("en", 12)));
+        world.AddPerson(SonderTestCast:::MakePerson("smith", "town", {}, SonderTestCast:::Speaks("en", 12)));
+        world.EnterArea("town");
+        return world;
+    }
+
+    Small :: (salience: f32) -> SonderFact {
+        return { kind: SonderFactKinds:::OPINION, subject: "smith", topic: "weather", salience: salience };
+    }
+
+    Failures :: () -> i32 {
+        check ~= new SonderCheck();
+
+        off ~= new SonderWorld();
+        off.AddPerson(SonderTestCast:::MakePerson("baker", "town", {}, SonderTestCast:::Speaks("en", 12)));
+        check.That(off.AddFact(Small(0.5f)) == 0, "with knowledge off nobody keeps facts");
+
+        world ~= World();
+        world.Fire({ instigator: "player", target: "baker", kind: InteractionKind:::Conversation });
+        check.That(world.KnowingsOf("baker").length() == 0, "small talk makes no fact");
+        world.Fire({ instigator: "player", target: "baker", kind: InteractionKind:::Gift, intensity: 1.0f });
+        known := world.KnowingsOf("baker");
+        check.That(known.length() == 1, "a gift is something the baker knows");
+        if known.length() == 1 {
+            fact := world.FactOf(known[0].factId);
+            check.That(fact != null && fact!.kind == SonderFactKinds:::INTERACTION && fact!.subject == "player" && fact!.other == "baker", "the fact is the player's gift to the baker");
+            check.That(world.KnowsFact("player", known[0].factId), "the player knows it too");
+            check.That(!world.KnowsFact("smith", known[0].factId), "the smith wasn't told");
+        }
+
+        news := world.AddFact({ kind: SonderFactKinds:::LIFE_EVENT, subject: "smith", topic: "love", salience: 0.9f, sensitivity: 0.3f });
+        check.That(world.Learn("baker", news, "smith", 0.6f), "news is new to the baker");
+        check.That(!world.Learn("baker", news, "smith", 0.9f), "hearing it again isn't new");
+        check.Near(world.BeliefIn("baker", news), 0.9f, "but makes them surer");
+        check.Near(world.BeliefIn("smith", news), -1.0f, "someone who never heard it doesn't believe it at all");
+
+        weather := world.AddFact(Small(0.1f));
+        world.Learn("baker", weather, "smith", 1.0f);
+        for count~ i32 = 0; count < 60; count++ {
+            filler := world.AddFact(Small(0.3f));
+            world.Learn("baker", filler, "smith", 1.0f);
+        }
+        check.That(world.KnowingsOf("baker").length() == 48, "a memory holds at most 48 knowings");
+        check.That(world.KnowsFact("baker", news), "the big news is kept");
+        check.That(!world.KnowsFact("baker", weather), "the smallest news went first");
+
+        world.AdvanceDayParts(16);
+        check.That(world.KnowsFact("baker", news), "four days on, the big news is remembered");
+        check.That(world.KnowingsOf("baker").length() < 10, "and small talk has been forgotten");
+        unheld := world.AddFact(Small(0.5f));
+        world.AdvanceDayParts(4);
+        check.That(world.FactOf(unheld) == null, "a fact nobody holds leaves the pool at the day's turn");
+
+        world.EndRelationship("baker", "smith");
+        ended~ i64 = 0;
+        for knowing in world.KnowingsOf("smith") {
+            if fact := world.FactOf(knowing.factId) {
+                if fact.kind == SonderFactKinds:::LIFE_EVENT && fact.subject == "baker" {
+                    ended = knowing.factId;
+                }
+            }
+        }
+        check.That(ended != 0 && world.KnowsFact("baker", ended), "an ending is known by both");
+
+        loaded ~= World();
+        loaded.RestoreKnowledge(world.Facts(), world.Knowings());
+        check.That(loaded.KnowsFact("baker", news) && loaded.KnowsFact("smith", ended), "what people knew comes back with a save");
+        check.Near(loaded.BeliefIn("baker", news), 0.9f, "as sure as they were");
+        later := loaded.AddFact(Small(0.5f));
+        check.That(later > ended, "new facts after a load get new ids");
+        return check.failures;
+    }
+}

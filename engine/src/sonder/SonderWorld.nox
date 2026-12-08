@@ -94,6 +94,17 @@ lantern:::sonder :: namespace {
          * When each part of the day starts, in minutes from midnight; the first part starts the world's day.
          */
         partStartMinutes~ Array<i32>! = [];
+        /**
+         * The facts anyone knows, each once (knowledge-and-gossip.md), found by id through `factIndexById`, and what each
+         * holder knows of them (`memories`, found by holder through `memoryIndexByHolder`). `lastForgetDay` is the day
+         * knowings were last let go of.
+         */
+        facts~ Array<SonderFact>! = [];
+        factIndexById~ HashMap<u32, u32>*!;
+        nextFactId~ u32 = 1;
+        memories~ Array<SonderMemory*!>! = [];
+        memoryIndexByHolder~ HashMap<u32, u32>*!;
+        lastForgetDay~ i64 = 0;
 
         SonderWorld~: () {
             names = new SonderNames();
@@ -103,6 +114,8 @@ lantern:::sonder :: namespace {
             residents = new SonderIdLists();
             lastSeen = new HashMap<u32, i64>();
             lastLived = new HashMap<u32, i64>();
+            factIndexById = new HashMap<u32, u32>();
+            memoryIndexByHolder = new HashMap<u32, u32>();
             partStartMinutes.push(360);
             partStartMinutes.push(720);
             partStartMinutes.push(1080);
@@ -141,6 +154,10 @@ lantern:::sonder :: namespace {
             delete lastLived;
             delete awayLifeEvents;
             delete knowPlayer;
+            delete facts;
+            delete factIndexById;
+            memories.freeAll();
+            delete memoryIndexByHolder;
         }
 
         /**
@@ -389,6 +406,7 @@ lantern:::sonder :: namespace {
             MeetStrangers();
             LiveTheirLives();
             OweRounds(from);
+            ForgetOld();
         }
 
         /**
@@ -649,7 +667,307 @@ lantern:::sonder :: namespace {
                 Feel(stamped.instigator, stamped.target, stamped);
                 moved = true;
             }
+            KnowInteraction(stamped);
             return moved;
+        }
+
+        /**
+         * Whether people keep facts: the knowledge switch is on and the switches can run.
+         */
+        KnowledgeOn :: () -> bool {
+            return flags.enableKnowledgeSystem && flags.enableRelationshipSystem && CanRun();
+        }
+
+        /**
+         * Notes a change in someone's life, and with knowledge on makes it a fact the people it happened to know. A
+         * straying is known only to the two who strayed, not the partner it was kept from.
+         */
+        RecordLifeEvent~: (event: SonderLifeEvent) -> void {
+            lifeEvents.push(event);
+            guard KnowledgeOn() return;
+            factId := AddFact(SonderFact {
+                kind: SonderFactKind:::LifeEvent,
+                subject: event.personId,
+                other: event.otherId,
+                topic: names->Intern(event.kind == SonderLifeEventKind:::Friends ? "friends" : "love"),
+                detail: SonderKnowledgeRules:::LifeDetail(event.kind),
+                salience: SonderKnowledgeRules:::LifeSalience(event.kind),
+                sensitivity: SonderKnowledgeRules:::LifeSensitivity(event.kind),
+                dayPart: RollDayPart(),
+                minute: roundDayPart >= 0 ? 0 : minuteOfPart
+            });
+            Learn(event.personId, factId, event.personId, 1.0f);
+            Learn(event.otherId, factId, event.otherId, 1.0f);
+        }
+
+        /**
+         * With knowledge on, an interaction worth telling (not small talk) becomes a fact both sides know.
+         */
+        KnowInteraction~: (event: InteractionEvent) -> void {
+            guard KnowledgeOn() return;
+            base := SonderKnowledgeRules:::InteractionSalience(event.kind);
+            guard base > 0.0f return;
+            factId := AddFact(SonderFact {
+                kind: SonderFactKind:::Interaction,
+                subject: event.instigator,
+                other: event.target,
+                topic: names->Intern("people"),
+                detail: SonderKnowledgeRules:::InteractionDetail(event.kind),
+                salience: base * (0.5f + 0.5f * Math:::clamp(event.intensity, 0.0f, 1.0f)),
+                sensitivity: SonderKnowledgeRules:::InteractionSensitivity(event.kind),
+                dayPart: event.dayPart,
+                minute: minuteOfPart
+            });
+            Learn(event.instigator, factId, event.instigator, 1.0f);
+            Learn(event.target, factId, event.target, 1.0f);
+        }
+
+        /**
+         * Puts a fact in the pool and returns its id, or 0 with knowledge off. Nobody knows it yet; `Learn` gives it to
+         * people. A fact nobody learns by the next day's turn is freed.
+         */
+        AddFact~: (fact: SonderFact) -> u32 {
+            guard KnowledgeOn() return 0;
+            made~ SonderFact = fact;
+            made.id = nextFactId;
+            made.holders = 0;
+            nextFactId += 1;
+            factIndexById->insert(made.id, u32(facts.length()));
+            facts.push(made);
+            return made.id;
+        }
+
+        /**
+         * A fact by id, or null when it isn't in the pool (never made, or freed).
+         */
+        FactAt :: (factId: u32) -> SonderFact? {
+            guard index := factIndexById->get(factId) return null;
+            return facts[usize(index)];
+        }
+
+        /**
+         * How many facts the pool holds.
+         */
+        FactCount :: () -> i32 {
+            return i32(facts.length());
+        }
+
+        MemoryIndexOf :: (holder: u32) -> u32? {
+            return memoryIndexByHolder->get(holder);
+        }
+
+        /**
+         * Whether `holder` (a person or the player) knows the fact.
+         */
+        KnowsFact :: (holder: u32, factId: u32) -> bool {
+            return BeliefIn(holder, factId) >= 0.0f;
+        }
+
+        /**
+         * How sure `holder` is of the fact, from 0 to 1, or -1 when they don't know it.
+         */
+        BeliefIn :: (holder: u32, factId: u32) -> f32 {
+            guard memory := MemoryIndexOf(holder) return -1.0f;
+            for knowing in memories[usize(memory)]->knowings {
+                if knowing.fact == factId {
+                    return knowing.belief;
+                }
+            }
+            return -1.0f;
+        }
+
+        /**
+         * Everything `holder` knows, oldest heard first.
+         */
+        KnowingsOf :: (holder: u32) -> Array<SonderKnowing>! {
+            found~ Array<SonderKnowing>! = [];
+            guard memory := MemoryIndexOf(holder) return found!;
+            for knowing in memories[usize(memory)]->knowings {
+                found.push(knowing);
+            }
+            return found!;
+        }
+
+        /**
+         * `holder` (a person in the world or the player) hears the fact from `heardFrom` (themselves for what they lived
+         * through) and believes it `belief` much. Hearing a fact again only makes them surer. A full memory first lets
+         * go of its least relevant knowing. Returns whether the fact is new to them.
+         */
+        Learn~: (holder: u32, factId: u32, heardFrom: u32, belief: f32) -> bool {
+            guard KnowledgeOn() && holder != 0 && (holder == playerId || HasPerson(holder)) return false;
+            guard factIndex := factIndexById->get(factId) return false;
+            memory := MemoryFor(holder);
+            for position~ usize = 0; position < memories[memory]->knowings.length(); position++ {
+                if memories[memory]->knowings[position].fact == factId {
+                    if belief > memories[memory]->knowings[position].belief {
+                        memories[memory]->knowings[position].belief = Math:::clamp(belief, 0.0f, 1.0f);
+                    }
+                    return false;
+                }
+            }
+            if i32(memories[memory]->knowings.length()) >= SonderKnowledgeRules:::MAX_KNOWINGS {
+                DropLeastRelevant(memory);
+            }
+            memories[memory]->knowings.push(SonderKnowing {
+                fact: factId,
+                heardFrom: heardFrom,
+                heardAt: RollDayPart(),
+                belief: Math:::clamp(belief, 0.0f, 1.0f)
+            });
+            facts[usize(factIndex)].holders += 1;
+            return true;
+        }
+
+        /**
+         * `holder` lets go of the fact.
+         */
+        Forget~: (holder: u32, factId: u32) -> void {
+            guard memory := MemoryIndexOf(holder) return;
+            for position~ usize = 0; position < memories[usize(memory)]->knowings.length(); position++ {
+                if memories[usize(memory)]->knowings[position].fact == factId {
+                    RemoveKnowing(usize(memory), position);
+                    return;
+                }
+            }
+        }
+
+        MemoryFor~: (holder: u32) -> usize {
+            if found := memoryIndexByHolder->get(holder) {
+                return usize(found);
+            }
+            fresh := new SonderMemory();
+            fresh->holder = holder;
+            memoryIndexByHolder->insert(holder, u32(memories.length()));
+            memories.push(fresh!);
+            return memories.length() - 1;
+        }
+
+        RemoveKnowing~: (memory: usize, position: usize) -> void {
+            factId := memories[memory]->knowings[position].fact;
+            memories[memory]->knowings.remove(position);
+            if factIndex := factIndexById->get(factId) {
+                facts[usize(factIndex)].holders -= 1;
+            }
+        }
+
+        /**
+         * How much `holder` likes `subject`, for keeping knowings about people they care about: their affinity, 1 for
+         * themselves, 0 when they have no feelings about them.
+         */
+        CareFor :: (holder: u32, subject: u32) -> f32 {
+            guard holder != subject return 1.0f;
+            guard index := EdgeIndex(holder, subject) return 0.0f;
+            return edges[usize(index)].affinity;
+        }
+
+        DaysSince :: (heardAt: i64) -> f32 {
+            return f32(RollDayPart() - heardAt) / f32(SonderTime:::PartsPerDay(calendar));
+        }
+
+        DropLeastRelevant~: (memory: usize) -> void {
+            holder := memories[memory]->holder;
+            weakest~ usize = 0;
+            weakestRelevance~ f32 = 1000.0f;
+            for position~ usize = 0; position < memories[memory]->knowings.length(); position++ {
+                knowing := memories[memory]->knowings[position];
+                guard fact := FactAt(knowing.fact) continue;
+                relevance := SonderKnowledgeRules:::Relevance(fact.salience, knowing.belief, CareFor(holder, fact.subject), DaysSince(knowing.heardAt));
+                if relevance < weakestRelevance {
+                    weakestRelevance = relevance;
+                    weakest = position;
+                }
+            }
+            RemoveKnowing(memory, weakest);
+        }
+
+        /**
+         * Once a day: everyone lets go of knowings older than they last (small talk in a day or two, a breakup in
+         * weeks, their own life four times as long), and facts nobody holds any more leave the pool.
+         */
+        ForgetOld~: () -> void {
+            guard KnowledgeOn() return;
+            today := dayPart / i64(SonderTime:::PartsPerDay(calendar));
+            guard today != lastForgetDay return;
+            lastForgetDay = today;
+            for memory~ usize = 0; memory < memories.length(); memory++ {
+                holder := memories[memory]->holder;
+                position~ usize = 0;
+                while position < memories[memory]->knowings.length() {
+                    knowing := memories[memory]->knowings[position];
+                    kept~ bool = false;
+                    if fact := FactAt(knowing.fact) {
+                        ownLife := fact.subject == holder || fact.other == holder;
+                        kept = DaysSince(knowing.heardAt) <= SonderKnowledgeRules:::LastsDays(fact.salience, ownLife);
+                    }
+                    if kept {
+                        position += 1;
+                    } else {
+                        RemoveKnowing(memory, position);
+                    }
+                }
+            }
+            FreeUnheldFacts();
+        }
+
+        /**
+         * Takes facts nobody holds out of the pool.
+         */
+        FreeUnheldFacts~: () -> void {
+            kept~ Array<SonderFact>! = [];
+            for fact in facts {
+                if fact.holders > 0 {
+                    kept.push(fact);
+                }
+            }
+            if kept.length() == facts.length() {
+                delete kept;
+                return;
+            }
+            delete facts;
+            facts = kept!;
+            factIndexById->clear();
+            for index~ usize = 0; index < facts.length(); index++ {
+                factIndexById->insert(facts[index].id, u32(index));
+            }
+        }
+
+        /**
+         * Lets go of every fact and knowing, for a game about to put a saved world's back.
+         */
+        ClearKnowledge~: () -> void {
+            facts.clear();
+            factIndexById->clear();
+            memories.freeAll();
+            memories = [];
+            memoryIndexByHolder->clear();
+            nextFactId = 1;
+        }
+
+        /**
+         * Puts a saved fact back with its own id, for a game loading a save. Its holders come back through
+         * `RestoreKnowing`.
+         */
+        RestoreFact~: (fact: SonderFact) -> void {
+            guard KnowledgeOn() && fact.id != 0 && !factIndexById->containsKey(fact.id) return;
+            restored~ SonderFact = fact;
+            restored.holders = 0;
+            factIndexById->insert(restored.id, u32(facts.length()));
+            facts.push(restored);
+            if fact.id >= nextFactId {
+                nextFactId = fact.id + 1;
+            }
+        }
+
+        /**
+         * Puts a saved knowing back as it was heard.
+         */
+        RestoreKnowing~: (holder: u32, knowing: SonderKnowing) -> void {
+            guard KnowledgeOn() && !KnowsFact(holder, knowing.fact) return;
+            guard factIndex := factIndexById->get(knowing.fact) return;
+            guard holder == playerId || HasPerson(holder) return;
+            memory := MemoryFor(holder);
+            memories[memory]->knowings.push(knowing);
+            facts[usize(factIndex)].holders += 1;
         }
 
         /**
@@ -1145,7 +1463,7 @@ lantern:::sonder :: namespace {
         FoundOut~: (cheaterId: u32, partnerId: u32, loverIds: Array<u32>, confessed: bool) -> void {
             third := loverIds.length() > 0 ? loverIds[0] : u32(0);
             kind := confessed ? SonderLifeEventKind:::Confessed : SonderLifeEventKind:::Caught;
-            lifeEvents.push(SonderLifeEvent {
+            RecordLifeEvent(SonderLifeEvent {
                 kind: kind,
                 personId: cheaterId,
                 otherId: partnerId,
@@ -1211,7 +1529,7 @@ lantern:::sonder :: namespace {
         EndRelationship~: (fromId: u32, toId: u32) -> void {
             FallBack(fromId, toId);
             FallBack(toId, fromId);
-            lifeEvents.push(SonderLifeEvent {
+            RecordLifeEvent(SonderLifeEvent {
                 kind: SonderLifeEventKind:::Ended,
                 personId: fromId,
                 otherId: toId
@@ -1295,7 +1613,7 @@ lantern:::sonder :: namespace {
             if !SonderNamesIn:::Holds(person->secrets, loverId) {
                 person->secrets.push(loverId);
             }
-            lifeEvents.push(SonderLifeEvent {
+            RecordLifeEvent(SonderLifeEvent {
                 kind: SonderLifeEventKind:::Strayed,
                 personId: id,
                 otherId: loverId,
@@ -1364,7 +1682,7 @@ lantern:::sonder :: namespace {
             nowFriends := edges[usize(forward)].kind == RelationshipKind:::Friend &&
                 edges[usize(backward)].kind == RelationshipKind:::Friend;
             if nowFriends && !wereFriends {
-                lifeEvents.push(SonderLifeEvent {
+                RecordLifeEvent(SonderLifeEvent {
                     kind: SonderLifeEventKind:::Friends,
                     personId: first,
                     otherId: second
@@ -1380,7 +1698,7 @@ lantern:::sonder :: namespace {
             ) && IsEligible(second, first, RelationshipKind:::Romantic) return;
             ChangeKind(first, second, RelationshipKind:::Romantic);
             ChangeKind(second, first, RelationshipKind:::Romantic);
-            lifeEvents.push(SonderLifeEvent {
+            RecordLifeEvent(SonderLifeEvent {
                 kind: SonderLifeEventKind:::Together,
                 personId: first,
                 otherId: second

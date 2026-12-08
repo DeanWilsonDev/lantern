@@ -1,0 +1,190 @@
+lantern:::sonder :: namespace {
+    /**
+     * What a fact is about (knowledge-and-gossip.md). `LifeEvent`: something that changed in someone's life ("Mia and
+     * Jonas are together"). `Interaction`: something that happened between two people. `Plan`: something someone means
+     * to do at a time. `Trait`: something a person tells about themselves. `Opinion`: what someone thinks of something.
+     * `Whereabouts`: where someone was.
+     */
+    SonderFactKind :: enum {
+        LifeEvent,
+        Interaction,
+        Plan,
+        Trait,
+        Opinion,
+        Whereabouts,
+    }
+
+    /**
+     * One small claim about the world, kept once in the world's pool and referred to by id. `subject` is who it is
+     * about and `other` the second party (0 for none); `topic` is an interned topic name. `detail` is the kind of life
+     * event or interaction it came from, or a number the game gives it. `salience` (0 to 1) is how worth passing on it
+     * is, and `sensitivity` (0 to 1) how private. A fact that isn't true stands in for the one it `contradicts` (0 for
+     * none). `dayPart` and `minute` are when it happened. `holders` counts the people (and the player) who know it; a
+     * fact nobody holds is freed at the next day's turn.
+     */
+    SonderFact :: struct {
+        id~ u32 = 0;
+        kind~ SonderFactKind = SonderFactKind:::LifeEvent;
+        subject~ u32 = 0;
+        other~ u32 = 0;
+        topic~ u32 = 0;
+        detail~ i32 = 0;
+        salience~ f32 = 0.5f;
+        sensitivity~ f32 = 0.0f;
+        isTrue~ bool = true;
+        contradicts~ u32 = 0;
+        dayPart~ i64 = 0;
+        minute~ i32 = 0;
+        holders~ i32 = 0;
+    }
+
+    /**
+     * One person knowing one fact: who told them (themselves for what they lived through), the part of the day they
+     * heard it and how sure they are of it (0 to 1).
+     */
+    SonderKnowing :: struct {
+        fact~ u32 = 0;
+        heardFrom~ u32 = 0;
+        heardAt~ i64 = 0;
+        belief~ f32 = 1.0f;
+    }
+
+    /**
+     * Everything one holder (a person or the player) knows, at most `SonderKnowledgeRules:::MAX_KNOWINGS` of it.
+     */
+    SonderMemory :: class {
+    public:
+        holder~ u32 = 0;
+        knowings~ Array<SonderKnowing>! = [];
+
+        SonderMemory~: () { }
+
+        !SonderMemory~: () {
+            delete knowings;
+        }
+    }
+
+    /**
+     * The rules for what people know: how worth telling each kind of event is, how long a knowing lasts and which one a
+     * full memory lets go of first. Everything here is a number from the event or the knowing; the world does the
+     * bookkeeping.
+     */
+    SonderKnowledgeRules :: namespace {
+        MAX_KNOWINGS: i32 : 48;
+        SHORTEST_DAYS: f32 : 1.0f;
+        DAYS_PER_SALIENCE_SQUARED: f32 : 30.0f;
+        OWN_LIFE_LASTS: f32 : 4.0f;
+        CARE_WEIGHT: f32 : 0.3f;
+        AGE_WEIGHT_PER_DAY: f32 : 0.05f;
+
+        /**
+         * A life event's kind as a fact's `detail`: its place in `SonderLifeEventKind`.
+         */
+        LifeDetail :: (kind: SonderLifeEventKind) -> i32 {
+            return when kind {
+                SonderLifeEventKind:::Friends -> 0,
+                SonderLifeEventKind:::Together -> 1,
+                SonderLifeEventKind:::Strayed -> 2,
+                SonderLifeEventKind:::Caught -> 3,
+                SonderLifeEventKind:::Confessed -> 4,
+                SonderLifeEventKind:::Ended -> 5
+            };
+        }
+
+        /**
+         * An interaction's kind as a fact's `detail`: its place in `InteractionKind`.
+         */
+        InteractionDetail :: (kind: InteractionKind) -> i32 {
+            return when kind {
+                InteractionKind:::Conversation -> 0,
+                InteractionKind:::Gift -> 1,
+                InteractionKind:::SharedExperience -> 2,
+                InteractionKind:::Rescue -> 3,
+                InteractionKind:::Witness -> 4,
+                InteractionKind:::Conflict -> 5,
+                InteractionKind:::Betrayal -> 6,
+                InteractionKind:::Breach -> 7,
+                InteractionKind:::Commitment -> 8
+            };
+        }
+
+        /**
+         * How worth passing on a change in someone's life is.
+         */
+        LifeSalience :: (kind: SonderLifeEventKind) -> f32 {
+            return when kind {
+                SonderLifeEventKind:::Friends -> 0.35f,
+                SonderLifeEventKind:::Together -> 0.75f,
+                SonderLifeEventKind:::Strayed -> 0.95f,
+                SonderLifeEventKind:::Caught -> 0.9f,
+                SonderLifeEventKind:::Confessed -> 0.8f,
+                SonderLifeEventKind:::Ended -> 0.85f
+            };
+        }
+
+        /**
+         * How private a change in someone's life is: straying is a secret, a new couple is nobody's business but fair
+         * game.
+         */
+        LifeSensitivity :: (kind: SonderLifeEventKind) -> f32 {
+            return when kind {
+                SonderLifeEventKind:::Friends -> 0.0f,
+                SonderLifeEventKind:::Together -> 0.2f,
+                SonderLifeEventKind:::Strayed -> 0.95f,
+                SonderLifeEventKind:::Caught -> 0.7f,
+                SonderLifeEventKind:::Confessed -> 0.6f,
+                SonderLifeEventKind:::Ended -> 0.4f
+            };
+        }
+
+        /**
+         * How worth passing on an interaction is before its intensity; 0 for everyday ones that make no fact
+         * (conversations, witnessing).
+         */
+        InteractionSalience :: (kind: InteractionKind) -> f32 {
+            return when kind {
+                InteractionKind:::Conversation -> 0.0f,
+                InteractionKind:::Gift -> 0.4f,
+                InteractionKind:::SharedExperience -> 0.3f,
+                InteractionKind:::Rescue -> 0.8f,
+                InteractionKind:::Witness -> 0.0f,
+                InteractionKind:::Conflict -> 0.55f,
+                InteractionKind:::Betrayal -> 0.85f,
+                InteractionKind:::Breach -> 0.65f,
+                InteractionKind:::Commitment -> 0.6f
+            };
+        }
+
+        InteractionSensitivity :: (kind: InteractionKind) -> f32 {
+            return when kind {
+                InteractionKind:::Conversation -> 0.0f,
+                InteractionKind:::Gift -> 0.1f,
+                InteractionKind:::SharedExperience -> 0.0f,
+                InteractionKind:::Rescue -> 0.0f,
+                InteractionKind:::Witness -> 0.0f,
+                InteractionKind:::Conflict -> 0.4f,
+                InteractionKind:::Betrayal -> 0.8f,
+                InteractionKind:::Breach -> 0.6f,
+                InteractionKind:::Commitment -> 0.3f
+            };
+        }
+
+        /**
+         * How many days a knowing lasts: small talk a day or two, a breakup weeks. What happened in your own life lasts
+         * four times as long.
+         */
+        LastsDays :: (salience: f32, ownLife: bool) -> f32 {
+            days := SHORTEST_DAYS + salience * salience * DAYS_PER_SALIENCE_SQUARED;
+            guard !ownLife return days * OWN_LIFE_LASTS;
+            return days;
+        }
+
+        /**
+         * How much a knowing is worth keeping when memory is full: how salient and believed it is, plus how much the
+         * holder cares about the person it is about, less its age.
+         */
+        Relevance :: (salience: f32, belief: f32, careForSubject: f32, ageDays: f32) -> f32 {
+            return salience * belief + CARE_WEIGHT * Math:::max(careForSubject, 0.0f) - AGE_WEIGHT_PER_DAY * ageDays;
+        }
+    }
+}

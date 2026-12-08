@@ -8351,3 +8351,22 @@ Random rolls gave a town of people with no recognisable kind; archetypes give ea
 variance keeps two anchors from being the same person.
 
 **How to undo:** give `WorldPeople:::Personality` its nine rolls back; nothing else reads the archetypes yet.
+
+## D-650: People keep facts, in one pool with a bounded memory each (PC3)
+
+**Decision:** Sonder has a knowledge layer (`engine/src/sonder/SonderKnowledge.nox`, knowledge-and-gossip.md), behind a
+switch of its own, `enableKnowledgeSystem`, which Lexifera turns on. A fact is a small claim (a life event, an
+interaction, a plan, a trait, an opinion, whereabouts) kept once in the world's pool; holders (people and the player)
+keep knowings of it: who told them, when, and how sure they are. Life events become facts known by the two they happened
+to (a straying only by the two who strayed); interactions worth telling (gifts, rescues, conflicts, betrayals, breaches,
+commitments, shared experiences; never small talk) are known by both sides. Each holder keeps at most 48 knowings and
+lets go of the least relevant (salience times belief, plus care for the person it's about, less age). Once a day,
+knowings older than they last are forgotten (a day for small talk, weeks for a breakup, four times as long about one's
+own life) and facts nobody holds leave the pool. Lexifera saves the pool and the knowings (`facts` and `knowings` in the
+save's `sonder`, no new version) and puts them back after replaying the clock.
+
+**Why:** Dean (2026-12-08) said yes to a knowledge record, starting simple, as the base for gossip, plans, lies and
+conversations, and asked that data growth be watched since everyone is in Sonder. References into one pool, a cap per
+person and expiry keep it bounded; the timing test runs with knowledge on.
+
+**How to undo:** leave `enableKnowledgeSystem` off; no fact is made and nothing reads one yet.

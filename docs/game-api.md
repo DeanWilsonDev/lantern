@@ -502,6 +502,14 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   or `LANTERN_SONDER_THREADS=0`, runs it inline instead; `DescribeBackground` says how many jobs ran and how long
   members waited for them.
 
+- With knowledge on (`SetKnowledge(true)`, D-650), people keep facts: things worth telling that happen in their lives
+  (life events) and between them (interactions other than small talk) become facts in one pool, known by those they
+  happened to, the player included. A game adds its own with `AddFact` and gives them to people with `Learn`.
+  `FactNumbers` is `[kind, detail, salience, sensitivity, isTrue, contradicts, dayPart, minute, holders]` and `FactIds`
+  `[subject, other, topic]`; `KnowingNumbers` gives `[fact, heardAt, belief]` for each knowing and `KnowingSources` who
+  told them. Each holder keeps at most 48, letting go of the least relevant; at each day's turn knowings older than they
+  last are forgotten and facts nobody holds leave the pool.
+
 Three free functions go with it. `lantern:::sonder:::Rolls(first, firstSalt, third, count)` gives Sonder's repeatable
 rolls from 0 to 1. `lantern:::sonder:::Archetype(name, variance, seed)` gives someone drawn from one of the twelve
 archetypes (anchor, drifter, operator, romantic, pragmatist, powder-keg, ghost, connector, loyalist, climber, empath,
@@ -1132,6 +1140,20 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `AwayLifeEventIds` | `(index: i32) -> Array<string>` |
 | method `ClearAwayLifeEvents`~ | `() -> void` |
 | method `KnowPlayer` | `() -> Array<string>` |
+| method `SetKnowledge` | `(on: bool) -> void` |
+| method `ClearKnowledge`~ | `() -> void` |
+| method `AddFact`~ | `(kind: i32, subject: string, other: string, topic: string, detail: i32, salience: f32, sensitivity: f32, isTrue: bool, contradicts: i64) -> i64` |
+| method `Learn`~ | `(holder: string, fact: i64, heardFrom: string, belief: f32) -> bool` |
+| method `Forget`~ | `(holder: string, fact: i64) -> void` |
+| method `BeliefIn` | `(holder: string, fact: i64) -> f32` |
+| method `KnowingNumbers` | `(holder: string) -> Array<f64>` |
+| method `KnowingSources` | `(holder: string) -> Array<string>` |
+| method `FactNumbers` | `(fact: i64) -> Array<f64>` |
+| method `FactIds` | `(fact: i64) -> Array<string>` |
+| method `FactIdsInPool` | `() -> Array<i64>` |
+| method `KnowledgeHolders` | `() -> Array<string>` |
+| method `RestoreFact`~ | `(id: i64, kind: i32, subject: string, other: string, topic: string, detail: i32, salience: f32, sensitivity: f32, isTrue: bool, contradicts: i64, dayPart: i64, minute: i32) -> void` |
+| method `RestoreKnowing`~ | `(holder: string, fact: i64, heardFrom: string, heardAt: i64, belief: f32) -> void` |
 
 #### `lantern:::ui:::Element`
 
