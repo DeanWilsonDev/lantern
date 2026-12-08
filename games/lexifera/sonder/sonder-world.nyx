@@ -10,7 +10,9 @@ ScheduledTask :: import ScheduledTask;
 SimulationTier :: import SimulationTier;
 SonderCalendar :: import SonderCalendar;
 SonderFlagRules :: import SonderFlagRules;
+SonderFact :: import SonderFact;
 SonderFlags :: import SonderFlags;
+SonderKnowing :: import SonderKnowing;
 SonderLifeEvent :: import SonderLifeEvent;
 SonderLifeEventKind :: import SonderLifeEventKind;
 SonderPerson :: import SonderPerson;
@@ -68,6 +70,8 @@ public:
     // Sends the settings to the engine.
     Configure :: () -> void {
         simulation.SetFlags(flags.enablePersonalitySystem, flags.enableRelationshipSystem, flags.enableRomanticRelationships, flags.enableSchedulerSystem, flags.enableSocialAttractionSystem, flags.enableLivesOfTheirOwn);
+        simulation.SetKnowledge(flags.enableKnowledgeSystem);
+        simulation.SetGossip(flags.enableGossip);
         simulation.SetSettings(familiarityCeilingWithoutTier, relaxRatePerDayPart, realConversationTier, romanceAttraction, firstContactIntensity, strangersPerPart, preferenceShiftRate);
         simulation.SetCalendar(calendar.dayPartNames, calendar.weekdayNames);
         for part~ i32 = 0; part < calendar.partStartMinutes.length(); part++ {
@@ -320,6 +324,163 @@ public:
             }
         }
         return edges;
+    }
+
+    // Puts a fact in the pool and returns its id, 0 with knowledge off. Nobody knows it until they `Learn` it, and a fact
+    // nobody holds by the next day's turn is let go of. Its time is now; its `id` and `holders` are ignored.
+    AddFact~: (fact: SonderFact) -> i64 {
+        Ready();
+        return simulation.AddFact(fact.kind, fact.subject, fact.other, fact.topic, fact.detail, fact.salience, fact.sensitivity, fact.isTrue, fact.contradicts);
+    }
+
+    // `holder` (a person or the player) hears the fact from `heardFrom` (themselves for what they lived through) and
+    // believes it `belief` much. Hearing it again only makes them surer. True when it's new to them.
+    Learn~: (holder: string, factId: i64, heardFrom: string, belief: f32) -> bool {
+        Ready();
+        return simulation.Learn(holder, factId, heardFrom, belief);
+    }
+
+    Forget~: (holder: string, factId: i64) -> void {
+        Ready();
+        simulation.Forget(holder, factId);
+    }
+
+    // How sure `holder` is of the fact, 0 to 1, or -1 when they don't know it.
+    BeliefIn :: (holder: string, factId: i64) -> f32 {
+        Ready();
+        return simulation.BeliefIn(holder, factId);
+    }
+
+    KnowsFact :: (holder: string, factId: i64) -> bool {
+        return BeliefIn(holder, factId) >= 0.0f;
+    }
+
+    // Everything `holder` knows, oldest heard first.
+    KnowingsOf :: (holder: string) -> Array<SonderKnowing> {
+        Ready();
+        numbers := simulation.KnowingNumbers(holder);
+        sources := simulation.KnowingSources(holder);
+        found~ Array<SonderKnowing> = [];
+        for index~ i32 = 0; index < sources.length(); index++ {
+            found.add({ holder: holder, factId: i64(numbers[index * 3]), heardFrom: sources[index], heardAt: i64(numbers[index * 3 + 1]), belief: f32(numbers[index * 3 + 2]) });
+        }
+        return found;
+    }
+
+    // A fact in the pool, or null when there's none with that id.
+    FactOf :: (factId: i64) -> SonderFact? {
+        Ready();
+        numbers := simulation.FactNumbers(factId);
+        guard numbers.length() == 9 return null;
+        ids := simulation.FactIds(factId);
+        fact: SonderFact = {
+            id: factId,
+            kind: i32(numbers[0]),
+            subject: ids[0],
+            other: ids[1],
+            topic: ids[2],
+            detail: i32(numbers[1]),
+            salience: f32(numbers[2]),
+            sensitivity: f32(numbers[3]),
+            isTrue: numbers[4] > f64(0.5f),
+            contradicts: i64(numbers[5]),
+            dayPart: i64(numbers[6]),
+            minute: i32(numbers[7]),
+            holders: i32(numbers[8])
+        };
+        return fact;
+    }
+
+    // Every fact in the pool and everything anyone knows of them, for a game to save.
+    Facts :: () -> Array<SonderFact> {
+        Ready();
+        found~ Array<SonderFact> = [];
+        for factId in simulation.FactIdsInPool() {
+            if fact := FactOf(factId) {
+                found.add(fact);
+            }
+        }
+        return found;
+    }
+
+    Knowings :: () -> Array<SonderKnowing> {
+        Ready();
+        found~ Array<SonderKnowing> = [];
+        for holder in simulation.KnowledgeHolders() {
+            for knowing in KnowingsOf(holder) {
+                found.add(knowing);
+            }
+        }
+        return found;
+    }
+
+    // `teller` may pass on what they know to `listener` (the player too) as people do when they spend time together:
+    // their likeliest few facts, each on a roll, sometimes told wrong. Returns how many were passed on.
+    Gossip~: (teller: string, listener: string, salt: i64) -> i32 {
+        Ready();
+        return simulation.Gossip(teller, listener, salt);
+    }
+
+    // `teller` tells the player the thing they would most like to pass on. The fact the player now knows, or 0.
+    TellPlayer~: (teller: string) -> i64 {
+        Ready();
+        return simulation.TellPlayer(teller);
+    }
+
+    // The player gave `personId` some of their attention: a talk, an answered text, a plan kept (D-652). It fades by the
+    // day; someone who cares about the player and sees their share fall while another's rises minds it.
+    NoteAttention~: (personId: string, amount: f32) -> void {
+        Ready();
+        simulation.NoteAttention(personId, amount);
+    }
+
+    AttentionOf :: (personId: string) -> f32 {
+        Ready();
+        return simulation.AttentionOf(personId);
+    }
+
+    // `personId`'s share of the attention the player gives the people they see most, 0 to 1.
+    AttentionShare :: (personId: string) -> f32 {
+        Ready();
+        return simulation.AttentionShare(personId);
+    }
+
+    // How much `personId`'s share fell since the last day's turn, for "you never text me any more".
+    AttentionDrop :: (personId: string) -> f32 {
+        Ready();
+        return simulation.AttentionDrop(personId);
+    }
+
+    // Everyone's attention and their share at the last day's turn, by person, for a game to save: [amount, share].
+    AttentionRecords :: () -> Dictionary<string, Array<f32>> {
+        Ready();
+        records~ Dictionary<string, Array<f32>> = {};
+        for personId in simulation.AttentionIds() {
+            records[personId] = [simulation.AttentionOf(personId), simulation.KeptShare(personId)];
+        }
+        return records;
+    }
+
+    RestoreAttention~: (records: Dictionary<string, Array<f32>>) -> void {
+        Ready();
+        for personId in records.keys() {
+            record := records[personId];
+            if record.length() == 2 {
+                simulation.RestoreAttention(personId, record[0], record[1]);
+            }
+        }
+    }
+
+    // Lets go of everything known and puts back what a game saved.
+    RestoreKnowledge~: (facts: Array<SonderFact>, knowings: Array<SonderKnowing>) -> void {
+        Ready();
+        simulation.ClearKnowledge();
+        for fact in facts {
+            simulation.RestoreFact(fact.id, fact.kind, fact.subject, fact.other, fact.topic, fact.detail, fact.salience, fact.sensitivity, fact.isTrue, fact.contradicts, fact.dayPart, fact.minute);
+        }
+        for knowing in knowings {
+            simulation.RestoreKnowing(knowing.holder, knowing.factId, knowing.heardFrom, knowing.heardAt, knowing.belief);
+        }
     }
 
     // Puts back a relationship a game saved, replacing whatever was there. False when there's nobody called `fromId`.

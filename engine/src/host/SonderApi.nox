@@ -328,6 +328,33 @@ lantern:::host :: namespace {
     /**
      * An interaction kind by its place in InteractionKind, from Conversation 0 to Commitment 8.
      */
+    FactKindAt :: (index: i32) -> lantern:::sonder:::SonderFactKind {
+        return when index {
+            1 -> lantern:::sonder:::SonderFactKind:::Interaction,
+            2 -> lantern:::sonder:::SonderFactKind:::Plan,
+            3 -> lantern:::sonder:::SonderFactKind:::Trait,
+            4 -> lantern:::sonder:::SonderFactKind:::Opinion,
+            5 -> lantern:::sonder:::SonderFactKind:::Whereabouts,
+            default -> lantern:::sonder:::SonderFactKind:::LifeEvent
+        };
+    }
+
+    FactKindIndex :: (kind: lantern:::sonder:::SonderFactKind) -> i32 {
+        return when kind {
+            lantern:::sonder:::SonderFactKind:::LifeEvent -> 0,
+            lantern:::sonder:::SonderFactKind:::Interaction -> 1,
+            lantern:::sonder:::SonderFactKind:::Plan -> 2,
+            lantern:::sonder:::SonderFactKind:::Trait -> 3,
+            lantern:::sonder:::SonderFactKind:::Opinion -> 4,
+            lantern:::sonder:::SonderFactKind:::Whereabouts -> 5
+        };
+    }
+
+    IdText :: (simulation: lantern:::sonder:::SonderWorld*, id: u32) -> string! {
+        guard id != 0 return "".copy();
+        return simulation->TextOf(id).copy();
+    }
+
     InteractionKindAt :: (index: i32) -> lantern:::sonder:::InteractionKind {
         return when index {
             1 -> lantern:::sonder:::InteractionKind:::Gift,
@@ -413,7 +440,9 @@ lantern:::host :: namespace {
                 if simulation->flags.enableSchedulerSystem != scheduler {
                     simulation->whereaboutsSlots = 0;
                 }
-                simulation->flags = lantern:::sonder:::SonderFlags { enablePersonalitySystem: personality, enableRelationshipSystem: relationships, enableRomanticRelationships: romance, enableSchedulerSystem: scheduler, enableSocialAttractionSystem: attraction, enableLivesOfTheirOwn: lives };
+                knowledge := simulation->flags.enableKnowledgeSystem;
+                gossip := simulation->flags.enableGossip;
+                simulation->flags = lantern:::sonder:::SonderFlags { enablePersonalitySystem: personality, enableRelationshipSystem: relationships, enableRomanticRelationships: romance, enableSchedulerSystem: scheduler, enableSocialAttractionSystem: attraction, enableLivesOfTheirOwn: lives, enableKnowledgeSystem: knowledge, enableGossip: gossip };
             }
         });
         worlds->Method("SetSettings", "(familiarityCeilingWithoutTier: f32, relaxRatePerDayPart: f32, realConversationTier: i32, romanceAttraction: f32, firstContactIntensity: f32, strangersPerPart: i32, preferenceShiftRate: f32) -> void", false, new (context: lantern:::nyx:::CallContext~*) -> void {
@@ -2068,6 +2097,420 @@ lantern:::host :: namespace {
             context->ReturnTextArray(result);
             result.freeAll();
         });
+        worlds->Method("SetKnowledge", "(on: bool) -> void", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            on := context->Bool(0);
+            if SonderCallStopped(context) {
+                return;
+            }
+            if script ~= SonderWorldOf(context) {
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                simulation->flags.enableKnowledgeSystem = on;
+            }
+        });
+        worlds->Method("SetGossip", "(on: bool) -> void", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            on := context->Bool(0);
+            if SonderCallStopped(context) {
+                return;
+            }
+            if script ~= SonderWorldOf(context) {
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                simulation->flags.enableGossip = on;
+            }
+        });
+        worlds->Method("Gossip", "(teller: string, listener: string, salt: i64) -> i32", true, new (context: lantern:::nyx:::CallContext~*) -> void {
+            teller := context->Text(0);
+            listener := context->Text(1);
+            salt := context->I64(2);
+            result~ i32 = 0;
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    tellerId := simulation->Name(teller);
+                    listenerId := simulation->Name(listener);
+                    result = simulation->Gossip(tellerId, listenerId, salt);
+                }
+            }
+            delete teller;
+            delete listener;
+            context->ReturnI32(result);
+        });
+        worlds->Method("TellPlayer", "(teller: string) -> i64", true, new (context: lantern:::nyx:::CallContext~*) -> void {
+            teller := context->Text(0);
+            result~ i64 = 0;
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    tellerId := simulation->Name(teller);
+                    result = i64(simulation->TellPlayer(tellerId));
+                }
+            }
+            delete teller;
+            context->ReturnI64(result);
+        });
+        worlds->Method("NoteAttention", "(id: string, amount: f32) -> void", true, new (context: lantern:::nyx:::CallContext~*) -> void {
+            id := context->Text(0);
+            amount := context->F32(1);
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    personId := simulation->Name(id);
+                    simulation->NoteAttention(personId, amount);
+                }
+            }
+            delete id;
+        });
+        worlds->Method("AttentionOf", "(id: string) -> f32", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            id := context->Text(0);
+            result~ f32 = 0.0f;
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    personId := simulation->Name(id);
+                    result = simulation->AttentionOf(personId);
+                }
+            }
+            delete id;
+            context->ReturnF32(result);
+        });
+        worlds->Method("AttentionShare", "(id: string) -> f32", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            id := context->Text(0);
+            result~ f32 = 0.0f;
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    personId := simulation->Name(id);
+                    result = simulation->AttentionShare(personId);
+                }
+            }
+            delete id;
+            context->ReturnF32(result);
+        });
+        worlds->Method("AttentionDrop", "(id: string) -> f32", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            id := context->Text(0);
+            result~ f32 = 0.0f;
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    personId := simulation->Name(id);
+                    result = simulation->AttentionDrop(personId);
+                }
+            }
+            delete id;
+            context->ReturnF32(result);
+        });
+        worlds->Method("KeptShare", "(id: string) -> f32", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            id := context->Text(0);
+            result~ f32 = 0.0f;
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    personId := simulation->Name(id);
+                    result = simulation->KeptShare(personId);
+                }
+            }
+            delete id;
+            context->ReturnF32(result);
+        });
+        worlds->Method("AttentionIds", "() -> Array<string>", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            result~ Array<string!>! = [];
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    ids := simulation->AttentionIds();
+                    for personId in ids {
+                        result.push(simulation->TextOf(personId).copy());
+                    }
+                    delete ids;
+                }
+            }
+            context->ReturnTextArray(result);
+            result.freeAll();
+        });
+        worlds->Method("RestoreAttention", "(id: string, amount: f32, share: f32) -> void", true, new (context: lantern:::nyx:::CallContext~*) -> void {
+            id := context->Text(0);
+            amount := context->F32(1);
+            share := context->F32(2);
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    personId := simulation->Name(id);
+                    simulation->RestoreAttention(personId, amount, share);
+                }
+            }
+            delete id;
+        });
+        worlds->Method("ClearKnowledge", "() -> void", true, new (context: lantern:::nyx:::CallContext~*) -> void {
+            if SonderCallStopped(context) {
+                return;
+            }
+            if script ~= SonderWorldOf(context) {
+                simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                simulation->SettleOwedRounds();
+                simulation->ClearKnowledge();
+            }
+        });
+        worlds->Method("AddFact", "(kind: i32, subject: string, other: string, topic: string, detail: i32, salience: f32, sensitivity: f32, isTrue: bool, contradicts: i64) -> i64", true, new (context: lantern:::nyx:::CallContext~*) -> void {
+            kind := context->I32(0);
+            subject := context->Text(1);
+            other := context->Text(2);
+            topic := context->Text(3);
+            detail := context->I32(4);
+            salience := context->F32(5);
+            sensitivity := context->F32(6);
+            isTrue := context->Bool(7);
+            contradicts := context->I64(8);
+            result~ i64 = 0;
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    subjectId := subject == "" ? u32(0) : simulation->Name(subject);
+                    otherId := other == "" ? u32(0) : simulation->Name(other);
+                    topicId := topic == "" ? u32(0) : simulation->Name(topic);
+                    result = i64(simulation->AddFact(lantern:::sonder:::SonderFact {
+                        kind: FactKindAt(kind),
+                        subject: subjectId,
+                        other: otherId,
+                        topic: topicId,
+                        detail: detail,
+                        salience: salience,
+                        sensitivity: sensitivity,
+                        isTrue: isTrue,
+                        contradicts: u32(contradicts),
+                        dayPart: simulation->dayPart,
+                        minute: simulation->minuteOfPart
+                    }));
+                }
+            }
+            delete subject;
+            delete other;
+            delete topic;
+            context->ReturnI64(result);
+        });
+        worlds->Method("Learn", "(holder: string, fact: i64, heardFrom: string, belief: f32) -> bool", true, new (context: lantern:::nyx:::CallContext~*) -> void {
+            holder := context->Text(0);
+            fact := context->I64(1);
+            heardFrom := context->Text(2);
+            belief := context->F32(3);
+            result~ bool = false;
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    holderId := simulation->Name(holder);
+                    fromId := simulation->Name(heardFrom);
+                    result = simulation->Learn(holderId, u32(fact), fromId, belief);
+                }
+            }
+            delete holder;
+            delete heardFrom;
+            context->ReturnBool(result);
+        });
+        worlds->Method("Forget", "(holder: string, fact: i64) -> void", true, new (context: lantern:::nyx:::CallContext~*) -> void {
+            holder := context->Text(0);
+            fact := context->I64(1);
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    holderId := simulation->Name(holder);
+                    simulation->Forget(holderId, u32(fact));
+                }
+            }
+            delete holder;
+        });
+        worlds->Method("BeliefIn", "(holder: string, fact: i64) -> f32", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            holder := context->Text(0);
+            fact := context->I64(1);
+            result~ f32 = -1.0f;
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    holderId := simulation->Name(holder);
+                    result = simulation->BeliefIn(holderId, u32(fact));
+                }
+            }
+            delete holder;
+            context->ReturnF32(result);
+        });
+        worlds->Method("KnowingNumbers", "(holder: string) -> Array<f64>", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            holder := context->Text(0);
+            result~ Array<f64>! = [];
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    holderId := simulation->Name(holder);
+                    knowings := simulation->KnowingsOf(holderId);
+                    for knowing in knowings {
+                        result.push(f64(knowing.fact));
+                        result.push(f64(knowing.heardAt));
+                        result.push(f64(knowing.belief));
+                    }
+                    delete knowings;
+                }
+            }
+            delete holder;
+            context->ReturnF64Array(result);
+            delete result;
+        });
+        worlds->Method("KnowingSources", "(holder: string) -> Array<string>", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            holder := context->Text(0);
+            result~ Array<string!>! = [];
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    holderId := simulation->Name(holder);
+                    knowings := simulation->KnowingsOf(holderId);
+                    for knowing in knowings {
+                        result.push(simulation->TextOf(knowing.heardFrom).copy());
+                    }
+                    delete knowings;
+                }
+            }
+            delete holder;
+            context->ReturnTextArray(result);
+            result.freeAll();
+        });
+        worlds->Method("FactNumbers", "(fact: i64) -> Array<f64>", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            fact := context->I64(0);
+            result~ Array<f64>! = [];
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    if found := simulation->FactAt(u32(fact)) {
+                        result.push(f64(FactKindIndex(found.kind)));
+                        result.push(f64(found.detail));
+                        result.push(f64(found.salience));
+                        result.push(f64(found.sensitivity));
+                        result.push(found.isTrue ? f64(1.0f) : f64(0.0f));
+                        result.push(f64(found.contradicts));
+                        result.push(f64(found.dayPart));
+                        result.push(f64(found.minute));
+                        result.push(f64(found.holders));
+                    }
+                }
+            }
+            context->ReturnF64Array(result);
+            delete result;
+        });
+        worlds->Method("FactIds", "(fact: i64) -> Array<string>", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            fact := context->I64(0);
+            result~ Array<string!>! = [];
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    if found := simulation->FactAt(u32(fact)) {
+                        result.push(IdText(simulation, found.subject));
+                        result.push(IdText(simulation, found.other));
+                        result.push(IdText(simulation, found.topic));
+                    }
+                }
+            }
+            context->ReturnTextArray(result);
+            result.freeAll();
+        });
+        worlds->Method("FactIdsInPool", "() -> Array<i64>", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            result~ Array<i64>! = [];
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    for found in simulation->facts {
+                        result.push(i64(found.id));
+                    }
+                }
+            }
+            context->ReturnI64Array(result);
+            delete result;
+        });
+        worlds->Method("KnowledgeHolders", "() -> Array<string>", false, new (context: lantern:::nyx:::CallContext~*) -> void {
+            result~ Array<string!>! = [];
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    for memory in simulation->memories {
+                        if memory->knowings.length() > 0 {
+                            result.push(simulation->TextOf(memory->holder).copy());
+                        }
+                    }
+                }
+            }
+            context->ReturnTextArray(result);
+            result.freeAll();
+        });
+        worlds->Method("RestoreFact", "(id: i64, kind: i32, subject: string, other: string, topic: string, detail: i32, salience: f32, sensitivity: f32, isTrue: bool, contradicts: i64, dayPart: i64, minute: i32) -> void", true, new (context: lantern:::nyx:::CallContext~*) -> void {
+            id := context->I64(0);
+            kind := context->I32(1);
+            subject := context->Text(2);
+            other := context->Text(3);
+            topic := context->Text(4);
+            detail := context->I32(5);
+            salience := context->F32(6);
+            sensitivity := context->F32(7);
+            isTrue := context->Bool(8);
+            contradicts := context->I64(9);
+            dayPart := context->I64(10);
+            minute := context->I32(11);
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    subjectId := subject == "" ? u32(0) : simulation->Name(subject);
+                    otherId := other == "" ? u32(0) : simulation->Name(other);
+                    topicId := topic == "" ? u32(0) : simulation->Name(topic);
+                    simulation->RestoreFact(lantern:::sonder:::SonderFact {
+                        id: u32(id),
+                        kind: FactKindAt(kind),
+                        subject: subjectId,
+                        other: otherId,
+                        topic: topicId,
+                        detail: detail,
+                        salience: salience,
+                        sensitivity: sensitivity,
+                        isTrue: isTrue,
+                        contradicts: u32(contradicts),
+                        dayPart: dayPart,
+                        minute: minute
+                    });
+                }
+            }
+            delete subject;
+            delete other;
+            delete topic;
+        });
+        worlds->Method("RestoreKnowing", "(holder: string, fact: i64, heardFrom: string, heardAt: i64, belief: f32) -> void", true, new (context: lantern:::nyx:::CallContext~*) -> void {
+            holder := context->Text(0);
+            fact := context->I64(1);
+            heardFrom := context->Text(2);
+            heardAt := context->I64(3);
+            belief := context->F32(4);
+            if !SonderCallStopped(context) {
+                if script ~= SonderWorldOf(context) {
+                    simulation: lantern:::sonder:::SonderWorld~* = script->World();
+                    simulation->SettleOwedRounds();
+                    holderId := simulation->Name(holder);
+                    fromId := simulation->Name(heardFrom);
+                    simulation->RestoreKnowing(holderId, lantern:::sonder:::SonderKnowing { fact: u32(fact), heardFrom: fromId, heardAt: heardAt, belief: belief });
+                }
+            }
+            delete holder;
+            delete heardFrom;
+        });
         return worlds!;
     }
 
@@ -2075,6 +2518,10 @@ lantern:::host :: namespace {
      * Registers `lantern::sonder::World` and `lantern::sonder::Rolls`, which gives `count` of Sonder's repeatable rolls
      * at once: `SonderAttraction:::Roll(first, salt, third)` for each salt from `firstSalt` to `firstSalt + count - 1`.
      * A game that needs many rolls about one person asks once instead of once a roll.
+     *
+     * `lantern::sonder::Archetype` gives someone drawn from one of the twelve archetypes (`SonderArchetypes:::Drawn`) as
+     * the nine dimensions in `PersonalityProfile`'s order, or nothing for a name that isn't one, and
+     * `lantern::sonder::NearestArchetype` names the archetype a profile sits nearest.
      */
     RegisterSonderApi :: (runtime: lantern:::nyx:::Runtime~*) -> lantern:::nyx:::NyxError*!? {
         failure := runtime->RegisterType(DeclareSonderWorldType());
@@ -2092,10 +2539,50 @@ lantern:::host :: namespace {
             context->ReturnF64Array(rolls);
             delete rolls;
         });
-        if failure == null {
-            return rollsFailure!;
+        archetypeFailure := runtime->RegisterFunction("lantern::sonder::Archetype", "(name: string, variance: f64, seed: i64) -> Array<f64>", new (context: lantern:::nyx:::CallContext~*) -> void {
+            name: string! = context->Text(0);
+            variance: f64 = context->F64(1);
+            seed: i64 = context->I64(2);
+            values~ Array<f64>! = [];
+            archetype := lantern:::sonder:::SonderArchetypes:::Find(name);
+            if !context->Refused() && archetype >= 0 {
+                drawn := lantern:::sonder:::SonderArchetypes:::Drawn(archetype, f32(variance), seed);
+                values.push(f64(drawn.socialDrive));
+                values.push(f64(drawn.attachmentStyle));
+                values.push(f64(drawn.stressResponse));
+                values.push(f64(drawn.decisionBasis));
+                values.push(f64(drawn.stabilityNeed));
+                values.push(f64(drawn.riskTolerance));
+                values.push(f64(drawn.partnerExclusivity));
+                values.push(f64(drawn.relationshipPriority));
+                values.push(f64(drawn.selfishness));
+            }
+            context->ReturnF64Array(values);
+            delete values;
+            delete name;
+        });
+        nearestFailure := runtime->RegisterFunction("lantern::sonder::NearestArchetype", "(socialDrive: f64, attachmentStyle: f64, stressResponse: f64, decisionBasis: f64, stabilityNeed: f64, riskTolerance: f64, partnerExclusivity: f64, relationshipPriority: f64, selfishness: f64) -> string", new (context: lantern:::nyx:::CallContext~*) -> void {
+            profile := lantern:::sonder:::PersonalityProfile {
+                socialDrive: f32(context->F64(0)),
+                attachmentStyle: f32(context->F64(1)),
+                stressResponse: f32(context->F64(2)),
+                decisionBasis: f32(context->F64(3)),
+                stabilityNeed: f32(context->F64(4)),
+                riskTolerance: f32(context->F64(5)),
+                partnerExclusivity: f32(context->F64(6)),
+                relationshipPriority: f32(context->F64(7)),
+                selfishness: f32(context->F64(8))
+            };
+            context->ReturnText(lantern:::sonder:::SonderArchetypes:::Name(lantern:::sonder:::SonderArchetypes:::Nearest(profile)));
+        });
+        return FirstSonderFailure(FirstSonderFailure(failure!, rollsFailure!), FirstSonderFailure(archetypeFailure!, nearestFailure!));
+    }
+
+    FirstSonderFailure :: (first: lantern:::nyx:::NyxError*!?, second: lantern:::nyx:::NyxError*!?) -> lantern:::nyx:::NyxError*!? {
+        if first == null {
+            return second!;
         }
-        delete rollsFailure;
-        return failure!;
+        delete second;
+        return first!;
     }
 }

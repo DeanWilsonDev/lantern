@@ -1,3 +1,5 @@
+ActivityTime :: import ActivityTime;
+ActivityTimes :: import ActivityTimes;
 Area :: import Area;
 Arrival :: import Arrival;
 CityWeek :: import CityWeek;
@@ -1806,9 +1808,10 @@ public:
     PassTime~: (parts: i32, what: string, tiring: bool = true) -> void {
         textsBefore := TextsArrived();
         timeChanges++;
+        passed := GameClock:::MinutesUntilPartsPass(relationships.world.PartOfDay(), progress.minutesIntoPart, parts);
         progress.minutesIntoPart = 0.0f;
         relationships.PassTime(progress, parts);
-        progress.needs = Needs:::Awake(progress.needs, parts);
+        progress.needs = Needs:::AwakeFor(progress.needs, passed);
         if tiring && LivesHere() && Needs:::IsEmpty(progress.needs, Needs:::SLEEP) {
             FallAsleep();
             return;
@@ -1844,6 +1847,9 @@ public:
     // shown again, since someone's timed task may have started or ended (ScheduledTask.startMinute).
     SetClockMinutes~: (minutes: f32) -> void {
         before := i32(progress.minutesIntoPart);
+        if minutes > progress.minutesIntoPart {
+            progress.needs = Needs:::AwakeFor(progress.needs, minutes - progress.minutesIntoPart);
+        }
         progress.minutesIntoPart = minutes;
         guard i32(minutes) != before return;
         relationships.world.SetMinuteOfPart(i32(minutes));
@@ -1894,6 +1900,32 @@ public:
         return `${time} It costs ${coins:d} coins, and you have ${progress.coins:d}.`;
     }
 
+    // `minutes` go by on something the player does (game/activity-times.nyx): the clock moves on, needs run down, and
+    // when the time runs past the end of a part of the day, that part has gone by as PassTime has it. `line` says what
+    // happened.
+    SpendMinutes~: (minutes: i32, line: string, tiring: bool = true) -> void {
+        total := progress.minutesIntoPart + f32(Math:::max(minutes, 0));
+        part := relationships.world.PartOfDay();
+        crossed := GameClock:::PartsCrossed(part, total);
+        if crossed == 0 {
+            SetClockMinutes(total);
+            ShowToast(`${line} It is ${GameClock:::TimeText(part, total)} now.`);
+            return;
+        }
+        left := GameClock:::MinutesLeftAfter(part, total);
+        changesBefore := timeChanges;
+        PassTime(crossed, line, tiring);
+        if timeChanges == changesBefore + 1 {
+            SetClockMinutes(left);
+        }
+    }
+
+    // The minutes `activity` takes today.
+    MinutesFor :: (activity: ActivityTime, salt: i32) -> i32 {
+        world := relationships.world;
+        return ActivityTimes:::Minutes(activity, SonderTime:::Day(world.dayPart, world.calendar), salt);
+    }
+
     // The player spends time on an activity (the dialog effect `spend`): they pay, its needs fill, and `parts` parts of
     // the day go by, using up needs as time does. `line` says what happened.
     Spend~: (parts: i32, coins: i32, needs: Dictionary<string, f32>, line: string) -> void {
@@ -1929,9 +1961,10 @@ public:
 
     SleepFor~: (parts: i32) -> void {
         timeChanges++;
+        passed := GameClock:::MinutesUntilPartsPass(relationships.world.PartOfDay(), progress.minutesIntoPart, parts);
         progress.minutesIntoPart = 0.0f;
         relationships.PassTime(progress, parts);
-        progress.needs = Needs:::Slept(progress.needs, parts);
+        progress.needs = Needs:::SleptFor(progress.needs, passed);
         RebuildScene();
         BuildPeople();
     }
@@ -1945,7 +1978,7 @@ public:
         name := relationships.world.people[personId].displayName;
         ChangeNeed(Needs:::SOCIAL, Needs:::SOCIAL_PER_OUTING);
         ChangeNeed(Needs:::FUN, Needs:::FUN_PER_OUTING);
-        PassTime(1, news != "" ? `You went out with ${name}. ${news}` : `You went out with ${name}.`);
+        SpendMinutes(MinutesFor(ActivityTimes:::OUTING, 1), news != "" ? `You went out with ${name}. ${news}` : `You went out with ${name}.`);
     }
 
     // A class at the player's school is over (modes/class-mode.nyx): the people in it share it, and it takes the part of
@@ -1953,7 +1986,7 @@ public:
     FinishClass~: (title: string) -> void {
         together := relationships.AttendClass(progress, Schools:::Chosen(progress));
         others := together > 0 ? ` with ${together:d} others` : "";
-        PassTime(1, `"${title}" is over. You had class${others}, and the new German is in your phrasebook.`);
+        SpendMinutes(MinutesFor(ActivityTimes:::CLASS, 2), `"${title}" is over. You had class${others}, and the new German is in your phrasebook.`);
         Save();
     }
 
@@ -1961,7 +1994,7 @@ public:
     AttendClass~: () -> void {
         schoolId := Schools:::Chosen(progress);
         together := relationships.AttendClass(progress, schoolId);
-        PassTime(1, together > 0 ? `You joined the class with ${together:d} others.` : "You joined the class.");
+        SpendMinutes(MinutesFor(ActivityTimes:::CLASS, 2), together > 0 ? `You joined the class with ${together:d} others.` : "You joined the class.");
     }
 
     // Whether a key of the onboarding schedule ("feature:bonus-word") is open in this game.
@@ -2092,6 +2125,7 @@ public:
     Save~: () -> void {
         guard savesProgress && saveSlot != "";
         RememberTile();
+        relationships.KeepKnowledge(progress);
         progress.savedAt = DateTime:::nowIso8601();
         SaveFile:::Save(saveSlot, progress);
     }

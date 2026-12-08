@@ -8337,3 +8337,89 @@ each, about six times the old 28) while letting people come and go within a part
 
 **How to undo:** leave `from` and `until` empty; every task then covers whole parts as before, and the hourly slots
 give the same answers.
+
+
+## D-648: Activities take set lengths of time, and needs drain by the minute (PC1c)
+
+**Decision:** An activity moves the clock by a length of its own instead of a whole part of the day
+(`games/lexifera/game/activity-times.nyx`): studying at the desk 90 to 150 minutes, homework 60 to 105, a class 120, a
+café shift 360 and going out 150 to 210, each picked in quarter hours from the day and the activity so it is the same on
+a reload. The toast says the time afterwards ("It is 10:15 now.") and the study prompt how long it takes ("Study for
+two hours?"). Needs drain by the minutes that pass, flowing time included, at the old rate of a part of the day per six
+hours. A learnt card's in-game step still waits for the next part of the day (D-550), so a phrase learnt at the desk in
+the morning comes round in the afternoon. Dialog `spend` and the train still move whole parts for now.
+
+**Why:** Dean (2026-12-08) chose clock time with tasks of defined durations (D-646); a whole part of the day per
+activity made a morning's study end at noon.
+
+**How to undo:** give each activity in `ActivityTimes` a length of exactly the part it used to take.
+
+## D-649: World people are drawn from twelve archetypes (PC2)
+
+**Decision:** Sonder holds the twelve archetypes its design names (`engine/src/sonder/SonderArchetypes.nox`): anchor,
+drifter, operator, romantic, pragmatist, powder-keg, ghost, connector, loyalist, climber, empath and free-agent, each a
+base profile on the nine personality dimensions. Lexifera's world people (the map characters without a people file) are
+no longer nine independent rolls: each picks an archetype by how common it is in a town (anchors and pragmatists most,
+then romantics, loyalists and empaths, one of each of the rest in every twenty) and moves each dimension up to 0.15 from
+its base, the same on every load. People written by hand keep their own profiles. Any profile can be read as the
+archetype it sits nearest (`NearestArchetype`), which the conversation system will use to pick a person's voice.
+
+**Why:** Dean (2026-12-08) wants style from personality, with pools of responses per type (conversation-system.md).
+Random rolls gave a town of people with no recognisable kind; archetypes give each a kind to write lines for, while the
+variance keeps two anchors from being the same person.
+
+**How to undo:** give `WorldPeople:::Personality` its nine rolls back; nothing else reads the archetypes yet.
+
+## D-650: People keep facts, in one pool with a bounded memory each (PC3)
+
+**Decision:** Sonder has a knowledge layer (`engine/src/sonder/SonderKnowledge.nox`, knowledge-and-gossip.md), behind a
+switch of its own, `enableKnowledgeSystem`, which Lexifera turns on. A fact is a small claim (a life event, an
+interaction, a plan, a trait, an opinion, whereabouts) kept once in the world's pool; holders (people and the player)
+keep knowings of it: who told them, when, and how sure they are. Life events become facts known by the two they happened
+to (a straying only by the two who strayed); interactions worth telling (gifts, rescues, conflicts, betrayals, breaches,
+commitments, shared experiences; never small talk) are known by both sides. Each holder keeps at most 48 knowings and
+lets go of the least relevant (salience times belief, plus care for the person it's about, less age). Once a day,
+knowings older than they last are forgotten (a day for small talk, weeks for a breakup, four times as long about one's
+own life) and facts nobody holds leave the pool. Lexifera saves the pool and the knowings (`facts` and `knowings` in the
+save's `sonder`, no new version) and puts them back after replaying the clock.
+
+**Why:** Dean (2026-12-08) said yes to a knowledge record, starting simple, as the base for gossip, plans, lies and
+conversations, and asked that data growth be watched since everyone is in Sonder. References into one pool, a cap per
+person and expiry keep it bounded; the timing test runs with knowledge on.
+
+**How to undo:** leave `enableKnowledgeSystem` off; no fact is made and nothing reads one yet.
+
+## D-651: News passes between people who spend time together, and sometimes comes out wrong (PC4)
+
+**Decision:** With `enableGossip` on (Lexifera turns it on; it needs knowledge), two people keeping company in a lives
+round may each pass on their likeliest two facts the other doesn't know, each on a roll of the design's share
+likelihood: salience times closeness (familiarity times trust) times talkativeness times belief, less discretion about
+someone the teller likes and plus malice about someone they dislike, both scaled by how sensitive it is. Nobody is told
+news about themselves. A retelling is believed 0.85 as much as the teller believes it, less again for a teller trusted
+less; it comes out wrong 4% of the time from someone sure of it, up to 16% from someone who doubts it, as a new fact that
+isn't true and stands in for the true one (a rumour grows a little). `Gossip(teller, listener)` lets a game make a
+meeting tell, and `TellPlayer(teller)` gives the player the thing the teller most wants to pass on, for conversations.
+The "told" list of the design is the listener's own knowing: someone already knowing a fact is never told it again. A
+couple keeping company now makes one fact of their commitment a day, not one each part of the day.
+
+**Why:** Dean (2026-12-08): gossip spreads with consequences and drama emerges from the system. Spreading runs only
+where people already meet (lives rounds), so it costs a few comparisons per meeting and never runs per frame.
+
+**How to undo:** leave `enableGossip` off; people keep only what they lived through or were told by the game.
+
+## D-652: People mind when the player gives their time to someone else (PC5)
+
+**Decision:** Sonder keeps an attention digest of the player: each talk (every player interaction Lexifera fires) adds
+its intensity to that person's attention, which fades by a fifth at each day's turn. A person's share is their attention
+over that of the five people the player gives the most time to. At the day's turn, someone who likes the player
+(affinity 0.2 or more) and whose share fell while someone else's rose loses affinity toward the player, and toward the one
+who gained most if they know them: the drop times attachment style times relationship priority times 0.5. Then the
+shares are kept for the next day. Nothing is shown; it is read only through how people treat the player.
+`AttentionDrop` is there for conversations ("you never text me any more", PC8 on). Saved as `attention` in `sonder`.
+Phone replies add attention from PC10, when texts start to count.
+
+**Why:** Dean (2026-12-08): jealousy must emerge from the system (Mia jealous you text Paulina more), all hidden. A
+share, not a raw amount, means a busy week with everyone stings nobody; the sting is once a day over at most five
+people, so it costs nothing per frame.
+
+**How to undo:** stop calling `NoteAttention`; with no attention nobody's share moves.

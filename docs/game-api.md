@@ -502,6 +502,30 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   or `LANTERN_SONDER_THREADS=0`, runs it inline instead; `DescribeBackground` says how many jobs ran and how long
   members waited for them.
 
+- With knowledge on (`SetKnowledge(true)`, D-650), people keep facts: things worth telling that happen in their lives
+  (life events) and between them (interactions other than small talk) become facts in one pool, known by those they
+  happened to, the player included. A game adds its own with `AddFact` and gives them to people with `Learn`.
+  `FactNumbers` is `[kind, detail, salience, sensitivity, isTrue, contradicts, dayPart, minute, holders]` and `FactIds`
+  `[subject, other, topic]`; `KnowingNumbers` gives `[fact, heardAt, belief]` for each knowing and `KnowingSources` who
+  told them. Each holder keeps at most 48, letting go of the least relevant; at each day's turn knowings older than they
+  last are forgotten and facts nobody holds leave the pool. With gossip on as well (`SetGossip(true)`, D-651), people
+  keeping company pass on their likeliest facts, sometimes wrong; `Gossip(teller, listener, salt)` makes a meeting tell
+  and `TellPlayer(teller)` returns the fact the teller most wants to tell the player (0 for none).
+- With relationships on, Sonder keeps how much of the player's time each person has had lately (D-652). A game calls
+  `NoteAttention(id, amount)` for each talk, answered text or kept plan; it fades by a fifth at each day's turn.
+  `AttentionShare(id)` is that person's share among the five the player gives most time to, and `AttentionDrop(id)` how
+  far it fell since the last day's turn. At the turn, someone who likes the player (affinity 0.2 or more) and lost share
+  while someone else gained it likes the player, and that someone, a little less: the drop times their attachment times
+  how central people are to them, times 0.5. `AttentionIds`, `AttentionOf` and `KeptShare` read it out for a save and
+  `RestoreAttention(id, amount, share)` puts it back.
+
+Three free functions go with it. `lantern:::sonder:::Rolls(first, firstSalt, third, count)` gives Sonder's repeatable
+rolls from 0 to 1. `lantern:::sonder:::Archetype(name, variance, seed)` gives someone drawn from one of the twelve
+archetypes (anchor, drifter, operator, romantic, pragmatist, powder-keg, ghost, connector, loyalist, climber, empath,
+free-agent) as the nine personality dimensions in order, each moved from the archetype's base by up to `variance`, the
+same for the same seed; an unknown name gives an empty array. `lantern:::sonder:::NearestArchetype(...)` takes the nine
+dimensions and names the archetype they sit nearest.
+
 The full list of members is in the signature index below.
 
 ## Examples
@@ -1125,6 +1149,30 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `AwayLifeEventIds` | `(index: i32) -> Array<string>` |
 | method `ClearAwayLifeEvents`~ | `() -> void` |
 | method `KnowPlayer` | `() -> Array<string>` |
+| method `SetKnowledge` | `(on: bool) -> void` |
+| method `SetGossip` | `(on: bool) -> void` |
+| method `Gossip`~ | `(teller: string, listener: string, salt: i64) -> i32` |
+| method `TellPlayer`~ | `(teller: string) -> i64` |
+| method `NoteAttention`~ | `(id: string, amount: f32) -> void` |
+| method `AttentionOf` | `(id: string) -> f32` |
+| method `AttentionShare` | `(id: string) -> f32` |
+| method `AttentionDrop` | `(id: string) -> f32` |
+| method `KeptShare` | `(id: string) -> f32` |
+| method `AttentionIds` | `() -> Array<string>` |
+| method `RestoreAttention`~ | `(id: string, amount: f32, share: f32) -> void` |
+| method `ClearKnowledge`~ | `() -> void` |
+| method `AddFact`~ | `(kind: i32, subject: string, other: string, topic: string, detail: i32, salience: f32, sensitivity: f32, isTrue: bool, contradicts: i64) -> i64` |
+| method `Learn`~ | `(holder: string, fact: i64, heardFrom: string, belief: f32) -> bool` |
+| method `Forget`~ | `(holder: string, fact: i64) -> void` |
+| method `BeliefIn` | `(holder: string, fact: i64) -> f32` |
+| method `KnowingNumbers` | `(holder: string) -> Array<f64>` |
+| method `KnowingSources` | `(holder: string) -> Array<string>` |
+| method `FactNumbers` | `(fact: i64) -> Array<f64>` |
+| method `FactIds` | `(fact: i64) -> Array<string>` |
+| method `FactIdsInPool` | `() -> Array<i64>` |
+| method `KnowledgeHolders` | `() -> Array<string>` |
+| method `RestoreFact`~ | `(id: i64, kind: i32, subject: string, other: string, topic: string, detail: i32, salience: f32, sensitivity: f32, isTrue: bool, contradicts: i64, dayPart: i64, minute: i32) -> void` |
+| method `RestoreKnowing`~ | `(holder: string, fact: i64, heardFrom: string, heardAt: i64, belief: f32) -> void` |
 
 #### `lantern:::ui:::Element`
 

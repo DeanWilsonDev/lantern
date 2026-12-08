@@ -1,0 +1,88 @@
+PersonalityProfile :: import PersonalityProfile;
+RelationshipEdge :: import RelationshipEdge;
+SonderCheck :: import SonderCheck;
+SonderTestCast :: import SonderTestCast;
+SonderWorld :: import SonderWorld;
+
+AttentionChecks :: namespace {
+    DAY :: 4;
+
+    Edge :: (fromId: string, toId: string, affinity: f32) -> RelationshipEdge {
+        edge ~= new RelationshipEdge();
+        edge.fromId = fromId;
+        edge.toId = toId;
+        edge.affinity = affinity;
+        edge.trust = 0.6f;
+        edge.familiarity = 0.8f;
+        return edge;
+    }
+
+    World :: (friendProfile: PersonalityProfile, friendCares: f32) -> SonderWorld {
+        world ~= new SonderWorld();
+        world.playerLanguages = SonderTestCast:::Speaks("en", 12);
+        world.AddPerson(SonderTestCast:::MakePerson("mia", "town", friendProfile, SonderTestCast:::Speaks("en", 12)));
+        world.AddPerson(SonderTestCast:::MakePerson("paulina", "town", {}, SonderTestCast:::Speaks("en", 12)));
+        world.EnterArea("home");
+        world.RestoreEdges([
+            Edge("mia", "player", friendCares),
+            Edge("mia", "paulina", 0.3f),
+            Edge("paulina", "player", 0.5f)
+        ]);
+        return world;
+    }
+
+    AffinityOf :: (world: SonderWorld, fromId: string, toId: string) -> f32 {
+        found := world.StoredEdgeBetween(fromId, toId);
+        guard edge := found return 0.0f;
+        return edge.affinity;
+    }
+
+    // A day mostly with Mia, then a day mostly with Paulina (or with Mia again), and how Mia feels about the player after.
+    AfterTwoDays :: (friendProfile: PersonalityProfile, friendCares: f32, secondDayWithPaulina: bool) -> Array<f32> {
+        world ~= World(friendProfile, friendCares);
+        world.NoteAttention("mia", 3.0f);
+        world.NoteAttention("paulina", 1.0f);
+        world.AdvanceDayParts(DAY);
+        before := AffinityOf(world, "mia", "player");
+        if secondDayWithPaulina {
+            world.NoteAttention("paulina", 6.0f);
+        } else {
+            world.NoteAttention("mia", 3.0f);
+            world.NoteAttention("paulina", 1.0f);
+        }
+        drop := world.AttentionDrop("mia");
+        world.AdvanceDayParts(DAY);
+        return [before, AffinityOf(world, "mia", "player"), drop, AffinityOf(world, "mia", "paulina")];
+    }
+
+    Failures :: () -> i32 {
+        check ~= new SonderCheck();
+        clingy: PersonalityProfile = { attachmentStyle: 0.9f, relationshipPriority: 0.9f };
+        easy: PersonalityProfile = { attachmentStyle: 0.1f, relationshipPriority: 0.3f };
+
+        fading ~= World(clingy, 0.6f);
+        fading.NoteAttention("mia", 2.0f);
+        fading.NoteAttention("paulina", 2.0f);
+        check.Near(fading.AttentionShare("mia"), 0.5f, "two people given the same time have half each");
+        fading.AdvanceDayParts(DAY);
+        check.Near(fading.AttentionOf("mia"), 1.6f, "attention fades by a fifth a day");
+        fading.NoteAttention("nobody", 5.0f);
+        check.Near(fading.AttentionOf("nobody"), 0.0f, "attention to someone Sonder doesn't know is ignored");
+
+        steady := AfterTwoDays(clingy, 0.6f, false);
+        check.That(steady[2] < 0.02f, `no drop while the player's time is shared out as before (${steady[2]})`);
+        check.That(steady[1] > steady[0] - 0.001f, `so Mia feels the same about the player (${steady[0]} to ${steady[1]})`);
+
+        jealous := AfterTwoDays(clingy, 0.6f, true);
+        check.That(jealous[2] > 0.3f, `when the player spends the day with Paulina, Mia's share falls (${jealous[2]})`);
+        check.That(jealous[1] < jealous[0] - 0.1f, `and Mia likes the player less (${jealous[0]} to ${jealous[1]})`);
+        check.That(jealous[3] < 0.3f, `and Paulina too, who took her place (${jealous[3]})`);
+
+        relaxed := AfterTwoDays(easy, 0.6f, true);
+        check.That(jealous[0] - jealous[1] > (relaxed[0] - relaxed[1]) * 4.0f, `someone secure minds far less (${relaxed[0]} to ${relaxed[1]})`);
+
+        distant := AfterTwoDays(clingy, 0.1f, true);
+        check.That(distant[1] > distant[0] - 0.001f, `someone who doesn't care about the player doesn't mind (${distant[0]} to ${distant[1]})`);
+        return check.failures;
+    }
+}
