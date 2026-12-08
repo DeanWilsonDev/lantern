@@ -1,0 +1,142 @@
+lantern:::sonder :: namespace {
+    /**
+     * Where a plan, or one party to it, stands (mood-and-plans.md, "Plans").
+     */
+    SonderPlanState :: enum {
+        Proposed,
+        Accepted,
+        Declined,
+        Maybe,
+        Cancelled,
+        Kept,
+        Missed,
+    }
+
+    /**
+     * An arrangement between two people to be somewhere at a time. `start` is in minutes from the world's first day's
+     * start, `minutes` how long it lasts. Each side has an answer and, once there, the minute they arrived (-1 until
+     * then). `outcome` stays `Proposed` until the plan is resolved, then says whether it was kept.
+     */
+    SonderPlan :: struct {
+        id~ u32 = 0;
+        organiser~ u32 = 0;
+        invited~ u32 = 0;
+        areaId~ u32 = 0;
+        spot~ u32 = 0;
+        activityTag~ u32 = 0;
+        start~ i64 = 0;
+        minutes~ i32 = 60;
+        proposedAt~ i64 = 0;
+        organiserAnswer~ SonderPlanState = SonderPlanState:::Accepted;
+        invitedAnswer~ SonderPlanState = SonderPlanState:::Proposed;
+        organiserArrived~ i64 = -1;
+        invitedArrived~ i64 = -1;
+        outcome~ SonderPlanState = SonderPlanState:::Proposed;
+    }
+
+    /**
+     * The rules for plans: who makes them, how people answer, and what keeping, missing, cancelling or turning up late
+     * does to the people waiting.
+     */
+    SonderPlanRules :: namespace {
+        MOST_DAYS_AHEAD: i32 : 6;
+        LATE_GRACE: i32 : 10;
+        KEPT_INTENSITY: f32 : 0.6f;
+        NPC_PLAN_MINUTES: i32 : 120;
+        NPC_PLAN_HOUR: i32 : 19;
+        LEAST_LIKING: f32 : 0.3f;
+        DISLIKE: f32 : -0.4f;
+        AVOIDABLE_PRIORITY: f32 : 0.5f;
+
+        /**
+         * How likely someone is to make a plan with a friend at a day's turn: the sociable, the lonely and the open
+         * make more.
+         */
+        PlanChance :: (profile: PersonalityProfile, need: f32, openness: f32) -> f32 {
+            return Math:::clamp(0.15f * profile.socialDrive * (0.5f + need) * (0.5f + openness), 0.0f, 1.0f);
+        }
+
+        /**
+         * How likely someone is to say yes: more for someone they like and for people who put others first, less when
+         * it breaks their routine and they need one.
+         */
+        AcceptChance :: (profile: PersonalityProfile, affinity: f32, openness: f32, busy: bool) -> f32 {
+            routine := busy ? 0.6f * profile.stabilityNeed : 0.0f;
+            return Math:::clamp(
+                0.3f + 0.6f * affinity + 0.2f * profile.relationshipPriority + 0.2f * openness - routine,
+                0.0f,
+                1.0f
+            );
+        }
+
+        /**
+         * The answer a roll from 0 to 1 gives: yes under the chance, maybe just over it, else no.
+         */
+        Answer :: (roll: f32, acceptChance: f32) -> SonderPlanState {
+            guard roll >= acceptChance return SonderPlanState:::Accepted;
+            guard roll >= acceptChance + 0.15f return SonderPlanState:::Maybe;
+            return SonderPlanState:::Declined;
+        }
+
+        /**
+         * How likely someone who said yes is to stand the other up when the time comes.
+         */
+        StandUpChance :: (profile: PersonalityProfile) -> f32 {
+            return 0.2f * profile.selfishness * profile.riskTolerance;
+        }
+
+        /**
+         * How much it hurts to be left waiting: more for someone who attaches anxiously.
+         */
+        NoShowIntensity :: (waiter: PersonalityProfile) -> f32 {
+            return Math:::clamp(0.3f + 0.5f * waiter.attachmentStyle, 0.0f, 1.0f);
+        }
+
+        /**
+         * How much turning up `late` minutes late hurts, after a few minutes' grace.
+         */
+        LateIntensity :: (late: i64) -> f32 {
+            guard late > i64(LATE_GRACE) return 0.0f;
+            return Math:::min(0.5f, f32(late - i64(LATE_GRACE)) / 120.0f);
+        }
+
+        /**
+         * How much calling it off `minutesAhead` minutes before it starts hurts: less the earlier.
+         */
+        CancelIntensity :: (minutesAhead: i64) -> f32 {
+            ahead := Math:::clamp(f32(minutesAhead) / 1440.0f, 0.0f, 0.9f);
+            return 0.25f * (1.0f - ahead);
+        }
+
+        /**
+         * Whether a party's answer means they are coming.
+         */
+        Coming :: (answer: SonderPlanState) -> bool {
+            return answer == SonderPlanState:::Accepted;
+        }
+
+        StateIndex :: (state: SonderPlanState) -> i32 {
+            return when state {
+                SonderPlanState:::Proposed -> 0,
+                SonderPlanState:::Accepted -> 1,
+                SonderPlanState:::Declined -> 2,
+                SonderPlanState:::Maybe -> 3,
+                SonderPlanState:::Cancelled -> 4,
+                SonderPlanState:::Kept -> 5,
+                SonderPlanState:::Missed -> 6
+            };
+        }
+
+        StateAt :: (index: i32) -> SonderPlanState {
+            return when index {
+                1 -> SonderPlanState:::Accepted,
+                2 -> SonderPlanState:::Declined,
+                3 -> SonderPlanState:::Maybe,
+                4 -> SonderPlanState:::Cancelled,
+                5 -> SonderPlanState:::Kept,
+                6 -> SonderPlanState:::Missed,
+                default -> SonderPlanState:::Proposed
+            };
+        }
+    }
+}

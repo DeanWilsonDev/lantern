@@ -525,6 +525,17 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   how much the next event weighs: a kind word lands harder on a bad day for someone anxious, a harsh one hurts more. A
   loss (a break-up, being caught out) and a move (`NewArrival(id)`) make people want company more for a while.
   `MoodIds`, `MoodRecord(id)` (`[good, bad, loss, arrival]`) and `RestoreMood` keep it in a save.
+- With plans on (`SetPlans(true)`, D-654), `ProposePlan(organiser, invited, area, spot, activity, daysAhead,
+  clockMinute, minutes)` arranges a meeting up to six days ahead and returns its id (0 when refused). The one asked
+  answers with `AnswerPlan(plan, id, answer)` (1 yes, 2 no, 3 maybe), or `DecidePlan(plan)` lets someone Sonder simulates
+  decide by affinity, openness and routine. A yes puts a timed task (`planId` set) first in both people's days. The player
+  tells Sonder they are there with `ShowUp(plan, "player")`. When the time is over the plan settles: both there is a shared
+  experience (0.6), late arrivals past ten minutes a small breach, a no-show a breach of 0.3 + 0.5 x the waiter's
+  attachment; `CancelPlan` stings the other up to 0.25, less the earlier. People in the player's area may plan an evening
+  with their favourite person for tomorrow at each day's turn, and at the turn everyone keeps away from low-priority tasks
+  where someone they dislike (affinity -0.4 or less) will be. `PlanIds`, `PlanNumbers(plan)` (`[start, minutes,
+  proposedAt, organiserAnswer, invitedAnswer, organiserArrived, invitedArrived, outcome, daysAhead, clockMinute]`),
+  `PlanNames(plan)` (`[organiser, invited, area, spot, activity]`), `ClearPlans` and `RestorePlan` keep them in a save.
 
 Three free functions go with it. `lantern:::sonder:::Rolls(first, firstSalt, third, count)` gives Sonder's repeatable
 rolls from 0 to 1. `lantern:::sonder:::Archetype(name, variance, seed)` gives someone drawn from one of the twelve
@@ -1167,6 +1178,17 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `RestoreMood`~ | `(id: string, good: f32, bad: f32, loss: f32, arrival: f32) -> void` |
 | method `SetNeeds`~ | `(id: string, comfort: f32, rest: f32) -> void` |
 | method `NewArrival`~ | `(id: string) -> void` |
+| method `SetPlans` | `(on: bool) -> void` |
+| method `ProposePlan`~ | `(organiser: string, invited: string, areaId: string, spot: string, activity: string, daysAhead: i32, clockMinute: i32, minutes: i32) -> i64` |
+| method `AnswerPlan`~ | `(plan: i64, id: string, answer: i32) -> bool` |
+| method `DecidePlan`~ | `(plan: i64) -> i32` |
+| method `CancelPlan`~ | `(plan: i64, id: string) -> bool` |
+| method `ShowUp`~ | `(plan: i64, id: string) -> void` |
+| method `PlanIds` | `() -> Array<i64>` |
+| method `PlanNumbers` | `(plan: i64) -> Array<f64>` |
+| method `PlanNames` | `(plan: i64) -> Array<string>` |
+| method `ClearPlans`~ | `() -> void` |
+| method `RestorePlan`~ | `(plan: i64, organiser: string, invited: string, areaId: string, spot: string, activity: string, start: i64, minutes: i32, proposedAt: i64, organiserAnswer: i32, invitedAnswer: i32, organiserArrived: i64, invitedArrived: i64, outcome: i32) -> void` |
 | method `NoteAttention`~ | `(id: string, amount: f32) -> void` |
 | method `AttentionOf` | `(id: string) -> f32` |
 | method `AttentionShare` | `(id: string) -> f32` |

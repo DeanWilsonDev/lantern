@@ -8441,3 +8441,23 @@ and valence for jokes. Small talk is left out so a chat never makes someone's da
 people stays in, at its lower intensity.
 
 **How to undo:** leave `enableMood` off; everyone is level and events weigh what they did.
+
+## D-654: People make plans, and mind when they are broken (PC7)
+
+**Decision:** With `enablePlans` on (Lexifera turns it on; it needs the scheduler and relationships), Sonder keeps plans
+between two people: where, what for, when (clock time, up to six days ahead) and for how long, each side's answer and
+arrival. A yes puts a timed task carrying the plan's id first in both people's days, so it beats everything else, and a
+game's new schedule for someone keeps it. Someone Sonder simulates decides by affinity, openness and whether it breaks a
+routine they need (`DecidePlan`); the player answers through the game. Plans settle once their time is over: both there
+is a shared experience, lateness past ten minutes a small breach, a no-show a breach that hurts the anxiously attached
+more, and someone simulated who said yes occasionally stands the other up (selfishness x risk tolerance). Calling off
+stings less the earlier it is done. With knowledge on a plan is a fact both know, so others can hear of it. At each day's
+turn people in the player's area may plan an evening for tomorrow with the person they like most, and everyone keeps
+away from low-priority tasks where someone they dislike will be. Plans are between two people for now; group plans wait
+for group talks. Saved as `plans` in `sonder`.
+
+**Why:** Dean (2026-12-08): Mia's invitation must be genuine, answered by phone or in person and then actually kept at
+the planned time; a no-show hurts. Plan-making runs only for people near the player, and avoidance only once a day, so the
+whole web stays cheap.
+
+**How to undo:** leave `enablePlans` off; schedules are authored only.

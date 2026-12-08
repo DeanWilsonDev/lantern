@@ -65,6 +65,8 @@ lantern:::sonder :: namespace {
         firstContacts~ Array<SonderContact>! = [];
         lifeEvents~ Array<SonderLifeEvent>! = [];
         people~ Array<SonderPerson*!>! = [];
+        plans~ Array<SonderPlan>! = [];
+        nextPlanId~ u32 = 1;
         personIndexById~ HashMap<u32, u32>*!;
         edges~ Array<RelationshipEdge>! = [];
         whereabouts~ SonderIdLists*!;
@@ -302,6 +304,7 @@ lantern:::sonder :: namespace {
         SetMinuteOfPart~: (minute: i32) -> void {
             before := HourOfDayNow();
             minuteOfPart = Math:::max(0, minute);
+            ResolvePlans();
             guard HourOfDayNow() != before return;
             SettleOwedRounds();
             RefreshActive();
@@ -376,6 +379,7 @@ lantern:::sonder :: namespace {
          */
         ScheduleChanged~: (id: u32) -> void {
             guard HasPerson(id) return;
+            KeepPlansIn(id);
             Unplace(id);
             Place(id);
             RefreshActive();
@@ -427,7 +431,9 @@ lantern:::sonder :: namespace {
             if from / i64(SonderTime:::PartsPerDay(calendar)) != dayPart / i64(SonderTime:::PartsPerDay(calendar)) {
                 AttentionDayTurn();
                 MoodDayTurn();
+                PlanDayTurn();
             }
+            ResolvePlans();
         }
 
         /**
@@ -1169,6 +1175,513 @@ lantern:::sonder :: namespace {
             person->moodBad = bad;
             person->moodLoss = loss;
             person->moodArrival = arrival;
+        }
+
+        /**
+         * Whether people make and keep plans: the plan switch is on and the switches can run.
+         */
+        PlansOn :: () -> bool {
+            return flags.enablePlans && flags.enableSchedulerSystem && flags.enableRelationshipSystem && CanRun();
+        }
+
+        DayNow :: () -> i64 {
+            return dayPart / i64(SonderTime:::PartsPerDay(calendar));
+        }
+
+        /**
+         * Minutes since the world's first day began.
+         */
+        MinuteNow :: () -> i64 {
+            return DayNow() * i64(MINUTES_PER_DAY) + i64(MinuteOfWorldDay(PartOfDay(), minuteOfPart));
+        }
+
+        /**
+         * The world minute of clock minute `clockMinute` (from midnight), `daysAhead` days from today.
+         */
+        PlanStart :: (daysAhead: i32, clockMinute: i32) -> i64 {
+            worldMinute := ((clockMinute - PartStartMinute(0)) % MINUTES_PER_DAY + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+            return (DayNow() + i64(daysAhead)) * i64(MINUTES_PER_DAY) + i64(worldMinute);
+        }
+
+        /**
+         * The clock minute (from midnight) of world minute `worldMinute`.
+         */
+        ClockMinuteOf :: (worldMinute: i64) -> i32 {
+            return (PartStartMinute(0) + i32(worldMinute % i64(MINUTES_PER_DAY))) % MINUTES_PER_DAY;
+        }
+
+        PlanIndexOf :: (planId: u32) -> i32 {
+            for index~ usize = 0; index < plans.length(); index++ {
+                if plans[index].id == planId {
+                    return i32(index);
+                }
+            }
+            return -1;
+        }
+
+        PlanAt :: (planId: u32) -> SonderPlan? {
+            index := PlanIndexOf(planId);
+            guard index >= 0 return null;
+            return plans[usize(index)];
+        }
+
+        IsParty :: (id: u32) -> bool {
+            return id != 0 && (id == playerId || HasPerson(id));
+        }
+
+        /**
+         * Whether the two have a plan together that hasn't happened yet.
+         */
+        HavePlanTogether :: (first: u32, second: u32) -> bool {
+            for plan in plans {
+                if plan.outcome == SonderPlanState:::Proposed &&
+                    ((plan.organiser == first && plan.invited == second) || (plan.organiser == second && plan.invited == first)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * `organiser` asks `invited` to be at `spot` in `areaId` for `activityTag`, at world minute `start` for `minutes`.
+         * Returns the plan's id, or 0 when it can't be made (plans off, someone unknown, in the past or more than six days
+         * ahead). With knowledge on both know of it, and others can hear of it.
+         */
+        ProposePlan~: (organiser: u32, invited: u32, areaId: u32, spot: u32, activityTag: u32, start: i64, minutes: i32) -> u32 {
+            guard PlansOn() && organiser != invited && IsParty(organiser) && IsParty(invited) && minutes > 0 return 0;
+            now := MinuteNow();
+            guard start > now && start <= now + i64(SonderPlanRules:::MOST_DAYS_AHEAD * MINUTES_PER_DAY) return 0;
+            plan~ SonderPlan = SonderPlan {
+                id: nextPlanId,
+                organiser: organiser,
+                invited: invited,
+                areaId: areaId,
+                spot: spot,
+                activityTag: activityTag,
+                start: start,
+                minutes: minutes,
+                proposedAt: now
+            };
+            nextPlanId += 1;
+            plans.push(plan);
+            if KnowledgeOn() {
+                factId := AddFact(SonderFact {
+                    kind: SonderFactKind:::Plan,
+                    subject: organiser,
+                    other: invited,
+                    topic: activityTag,
+                    detail: i32(plan.id),
+                    salience: 0.4f,
+                    sensitivity: 0.2f,
+                    dayPart: dayPart,
+                    minute: minuteOfPart
+                });
+                Learn(organiser, factId, organiser, 1.0f);
+                Learn(invited, factId, organiser, 1.0f);
+            }
+            return plan.id;
+        }
+
+        /**
+         * `personId`, the one asked, answers a plan: yes, no or maybe, and can change their mind until it starts. A yes
+         * puts it in both people's days.
+         */
+        AnswerPlan~: (planId: u32, personId: u32, answer: SonderPlanState) -> bool {
+            index := PlanIndexOf(planId);
+            guard index >= 0 return false;
+            plan := plans[usize(index)];
+            guard plan.outcome == SonderPlanState:::Proposed && personId == plan.invited return false;
+            guard answer == SonderPlanState:::Accepted || answer == SonderPlanState:::Declined || answer == SonderPlanState:::Maybe return false;
+            plans[usize(index)].invitedAnswer = answer;
+            UnschedulePlan(plan);
+            if answer == SonderPlanState:::Accepted {
+                SchedulePlan(plans[usize(index)]);
+            }
+            return true;
+        }
+
+        /**
+         * The one asked, someone Sonder simulates, decides by their own lights: how they feel about the organiser, how
+         * open they are today, and whether it breaks their routine. Returns their answer, `Proposed` when they can't.
+         */
+        DecidePlan~: (planId: u32) -> SonderPlanState {
+            found := PlanAt(planId);
+            guard plan := found return SonderPlanState:::Proposed;
+            guard plan.outcome == SonderPlanState:::Proposed && HasPerson(plan.invited) return SonderPlanState:::Proposed;
+            day := plan.start / i64(MINUTES_PER_DAY);
+            weekday := SonderTime:::Weekday(day * i64(SonderTime:::PartsPerDay(calendar)), calendar);
+            hour := i32((plan.start % i64(MINUTES_PER_DAY)) / 60);
+            busy := TaskIndexAt(PersonOf(plan.invited), weekday, hour) >= 0;
+            profile := ProfileOf(PersonOf(plan.invited));
+            openness := MoodOf(plan.invited).openness;
+            affinity~ f32 = 0.0f;
+            if edge := EdgeBetween(plan.invited, plan.organiser) {
+                affinity = edge.affinity;
+            }
+            chance := SonderPlanRules:::AcceptChance(profile, affinity, openness, busy);
+            answer := SonderPlanRules:::Answer(SonderAttraction:::Roll(i64(planId), i64(plan.invited), 7), chance);
+            AnswerPlan(planId, plan.invited, answer);
+            return answer;
+        }
+
+        /**
+         * `personId` calls the plan off. If the other was coming it stings them, less the earlier it is called off.
+         */
+        CancelPlan~: (planId: u32, personId: u32) -> bool {
+            index := PlanIndexOf(planId);
+            guard index >= 0 return false;
+            plan := plans[usize(index)];
+            guard plan.outcome == SonderPlanState:::Proposed && (personId == plan.organiser || personId == plan.invited) return false;
+            other := personId == plan.organiser ? plan.invited : plan.organiser;
+            otherAnswer := personId == plan.organiser ? plan.invitedAnswer : plan.organiserAnswer;
+            if personId == plan.organiser {
+                plans[usize(index)].organiserAnswer = SonderPlanState:::Cancelled;
+            } else {
+                plans[usize(index)].invitedAnswer = SonderPlanState:::Cancelled;
+            }
+            plans[usize(index)].outcome = SonderPlanState:::Cancelled;
+            UnschedulePlan(plan);
+            if SonderPlanRules:::Coming(otherAnswer) {
+                Fire(InteractionEvent {
+                    instigator: personId,
+                    target: other,
+                    kind: InteractionKind:::Breach,
+                    intensity: SonderPlanRules:::CancelIntensity(plan.start - MinuteNow())
+                });
+            }
+            return true;
+        }
+
+        /**
+         * `personId` is there for the plan now. Only the player needs telling: the people Sonder simulates turn up
+         * on their own (or don't).
+         */
+        ShowUp~: (planId: u32, personId: u32) -> void {
+            index := PlanIndexOf(planId);
+            guard index >= 0 return;
+            plan := plans[usize(index)];
+            now := MinuteNow();
+            guard plan.outcome == SonderPlanState:::Proposed && now <= plan.start + i64(plan.minutes) return;
+            arrived := now > plan.start ? now : plan.start;
+            if personId == plan.organiser && plan.organiserArrived < 0 {
+                plans[usize(index)].organiserArrived = arrived;
+            }
+            if personId == plan.invited && plan.invitedArrived < 0 {
+                plans[usize(index)].invitedArrived = arrived;
+            }
+        }
+
+        /**
+         * Puts an accepted plan in the days of both people Sonder simulates, ahead of everything else they would do.
+         */
+        SchedulePlan~: (plan: SonderPlan) -> void {
+            task := PlanTask(plan);
+            AddPlanTask(plan.organiser, task);
+            AddPlanTask(plan.invited, task);
+        }
+
+        PlanTask :: (plan: SonderPlan) -> ScheduledTask {
+            day := plan.start / i64(MINUTES_PER_DAY);
+            weekday := SonderTime:::Weekday(day * i64(SonderTime:::PartsPerDay(calendar)), calendar);
+            return ScheduledTask {
+                weekdays: SonderSchedules:::Bit(weekday),
+                areaId: plan.areaId,
+                spot: plan.spot,
+                activityTag: plan.activityTag,
+                urgency: 1.0f,
+                importance: 1.0f,
+                startMinute: ClockMinuteOf(plan.start),
+                endMinute: ClockMinuteOf(plan.start + i64(plan.minutes)),
+                planId: plan.id
+            };
+        }
+
+        AddPlanTask~: (party: u32, task: ScheduledTask) -> void {
+            guard HasPerson(party) return;
+            MutablePersonOf(party)->schedule.insert(0, task);
+            PlaceAgain(party);
+        }
+
+        UnschedulePlan~: (plan: SonderPlan) -> void {
+            RemovePlanTask(plan.organiser, plan.id);
+            RemovePlanTask(plan.invited, plan.id);
+        }
+
+        RemovePlanTask~: (party: u32, planId: u32) -> void {
+            guard HasPerson(party) return;
+            person := MutablePersonOf(party);
+            removed~ bool = false;
+            for index~ i32 = i32(person->schedule.length()) - 1; index >= 0; index-- {
+                if person->schedule[usize(index)].planId == planId {
+                    person->schedule.remove(usize(index));
+                    removed = true;
+                }
+            }
+            if removed {
+                PlaceAgain(party);
+            }
+        }
+
+        /**
+         * Puts back the accepted plans a game's new schedule for `id` left out.
+         */
+        KeepPlansIn~: (id: u32) -> void {
+            guard PlansOn() return;
+            for plan in plans {
+                if plan.outcome == SonderPlanState:::Proposed && (plan.organiser == id || plan.invited == id) &&
+                    SonderPlanRules:::Coming(plan.organiserAnswer) && SonderPlanRules:::Coming(plan.invitedAnswer) {
+                    present~ bool = false;
+                    for task in PersonOf(id)->schedule {
+                        if task.planId == plan.id {
+                            present = true;
+                        }
+                    }
+                    if !present {
+                        MutablePersonOf(id)->schedule.insert(0, PlanTask(plan));
+                    }
+                }
+            }
+        }
+
+        /**
+         * Works out again where someone is through the week, after their days changed.
+         */
+        PlaceAgain~: (id: u32) -> void {
+            guard whereaboutsSlots == HoursPerWeek() && PersonOf(id)->isPlaced return;
+            Unplace(id);
+            Place(id);
+            RefreshActive();
+        }
+
+        /**
+         * Whether someone gives up a task they don't much care about in hour `slot` of the week because someone they
+         * dislike will be there.
+         */
+        Avoids :: (person: SonderPerson*, slot: i32, task: ScheduledTask, partOfHour: i32, clockMinute: i32) -> bool {
+            guard person->avoids.length() > 0 && task.planId == 0 && SonderSchedules:::Priority(task) < SonderPlanRules:::AVOIDABLE_PRIORITY return false;
+            weekday := slot / HOURS_PER_DAY;
+            for avoided in person->avoids {
+                if HasPerson(avoided) {
+                    other := PersonOf(avoided);
+                    index := SonderSchedules:::TaskIndexAt(other->schedule, weekday, partOfHour, clockMinute);
+                    if index >= 0 && other->schedule[usize(index)].areaId == task.areaId {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Whether a party to a plan who said yes is there: the player when they showed up, anyone else unless they stand
+         * the other up.
+         */
+        ThereFor :: (plan: SonderPlan, party: u32, arrived: i64) -> bool {
+            guard party != playerId && HasPerson(party) return arrived >= 0;
+            return SonderAttraction:::Roll(i64(plan.id), i64(party), 11) >= SonderPlanRules:::StandUpChance(ProfileOf(PersonOf(party)));
+        }
+
+        WaiterProfile :: (id: u32) -> PersonalityProfile {
+            guard id != playerId && HasPerson(id) return playerProfile;
+            return ProfileOf(PersonOf(id));
+        }
+
+        /**
+         * Settles every plan whose time is over: a shared time for two who both came, a small breach for turning up
+         * late, a bigger one for not turning up at all.
+         */
+        ResolvePlans~: () -> void {
+            guard PlansOn() && plans.length() > 0 return;
+            now := MinuteNow();
+            for index~ usize = 0; index < plans.length(); index++ {
+                plan := plans[index];
+                if plan.outcome == SonderPlanState:::Proposed && now >= plan.start + i64(plan.minutes) {
+                    ResolvePlan(index, plan);
+                }
+            }
+        }
+
+        ResolvePlan~: (index: usize, plan: SonderPlan) -> void {
+            UnschedulePlan(plan);
+            if !(SonderPlanRules:::Coming(plan.organiserAnswer) && SonderPlanRules:::Coming(plan.invitedAnswer)) {
+                plans[index].outcome = SonderPlanState:::Missed;
+                return;
+            }
+            organiserThere := ThereFor(plan, plan.organiser, plan.organiserArrived);
+            invitedThere := ThereFor(plan, plan.invited, plan.invitedArrived);
+            organiserArrived := plan.organiserArrived >= 0 ? plan.organiserArrived : plan.start;
+            invitedArrived := plan.invitedArrived >= 0 ? plan.invitedArrived : plan.start;
+            if organiserThere && invitedThere {
+                plans[index].outcome = SonderPlanState:::Kept;
+                plans[index].organiserArrived = organiserArrived;
+                plans[index].invitedArrived = invitedArrived;
+                Fire(InteractionEvent {
+                    instigator: plan.organiser,
+                    target: plan.invited,
+                    kind: InteractionKind:::SharedExperience,
+                    intensity: SonderPlanRules:::KEPT_INTENSITY
+                });
+                LateBy(plan.organiser, plan.invited, organiserArrived - plan.start);
+                LateBy(plan.invited, plan.organiser, invitedArrived - plan.start);
+                return;
+            }
+            plans[index].outcome = SonderPlanState:::Missed;
+            if organiserThere {
+                plans[index].organiserArrived = organiserArrived;
+                StoodUp(plan.invited, plan.organiser);
+            }
+            if invitedThere {
+                plans[index].invitedArrived = invitedArrived;
+                StoodUp(plan.organiser, plan.invited);
+            }
+        }
+
+        LateBy~: (late: u32, waiter: u32, minutes: i64) -> void {
+            intensity := SonderPlanRules:::LateIntensity(minutes);
+            guard intensity > 0.0f return;
+            Fire(InteractionEvent { instigator: late, target: waiter, kind: InteractionKind:::Breach, intensity: intensity });
+        }
+
+        StoodUp~: (absent: u32, waiter: u32) -> void {
+            Fire(InteractionEvent {
+                instigator: absent,
+                target: waiter,
+                kind: InteractionKind:::Breach,
+                intensity: SonderPlanRules:::NoShowIntensity(WaiterProfile(waiter))
+            });
+        }
+
+        /**
+         * Once a day: plans settled before yesterday are let go, people the player can see may make plans with
+         * someone they like for tomorrow evening, and everyone takes stock of who they'd rather not run into.
+         */
+        PlanDayTurn~: () -> void {
+            guard PlansOn() return;
+            oldest := (DayNow() - 1) * i64(MINUTES_PER_DAY);
+            for index~ i32 = i32(plans.length()) - 1; index >= 0; index-- {
+                if plans[usize(index)].outcome != SonderPlanState:::Proposed && plans[usize(index)].start < oldest {
+                    plans.remove(usize(index));
+                }
+            }
+            MakePlans();
+            TakeStockOfDislikes();
+        }
+
+        MakePlans~: () -> void {
+            makers: Array<u32>! = [...activeIds];
+            defer delete makers;
+            meet := names->Intern("meet");
+            for id in makers {
+                if HasPerson(id) {
+                    person := PersonOf(id);
+                    profile := ProfileOf(person);
+                    chance := SonderPlanRules:::PlanChance(profile, NeedOf(person, profile), MoodOf(id).openness);
+                    if SonderAttraction:::Roll(DayNow(), i64(id), 13) < chance {
+                        MakePlanWithFavourite(id, meet);
+                    }
+                }
+            }
+        }
+
+        MakePlanWithFavourite~: (id: u32, activityTag: u32) -> void {
+            favourite~ u32 = 0;
+            best~ f32 = SonderPlanRules:::LEAST_LIKING;
+            others := PersonOf(id)->outgoing->keys();
+            for other in others {
+                if IsParty(other) && !HavePlanTogether(id, other) {
+                    if edge := EdgeBetween(id, other) {
+                        if edge.affinity >= best {
+                            best = edge.affinity;
+                            favourite = other;
+                        }
+                    }
+                }
+            }
+            guard favourite != 0 return;
+            planId := ProposePlan(
+                id,
+                favourite,
+                PersonOf(id)->homeAreaId,
+                0,
+                activityTag,
+                PlanStart(1, SonderPlanRules:::NPC_PLAN_HOUR * 60),
+                SonderPlanRules:::NPC_PLAN_MINUTES
+            );
+            if planId != 0 && HasPerson(favourite) {
+                DecidePlan(planId);
+            }
+        }
+
+        /**
+         * Everyone notes who they now dislike enough to keep away from; whoever's list changed is placed again.
+         */
+        TakeStockOfDislikes~: () -> void {
+            for index~ usize = 0; index < people.length(); index++ {
+                id := people[index]->id;
+                disliked~ Array<u32>! = [];
+                others := people[index]->outgoing->keys();
+                for other in others {
+                    if edge := EdgeBetween(id, other) {
+                        if edge.affinity <= SonderPlanRules:::DISLIKE {
+                            disliked.push(other);
+                        }
+                    }
+                }
+                SortByText(disliked);
+                if !SameIds(disliked, people[index]->avoids) {
+                    person := MutablePersonOf(id);
+                    person->avoids.clear();
+                    for other in disliked {
+                        person->avoids.push(other);
+                    }
+                    PlaceAgain(id);
+                }
+                delete disliked;
+            }
+        }
+
+        SameIds :: (first: Array<u32>, second: Array<u32>) -> bool {
+            guard first.length() == second.length() return false;
+            for index~ usize = 0; index < first.length(); index++ {
+                if first[index] != second[index] {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /**
+         * Every plan Sonder still keeps, settled ones from yesterday on included, by id.
+         */
+        PlanIds :: () -> Array<u32>! {
+            ids~ Array<u32>! = [];
+            for plan in plans {
+                ids.push(plan.id);
+            }
+            return ids!;
+        }
+
+        ClearPlans~: () -> void {
+            for plan in plans {
+                UnschedulePlan(plan);
+            }
+            plans.clear();
+            nextPlanId = 1;
+        }
+
+        /**
+         * Puts back a plan a game saved, and an accepted one not yet settled back in both people's days.
+         */
+        RestorePlan~: (plan: SonderPlan) -> void {
+            guard plan.id != 0 && PlanIndexOf(plan.id) < 0 return;
+            plans.push(plan);
+            if plan.id >= nextPlanId {
+                nextPlanId = plan.id + 1;
+            }
+            if plan.outcome == SonderPlanState:::Proposed && SonderPlanRules:::Coming(plan.organiserAnswer) &&
+                SonderPlanRules:::Coming(plan.invitedAnswer) {
+                SchedulePlan(plan);
+            }
         }
 
         /**
@@ -2382,7 +2895,7 @@ lantern:::sonder :: namespace {
                 areaId~ u32 = person->homeAreaId;
                 taught~ u32 = 0;
                 task~ u64 = TASK_AT_HOME;
-                if index >= 0 {
+                if index >= 0 && !Avoids(person, slot, person->schedule[usize(index)], hourParts[hour], hourMinutes[hour]) {
                     scheduled := person->schedule[usize(index)];
                     areaId = scheduled.areaId;
                     taught = scheduled.teaches;
