@@ -14,7 +14,7 @@ lantern:::nyx :: namespace {
      * The C API version this bridge was written against (the header's version). A library that reports another one
      * may have changed a signature.
      */
-    HEADER_VERSION: i32 : 13;
+    HEADER_VERSION: i32 : 16;
 
     /**
      * Counts the values and programs still alive for a runtime. A Nyx runtime must outlive everything made from it,
@@ -244,6 +244,64 @@ lantern:::nyx :: namespace {
                 status = NyxC:::nyx_runtime_write_host_surface(handle, made);
             }
             return TextValue(status, made);
+        }
+
+        /**
+         * Names a folder where Nyx saves the result of checking a program and reads it back in a later process, so a start
+         * whose scripts haven't changed skips the check. It applies to programs mounted afterwards; an empty path turns it
+         * off. Nyx keys each entry on every file's path and text, the imports, the registered host functions and its own
+         * build, and writes whole files renamed into place, so processes running at once can share the folder.
+         */
+        SetCacheDirectory~: (path: string) -> NyxError*!? {
+            text := new CText(path);
+            status~ NyxC:::nyx_status = 0;
+            unsafe {
+                status = NyxC:::nyx_runtime_set_cache_directory(handle, text->Str());
+            }
+            delete text;
+            return Check(status);
+        }
+
+        /**
+         * Starts timing every script function, and every host function a script calls, in the programs this runtime runs.
+         * Starting again clears the earlier result.
+         */
+        StartProfiling~: () -> NyxError*!? {
+            status~ NyxC:::nyx_status = 0;
+            unsafe {
+                status = NyxC:::nyx_runtime_profile_start(handle);
+            }
+            return Check(status);
+        }
+
+        /**
+         * Stops the timing `StartProfiling` began; the result stays until the next start.
+         */
+        StopProfiling~: () -> NyxError*!? {
+            status~ NyxC:::nyx_status = 0;
+            unsafe {
+                status = NyxC:::nyx_runtime_profile_stop(handle);
+            }
+            return Check(status);
+        }
+
+        /**
+         * The profile so far: a table of the `rowLimit` functions with the most time of their own, or with `foldedStacks`
+         * one line per call stack with its own time in microseconds, for flame graph tools.
+         */
+        ProfileReport :: (foldedStacks: bool, rowLimit: usize) -> Result<string!, NyxError*!> {
+            text~ NyxC:::nyx_str = NyxC:::nyx_str { };
+            status~ NyxC:::nyx_status = 0;
+            unsafe {
+                if foldedStacks {
+                    status = NyxC:::nyx_runtime_profile_report(handle, NyxC:::NYX_PROFILE_REPORT_FOLDED_STACKS, rowLimit, text);
+                } else {
+                    status = NyxC:::nyx_runtime_profile_report(handle, NyxC:::NYX_PROFILE_REPORT_SUMMARY, rowLimit, text);
+                }
+            }
+            failed: NyxError*!? = Check(status);
+            guard failed return Result<string!, NyxError*!>:::Ok(ReadText(text));
+            return Result<string!, NyxError*!>:::Err(failed!);
         }
 
         /**

@@ -38,6 +38,17 @@ public:
     }
 }
 
+// The way to one goal tile from the tiles of a map searched so far: for each tile (z * width + x), the next tile on the
+// shortest way there, the goal itself for the goal, and -1 where the search hasn't reached (or can't reach). The search
+// goes out from the goal breadth first and stops as soon as it reaches the tile asked about; `frontier` and `head` let
+// the next question carry on where it stopped.
+PathField :: class {
+public:
+    nextTile~ Array<i32> = [];
+    frontier~ Array<i32> = [];
+    head~ i32 = 0;
+}
+
 // The people standing and walking in the area on screen. Someone with a `route` walks it one tile at a time, waiting a
 // moment at each point, and simply waits when the player or someone else is in the way: they never walk through anyone.
 // Everyone else stands still, facing the way content says, until the player talks to them.
@@ -71,6 +82,19 @@ public:
     flowing~ bool = false;
     playerPosition~ lantern:::math:::Vec3 = lantern:::math:::Vec3:::Zero();
 
+    // Who stands on (or is walking through) each tile, by TileKey: kept up to date as people step, so finding who is on a
+    // tile doesn't look at everyone.
+    occupantByTile~ Dictionary<i32, i32> = {};
+    // The ways to each goal a walker has headed for since the people were built, by the goal's tile on the map, and
+    // which tiles of that map a walker can stand on.
+    pathFields~ Dictionary<i32, PathField> = {};
+    walkableTiles~ Array<bool> = [];
+    pathMapWidth~ i32 = 0;
+    pathMapDepth~ i32 = 0;
+
+    static TILE_KEY_STRIDE :: 8192;
+    static MOST_PATH_FIELDS :: 64;
+
     // Whether a character stands in the area now: not once the progress has their `hideFlag`, and only once it has their
     // `showFlag`.
     static IsPresent :: (character: MapCharacter, progress: Progress) -> bool {
@@ -88,6 +112,11 @@ public:
     Build~: (map: TileMap, progress: Progress, library: ContentLibrary, shapes~ Shapes) -> void {
         shapes.Clear(GROUP);
         people = [];
+        occupantByTile = {};
+        pathFields = {};
+        walkableTiles = [];
+        pathMapWidth = 0;
+        pathMapDepth = 0;
         for character in map.characters {
             if !Shows(character, progress) {
                 continue;
@@ -109,6 +138,12 @@ public:
             person.yaw = person.targetYaw;
             lantern:::world:::SetYaw(person.root, person.yaw);
             people.add(person);
+        }
+        for index~ i32 = people.length() - 1; index >= 0; index-- {
+            key := TileKey(people[index].tileX, people[index].tileZ);
+            if key >= 0 {
+                occupantByTile[key] = index;
+            }
         }
     }
 
@@ -172,8 +207,18 @@ public:
         return Figures:::Person(shapes, GROUP, `person ${character.id}`, position, character.color, character.accent, character.hair);
     }
 
+    // The key of tile (x, z) in occupantByTile, or -1 for a tile it can't hold, which IndexAt looks for by checking everyone.
+    static TileKey :: (x: i32, z: i32) -> i32 {
+        guard x >= 0 && z >= 0 && x < TILE_KEY_STRIDE && z < TILE_KEY_STRIDE return -1;
+        return z * TILE_KEY_STRIDE + x;
+    }
+
     // The index of whoever stands on (or is walking through) tile (x, z), or -1.
     IndexAt :: (x: i32, z: i32) -> i32 {
+        key := TileKey(x, z);
+        if key >= 0 {
+            return occupantByTile.containsKey(key) ? occupantByTile[key] : -1;
+        }
         for index~ i32 = 0; index < people.length(); index++ {
             if people[index].Occupies(x, z) {
                 return index;
@@ -214,7 +259,8 @@ public:
     // One fixed step: walkers walk, and wait for the player (on `playerX`, `playerZ`, or stepping from `playerFromX`,
     // `playerFromZ`) to get out of the way.
     Advance~: (dt: f32, map: TileMap, playerX: i32, playerZ: i32, playerFromX: i32, playerFromZ: i32) -> void {
-        for walker~ Person in people {
+        for walkerIndex~ i32 = 0; walkerIndex < people.length(); walkerIndex++ {
+            walker ~= people[walkerIndex];
             guard Math:::abs(walker.tileX - playerX) + Math:::abs(walker.tileZ - playerZ) <= ACTIVE_SQUARES continue;
             if flowing {
                 TurnTowardsLook(walker, dt);
@@ -223,6 +269,9 @@ public:
                 walker.stepProgress = Math:::min(1.0f, walker.stepProgress + dt / (flowing ? FLOWING_STEP_SECONDS : STEP_SECONDS));
                 from := terrain.Centre(walker.fromX, walker.fromZ);
                 lantern:::world:::SetPosition(walker.root, from.Lerp(terrain.Centre(walker.tileX, walker.tileZ), walker.stepProgress));
+                if !walker.IsMoving() {
+                    LeaveTile(walkerIndex, walker.fromX, walker.fromZ);
+                }
                 continue;
             }
             guard walker.character.route.length() > 0 continue;
@@ -258,6 +307,29 @@ public:
             walker.tileX = nextX;
             walker.tileZ = nextZ;
             walker.stepProgress = 0.0f;
+            EnterTile(walkerIndex, nextX, nextZ);
+        }
+    }
+
+    EnterTile~: (index: i32, x: i32, z: i32) -> void {
+        key := TileKey(x, z);
+        guard key >= 0 && !occupantByTile.containsKey(key);
+        occupantByTile[key] = index;
+    }
+
+    // Takes person `index` off tile (x, z) once they have finished stepping off it: unless they stand there still, or
+    // someone else holds it (two people content placed on one tile).
+    LeaveTile~: (index: i32, x: i32, z: i32) -> void {
+        person := people[index];
+        guard !(person.tileX == x && person.tileZ == z);
+        key := TileKey(x, z);
+        guard key >= 0 && occupantByTile.containsKey(key) && occupantByTile[key] == index;
+        occupantByTile.remove(key);
+        for other~ i32 = 0; other < people.length(); other++ {
+            if people[other].Occupies(x, z) {
+                occupantByTile[key] = other;
+                return;
+            }
         }
     }
 
@@ -327,11 +399,86 @@ public:
     }
 
     // The first step (one of the four neighbours, as x and z) of the shortest way from (fromX, fromZ) to (toX, toZ) over
-    // ground a walker can cross, ignoring people; zero when there is no way.
-    FirstStepTowards :: (map: TileMap, fromX: i32, fromZ: i32, toX: i32, toZ: i32) -> lantern:::math:::Vec3 {
+    // ground a walker can cross, ignoring people; zero when there is no way. The way to each goal is worked out once
+    // for the whole map (PathFieldTo) and kept until the people are built again.
+    FirstStepTowards~: (map: TileMap, fromX: i32, fromZ: i32, toX: i32, toZ: i32) -> lantern:::math:::Vec3 {
         width := map.Width();
         depth := map.Height();
         guard toX >= 0 && toZ >= 0 && toX < width && toZ < depth return lantern:::math:::Vec3:::Zero();
+        guard fromX >= 0 && fromZ >= 0 && fromX < width && fromZ < depth return lantern:::math:::Vec3:::Zero();
+        start := fromZ * width + fromX;
+        goal := toZ * width + toX;
+        guard start != goal return lantern:::math:::Vec3:::Zero();
+        if width != pathMapWidth || depth != pathMapDepth {
+            pathFields = {};
+            walkableTiles = WalkableTiles(map);
+            pathMapWidth = width;
+            pathMapDepth = depth;
+        }
+        guard walkableTiles[start] return SearchFirstStep(map, fromX, fromZ, toX, toZ);
+        if !pathFields.containsKey(goal) {
+            if pathFields.length() >= MOST_PATH_FIELDS {
+                pathFields = {};
+            }
+            pathFields[goal] = PathFieldTo(width * depth, goal);
+        }
+        field ~= pathFields[goal];
+        SearchUntilReached(field, width, depth, start);
+        step := field.nextTile[start];
+        guard step >= 0 return lantern:::math:::Vec3:::Zero();
+        return { x: f32(step % width - fromX), z: f32(step / width - fromZ) };
+    }
+
+    // Whether a walker can stand on each tile of `map` (z * width + x).
+    static WalkableTiles :: (map: TileMap) -> Array<bool> {
+        walkable~ Array<bool> = [];
+        for z~ i32 = 0; z < map.Height(); z++ {
+            for x~ i32 = 0; x < map.Width(); x++ {
+                walkable.add(!IsBlocked(map, x, z));
+            }
+        }
+        return walkable;
+    }
+
+    // A search for the way to tile `goal` of a map of `tileCount` tiles that has reached only the goal so far.
+    static PathFieldTo :: (tileCount: i32, goal: i32) -> PathField {
+        field ~= new PathField();
+        nextTile~ Array<i32> = [];
+        for index~ i32 = 0; index < tileCount; index++ {
+            nextTile.add(-1);
+        }
+        nextTile[goal] = goal;
+        field.nextTile = nextTile;
+        field.frontier = [goal];
+        return field;
+    }
+
+    // Carries `field`'s search on, over walkable ground, until it reaches tile `start` or runs out of tiles. It looks at
+    // neighbours in the same order SearchFirstStep does, so both pick the same step.
+    SearchUntilReached :: (field~ PathField, width: i32, depth: i32, start: i32) -> void {
+        while field.head < field.frontier.length() && field.nextTile[start] < 0 {
+            current := field.frontier[field.head];
+            field.head++;
+            currentX := current % width;
+            currentZ := current / width;
+            for direction~ i32 = 0; direction < 4; direction++ {
+                nextX := currentX + (direction == 0 ? 1 : (direction == 1 ? -1 : 0));
+                nextZ := currentZ + (direction == 2 ? 1 : (direction == 3 ? -1 : 0));
+                guard nextX >= 0 && nextZ >= 0 && nextX < width && nextZ < depth continue;
+                next := nextZ * width + nextX;
+                guard field.nextTile[next] < 0 && walkableTiles[next] continue;
+                guard terrain.CanStep(nextX, nextZ, currentX, currentZ) continue;
+                field.nextTile[next] = current;
+                field.frontier.add(next);
+            }
+        }
+    }
+
+    // FirstStepTowards for a walker standing on a tile walkers can't stand on, such as a doorway: a search of its own,
+    // which may step off that tile.
+    SearchFirstStep :: (map: TileMap, fromX: i32, fromZ: i32, toX: i32, toZ: i32) -> lantern:::math:::Vec3 {
+        width := map.Width();
+        depth := map.Height();
         cameFrom~ Array<i32> = [];
         for index~ i32 = 0; index < width * depth; index++ {
             cameFrom.add(-1);
@@ -352,13 +499,13 @@ public:
                 guard nextX >= 0 && nextZ >= 0 && nextX < width && nextZ < depth continue;
                 next := nextZ * width + nextX;
                 guard cameFrom[next] < 0 continue;
-                guard next == start || !IsBlocked(map, nextX, nextZ) continue;
+                guard next == start || walkableTiles[next] continue;
                 guard terrain.CanStep(nextX, nextZ, currentX, currentZ) continue;
                 cameFrom[next] = current;
                 frontier.add(next);
             }
         }
-        guard cameFrom[start] >= 0 && start != goal return lantern:::math:::Vec3:::Zero();
+        guard cameFrom[start] >= 0 return lantern:::math:::Vec3:::Zero();
         step := cameFrom[start];
         return { x: f32(step % width - fromX), z: f32(step / width - fromZ) };
     }

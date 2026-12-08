@@ -1,0 +1,116 @@
+lantern:::nyxprofileprocess :: foreign "c" {
+    getpid :: () -> i32;
+}
+
+nyxProfileSessionCount~ u64 = 0;
+
+lantern:::host :: namespace {
+    /**
+     * LANTERN_NYX_PROFILE=<path prefix>: time the game's Nyx with the Nyx profiler. Each game session in a process writes
+     * `<prefix>-<process id>-<session>-start.txt` and `.folded` once `OnStart` and the first UI update return (from
+     * creating the runtime, so loading the scripts is in it), and `<prefix>-<process id>-<session>-frames.txt` and
+     * `.folded` for the frames after it when the session ends. LANTERN_NYX_PROFILE_FROM_FRAME=N leaves the first N frames
+     * out of the frames profile.
+     */
+    NyxProfilePrefix :: () -> string!? {
+        return environmentVariable("LANTERN_NYX_PROFILE");
+    }
+
+    /** True when LANTERN_NYX_PROFILE is set. */
+    NyxProfileRequested :: () -> bool {
+        prefix: string!? = NyxProfilePrefix();
+        defer delete prefix;
+        return prefix != null;
+    }
+
+    /** LANTERN_NYX_PROFILE_FROM_FRAME as a number; 0 when it's unset or not a whole number. */
+    NyxProfileFromFrame :: () -> u64 {
+        frameText: string!? = environmentVariable("LANTERN_NYX_PROFILE_FROM_FRAME");
+        defer delete frameText;
+        if text := frameText {
+            if frame := lantern:::core:::ParseUnsigned(text) {
+                return frame;
+            }
+        }
+        return 0;
+    }
+
+    NYX_PROFILE_ROW_LIMIT: usize : 400;
+
+    WriteProfileText :: (path: string, text: string) -> string!? {
+        when writeTextFile(path, text) {
+            Result:::Err(error) -> {
+                failure: string! = `${path}: ${error.message()}`;
+                delete error;
+                return failure!;
+            },
+            Result:::Ok(written) -> {
+                return null;
+            }
+        }
+    }
+
+    /**
+     * Writes the runtime's profile so far as `<prefix>-<label>.txt` (the summary table under `heading`) and
+     * `<prefix>-<label>.folded`, and logs where it went.
+     */
+    NextNyxProfileSession :: () -> u64 {
+        session~ u64 = 0;
+        unsafe {
+            nyxProfileSessionCount += 1;
+            session = nyxProfileSessionCount;
+        }
+        return session;
+    }
+
+    ReportText :: (runtime: lantern:::nyx:::Runtime*, foldedStacks: bool) -> string!? {
+        when runtime->ProfileReport(foldedStacks, NYX_PROFILE_ROW_LIMIT) {
+            Result:::Ok(text) -> {
+                return text!;
+            },
+            Result:::Err(error) -> {
+                failure: string! = NyxFailure(error!);
+                lantern:::core:::LogError("nyx-profile", failure);
+                delete failure;
+                return null;
+            }
+        }
+    }
+
+    WriteNyxProfile :: (runtime: lantern:::nyx:::Runtime*, prefix: string, session: u64, label: string, heading: string) -> void {
+        processId~ i32 = 0;
+        unsafe {
+            processId = lantern:::nyxprofileprocess:::getpid();
+        }
+        summary: string!? = ReportText(runtime, false);
+        folded: string!? = ReportText(runtime, true);
+        defer delete summary;
+        defer delete folded;
+        if summaryText := summary {
+            summaryPath: string! = `${prefix}-${processId:d}-${session:d}-${label}.txt`;
+            written~ string! = `${heading}`;
+            written += "\n\n";
+            written += summaryText;
+            WriteProfileFile(summaryPath, written);
+            delete written;
+            delete summaryPath;
+        }
+        if foldedText := folded {
+            foldedPath: string! = `${prefix}-${processId:d}-${session:d}-${label}.folded`;
+            WriteProfileFile(foldedPath, foldedText);
+            delete foldedPath;
+        }
+    }
+
+    WriteProfileFile :: (path: string, text: string) -> void {
+        failure: string!? = WriteProfileText(path, text);
+        if message := failure {
+            lantern:::core:::LogError("nyx-profile", message);
+        } else {
+            written: string! = `nyx profile: ${path}`;
+            lantern:::core:::LogInfo("nyx-profile", written);
+            delete written;
+        }
+        delete failure;
+    }
+}

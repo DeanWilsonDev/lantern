@@ -141,6 +141,14 @@ lantern:::host :: namespace {
         scriptSeconds~ f64 = 0.0f;
         hookTotals~ Array<HookTotal>! = [];
         gameUi~ GameUiState*!;
+        profilePrefix~ string!? = null;
+        profileFromFrame~ u64 = 0;
+        profileStartedAt~ u64 = 0;
+        profiledFrames~ u64 = 0;
+        profileSession~ u64 = 0;
+        profileWarmedUp~ bool = true;
+        profilingFrames~ bool = false;
+        profileRestartPending~ bool = false;
 
         ScriptSession~: (sessionRuntime: lantern:::nyx:::Runtime*!, sessionProgram: lantern:::nyx:::Program*!, sessionMath: MathTypes, path: string!, sessionUi: GameUiState*!) {
             gameUi = sessionUi!;
@@ -155,6 +163,18 @@ lantern:::host :: namespace {
         }
 
         !ScriptSession~: () {
+            if prefix := profilePrefix {
+                if !profilingFrames {
+                    lantern:::core:::LogInfo("nyx-profile", "the session ended before its start finished, so no frames profile was written");
+                } else if profileWarmedUp {
+                    heading: string! = `Nyx profile: ${profiledFrames} frames after the start, ${SecondsSince(profileStartedAt)} s wall`;
+                    WriteNyxProfile(runtime, prefix, profileSession, "frames", heading);
+                    delete heading;
+                } else {
+                    lantern:::core:::LogInfo("nyx-profile", "the session ended inside LANTERN_NYX_PROFILE_FROM_FRAME's warm-up, so no frames profile was written");
+                }
+            }
+            delete profilePrefix;
             delete gameUi;
             delete program;
             delete runtime;
@@ -168,12 +188,17 @@ lantern:::host :: namespace {
          * failure comes back as a message and nothing is left behind.
          */
         static Load :: (scriptsDirectory: string, entryFile: string, applicationClass: string, state: raw EngineState~*) -> Result<ScriptSession*!, string!> {
+            loadStartedAt: u64 = monotonicNanoseconds();
             entryPath: string! = `${scriptsDirectory}/${entryFile}`;
             runtime := new lantern:::nyx:::Runtime();
             if !runtime->IsUsable() {
                 delete runtime;
                 delete entryPath;
                 return Result<ScriptSession*!, string!>:::Err(OwnedText("nyx: the runtime could not be created"));
+            }
+            if NyxProfileRequested() {
+                profileStarted: lantern:::nyx:::NyxError*!? = runtime->StartProfiling();
+                delete profileStarted;
             }
             math~ MathTypes = MathTypes { };
             gameUi := new GameUiState();
@@ -215,10 +240,17 @@ lantern:::host :: namespace {
                     return Result<ScriptSession*!, string!>:::Err(message!);
                 }
             }
+            UseNyxCache(runtime);
             mounted := runtime->MountFile(entryPath, applicationClass);
             when mounted! {
                 Result:::Ok(program) -> {
                     session := new ScriptSession(runtime!, program!, math, entryPath!, gameUi!);
+                    session->profilePrefix = NyxProfilePrefix();
+                    if session->profilePrefix != null {
+                        session->profileSession = NextNyxProfileSession();
+                    }
+                    session->profileFromFrame = NyxProfileFromFrame();
+                    session->profileStartedAt = loadStartedAt;
                     hooksFailure: string!? = session->FindHooks();
                     if text := hooksFailure {
                         failure: string! = `${text}`;
@@ -236,6 +268,53 @@ lantern:::host :: namespace {
                     delete entryPath;
                     return Result<ScriptSession*!, string!>:::Err(failure!);
                 }
+            }
+        }
+
+        /**
+         * With LANTERN_NYX_PROFILE set, writes the start's profile (from creating the runtime to now) and starts a fresh
+         * one for the frames.
+         */
+        FinishStartProfile~: () -> void {
+            guard profilePrefix != null return;
+            if prefix := profilePrefix {
+                heading: string! = `Nyx profile: the start (load, OnStart, first UI update), ${SecondsSince(profileStartedAt)} s wall`;
+                WriteNyxProfile(runtime, prefix, profileSession, "start", heading);
+                delete heading;
+            }
+            restarted: lantern:::nyx:::NyxError*!? = runtime->StartProfiling();
+            delete restarted;
+            profileStartedAt = monotonicNanoseconds();
+            profiledFrames = 0;
+            profileWarmedUp = profileFromFrame == 0;
+            profilingFrames = true;
+        }
+
+        /**
+         * Called before a frame's first fixed step and before its `FrameUpdate`. Once LANTERN_NYX_PROFILE_FROM_FRAME frames
+         * have finished it starts the profile again here, so the next frame is profiled from its first fixed step.
+         */
+        ProfileFrameBoundary~: () -> void {
+            if !profileRestartPending {
+                return;
+            }
+            restarted: lantern:::nyx:::NyxError*!? = runtime->StartProfiling();
+            delete restarted;
+            profileStartedAt = monotonicNanoseconds();
+            profiledFrames = 0;
+            profileWarmedUp = true;
+            profileRestartPending = false;
+        }
+
+        /**
+         * Called in each frame's `FrameUpdate`, after `ProfileFrameBoundary`. Counts the frame for the frames profile, and
+         * asks for the restart at the next boundary once the warm-up's frames are done.
+         */
+        CountProfiledFrame~: () -> void {
+            guard profilePrefix != null return;
+            profiledFrames += 1;
+            if !profileWarmedUp && profiledFrames >= profileFromFrame {
+                profileRestartPending = true;
             }
         }
 
