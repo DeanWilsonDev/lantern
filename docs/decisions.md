@@ -8212,10 +8212,10 @@ layered on top.
 
 **Decision:** Sonder's clock counts minutes. Tasks have a start, a duration and optionally a duration range. Lexifera
 shows 24-hour time, and morning, afternoon, evening and night become names for ranges of hours, derived from the
-clock, until every user of day parts has been moved over. Whether time flows while the player walks around was put to
-Dean on 2026-12-08 (recommended: yes, paused in talks and menus).
+clock, until every user of day parts has been moved over. Time flows while the player walks around and pauses in
+talks and menus. Activities jump the clock by their length. The rate is tuned by playing.
 
 **Why:** Dean (2026-12-08): plans should be real (meet Mia at a time, be late, not show), which day parts can't
-express.
+express. He chose flowing time on a decision card the same day.
 
 **How to undo:** keep the day-part counter (`SonderCalendar`, `progress.dayPart`).

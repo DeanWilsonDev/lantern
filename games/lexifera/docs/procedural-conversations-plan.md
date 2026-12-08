@@ -113,7 +113,7 @@ rebuild (PR #571 onward), so these slices only touch people files and talk and p
 | Story | Slice | Needs |
 | --- | --- | --- |
 | PC0 | This plan, the Sonder design docs and the board | |
-| PC1 | Clock time: Sonder's clock in minutes; tasks with a start and duration (or range); 24-hour display; day parts derived from the hour until each user is moved; needs and activities in minutes | Dean's answer on whether time flows |
+| PC1 | Clock time: Sonder's clock in minutes; tasks with a start and duration (or range); 24-hour display; day parts derived from the hour until each user is moved; needs and activities in minutes | |
 | PC2 | The twelve archetypes, a factory with variance, nearest-archetype lookup; world people built from archetypes | |
 | PC3 | Knowledge: the fact pool, facts from life and interaction events, knowings, the player as a listener, the budget test | PC1 |
 | PC4 | Gossip: spreading along edges in lives rounds, distortion, told lists | PC3 |
@@ -133,9 +133,8 @@ The first slice Dean can feel is PC10 (answering Mia's and Paulina's texts prope
 
 ## Questions
 
-- **Does time flow while the player walks around?** (Asked on a decision card, 2026-12-08.) Recommended: yes, paused
-  in talks and menus, with activities jumping the clock by their length. The alternative is that only activities move
-  the clock.
+- **Does time flow while the player walks around?** Dean (2026-12-08): **yes**. The clock flows while the player
+  moves around and pauses in talks and menus. Activities jump it by their length. The rate is tuned by playing.
 - **Where the conversation core lives** (provisional: Nox, in Sonder). Moving it to Nyx would make iteration faster but
   selection slower.
 - **Archetypes are hidden.** A person's voice is their nearest archetype. Named people can be given one in their file.
