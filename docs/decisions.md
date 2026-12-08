@@ -8240,6 +8240,17 @@ placeholder for Dean.
 **Why:** the plan's MS3 gives each new person "an English talk or two that open as their life moves on".
 
 **How to undo:** delete `challenges/home-talk-*` and the `talks` of those 26 person files.
+## D-636: Old region 1 dialogs and challenges that nothing names move to an archive outside the content
+
+**Decision:** the dialogs and challenges of the old region 1 (Field Lane, the Meadow Path, Darkwood, Lindentown,
+Steinburg and Mrs Linden's lab) that no pack file, game code or test names any more move to
+`games/lexifera/archive/content/german/`, which the game neither bakes nor loads. Its README says not to build from
+them. Files that later regions still use stay where they are. The move comes in two pull requests to stay under 100
+files: the paths, woods and lab first, Lindentown and Steinburg second.
+
+**Why:** Dean (2026-12-08): "feel free to archive the old stuff", once the new cast's talks were in.
+
+**How to undo:** move a file back into `content/packs/german/` under the same folder.
 
 ## D-640: Scenery near the player streams in over a wider ring and grows in with the cutaway's inked edge
 
