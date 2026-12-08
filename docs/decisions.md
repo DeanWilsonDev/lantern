@@ -8152,7 +8152,7 @@ east, and Ashwood, Beacon Hill and Kingsford (the home land's city) to the north
 Maplebrook's halt to Kingsford's north edge (Dean, 2026-12-08), where the line leaves; no track crosses the rest of the
 land. The Field Lane, the Meadow Path,
 Darkwood and Steinburg leave region 1. Every activity the player has now is kept and moved to a place on the new map.
-The plan, its slices (MS0 to MS5) and the decisions that follow (D-631 to D-636, written as each slice lands) are in
+The plan, its slices (MS0 to MS5) and the decisions that follow (D-631 to D-637, written as each slice lands) are in
 `games/lexifera/docs/maplebrook-sandbox-plan.md`; board epic `lexifera-maplebrook-as-an-open-sandbox`.
 
 **Why:** Dean (2026-12-08): the home land still feels linear, from the collector's routes, many of its people belong to
@@ -8251,6 +8251,24 @@ files: the paths, woods and lab first, Lindentown and Steinburg second.
 **Why:** Dean (2026-12-08): "feel free to archive the old stuff", once the new cast's talks were in.
 
 **How to undo:** move a file back into `content/packs/german/` under the same folder.
+
+## D-637: The home land stays English until the train, and the content check holds it there
+
+**Decision:** before the move, everything the player meets in the home land (the six maps around Maplebrook and the
+rooms they host) is English. The exceptions are Mia, Mrs Summer, the pen pal's letters and the desk. The Lexifera
+content check now walks every home area: its name, its signs and the dialogs they open, its map characters and their
+dialogs and talks, and the people who live there. It reports any `german` field and any text that looks German
+(umlauts, ß, or common German words), except for Mia, Mrs Summer and their spots. Talks with no German in them hide
+the "Verstehen" badge and the understood bar. A person too busy to talk says so in English until the player has left
+for Deutschland. The talks tests that played the old Field Lane and route talks now play the new cast's talks, and
+17 old route challenges nothing names any more go to the archive (D-636). Paul's market line no longer speaks of his
+mother (adults only).
+
+**Why:** Dean's ask for the sandbox (2026-12-08): no German outside the pen pal, the desk, Mrs Summer and Mia until
+the train. A check keeps later content from slipping German back in by accident.
+
+**How to undo:** drop `HomeLandLanguageCheck:::Problems` from `content-check.nyx`; the badge and busy line read
+`AnyGerman` and `MovingChain:::LEFT_FLAG`.
 
 ## D-640: Scenery near the player streams in over a wider ring and grows in with the cutaway's inked edge
 
