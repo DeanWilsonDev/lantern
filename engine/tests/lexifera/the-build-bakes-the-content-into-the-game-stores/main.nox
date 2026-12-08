@@ -1,0 +1,94 @@
+// The build step a start from Lexifera's folder runs (and `lantern bake`): the engine bakes the Calamus files into
+// assets/content.json, then calls game.json's content_bake, ContentStoreBake:::WriteStores, which writes every pack's
+// stores. The game reads the stores and never content.json. This bakes the stores again into a folder of its own and
+// checks they match the ones in the assets folder, which run-tests.sh baked before the tests.
+CalamusC :: import CalamusC;
+NyxC :: import NyxC;
+ChaosUiC :: import ChaosUiC;
+lantern :: import lantern;
+
+LEXIFERA_GAME: string : "../games/lexifera";
+LEXIFERA_ASSETS: string : "../games/lexifera/assets";
+LEXIFERA_CONTENT: string : "../games/lexifera/content";
+LEXIFERA_CONTENT_BAKE: string : "ContentStoreBake:::WriteStores";
+FRESH_FOLDER: string : "/tmp/lantern-content-bake-check";
+GERMAN_STORE_TYPES: string : "stamp,Index,Record,Area,TileMap";
+
+SameFile :: (freshPath: string, bakedPath: string) -> bool {
+    when readFileBytes(freshPath) {
+        Result:::Err(error) -> {
+            print(`the bake didn't write ${freshPath}: ${error.message()}`);
+            delete error;
+            return false;
+        },
+        Result:::Ok(fresh) -> {
+            defer delete fresh;
+            when readFileBytes(bakedPath) {
+                Result:::Err(error) -> {
+                    print(`there is no ${bakedPath}: ${error.message()}`);
+                    delete error;
+                    return false;
+                },
+                Result:::Ok(baked) -> {
+                    defer delete baked;
+                    if fresh.length() != baked.length() {
+                        return false;
+                    }
+                    for index~ usize = 0; index < fresh.length(); index++ {
+                        if fresh[index] != baked[index] {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+            }
+        }
+    }
+}
+
+main :: () -> i32 {
+    when lantern:::gamecontent:::BakedContentText(LEXIFERA_CONTENT) {
+        Result:::Ok(text) -> {
+            assert(text.contains("\"path\":\"packs/example/definitions/coalcub\""), "the example pack's creatures are baked");
+            assert(text.contains("\"path\":\"packs/german/definitions/brotling\""), "the German pack's monsters are baked");
+            assert(!text.contains("\"path\":\"bases/"), "base files are only laid under the files that name them");
+            delete text;
+        },
+        Result:::Err(message) -> {
+            print(`Lexifera's content doesn't bake: ${message}`);
+            delete message;
+            return 1;
+        }
+    }
+    when lantern:::gamecontent:::BakeGameContent(LEXIFERA_GAME, LEXIFERA_ASSETS) {
+        Result:::Ok(changed) -> { },
+        Result:::Err(message) -> {
+            print(`Lexifera's content doesn't bake: ${message}`);
+            delete message;
+            return 1;
+        }
+    }
+    problem: string!? = lantern:::gamecontent:::RunGameBakeFunction(LEXIFERA_GAME, LEXIFERA_ASSETS, LEXIFERA_CONTENT_BAKE, FRESH_FOLDER);
+    if reason := problem {
+        print(`the game's content bake failed: ${reason}`);
+    }
+    assert(problem == null, "the game's content bake runs");
+    delete problem;
+    different~ i32 = 0;
+    for typeName in GERMAN_STORE_TYPES.split(",") {
+        freshPath: string! = `${FRESH_FOLDER}/german/${typeName}.store`;
+        bakedPath: string! = `${LEXIFERA_ASSETS}/stores/german/${typeName}.store`;
+        if !SameFile(freshPath, bakedPath) {
+            print(`${bakedPath} isn't what the bake writes now: run 'lantern bake ${LEXIFERA_GAME}'`);
+            different++;
+        }
+        delete freshPath;
+        delete bakedPath;
+    }
+    assert(different == 0, "the German pack's stores are what the bake writes");
+    exampleIndex: string! = `${FRESH_FOLDER}/example/Index.store`;
+    assert(pathExists(exampleIndex), "every pack gets stores");
+    delete exampleIndex;
+    print("the build bakes the content into the game stores");
+    return 0;
+}

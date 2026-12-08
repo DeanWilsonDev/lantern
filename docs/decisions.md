@@ -8109,3 +8109,20 @@ on every read, as before.
 **Why:** the Nyx profiler (2026-12-08) found that half of the world scenarios' Nyx time was the full publish, because
 the rig reads `Lexifera/Tile` on each frame it steps. With the quick publish the world scenarios' Nyx frame time went
 from 73.3 s to 31.3 s, and the suite from 1m38 to 1m14 on a 4-core cloud box.
+
+## D-628: The build bakes a game's content into stores, and neither the bake nor the stores are committed
+
+**Decision:** `game.json` may name a `content_bake`, a Nyx function `Namespace:::Function(storesFolder) -> string` (the
+problem, or ""). After the engine bakes the Calamus files into `<assets>/content.json` and `content.stamp`, it calls that
+function in a headless runtime of its own (`lantern:::gamecontent:::BakeGameStores`: the engine's API on a headless
+state, no window, no game start) whenever the stamp differs from `<assets>/content-bake.stamp`, which it writes after
+the function succeeds. Every start from the game's folder does this, as does the content watcher and
+`lantern bake <game-directory>` (`mist run bake`, `engine/tools/bake-games.sh`), which the test scripts and
+`package-game.sh` run first. Lexifera's is `ContentStoreBake:::WriteStores`: each pack loaded from `content.json` and its
+stores written to `assets/stores/<pack>/`. `content.json`, `content.stamp`, `content-bake.stamp` and `assets/stores/`
+are no longer committed; a package ships the stores and the stamp, not `content.json`. The tests that compared the
+committed bake and stores are replaced by `the-build-bakes-the-content-into-the-game-stores`.
+
+**Why:** Dean (2026-12-08): Calamus and its JSON bake are the surface people edit, and the running game must not read
+them; the build turns them into what the game looks up. Committing the bake and the stores put about 22 MB into the
+repository, rewritten on every content edit.

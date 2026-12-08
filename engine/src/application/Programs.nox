@@ -20,6 +20,55 @@ lantern:::application :: namespace {
     }
 
     /**
+     * `lantern bake <game-directory>`: bakes the game's Calamus content into content.json, then runs the game's own
+     * content bake, as a start from the game's folder does, and exits. 0 when both succeeded.
+     */
+    BakeGame :: (gameDirectory: string) -> i32 {
+        loaded := lantern:::host:::GameManifest:::Load(gameDirectory);
+        when loaded! {
+            Result:::Err(message) -> {
+                lantern:::core:::LogError("bake", message);
+                delete message;
+                return 1;
+            },
+            Result:::Ok(manifest) -> {
+                assets: string!? = manifest->AssetsDirectory(gameDirectory);
+                defer delete assets;
+                status~ i32 = 0;
+                if path := assets {
+                    when lantern:::gamecontent:::BakeGameContent(gameDirectory, path) {
+                        Result:::Err(message) -> {
+                            lantern:::core:::LogError("content", message);
+                            delete message;
+                            status = 1;
+                        },
+                        Result:::Ok(changed) -> { }
+                    }
+                    if status == 0 && !BakeStoresLogged(gameDirectory, path, manifest->contentBake) {
+                        status = 1;
+                    }
+                }
+                delete manifest;
+                return status;
+            }
+        }
+    }
+
+    /**
+     * Runs the game's own content bake if the content changed since it last ran, logging what happened. False when it
+     * failed.
+     */
+    BakeStoresLogged :: (gameDirectory: string, assetsDirectory: string, bakeFunction: string) -> bool {
+        problem: string!? = lantern:::gamecontent:::BakeGameStores(gameDirectory, assetsDirectory, bakeFunction);
+        if reason := problem {
+            lantern:::core:::LogError("content", reason);
+            delete problem;
+            return false;
+        }
+        return true;
+    }
+
+    /**
      * Creates the application for a loaded manifest, runs the game and deletes the application last. 1 when the window
      * or SDL can't start.
      */
@@ -58,6 +107,7 @@ lantern:::application :: namespace {
                             }
                         }
                     }
+                    BakeStoresLogged(gameDirectory, path, manifest->contentBake);
                     when lantern:::picturebake:::BakeGamePictures(gameDirectory, path) {
                         Result:::Err(message) -> {
                             lantern:::core:::LogError("pictures", message);
@@ -95,7 +145,7 @@ lantern:::application :: namespace {
                         ConfigureHost(gameHost, applicationClassName->config);
                         if watchedAssets := assetsView {
                             if !HotReloadDisabled() {
-                                gameHost->contentWatcher = ContentWatcher:::For(gameDirectory, watchedAssets);
+                                gameHost->contentWatcher = ContentWatcher:::For(gameDirectory, watchedAssets, manifest->contentBake);
                             }
                         }
                         applicationClassName->Run(gameHost);

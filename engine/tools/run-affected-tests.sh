@@ -177,6 +177,7 @@ if [[ "$(uname -s)" == Linux && -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
 fi
 export LANTERN_SHADER_DIRECTORY="$engine_directory/shaders/compiled"
 if [[ ${#tests_to_run[@]} -gt 0 ]]; then
+    "$engine_directory/tools/bake-games.sh"
     "$nox_command" test "${tests_to_run[@]}"
 fi
 if [[ "$run_screenshots" == 1 ]]; then

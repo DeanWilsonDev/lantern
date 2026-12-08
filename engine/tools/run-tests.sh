@@ -14,6 +14,7 @@ for suite_directory in tests/*/; do
     [[ "$suite_directory" == tests/screenshots/ ]] && continue
     test_suites+=("${suite_directory%/}")
 done
+"$engine_directory/tools/bake-games.sh"
 "$nox_command" test "$@" "${test_suites[@]}"
 
 if [[ $# -eq 0 ]]; then
