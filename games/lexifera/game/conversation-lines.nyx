@@ -1,0 +1,220 @@
+ContentLibrary :: import ContentLibrary;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+Math :: import standard:::Math;
+SonderWorld :: import SonderWorld;
+
+// One piece of a line: its English, and later the German a learner may get instead (D-655). `{listener}`, `{speaker}`
+// and the game's other slot names in braces are filled when the line is said.
+LineSegment :: data {
+    english: string = "";
+    german: string = "";
+}
+
+// A speech act from the pack (`SpeechActs` files): how each personality dimension and mood leans toward it, from -1 to 1,
+// and the acts that can answer it (`replies`, each an `act` and a `weight`), with how naturally.
+SpeechActEntry :: data {
+    id: string = "";
+    leans: Dictionary<string, f32> = {};
+    replies: Dictionary<string, f32> = {};
+}
+
+// A line from the pack (`LinePool` files), keyed as Sonder looks lines up.
+ConversationLineEntry :: data {
+    id: string = "";
+    act: string = "";
+    topic: string = "";
+    voice: string = "";
+    tier: i32 = 0;
+    mood: string = "any";
+    channel: string = "either";
+    needsFact: string = "";
+    weight: f32 = 1.0f;
+    segments: Array<LineSegment> = [];
+}
+
+// The conversation library (D-655, conversation-system.md "The Line Library"): the pack's speech acts and handwritten
+// lines. Sonder picks which act follows which and which line is said; this keeps the words, teaches Sonder the keys, and
+// fills a picked line's slots.
+ConversationLines :: class {
+public:
+    static ACTS_TYPE :: "SpeechActs";
+    static LINES_TYPE :: "LinePool";
+    static DIMENSIONS :: ["socialDrive", "attachmentStyle", "stressResponse", "decisionBasis", "stabilityNeed", "riskTolerance", "partnerExclusivity", "relationshipPriority", "selfishness", "valence", "energy", "openness"];
+    static MOODS :: ["low", "level", "high"];
+    static CHANNELS :: ["either", "spoken", "text"];
+    static FACT_KINDS :: ["life-event", "interaction", "plan", "trait", "opinion", "whereabouts"];
+
+    acts~ Array<SpeechActEntry> = [];
+    lines~ Dictionary<string, ConversationLineEntry> = {};
+    lineOrder~ Array<string> = [];
+
+    Load~: (library: ContentLibrary) -> void {
+        acts = [];
+        lines = {};
+        lineOrder = [];
+        for fileId in library.IdsOf(ACTS_TYPE) {
+            guard raw := library.Raw(ACTS_TYPE, fileId) continue;
+            for entry in JsonRead:::Objects(raw, "acts") {
+                leans~ Dictionary<string, f32> = {};
+                if leansObject := Json:::get(entry, "leans") {
+                    for dimension in Json:::keys(leansObject) {
+                        leans[dimension] = JsonRead:::Number(leansObject, dimension, 0.0f);
+                    }
+                }
+                replies~ Dictionary<string, f32> = {};
+                for reply in JsonRead:::Objects(entry, "replies") {
+                    replyAct := Json:::stringOr(reply, "act", "");
+                    if replyAct != "" {
+                        replies[replyAct] = JsonRead:::Number(reply, "weight", 1.0f);
+                    }
+                }
+                act: SpeechActEntry = { id: Json:::stringOr(entry, "id", ""), leans: leans, replies: replies };
+                acts.add(act);
+            }
+        }
+        for fileId in library.IdsOf(LINES_TYPE) {
+            guard raw := library.Raw(LINES_TYPE, fileId) continue;
+            topic := Json:::stringOr(raw, "topic", "");
+            voice := Json:::stringOr(raw, "voice", "");
+            for entry in JsonRead:::Objects(raw, "lines") {
+                segments~ Array<LineSegment> = [];
+                for segment in JsonRead:::Objects(entry, "segments") {
+                    segments.add({ english: Json:::stringOr(segment, "english", ""), german: Json:::stringOr(segment, "german", "") });
+                }
+                text := Json:::stringOr(entry, "english", "");
+                if text != "" && segments.length() == 0 {
+                    segments.add({ english: text, german: Json:::stringOr(entry, "german", "") });
+                }
+                line: ConversationLineEntry = {
+                    id: Json:::stringOr(entry, "id", ""),
+                    act: Json:::stringOr(entry, "act", ""),
+                    topic: Json:::stringOr(entry, "topic", topic),
+                    voice: Json:::stringOr(entry, "voice", voice),
+                    tier: JsonRead:::Whole(entry, "tier", 0),
+                    mood: Json:::stringOr(entry, "mood", "any"),
+                    channel: Json:::stringOr(entry, "channel", "either"),
+                    needsFact: Json:::stringOr(entry, "needsFact", ""),
+                    weight: JsonRead:::Number(entry, "weight", 1.0f),
+                    segments: segments
+                };
+                if line.id != "" && !lines.containsKey(line.id) {
+                    lines[line.id] = line;
+                    lineOrder.add(line.id);
+                }
+            }
+        }
+    }
+
+    // Teaches Sonder the acts, which follow which, and every line's key.
+    Teach :: (world~ SonderWorld) -> void {
+        world.ClearConversationLibrary();
+        for act in acts {
+            world.AddSpeechAct(act.id);
+            for index~ i32 = 0; index < DIMENSIONS.length(); index++ {
+                if act.leans.containsKey(DIMENSIONS[index]) {
+                    world.SetActLean(act.id, index, act.leans[DIMENSIONS[index]]);
+                }
+            }
+        }
+        for act in acts {
+            for reply in act.replies.keys().sort((first: string, second: string) -> first < second) {
+                world.AddPairing(act.id, reply, act.replies[reply]);
+            }
+        }
+        for lineId in lineOrder {
+            line := lines[lineId];
+            world.AddLine(line.id, line.act, line.topic, line.voice, line.tier, MoodIndex(line.mood), ChannelIndex(line.channel), FactKindIndex(line.needsFact), line.weight);
+        }
+    }
+
+    MoodIndex :: (mood: string) -> i32 {
+        return Position(MOODS, mood);
+    }
+
+    ChannelIndex :: (channel: string) -> i32 {
+        return Math:::max(0, Position(CHANNELS, channel));
+    }
+
+    FactKindIndex :: (kind: string) -> i32 {
+        guard kind != "" return -1;
+        return Position(FACT_KINDS, kind);
+    }
+
+    Position :: (names: Array<string>, name: string) -> i32 {
+        for index~ i32 = 0; index < names.length(); index++ {
+            if names[index] == name {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    HasAct :: (actId: string) -> bool {
+        for act in acts {
+            if act.id == actId {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // What is wrong with the loaded library, for the content check: every act needs a line for any topic, voice,
+    // closeness, mood and channel to fall back on, and every reply and line must name a known act.
+    Problems :: () -> Array<string> {
+        problems~ Array<string> = [];
+        fallbacks~ Dictionary<string, bool> = {};
+        for lineId in lineOrder {
+            line := lines[lineId];
+            if !HasAct(line.act) {
+                problems.add(`line ${line.id}: act '${line.act}' isn't a speech act`);
+            }
+            if line.topic == "" && line.voice == "" && line.tier == 0 && line.mood == "any" && line.channel == "either" && line.needsFact == "" {
+                fallbacks[line.act] = true;
+            }
+            if MoodIndex(line.mood) < 0 && line.mood != "any" {
+                problems.add(`line ${line.id}: mood '${line.mood}' isn't low, level, high or any`);
+            }
+            if Position(CHANNELS, line.channel) < 0 {
+                problems.add(`line ${line.id}: channel '${line.channel}' isn't either, spoken or text`);
+            }
+            if line.needsFact != "" && FactKindIndex(line.needsFact) < 0 {
+                problems.add(`line ${line.id}: needsFact '${line.needsFact}' isn't a kind of fact`);
+            }
+            if line.segments.length() == 0 {
+                problems.add(`line ${line.id} has no words`);
+            }
+        }
+        for act in acts {
+            for dimension in act.leans.keys() {
+                if Position(DIMENSIONS, dimension) < 0 {
+                    problems.add(`speech act ${act.id}: '${dimension}' isn't a personality dimension or mood`);
+                }
+            }
+            for reply in act.replies.keys() {
+                if !HasAct(reply) {
+                    problems.add(`speech act ${act.id}: reply '${reply}' isn't a speech act`);
+                }
+            }
+            if !fallbacks.containsKey(act.id) {
+                problems.add(`speech act ${act.id} has no line to fall back on (any topic, voice, closeness, mood and channel)`);
+            }
+        }
+        return problems;
+    }
+
+    // A picked line's English, its slots filled: `slots` maps a slot's name to its text.
+    Render :: (lineId: string, slots: Dictionary<string, string>) -> string {
+        guard lines.containsKey(lineId) return "";
+        text~ string = "";
+        for segment in lines[lineId].segments {
+            if segment.english != "" {
+                text = text == "" ? segment.english : `${text} ${segment.english}`;
+            }
+        }
+        for slot in slots.keys() {
+            text = text.replace(`{${slot}}`, slots[slot]);
+        }
+        return text;
+    }
+}
