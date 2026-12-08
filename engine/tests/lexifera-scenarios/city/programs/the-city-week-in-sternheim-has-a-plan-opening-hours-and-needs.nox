@@ -3,254 +3,265 @@ lantern :: import lantern;
 lantern:::scenarios:::the_city_week_in_sternheim_has_a_plan_opening_hours_and_needs :: namespace {
     // The city week in Sternheim (DL7, game/city-week.nyx): signposts show the way, the WG's fridge has the week's plan, a shop's door is shut on
     // Sunday with a sign saying so, the clock reads in German, and the needs run on in the city as they did at home.
+    // A checklist (docs/checklist-tests.md): the whole fortnight is played on one game, in the order of its days, each
+    // step restaged when the old test's own start put it.
 
     SETTLED: string : "penpal:paulina,player:woman,moved:deutschland,arrived:sternheim:6,arrival:wg,arrival:wg:paulina,arrival:settled,school:abendschule";
 
-    Expect :: (host: lantern:::host:::GameHost~*, name: string, expected: string, message: string) -> void {
-        actual := lantern:::testing:::DebugText(host, name);
-        if actual != expected {
-            print(`${name} is '${actual}', expected '${expected}'`);
-        }
-        lantern:::testing:::ExpectWithState(host, actual == expected, message);
+    CheckText :: (runner: lantern:::testing:::ScenarioRunner~*, gameHost: lantern:::host:::GameHost~*, name: string, expected: string, checkName: string) -> void {
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, name) == expected, checkName);
     }
 
-    ExpectContains :: (host: lantern:::host:::GameHost~*, name: string, part: string, message: string) -> void {
-        actual := lantern:::testing:::DebugText(host, name);
-        if !actual.contains(part) {
-            print(`${name} is '${actual}', expected it to contain '${part}'`);
-        }
-        lantern:::testing:::ExpectWithState(host, actual.contains(part), message);
+    CheckContains :: (runner: lantern:::testing:::ScenarioRunner~*, gameHost: lantern:::host:::GameHost~*, name: string, part: string, checkName: string) -> void {
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, name).contains(part), checkName);
     }
 
-    Run :: (runner: lantern:::testing:::ScenarioRunner~*, manifest: lantern:::host:::GameManifest*, preparedHost: lantern:::host:::GameHost~*) -> void {
+    Coins :: (gameHost: lantern:::host:::GameHost~*) -> i32 {
+        text := lantern:::testing:::DebugText(gameHost, "Lexifera/Coins");
+        coins~ i32 = 0;
+        for index~ usize = 0; index < text.length(); index++ {
+            coins = coins * 10 + i32(text.codePointAt(index)) - 48;
+        }
+        return coins;
+    }
+
+    WeekdayIndex :: (now: string) -> i32 {
+        if now.startsWith("Tuesday") {
+            return 1;
+        }
+        if now.startsWith("Wednesday") {
+            return 2;
+        }
+        if now.startsWith("Thursday") {
+            return 3;
+        }
+        if now.startsWith("Friday") {
+            return 4;
+        }
+        if now.startsWith("Saturday") {
+            return 5;
+        }
+        if now.startsWith("Sunday") {
+            return 6;
+        }
+        return 0;
+    }
+
+    PartIndex :: (now: string) -> i32 {
+        if now.contains("afternoon") {
+            return 1;
+        }
+        if now.contains("evening") {
+            return 2;
+        }
+        if now.contains("night") {
+            return 3;
+        }
+        return 0;
+    }
+
+    // Parts of the day since the start's Monday morning, read off the clock: the last count known, moved on to where
+    // the clock is now. The clock only goes forward, and never a whole week between two reads.
+    PartsSinceStart :: (gameHost: lantern:::host:::GameHost~*, lastKnown: i32) -> i32 {
+        now := lantern:::testing:::DebugText(gameHost, "Lexifera/Now");
+        partOfWeek := WeekdayIndex(now) * 4 + PartIndex(now);
+        sinceStart~ i32 = lastKnown - lastKnown % 28 + partOfWeek;
+        if sinceStart < lastKnown {
+            sinceStart += 28;
+        }
+        return sinceStart;
+    }
+
+    // Stages `before` + the parts of the day still to go until `target` + `after` on the running game, so the step
+    // happens when the old test's own start put it.
+    RestageAt :: (runner: lantern:::testing:::ScenarioRunner~*, gameHost: lantern:::host:::GameHost~*, clock: i32, target: i32, before: string, after: string) -> i32 {
+        sinceStart := PartsSinceStart(gameHost, clock);
+        runner->Check(gameHost, sinceStart <= target, "the checklist's clock hasn't passed the step's time yet");
+        partsToGo := target > sinceStart ? target - sinceStart : 0;
+        showcase: string! = `${before}${partsToGo:d}${after}`;
+        defer delete showcase;
+        lantern:::testing:::RestageLexifera(gameHost, showcase);
+        return target;
+    }
+
+    Run :: (runner: lantern:::testing:::ScenarioRunner~*, manifest: lantern:::host:::GameManifest*, gameHost: lantern:::host:::GameHost~*) -> void {
+        lantern:::testing:::CheckLexiferaContentOnNextStart();
+        lantern:::testing:::BeginLexiferaWithFlags(gameHost, "", SETTLED, "dialog:sternheim-wg-wochenplan:1");
+        scriptedPlatform := lantern:::testing:::NewLexiferaPlatform();
+        defer delete scriptedPlatform;
+        frameLoop := lantern:::testing:::NewFrameLoop();
+        defer delete frameLoop;
+        clock~ i32 = 0;
         {
-            lantern:::testing:::CheckLexiferaContentOnNextStart();
-            host := preparedHost;
-            lantern:::testing:::BeginLexiferaWithFlags(host, "", SETTLED, "dialog:sternheim-wg-wochenplan:1");
-            defer host->EndSession();
-            platform := lantern:::testing:::NewLexiferaPlatform();
-            defer delete platform;
-            frameLoop := lantern:::testing:::NewFrameLoop();
-            defer delete frameLoop;
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
-            ExpectContains(host, "Lexifera/Dialog", "Mo–Fr, evening: Deutschkurs at the Volkshochschule Sternheim", "the plan on the fridge has the class at the player's school");
-            Expect(host, "Lexifera/ContentProblems", "0", "the German pack's content passes its check");
-            lantern:::testing:::AssertNoScriptError(host, "the week's plan");
+            runner->Step("the week's plan");
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+            CheckContains(runner, gameHost, "Lexifera/Dialog", "Mo–Fr, evening: Deutschkurs at the Volkshochschule Sternheim", "the plan on the fridge has the class at the player's school");
+            CheckText(runner, gameHost, "Lexifera/ContentProblems", "0", "the German pack's content passes its check");
+            runner->CheckNoScriptError(gameHost, "the week's plan");
         }
         {
-            host := lantern:::testing:::StartLexiferaWithFlags(manifest, "", SETTLED, "dialog:sternheim-wg-wochenplan:2");
-            defer delete host;
-            platform := lantern:::testing:::NewLexiferaPlatform();
-            defer delete platform;
-            frameLoop := lantern:::testing:::NewFrameLoop();
-            defer delete frameLoop;
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
-            ExpectContains(host, "Lexifera/Dialog", "Anmeldung im Rathaus", "the plan has the Anmeldung, still to do");
-            lantern:::testing:::AssertNoScriptError(host, "the Anmeldung on the plan");
+            runner->Step("the Anmeldung on the plan");
+            lantern:::testing:::RestageLexifera(gameHost, "dialog:sternheim-wg-wochenplan:2");
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+            CheckContains(runner, gameHost, "Lexifera/Dialog", "Anmeldung im Rathaus", "the plan has the Anmeldung, still to do");
+            runner->CheckNoScriptError(gameHost, "the Anmeldung on the plan");
         }
         {
-            host := lantern:::testing:::StartLexiferaWithFlags(manifest, "", SETTLED, "area:sternheim-markt:33:28:25");
-            defer delete host;
-            platform := lantern:::testing:::NewLexiferaPlatform();
-            defer delete platform;
-            frameLoop := lantern:::testing:::NewFrameLoop();
-            defer delete frameLoop;
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
-            Expect(host, "Lexifera/Clock", "Sonntag, Nachmittag", "the clock in Sternheim reads in German");
-            Expect(host, "Lexifera/NeedsShown", "4", "and the needs show, as they did at home");
-            lantern:::testing:::StepOnce(host, platform, frameLoop, lantern:::core:::KeyCode:::W);
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 3);
-            Expect(host, "Lexifera/Area", "sternheim-markt", "on Sunday the Kaufhaus doesn't let the player in");
-            ExpectContains(host, "Lexifera/Toast", "Sonntags geschlossen. (Closed on Sundays.)", "and its door has a sign saying why");
-            ExpectContains(host, "Lexifera/Toast", "Mo–Sa: morning to evening", "with its opening hours");
-            lantern:::testing:::AssertNoScriptError(host, "Sunday's shut door");
+            runner->Step("the signpost");
+            lantern:::testing:::RestageLexifera(gameHost, "sign:sternheim:0");
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+            CheckContains(runner, gameHost, "Lexifera/Dialog", "Nordwesten (north-west): das Rathaus", "the signpost in Mitte shows the way to the Rathaus");
+            CheckContains(runner, gameHost, "Lexifera/Dialog", "das Marktviertel und deine WG", "and home to the WG");
+            runner->CheckNoScriptError(gameHost, "the signpost");
         }
         {
-            host := lantern:::testing:::StartLexiferaWithFlags(manifest, "", SETTLED, "area:sternheim-markt:33:28:28");
-            defer delete host;
-            platform := lantern:::testing:::NewLexiferaPlatform();
-            defer delete platform;
-            frameLoop := lantern:::testing:::NewFrameLoop();
-            defer delete frameLoop;
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
-            Expect(host, "Lexifera/Clock", "Montag, Morgen", "on Monday morning");
-            lantern:::testing:::StepOnce(host, platform, frameLoop, lantern:::core:::KeyCode:::W);
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 3);
-            Expect(host, "Lexifera/Area", "sternheim-kaufhaus", "the Kaufhaus is open again");
-            lantern:::testing:::AssertNoScriptError(host, "Monday's open door");
+            runner->Step("before the Stammtisch");
+            clock = RestageAt(runner, gameHost, clock, 9, "area:sternheim-cafe:7:4:", "");
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+            runner->Check(gameHost, !lantern:::testing:::DebugText(gameHost, "Lexifera/PeopleHere").contains("stammtisch-uschi"), "on Wednesday afternoon the Stammtisch's table is empty");
+            runner->CheckNoScriptError(gameHost, "before the Stammtisch");
         }
         {
-            host := lantern:::testing:::StartLexiferaWithFlags(manifest, "", SETTLED, "meet:sternheim-wg:26:lotte:1");
-            defer delete host;
-            platform := lantern:::testing:::NewLexiferaPlatform();
-            defer delete platform;
-            frameLoop := lantern:::testing:::NewFrameLoop();
-            defer delete frameLoop;
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
-            ExpectContains(host, "Lexifera/Needs", "social 25", "a talk in German in the city fills social twice as much as one at home");
-            lantern:::testing:::AssertNoScriptError(host, "a German talk");
-        }
-        {
-            host := lantern:::testing:::StartLexiferaWithFlags(manifest, "", SETTLED, "sign:sternheim:0");
-            defer delete host;
-            platform := lantern:::testing:::NewLexiferaPlatform();
-            defer delete platform;
-            frameLoop := lantern:::testing:::NewFrameLoop();
-            defer delete frameLoop;
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
-            ExpectContains(host, "Lexifera/Dialog", "Nordwesten (north-west): das Rathaus", "the signpost in Mitte shows the way to the Rathaus");
-            ExpectContains(host, "Lexifera/Dialog", "das Marktviertel und deine WG", "and home to the WG");
-            lantern:::testing:::AssertNoScriptError(host, "the signpost");
-        }
-        {
-            host := lantern:::testing:::StartLexiferaWithFlags(manifest, "", SETTLED, "meet:sternheim-cafe:33:kellnerin-greta");
-            defer delete host;
-            platform := lantern:::testing:::NewLexiferaPlatform();
-            defer delete platform;
-            frameLoop := lantern:::testing:::NewFrameLoop();
-            defer delete frameLoop;
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
-            Expect(host, "Lexifera/Now", "Tuesday afternoon", "on Tuesday afternoon");
-            Expect(host, "Lexifera/DialogSpeaker", "Greta", "Greta at the Café am Markt offers a shift");
-            ExpectContains(host, "Lexifera/Dialog", "Deine Schicht?", "in German");
-            lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
-            ExpectContains(host, "Lexifera/Dialog", "Einmal Apfelkuchen, bitte.", "the orders are in German");
-            for order~ i32 = 0; order < 3; order++ {
-                lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
-                lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
-            }
-            ExpectContains(host, "Lexifera/Dialog", "Here's 40 coins", "two right plates of three earn two tips");
-            lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
-            Expect(host, "Lexifera/Coins", "140", "the shift pays");
-            ExpectContains(host, "Lexifera/Flags", "cafe:worked:8", "and is marked worked for the day");
-            lantern:::testing:::AssertNoScriptError(host, "the café shift in German");
-        }
-        {
-            host := lantern:::testing:::StartLexiferaWithFlags(manifest, "", SETTLED, "meet:sternheim-wg:52:lotte");
-            defer delete host;
-            platform := lantern:::testing:::NewLexiferaPlatform();
-            defer delete platform;
-            frameLoop := lantern:::testing:::NewFrameLoop();
-            defer delete frameLoop;
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
-            ExpectContains(host, "Lexifera/Dialog", "Die Miete, bitte.", "a week after arriving, on Sunday, Lotte asks for the rent");
-            lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
-            lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 3);
-            Expect(host, "Lexifera/Coins", "70", "the player pays the week's rent");
-            ExpectContains(host, "Lexifera/Flags", "rent:paid:13", "once for the week");
-            lantern:::testing:::AssertNoScriptError(host, "the rent");
-        }
-        {
-            host := lantern:::testing:::StartLexiferaWithFlags(manifest, "", SETTLED, "meet:sternheim-rathaus:28:buergeramt-siegel");
-            defer delete host;
-            platform := lantern:::testing:::NewLexiferaPlatform();
-            defer delete platform;
-            frameLoop := lantern:::testing:::NewFrameLoop();
-            defer delete frameLoop;
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
-            ExpectContains(host, "Lexifera/Dialog", "die Anmeldung", "on Monday morning Frau Siegel calls the player over for the Anmeldung");
-            lantern:::testing:::ContinueUntilScreen(host, platform, frameLoop, "battle", 4);
-            sawSie~ bool = false;
-            for step~ i32 = 0; step < 80; step++ {
-                phase := lantern:::testing:::DebugText(host, "Battle/Phase");
-                guard phase != "won" && phase != "lost" break;
-                shown := `${lantern:::testing:::DebugText(host, "Battle/Prompt")} ${lantern:::testing:::DebugText(host, "Battle/Detail")} ${lantern:::testing:::DebugText(host, "Battle/Text")} ${lantern:::testing:::DebugText(host, "Battle/Talk")}`;
-                defer delete shown;
-                if shown.contains("Wie heißen Sie") {
-                    sawSie = true;
-                }
-                if phase == "choosing" {
-                    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::testing:::LexiferaChoiceKey(lantern:::testing:::DebugText(host, "Battle/ExpectedChoice")));
-                } else {
-                    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
-                }
-            }
-            lantern:::testing:::ExpectWithState(host, sawSie, "the official speaks to the player in the Sie-form");
-            Expect(host, "Battle/Phase", "won", "and the player registers their address");
-            lantern:::testing:::AssertNoScriptError(host, "the Anmeldung");
-        }
-        {
-            host := lantern:::testing:::StartLexiferaWithFlags(manifest, "", SETTLED, "area:sternheim-markt:20:20:20");
-            defer delete host;
-            platform := lantern:::testing:::NewLexiferaPlatform();
-            defer delete platform;
-            frameLoop := lantern:::testing:::NewFrameLoop();
-            defer delete frameLoop;
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
-            Expect(host, "Lexifera/Clock", "Samstag, Morgen", "on Saturday morning");
-            ExpectContains(host, "Lexifera/PeopleHere", "marktfrau-gerda", "the Wochenmarkt's stalls are on the square");
-            lantern:::testing:::AssertNoScriptError(host, "the Wochenmarkt");
-        }
-        {
-            host := lantern:::testing:::StartLexiferaWithFlags(manifest, "", SETTLED, "area:sternheim-markt:20:20:21");
-            defer delete host;
-            platform := lantern:::testing:::NewLexiferaPlatform();
-            defer delete platform;
-            frameLoop := lantern:::testing:::NewFrameLoop();
-            defer delete frameLoop;
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
-            Expect(host, "Lexifera/Clock", "Samstag, Nachmittag", "on Saturday afternoon");
-            lantern:::testing:::ExpectWithState(host, !lantern:::testing:::DebugText(host, "Lexifera/PeopleHere").contains("marktfrau-gerda"), "the stalls have packed up");
-            ExpectContains(host, "Lexifera/PeopleHere", "wurstbude-heinz", "but the sausage stand stays");
-            lantern:::testing:::AssertNoScriptError(host, "after the market");
-        }
-        {
-            host := lantern:::testing:::StartLexiferaWithFlags(manifest, "", SETTLED, "meet:sternheim-markt:20:marktfrau-gerda");
-            defer delete host;
-            platform := lantern:::testing:::NewLexiferaPlatform();
-            defer delete platform;
-            frameLoop := lantern:::testing:::NewFrameLoop();
-            defer delete frameLoop;
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
-            ExpectContains(host, "Lexifera/Dialog", "Frisches Obst", "Gerda at her stall");
-            lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
-            ExpectContains(host, "Lexifera/ShopRows", "Brezel 15|", "sells a Brezel for a quarter less than the shops (20)");
-            lantern:::testing:::AssertNoScriptError(host, "market prices");
-        }
-        {
-            host := lantern:::testing:::StartLexiferaWithFlags(manifest, "", SETTLED, "area:sternheim-cafe:7:4:9");
-            defer delete host;
-            platform := lantern:::testing:::NewLexiferaPlatform();
-            defer delete platform;
-            frameLoop := lantern:::testing:::NewFrameLoop();
-            defer delete frameLoop;
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
-            lantern:::testing:::ExpectWithState(host, !lantern:::testing:::DebugText(host, "Lexifera/PeopleHere").contains("stammtisch-uschi"), "on Wednesday afternoon the Stammtisch's table is empty");
-            lantern:::testing:::AssertNoScriptError(host, "before the Stammtisch");
-        }
-        {
-            host := lantern:::testing:::StartLexiferaWithFlags(manifest, "", SETTLED, "meet:sternheim-cafe:10:stammtisch-uschi");
-            defer delete host;
-            platform := lantern:::testing:::NewLexiferaPlatform();
-            defer delete platform;
-            frameLoop := lantern:::testing:::NewFrameLoop();
-            defer delete frameLoop;
-            lantern:::testing:::RunFrames(frameLoop, platform, host, 10);
-            Expect(host, "Lexifera/Now", "Wednesday evening", "on Wednesday evening");
-            ExpectContains(host, "Lexifera/PeopleHere", "stammtisch-tomasz", "the Stammtisch meets at the café");
-            ExpectContains(host, "Lexifera/Dialog", "Deutsch, bitte!", "and Uschi asks the player to sit down");
-            lantern:::testing:::ContinueUntilScreen(host, platform, frameLoop, "battle", 4);
+            runner->Step("the Stammtisch");
+            clock = RestageAt(runner, gameHost, clock, 10, "meet:sternheim-cafe:", ":stammtisch-uschi");
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+            CheckText(runner, gameHost, "Lexifera/Now", "Wednesday evening", "on Wednesday evening");
+            CheckContains(runner, gameHost, "Lexifera/PeopleHere", "stammtisch-tomasz", "the Stammtisch meets at the café");
+            CheckContains(runner, gameHost, "Lexifera/Dialog", "Deutsch, bitte!", "and Uschi asks the player to sit down");
+            lantern:::testing:::ContinueUntilScreen(gameHost, scriptedPlatform, frameLoop, "battle", 4);
             sawGerman~ bool = false;
             for step~ i32 = 0; step < 80; step++ {
-                phase := lantern:::testing:::DebugText(host, "Battle/Phase");
+                phase := lantern:::testing:::DebugText(gameHost, "Battle/Phase");
                 guard phase != "won" && phase != "lost" break;
-                shown := `${lantern:::testing:::DebugText(host, "Battle/Prompt")} ${lantern:::testing:::DebugText(host, "Battle/Detail")} ${lantern:::testing:::DebugText(host, "Battle/Text")} ${lantern:::testing:::DebugText(host, "Battle/Talk")}`;
+                shown := `${lantern:::testing:::DebugText(gameHost, "Battle/Prompt")} ${lantern:::testing:::DebugText(gameHost, "Battle/Detail")} ${lantern:::testing:::DebugText(gameHost, "Battle/Text")} ${lantern:::testing:::DebugText(gameHost, "Battle/Talk")}`;
                 defer delete shown;
                 if shown.contains("Woher kommst du") {
                     sawGerman = true;
                 }
                 if phase == "choosing" {
-                    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::testing:::LexiferaChoiceKey(lantern:::testing:::DebugText(host, "Battle/ExpectedChoice")));
+                    lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::testing:::LexiferaChoiceKey(lantern:::testing:::DebugText(gameHost, "Battle/ExpectedChoice")));
                 } else {
-                    lantern:::testing:::TapLexiferaKey(host, platform, frameLoop, lantern:::core:::KeyCode:::Enter);
+                    lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
                 }
             }
-            lantern:::testing:::ExpectWithState(host, sawGerman, "the Stammtisch talks to the player in German");
-            Expect(host, "Battle/Phase", "won", "and the player gets through their first evening");
-            lantern:::testing:::AssertNoScriptError(host, "the Stammtisch");
+            runner->Check(gameHost, sawGerman, "the Stammtisch talks to the player in German");
+            CheckText(runner, gameHost, "Battle/Phase", "won", "and the player gets through their first evening");
+            runner->CheckNoScriptError(gameHost, "the Stammtisch");
         }
-        print("the city week in Sternheim has a plan, opening hours and needs");
+        {
+            runner->Step("the Wochenmarkt");
+            clock = RestageAt(runner, gameHost, clock, 20, "area:sternheim-markt:20:20:", "");
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+            CheckText(runner, gameHost, "Lexifera/Clock", "Samstag, Morgen", "on Saturday morning");
+            CheckContains(runner, gameHost, "Lexifera/PeopleHere", "marktfrau-gerda", "the Wochenmarkt's stalls are on the square");
+            runner->CheckNoScriptError(gameHost, "the Wochenmarkt");
+        }
+        {
+            runner->Step("market prices");
+            clock = RestageAt(runner, gameHost, clock, 20, "meet:sternheim-markt:", ":marktfrau-gerda");
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+            CheckContains(runner, gameHost, "Lexifera/Dialog", "Frisches Obst", "Gerda at her stall");
+            lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+            CheckContains(runner, gameHost, "Lexifera/ShopRows", "Brezel 15|", "sells a Brezel for a quarter less than the shops (20)");
+            runner->CheckNoScriptError(gameHost, "market prices");
+        }
+        {
+            runner->Step("after the market");
+            clock = RestageAt(runner, gameHost, clock, 21, "area:sternheim-markt:20:20:", "");
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+            CheckText(runner, gameHost, "Lexifera/Clock", "Samstag, Nachmittag", "on Saturday afternoon");
+            runner->Check(gameHost, !lantern:::testing:::DebugText(gameHost, "Lexifera/PeopleHere").contains("marktfrau-gerda"), "the stalls have packed up");
+            CheckContains(runner, gameHost, "Lexifera/PeopleHere", "wurstbude-heinz", "but the sausage stand stays");
+            runner->CheckNoScriptError(gameHost, "after the market");
+        }
+        {
+            runner->Step("Sunday's shut door");
+            clock = RestageAt(runner, gameHost, clock, 25, "area:sternheim-markt:33:28:", "");
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+            CheckText(runner, gameHost, "Lexifera/Clock", "Sonntag, Nachmittag", "the clock in Sternheim reads in German");
+            CheckText(runner, gameHost, "Lexifera/NeedsShown", "4", "and the needs show, as they did at home");
+            lantern:::testing:::StepOnce(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::W);
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 3);
+            CheckText(runner, gameHost, "Lexifera/Area", "sternheim-markt", "on Sunday the Kaufhaus doesn't let the player in");
+            CheckContains(runner, gameHost, "Lexifera/Toast", "Sonntags geschlossen. (Closed on Sundays.)", "and its door has a sign saying why");
+            CheckContains(runner, gameHost, "Lexifera/Toast", "Mo–Sa: morning to evening", "with its opening hours");
+            runner->CheckNoScriptError(gameHost, "Sunday's shut door");
+        }
+        {
+            runner->Step("a German talk");
+            clock = RestageAt(runner, gameHost, clock, 26, "meet:sternheim-wg:", ":lotte:1");
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+            CheckContains(runner, gameHost, "Lexifera/Needs", "social 25", "a talk in German in the city fills social twice as much as one at home");
+            runner->CheckNoScriptError(gameHost, "a German talk");
+        }
+        {
+            runner->Step("Monday's open door");
+            clock = RestageAt(runner, gameHost, clock, 28, "area:sternheim-markt:33:28:", "");
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+            CheckText(runner, gameHost, "Lexifera/Clock", "Montag, Morgen", "on Monday morning");
+            lantern:::testing:::StepOnce(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::W);
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 3);
+            CheckText(runner, gameHost, "Lexifera/Area", "sternheim-kaufhaus", "the Kaufhaus is open again");
+            runner->CheckNoScriptError(gameHost, "Monday's open door");
+        }
+        {
+            runner->Step("the Anmeldung");
+            clock = RestageAt(runner, gameHost, clock, 28, "meet:sternheim-rathaus:", ":buergeramt-siegel");
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+            CheckContains(runner, gameHost, "Lexifera/Dialog", "die Anmeldung", "on Monday morning Frau Siegel calls the player over for the Anmeldung");
+            lantern:::testing:::ContinueUntilScreen(gameHost, scriptedPlatform, frameLoop, "battle", 4);
+            sawSie~ bool = false;
+            for step~ i32 = 0; step < 80; step++ {
+                phase := lantern:::testing:::DebugText(gameHost, "Battle/Phase");
+                guard phase != "won" && phase != "lost" break;
+                shown := `${lantern:::testing:::DebugText(gameHost, "Battle/Prompt")} ${lantern:::testing:::DebugText(gameHost, "Battle/Detail")} ${lantern:::testing:::DebugText(gameHost, "Battle/Text")} ${lantern:::testing:::DebugText(gameHost, "Battle/Talk")}`;
+                defer delete shown;
+                if shown.contains("Wie heißen Sie") {
+                    sawSie = true;
+                }
+                if phase == "choosing" {
+                    lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::testing:::LexiferaChoiceKey(lantern:::testing:::DebugText(gameHost, "Battle/ExpectedChoice")));
+                } else {
+                    lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+                }
+            }
+            runner->Check(gameHost, sawSie, "the official speaks to the player in the Sie-form");
+            CheckText(runner, gameHost, "Battle/Phase", "won", "and the player registers their address");
+            runner->CheckNoScriptError(gameHost, "the Anmeldung");
+        }
+        {
+            runner->Step("the café shift in German");
+            coinsBeforeTheShift := Coins(gameHost);
+            clock = RestageAt(runner, gameHost, clock, 33, "meet:sternheim-cafe:", ":kellnerin-greta");
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+            CheckText(runner, gameHost, "Lexifera/Now", "Tuesday afternoon", "on Tuesday afternoon");
+            CheckText(runner, gameHost, "Lexifera/DialogSpeaker", "Greta", "Greta at the Café am Markt offers a shift");
+            CheckContains(runner, gameHost, "Lexifera/Dialog", "Deine Schicht?", "in German");
+            lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+            CheckContains(runner, gameHost, "Lexifera/Dialog", "Einmal Apfelkuchen, bitte.", "the orders are in German");
+            for order~ i32 = 0; order < 3; order++ {
+                lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+                lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+            }
+            CheckContains(runner, gameHost, "Lexifera/Dialog", "Here's 40 coins", "two right plates of three earn two tips");
+            lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+            runner->Check(gameHost, Coins(gameHost) == coinsBeforeTheShift + 40, "the shift pays");
+            CheckContains(runner, gameHost, "Lexifera/Flags", "cafe:worked:8", "and is marked worked for the day");
+            runner->CheckNoScriptError(gameHost, "the café shift in German");
+        }
+        {
+            runner->Step("the rent");
+            coinsBeforeTheRent := Coins(gameHost);
+            clock = RestageAt(runner, gameHost, clock, 52, "meet:sternheim-wg:", ":lotte");
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+            CheckContains(runner, gameHost, "Lexifera/Dialog", "Die Miete, bitte.", "a week after arriving, on Sunday, Lotte asks for the rent");
+            lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+            lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+            lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 3);
+            runner->Check(gameHost, Coins(gameHost) == coinsBeforeTheRent - 30, "the player pays the week's rent");
+            CheckContains(runner, gameHost, "Lexifera/Flags", "rent:paid:13", "once for the week");
+            runner->CheckNoScriptError(gameHost, "the rent");
+        }
         return;
     }
 }
