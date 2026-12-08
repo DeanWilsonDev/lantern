@@ -8182,11 +8182,27 @@ north. With the old 257-a-side limit the wider world never began its terrain and
 
 **Decision:** Mrs Linden, the route trainers and the people of Steinburg, the Field Lane, the Meadow Path and Darkwood
 leave with their areas. Lena the dog walker stays, English-speaking, at Brook Farm. Frau Steiner's classroom (the
-parked gym) stays as an unhosted room whose door leads to Kingsford, so the Schatten-hidden checks still find it
-closed; the mountain pass loses its exit to Steinburg. The rivals Noa, Tomasz and Victoria meet the player in
+parked gym) stays in the pack as a room nothing leads into: it is unhosted, no map has a door to it, and its own exit
+points at Kingsford only so the content check finds no exit to a missing area. Its gym tests start inside it, and the
+Schatten-hidden check of a closed door now uses Sternheim's. The mountain pass loses its exit to Steinburg. The rivals Noa, Tomasz and Victoria meet the player in
 Kingsford instead of anywhere.
 
 **Why:** Dean (2026-12-08) asked for no people from older iterations of the game and no German before the train. A
 rival scene with no area fired anywhere, including in Sternheim during the city week.
 
 **How to undo:** restore the people, the social profiles and the scenes from before the MS1 pull request.
+
+## D-633: The home land gets an English-speaking cast placed by one script
+
+**Decision:** 26 adults stand or walk in the home land, all speaking English: in Maplebrook (Mrs Ashby, Mr Pollard,
+Dev, Mrs Hale in the village hall), Brook Farm (Joan Brook, Owen, Mr Reed), Ashwood (Ranger Elsie, Mr Finch), Beacon
+Hill (Mrs Gale, Theo, Ruth), Lindentown (Mrs Cole and Mr Hart at the market, Pat at the Picture House, Nell, Kit, Mrs
+Bloom in the shop, Mr Rowe at home) and Kingsford (Mr Grant, Ms Patel, Lou, Alf, Mrs Quill in the museum, Mr Okafor in
+the shop, Mrs Dunn at home). Outdoor people go in the area's extras, people in rooms in the room's own map, each with a
+short dialog `home-<id>`. They are written by `german_maplebrook_people.py` (project files `collector/tools`), which
+refuses any square that isn't plain floor or that a sign, building, pickup, exit or someone else's route takes. Their
+writing is placeholder for Dean; daily routines and talks that open over days are the next slice.
+
+**Why:** Dean (2026-12-08): the land "feels a bit empty with the amount of buildings there are and lack of people".
+
+**How to undo:** run the script's characters back out of the extras and room maps, and delete `dialogs/home-*`.
