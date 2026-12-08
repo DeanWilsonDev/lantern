@@ -8127,3 +8127,19 @@ committed bake and stores are replaced by `the-build-bakes-the-content-into-the-
 **Why:** Dean (2026-12-08): Calamus and its JSON bake are the surface people edit, and the running game must not read
 them; the build turns them into what the game looks up. Committing the bake and the stores put about 22 MB into the
 repository, rewritten on every content edit.
+
+## D-629: Gameplay tests are checklists: one game start, many named checks
+
+**Decision:** a Lexifera gameplay scenario may play several cases on the game it started. `ScenarioRunner` gains
+`Step(name)`, `Check(gameHost, condition, name)` and `CheckNoScriptError(gameHost, moment)`: a check prints
+`check passed: STEP: NAME` or `check FAILED: STEP: NAME` with the game's published state, and the scenario goes on; a
+scenario with any failed check exits 1, and the runner prints every check line of a passed one, so `expected.txt` names
+every check. Lexifera's `RestageShowcase` (called through `RestageLexifera`) stages another showcase on the running
+game without a new start. Cases share a scenario only when they share a start, every step uses one `ScriptedPlatform`
+and one `FrameLoop` (game time is the platform's frame count), and a case that needs a fresh game keeps a start of its
+own. Converting a test keeps every assertion as a named check. The talks suite is converted as the pilot; the other
+suites wait for Dean. `docs/checklist-tests.md` has the rules, the audit and the plan.
+
+**Why:** Dean (2026-12-08) asked for fewer gameplay tests that each run a checklist of cases. Starting the game is most
+of a gameplay test's cost: the talks suite went from about 75 starts to 16, 130 s to 70 s of scenario time and 39 s to
+21 s of wall time, while reporting 326 checks by name instead of 46.

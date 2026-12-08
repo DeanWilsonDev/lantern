@@ -78,6 +78,12 @@ LANTERN_UPDATE_SNAPSHOTS=1 LANTERN_SCENARIO=NAME engine/tools/run-one-test.sh SU
 
 Keep explicit `ExpectWithState` checks where a test means one rule; a snapshot is for the state around it.
 
+### Checklists: many cases on one start
+
+A scenario can play several cases in turn on the game it started, each as a `runner->Step(name)` with named
+`runner->Check(…)` calls that report pass or fail on their own, and `RestageLexifera` to stage the next showcase without
+a new start. `docs/checklist-tests.md` has the rules (D-629). The talks suite is written this way.
+
 ## How it works
 
 - `EngineState.startsScriptOnHostCreation` off makes `GameHost`'s constructor load the script (`LoadSession`) without

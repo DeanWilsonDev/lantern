@@ -123,6 +123,9 @@ lantern:::testing :: namespace {
         testDirectory~ string!;
         snapshotText~ string! = "";
         snapshotTaken~ bool = false;
+        checklistStep~ string! = "";
+        checksPassed~ i32 = 0;
+        checksFailed~ i32 = 0;
 
         ScenarioRunner~: (suite: string, suiteTestDirectory: string, scenarioNames: Array<string>) {
             suiteName = `${suite}`;
@@ -145,6 +148,7 @@ lantern:::testing :: namespace {
         !ScenarioRunner~: () {
             delete testDirectory;
             delete snapshotText;
+            delete checklistStep;
             delete suiteName;
             delete workDirectory;
             runs.freeAll();
@@ -256,11 +260,52 @@ lantern:::testing :: namespace {
         }
 
         /**
+         * Starts a step of a checklist scenario (docs/checklist-tests.md): the checks after it are reported under
+         * `stepName`, the name of the test the step came from.
+         */
+        Step~: (stepName: string) -> void {
+            delete checklistStep;
+            checklistStep = `${stepName}`;
+        }
+
+        /**
+         * One check of a checklist: prints `check passed: STEP: NAME` or `check FAILED: STEP: NAME` (with the published
+         * debug values after a failure) and goes on, so a failed check doesn't hide the ones after it. The child fails
+         * at `EndChild` when any check failed.
+         */
+        Check~: (gameHost: lantern:::host:::GameHost*, condition: bool, checkName: string) -> void {
+            if condition {
+                checksPassed += 1;
+                print(`check passed: ${checklistStep}: ${checkName}`);
+                return;
+            }
+            checksFailed += 1;
+            print(`check FAILED: ${checklistStep}: ${checkName}`);
+            values := gameHost->PublishedDebugValues();
+            for index~ usize = 0; index < values->Length(); index++ {
+                print(`    ${values->PathAt(index)} = ${values->TextAt(index)}`);
+            }
+        }
+
+        /** A check that the game has had no script error, named after the moment it is checked at. */
+        CheckNoScriptError~: (gameHost: lantern:::host:::GameHost*, moment: string) -> void {
+            if error := gameHost->scriptError {
+                print(`script error ${moment}: ${error}`);
+            }
+            checkName: string! = `no script error ${moment}`;
+            Check(gameHost, gameHost->ScriptErrorCount() == 0, checkName);
+            delete checkName;
+        }
+
+        /**
          * Ends a child: compares its behaviour snapshot with the recorded one, or records it when
          * `LANTERN_UPDATE_SNAPSHOTS=1`, and leaves with 0 when it matches (or there is none) and 1 when it doesn't.
          */
         EndChild :: () -> void {
-            exitStatus~ i32 = 0;
+            exitStatus~ i32 = checksFailed > 0 ? 1 : 0;
+            if checksPassed + checksFailed > 0 {
+                print(`checklist: ${checksPassed:d} passed, ${checksFailed:d} failed`);
+            }
             if snapshotTaken {
                 expectedPath: string! = `${testDirectory}/expected/${runs[childIndex].name}.txt`;
                 update: string!? = environmentVariable("LANTERN_UPDATE_SNAPSHOTS");
@@ -310,6 +355,23 @@ lantern:::testing :: namespace {
             }
         }
 
+        /** Prints the check lines of a passed checklist scenario's output, so the suite's expected output lists them. */
+        PrintChecks :: (scenarioName: string) -> void {
+            outputPath: string! = `${workDirectory}/${scenarioName}/output.txt`;
+            output: string!? = tryReadTextFile(outputPath);
+            if text := output {
+                lines := text.split("\n");
+                for line in lines {
+                    if line.startsWith("check passed: ") || line.startsWith("check FAILED: ") {
+                        print(`  ${line}`);
+                    }
+                }
+                delete lines;
+            }
+            delete output;
+            delete outputPath;
+        }
+
         Report :: () -> i32 {
             failures~ i32 = 0;
             scenarioSeconds~ f64 = 0.0f;
@@ -320,6 +382,7 @@ lantern:::testing :: namespace {
                 delete timing;
                 if run.exitStatus == 0 {
                     print(`scenario passed: ${run.name}`);
+                    PrintChecks(run.name);
                     continue;
                 }
                 failures += 1;
