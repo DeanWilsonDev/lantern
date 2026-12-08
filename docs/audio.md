@@ -45,6 +45,11 @@ rate) and stores it under `name`. When the file isn't there, `Load` looks for a 
 and uses that instead, so a checkout with no recorded audio still has a full set of sounds. A name with no file and no
 generated sound is logged and stays silent.
 
+`Load` only remembers the name and path: the file is read, or the generated sound made, the first time something plays
+the name or starts it as a layer or emitter. A game can name every sound it might play at its start without paying for
+them; a music stem costs its generation when the music first starts. With no audio device (a headless run, every test),
+a sound that has a generated recipe is stored as a moment of silence instead of being made, since nothing is mixed.
+
 ### Generated sounds
 
 `lantern:::synth` builds each sound from sine tones, shaped noise, an envelope and a one-pole filter. The same name gives

@@ -29,6 +29,8 @@ lantern:::engine :: namespace {
         mixer~ lantern:::audio:::Mixer*!;
         sink~ lantern:::platform:::AudioSink*!?;
         sounds~ lantern:::audio:::SoundBank*!;
+        deferredNames~ Array<string!>! = [];
+        deferredPaths~ Array<string!>! = [];
         loopNames~ Array<string!>! = [];
         loopIds~ Array<i64>! = [];
         underrunCount~ u32 = 0;
@@ -48,6 +50,8 @@ lantern:::engine :: namespace {
             delete mixer;
             delete sink;
             delete sounds;
+            deferredNames.freeAll();
+            deferredPaths.freeAll();
             loopNames.freeAll();
             delete loopIds;
         }
@@ -96,17 +100,72 @@ lantern:::engine :: namespace {
         }
 
         /**
-         * True when a sound is loaded under this name.
+         * Remembers where a named sound is without reading it. The file is read, or the generated sound made, the first
+         * time something plays the name, starts it as a loop or asks `HasSound`, so a game can name every sound it might
+         * play at its start without decoding them all. Naming a sound again replaces the path, and a sound already
+         * loaded under that name is read again from the new path when next played.
          */
-        HasSound :: (name: string) -> bool {
-            return sounds->Get(name) != null;
+        DeferSound~: (name: string, path: string) -> void {
+            for index~ usize = 0; index < deferredNames.length(); index++ {
+                if deferredNames[index] == name {
+                    oldName: string! = deferredNames.remove(index);
+                    oldPath: string! = deferredPaths.remove(index);
+                    delete oldName;
+                    delete oldPath;
+                    break;
+                }
+            }
+            deferredNames.push(`${name}`);
+            deferredPaths.push(`${path}`);
+        }
+
+        /**
+         * The sound stored under a name, loading it first when it was deferred. With no device nothing is ever mixed, so
+         * a deferred sound that has a generated recipe is stored as a moment of silence instead of being made: layers and
+         * one-shots still start, fade and stop by name, and a headless run (every test) never pays for generating music.
+         */
+        SoundNamed~: (name: string) -> lantern:::core:::Handle<lantern:::audio:::SoundTag>? {
+            for index~ usize = 0; index < deferredNames.length(); index++ {
+                if deferredNames[index] == name {
+                    path: string! = deferredPaths.remove(index);
+                    deferredName: string! = deferredNames.remove(index);
+                    if sink == null && lantern:::synth:::HasRecipe(name) {
+                        StoreSilence(name);
+                    } else {
+                        LoadSound(name, path);
+                    }
+                    delete deferredName;
+                    delete path;
+                    break;
+                }
+            }
+            return sounds->Get(name);
+        }
+
+        /**
+         * Stores one silent frame under a name.
+         */
+        StoreSilence~: (name: string) -> void {
+            silence := new lantern:::audio:::SoundData(mixer->SampleRate());
+            silence->samples.push(0.0f);
+            silence->samples.push(0.0f);
+            handle: lantern:::core:::Handle<lantern:::audio:::SoundTag> = mixer->AddSound(silence);
+            delete silence;
+            sounds->Insert(name, handle);
+        }
+
+        /**
+         * True when a sound is loaded under this name, loading it first when it was deferred.
+         */
+        HasSound~: (name: string) -> bool {
+            return SoundNamed(name) != null;
         }
 
         /**
          * Plays a loaded sound effect at `volume`. An unknown name does nothing.
          */
         Play~: (name: string, volume: f32) -> void {
-            if sound := sounds->Get(name) {
+            if sound := SoundNamed(name) {
                 mixer->Play(sound, volume);
             }
         }
@@ -115,7 +174,7 @@ lantern:::engine :: namespace {
          * Starts the music track with this name, looping.
          */
         PlayMusic~: (name: string) -> void {
-            if sound := sounds->Get(name) {
+            if sound := SoundNamed(name) {
                 mixer->PlayMusic(sound);
             }
         }
@@ -167,7 +226,7 @@ lantern:::engine :: namespace {
          * `pitch` is 1 for normal speed.
          */
         PlayOn~: (name: string, bus: string, volume: f32, pitch: f32) -> void {
-            if sound := sounds->Get(name) {
+            if sound := SoundNamed(name) {
                 mixer->PlayOn(sound, BusOrEffects(bus), volume, pitch);
             }
         }
@@ -177,7 +236,7 @@ lantern:::engine :: namespace {
          * volume inside `minDistance` and silent beyond `maxDistance` (metres), and panned toward the side it is on.
          */
         PlayAt~: (name: string, bus: string, position: Vec3, volume: f32, pitch: f32, minDistance: f32, maxDistance: f32) -> void {
-            if sound := sounds->Get(name) {
+            if sound := SoundNamed(name) {
                 mixer->PlayAt(sound, BusOrEffects(bus), position, volume, pitch, minDistance, maxDistance);
             }
         }
@@ -216,7 +275,7 @@ lantern:::engine :: namespace {
             if IndexOfLoop(loopName) != null {
                 return true;
             }
-            guard sound := sounds->Get(soundName) return false;
+            guard sound := SoundNamed(soundName) return false;
             id: i64 = mixer->StartLoop(sound, BusOrEffects(bus), volume, level, positional, position, minDistance, maxDistance);
             if id == 0 {
                 return false;
