@@ -42,10 +42,11 @@ This document is the Lexifera side: what is built, in what order, and what is Le
 15. **Repetition is fine.** Never the silent treatment because the library is drained.
 16. **Lying both ways.** People can lie to the player and the player can lie. You can't take everything at face
     value.
-17. **Texts arrive when they arrive.** People check their phone when their schedule allows, then reply now, later,
+17. **The phone runs in real time.** It doesn't pause the clock, and the player can walk around while using it.
+18. **Texts arrive when they arrive.** People check their phone when their schedule allows, then reply now, later,
     "forget", or ignore you, by personality.
-18. **Group talks: roadmap only.** They need turns with momentum and jumping in, maybe in real time.
-19. **Finish Sonder first**, then extend it with conversations. Everyone in the world is part of Sonder, so storage
+19. **Group talks: roadmap only.** They need turns with momentum and jumping in, maybe in real time.
+20. **Finish Sonder first**, then extend it with conversations. Everyone in the world is part of Sonder, so storage
     must stay bounded.
 
 ## Where the code goes
@@ -135,6 +136,8 @@ The first slice Dean can feel is PC10 (answering Mia's and Paulina's texts prope
 
 - **Does time flow while the player walks around?** Dean (2026-12-08): **yes**. The clock flows while the player
   moves around and pauses in talks and menus. Activities jump it by their length. The rate is tuned by playing.
+  The **phone does not pause** time (Dean, same day): it opens over the world in real time and the player can walk
+  around while using it, so replies arrive while it's open.
 - **Where the conversation core lives** (provisional: Nox, in Sonder). Moving it to Nyx would make iteration faster but
   selection slower.
 - **Archetypes are hidden.** A person's voice is their nearest archetype. Named people can be given one in their file.
