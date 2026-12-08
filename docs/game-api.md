@@ -568,6 +568,9 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   0.02 + 0.4 x selfishness x (1 - affinity) + 0.3 x dislike - 0.2 x relationship priority, at most 0.6. `ReadPatience(id)`
   is how many minutes someone bears being left on read before they follow it up: 30 to 720, shorter for anxious attachment
   and for people who put relationships first. The rolls are repeatable from the clock and `salt`.
+- Voices (D-661): `SetVoice(id, voice)` gives a person a voice of their own. A line is looked up under the speaker's own
+  voice or their nearest archetype's before lines in any voice; the player has neither, so the player's lines are the
+  unvoiced ones.
 - Lies (D-660): with lying on (`SetLying(true)`, needs knowledge), `LieLikelihood(liar, listener, fact)` is how likely a
   person is to lie rather than admit a true fact they know: sensitivity x (0.5 x risk tolerance + 0.5 x selfishness),
   plus 0.2 for a freezer (stress response below 0.33), less (1 - selfishness) x their trust in the listener, from 0 to
@@ -1266,6 +1269,7 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `RestoreThread`~ | `(first: string, second: string, topic: string, kind: i32, weight: f32, dayPart: i64) -> void` |
 | method `TextReplyDelay` | `(speaker: string, listener: string, salt: i64) -> i32` |
 | method `ReadPatience` | `(id: string) -> i32` |
+| method `SetVoice`~ | `(id: string, voice: string) -> void` |
 | method `SetLying` | `(on: bool) -> void` |
 | method `LieLikelihood` | `(liar: string, listener: string, fact: i64) -> f32` |
 | method `WouldLie` | `(liar: string, listener: string, fact: i64, salt: i64) -> bool` |

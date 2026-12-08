@@ -8585,3 +8585,18 @@ from the system rather than authored events. Lying stays a separate switch so a 
 
 **How to undo:** turn `enableLying` off: nobody lies and nobody is caught; a denial is simply believed.
 
+## D-661: Named people get voices of their own, and the library gets archetype voices (PC14)
+
+**Decision:** A people file or pen pal file may name a `voice`; Sonder looks a speaker's lines up under that voice or
+their nearest archetype's (either matches), before falling back to lines in any voice. The player has no voice, so their
+options come from the unvoiced library. Region 1 content: Mia (`talk/voice-mia.calamus`, 56 lines, spoken and texts:
+warm, teasing, learning German, the move), Paulina (`talk/voice-paulina.calamus`, 21 text lines: the café, Wolke, her
+newspaper, little German lessons), and the archetypes Maplebrook's cast falls into (anchor, connector, pragmatist,
+climber, powder-keg; about eight lines each). Voiced lines carry weight 2 so a person's own lines win over the generic
+ones. German comes only from known phrases on segments. The content check reports a voice nobody has lines for.
+
+**Why:** conversation-system.md "Style from personality" and the plan ("Named people can be given one in their file").
+Mia and Paulina are the two the player talks to most, so they are first; the rest of the cast speaks by archetype.
+
+**How to undo:** drop `voice` from the people and pen pal files; everyone then speaks by archetype and generic lines.
+
