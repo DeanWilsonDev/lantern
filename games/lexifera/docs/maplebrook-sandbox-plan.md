@@ -32,11 +32,12 @@ but walkable in every direction. Neighbouring maps meet along whole edges, open 
 across, never one gate.
 
 ```
- +----------------+----------------+----------------+
+                                    == the line north, to the German land
+ +----------------+----------------+=STATION========+
  | Ashwood        | Beacon Hill    | Kingsford      |
  | woods, stream, | open hill, the | the city: high |
  | quiet walks    | picnic spot,   | street, museum,|
- |                | the view       | pub, STATION ==== line east, to the German land
+ |                | the view       | pub, the river |
  +----------------+----------------+----------------+
  | Brook Farm     | MAPLEBROOK     | Lindentown     |
  | fields, farm,  | home, green,   | market town:   |
@@ -56,7 +57,8 @@ across, never one gate.
 - **Lindentown** (`lindenstadt`, kept, redrawn, east): the market town: cinema, inn, shop, a bench in the park, its
   house. The school building goes.
 - **Kingsford** (new, north-east): the city of the home land, bigger and busier: a high street, the museum, a pub, the
-  river and the railway station, where the line leaves east for the German land. Replaces Steinburg, whose gym, guard,
+  river and the railway station on its north edge, where the line leaves for the German land. No track crosses the
+  rest of the land. Replaces Steinburg, whose gym, guard,
   house and road north go with it.
 - **Leaving.** Dean (2026-12-08): the station is in Kingsford, not Maplebrook. Mrs Signal, the ticket, the platform
   goodbye (Mia's appearance) and the train all move to Kingsford station; the train is still the only way out (D-544),
