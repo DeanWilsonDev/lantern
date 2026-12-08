@@ -8143,3 +8143,19 @@ suites wait for Dean. `docs/checklist-tests.md` has the rules, the audit and the
 **Why:** Dean (2026-12-08) asked for fewer gameplay tests that each run a checklist of cases. Starting the game is most
 of a gameplay test's cost: the talks suite went from about 75 starts to 16, 130 s to 70 s of scenario time and 39 s to
 21 s of wall time, while reporting 326 checks by name instead of 46.
+
+## D-630: The home land is rebuilt as a small open sandbox around Maplebrook
+
+**Decision:** region 1's outdoor world is drawn again from scratch: six maps in two rows of three, meeting along whole
+edges, with Maplebrook (area `ahornbach`) in the middle of the southern row, Brook Farm to its west, Lindentown to its
+east, and Ashwood, Beacon Hill and Kingsford (the home land's city) to the north. The Field Lane, the Meadow Path,
+Darkwood and Steinburg leave region 1. Every activity the player has now is kept and moved to a place on the new map.
+The plan, its slices (MS0 to MS5) and the decisions that follow (D-631 to D-635, written as each slice lands) are in
+`games/lexifera/docs/maplebrook-sandbox-plan.md`; board epic `lexifera-maplebrook-as-an-open-sandbox`.
+
+**Why:** Dean (2026-12-08): the home land still feels linear, from the collector's routes, many of its people belong to
+older designs, people speak German the further you walk from Maplebrook, and Steinburg is too close to Sternheim.
+Maplebrook should be the small town the player and Mia are from, with some surroundings and bigger towns and cities to
+visit and maybe work in, kept fairly small.
+
+**How to undo:** restore region 1's maps and areas from before the MS1 pull request.
