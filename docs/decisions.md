@@ -8196,7 +8196,7 @@ rival scene with no area fired anywhere, including in Sternheim during the city 
 
 **Decision:** 26 adults stand or walk in the home land, all speaking English: in Maplebrook (Mrs Ashby, Mr Pollard,
 Dev, Mrs Hale in the village hall), Brook Farm (Joan Brook, Owen, Mr Reed), Ashwood (Ranger Elsie, Mr Finch), Beacon
-Hill (Mrs Gale, Theo, Ruth), Lindentown (Mrs Cole and Mr Hart at the market, Pat at the Picture House, Nell, Kit, Mrs
+Hill (Mrs Gale, Theo, Ruth), Lindentown (Mrs Cole and Mr Hart between the market stalls, Pat at the Picture House, Nell, Kit, Mrs
 Bloom in the shop, Mr Rowe at home) and Kingsford (Mr Grant, Ms Patel, Lou, Alf, Mrs Quill in the museum, Mr Okafor in
 the shop, Mrs Dunn at home). Outdoor people go in the area's extras, people in rooms in the room's own map, each with a
 short dialog `home-<id>`. They are written by `german_maplebrook_people.py` (project files `collector/tools`), which
