@@ -8152,7 +8152,7 @@ east, and Ashwood, Beacon Hill and Kingsford (the home land's city) to the north
 Maplebrook's halt to Kingsford's north edge (Dean, 2026-12-08), where the line leaves; no track crosses the rest of the
 land. The Field Lane, the Meadow Path,
 Darkwood and Steinburg leave region 1. Every activity the player has now is kept and moved to a place on the new map.
-The plan, its slices (MS0 to MS5) and the decisions that follow (D-631 to D-635, written as each slice lands) are in
+The plan, its slices (MS0 to MS5) and the decisions that follow (D-631 to D-636, written as each slice lands) are in
 `games/lexifera/docs/maplebrook-sandbox-plan.md`; board epic `lexifera-maplebrook-as-an-open-sandbox`.
 
 **Why:** Dean (2026-12-08): the home land still feels linear, from the collector's routes, many of its people belong to
@@ -8225,6 +8225,21 @@ people turn up in more than one place.
 
 **How to undo:** delete the 26 person files and the ten `<id>-<place>` characters and their dialogs; the people of D-633
 then stand where they are all day.
+
+## D-635: The home land's cast have English talks that open over the days
+
+**Decision:** each of the 26 people of D-633 has an English talk, and nine of them (Mr Pollard, Dev, Joan Brook, Ranger
+Elsie, Theo, Pat, Kit, Mr Grant, Mrs Quill) a second one. Each is a conversation challenge, `challenges/home-talk-<id>`
+(and `-2`), named in the person's `talks` with no language level, so the first opens at once and the second on a later
+day (person talks open at most one a day). A talk has three exchanges: the person opens, the player picks a line beside
+one that doesn't fit, and the person closes with something about the land or their life. Some second talks follow on
+from the first (Dev's race, Theo's painting going to the museum, Kit going back to university). They are written by
+`german_maplebrook_talks.py` (project files `collector/tools`), run after the people script. The writing is
+placeholder for Dean.
+
+**Why:** the plan's MS3 gives each new person "an English talk or two that open as their life moves on".
+
+**How to undo:** delete `challenges/home-talk-*` and the `talks` of those 26 person files.
 
 ## D-640: Scenery near the player streams in over a wider ring and grows in with the cutaway's inked edge
 
