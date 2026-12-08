@@ -126,6 +126,11 @@ lantern:::sonder :: namespace {
          * The player's attention (player-behaviour-digest.md): how much of it each person has had lately, fading by the
          * day, and the share of it each had at the last day's turn.
          */
+        /**
+         * The lies people (and the player) have told and not yet had played out (knowledge-and-gossip.md, "Lying"), at
+         * most `SonderLieRules:::MAX_LIES`, oldest first.
+         */
+        lies~ Array<SonderLie>! = [];
         attention~ HashMap<u32, f32>*!;
         attentionShares~ HashMap<u32, f32>*!;
         owedHereAreaId~ u32 = 0;
@@ -187,6 +192,7 @@ lantern:::sonder :: namespace {
             delete owedHere;
             delete attention;
             delete attentionShares;
+            delete lies;
             delete plans;
             delete speechActs;
             delete actLeans;
@@ -934,6 +940,227 @@ lantern:::sonder :: namespace {
             guard bestLikelihood > 0.0f return 0;
             Learn(playerId, best.fact, teller, SonderKnowledgeRules:::RetoldBelief(best.belief, 1.0f));
             return best.fact;
+        }
+
+        /**
+         * Whether people lie and get caught: knowledge and lying are both on.
+         */
+        LyingOn :: () -> bool {
+            return KnowledgeOn() && flags.enableLying;
+        }
+
+        /**
+         * How likely `liar` is to lie to `listener` rather than admit the fact (knowledge-and-gossip.md, "Lying"): 0 with
+         * lying off, for the player (who decides for themselves), and when the fact isn't true or the liar doesn't know
+         * it.
+         */
+        LieLikelihood :: (liar: u32, listener: u32, factId: u32) -> f32 {
+            guard LyingOn() && liar != playerId && HasPerson(liar) return 0.0f;
+            guard fact := FactAt(factId) return 0.0f;
+            guard fact.isTrue && KnowsFact(liar, factId) return 0.0f;
+            return SonderLieRules:::Likelihood(fact.sensitivity, ProfileOf(PersonOf(liar)), TrustIn(liar, listener));
+        }
+
+        /**
+         * Whether `liar` lies to `listener` about the fact this time, on a roll against `LieLikelihood`.
+         */
+        WouldLie :: (liar: u32, listener: u32, factId: u32, salt: i64) -> bool {
+            likelihood := LieLikelihood(liar, listener, factId);
+            guard likelihood > 0.0f return false;
+            return SonderAttraction:::Roll(salt * 37 + i64(liar), i64(listener) * 11 + i64(factId), RollDayPart()) < likelihood;
+        }
+
+        /**
+         * `liar` tells `listener` something untrue in place of the true fact `truthId`: a new fact that isn't true and
+         * stands in for it, believed as a retelling is. The liar keeps the truth. If the listener already holds the
+         * truth, or hears it later, they may see through the lie. Returns the lie's fact, or 0 with lying off.
+         */
+        TellLie~: (liar: u32, listener: u32, truthId: u32) -> u32 {
+            guard LyingOn() && liar != listener return 0;
+            guard (liar == playerId || HasPerson(liar)) && (listener == playerId || HasPerson(listener)) return 0;
+            guard truth := FactAt(truthId) return 0;
+            guard truth.isTrue return 0;
+            lie~ SonderFact = truth;
+            lie.isTrue = false;
+            lie.contradicts = truth.id;
+            lieId := AddFact(lie);
+            guard lieId != 0 return 0;
+            if i32(lies.length()) >= SonderLieRules:::MAX_LIES {
+                lies.remove(0);
+            }
+            lies.push(SonderLie { fact: lieId, truth: truth.id, liar: liar, listener: listener, weight: truth.sensitivity });
+            Learn(listener, lieId, liar, SonderKnowledgeRules:::RetoldBelief(1.0f, TrustIn(listener, liar)));
+            return lieId;
+        }
+
+        /**
+         * Who told `holder` the fact (themselves for what they lived through), or 0 when they don't know it.
+         */
+        HeardFrom :: (holder: u32, factId: u32) -> u32 {
+            guard memory := MemoryIndexOf(holder) return 0;
+            for knowing in memories[usize(memory)]->knowings {
+                if knowing.fact == factId {
+                    return knowing.heardFrom;
+                }
+            }
+            return 0;
+        }
+
+        /**
+         * How far `holder` trusts what `teller` told them: fully for what they lived through themselves.
+         */
+        TrustInTeller :: (holder: u32, teller: u32) -> f32 {
+            guard holder != teller return 1.0f;
+            return TrustIn(holder, teller);
+        }
+
+        /**
+         * `holder` weighs every lie told to them whose truth they now hold too, and sees through those the truth
+         * outweighs.
+         */
+        CheckLies~: (holder: u32) -> void {
+            guard LyingOn() return;
+            seen~ Array<usize>! = [];
+            defer delete seen;
+            for position~ usize = 0; position < lies.length(); position++ {
+                lie := lies[position];
+                if lie.caught || lie.listener != holder {
+                    continue;
+                }
+                truthBelief := BeliefIn(holder, lie.truth);
+                lieBelief := BeliefIn(holder, lie.fact);
+                if truthBelief < 0.0f || lieBelief < 0.0f {
+                    continue;
+                }
+                truthTrust := TrustInTeller(holder, HeardFrom(holder, lie.truth));
+                if SonderLieRules:::SeesThrough(truthBelief, truthTrust, lieBelief, TrustInTeller(holder, lie.liar)) {
+                    seen.push(position);
+                }
+            }
+            for position in seen {
+                CatchLie(position);
+            }
+        }
+
+        /**
+         * The listener sees through a lie: they let go of it, and it is a breach from the liar, harder the more the lie
+         * mattered. The lie stays, marked caught, until the game plays out what the listener does about it.
+         */
+        CatchLie~: (position: usize) -> void {
+            lies[position].caught = true;
+            lie := lies[position];
+            Forget(lie.listener, lie.fact);
+            Fire(InteractionEvent {
+                instigator: lie.liar,
+                target: lie.listener,
+                kind: InteractionKind:::Breach,
+                intensity: SonderLieRules:::CaughtIntensity(lie.weight)
+            });
+        }
+
+        /**
+         * How `listener` takes catching `liar` out, taking the oldest such caught lie off the list: 0 stews, 1
+         * withdraws, 2 confronts (by their stress response), or -1 when they haven't caught them out.
+         */
+        TakeCaught~: (liar: u32, listener: u32) -> i32 {
+            for position~ usize = 0; position < lies.length(); position++ {
+                if lies[position].caught && lies[position].liar == liar && lies[position].listener == listener {
+                    lies.remove(position);
+                    return SonderLieRules:::ReactionNumber(SonderLieRules:::Reaction(SpeakerProfile(listener).stressResponse));
+                }
+            }
+            return -1;
+        }
+
+        /**
+         * Once a day: lies the listener has let go of can no longer be seen through, and leave the list.
+         */
+        PruneLies~: () -> void {
+            position~ usize = 0;
+            while position < lies.length() {
+                lie := lies[position];
+                if lie.caught || KnowsFact(lie.listener, lie.fact) {
+                    position += 1;
+                } else {
+                    lies.remove(position);
+                }
+            }
+        }
+
+        /**
+         * The most private true fact about `person`'s own life that they know and `listener` doesn't, at least
+         * `SonderLieRules:::SECRET_FROM` sensitive, or 0 when they have no secret from them.
+         */
+        SecretOf :: (person: u32, listener: u32) -> u32 {
+            guard KnowledgeOn() return 0;
+            guard memory := MemoryIndexOf(person) return 0;
+            best~ u32 = 0;
+            bestSensitivity~ f32 = SonderLieRules:::SECRET_FROM;
+            for knowing in memories[usize(memory)]->knowings {
+                guard fact := FactAt(knowing.fact) continue;
+                if !fact.isTrue || (fact.subject != person && fact.other != person) || fact.subject == listener || fact.other == listener {
+                    continue;
+                }
+                if fact.sensitivity >= bestSensitivity && !KnowsFact(listener, fact.id) {
+                    best = fact.id;
+                    bestSensitivity = fact.sensitivity;
+                }
+            }
+            return best;
+        }
+
+        /**
+         * The fact that the player has been giving `other` a lot of their time, made the first time it is asked for and
+         * known to the player and `other`. 0 with knowledge off.
+         */
+        AttentionFact~: (other: u32) -> u32 {
+            guard KnowledgeOn() && HasPerson(other) return 0;
+            if memory := MemoryIndexOf(playerId) {
+                for knowing in memories[usize(memory)]->knowings {
+                    if fact := FactAt(knowing.fact) {
+                        if fact.isTrue && fact.kind == SonderFactKind:::Interaction && fact.subject == playerId && fact.other == other &&
+                            fact.detail == SonderLieRules:::ATTENTION_DETAIL {
+                            return fact.id;
+                        }
+                    }
+                }
+            }
+            factId := AddFact(SonderFact {
+                kind: SonderFactKind:::Interaction,
+                subject: playerId,
+                other: other,
+                topic: names->Intern("people"),
+                detail: SonderLieRules:::ATTENTION_DETAIL,
+                salience: SonderLieRules:::ATTENTION_SALIENCE,
+                sensitivity: SonderLieRules:::ATTENTION_SENSITIVITY,
+                dayPart: RollDayPart(),
+                minute: minuteOfPart
+            });
+            Learn(playerId, factId, playerId, 1.0f);
+            Learn(other, factId, other, 1.0f);
+            return factId;
+        }
+
+        LieCount :: () -> i32 {
+            return i32(lies.length());
+        }
+
+        LieAt :: (index: i32) -> SonderLie? {
+            guard index >= 0 && usize(index) < lies.length() return null;
+            return lies[usize(index)];
+        }
+
+        ClearLies~: () -> void {
+            lies.clear();
+        }
+
+        /**
+         * Puts a saved lie back, once its facts are back.
+         */
+        RestoreLie~: (lie: SonderLie) -> void {
+            guard lie.fact != 0 && lie.truth != 0 && lie.liar != 0 && lie.listener != 0 return;
+            guard i32(lies.length()) < SonderLieRules:::MAX_LIES return;
+            lies.push(lie);
         }
 
         /**
@@ -2322,6 +2549,7 @@ lantern:::sonder :: namespace {
                 belief: Math:::clamp(belief, 0.0f, 1.0f)
             });
             facts[usize(factIndex)].holders += 1;
+            CheckLies(holder);
             return true;
         }
 
@@ -2414,6 +2642,7 @@ lantern:::sonder :: namespace {
                 }
             }
             FreeUnheldFacts();
+            PruneLies();
         }
 
         /**
@@ -2448,6 +2677,7 @@ lantern:::sonder :: namespace {
             memories = [];
             memoryIndexByHolder->clear();
             nextFactId = 1;
+            lies.clear();
         }
 
         /**

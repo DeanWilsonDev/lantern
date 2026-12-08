@@ -8560,3 +8560,28 @@ greetings, goodbyes and how-are-yous; PC14 adds more.
 stitched from tokens, and Mia and the player teach each other, with mistakes becoming inside jokes.
 
 **How to undo:** take `phrase` off the segments; lines are then English as before and nobody asks how to say anything.
+
+## D-660: People lie, the player can lie, and the truth catches liars out (PC13)
+
+**Decision:** Sonder gets a lying switch (`enableLying`, needs knowledge) and a short list of lies told (at most 64).
+A lie is an untrue copy of a true fact, standing in for it; the listener believes it as a retelling and the liar keeps the
+truth. How likely someone is to lie rather than admit a fact follows knowledge-and-gossip.md: the truth's sensitivity
+times nerve and selfishness, plus a freezer's fear, less conscience (unselfishness times trust in the listener). Whenever
+a listener holds both the lie and the truth, they weigh each by belief and trust in whoever told them (full trust for
+what they saw themselves); if the truth weighs as much, they let go of the lie and it is a breach from the liar, harder
+the more the truth mattered. The caught lie stays on the list until the game plays out the listener's reaction, by stress
+response: a freezer stews (nothing shows), a flier withdraws (their interest drops and the talk ends soon), a fighter
+confronts the liar at the start of the next talk ("You told me you weren't seeing much of Paulina. That's not what I
+heard."). In a talk (modes/talk-mode.nyx): asked about themselves, someone with a secret from the player (a true fact
+about their own life at least 0.3 sensitive) covers it with a lie when the roll says so, or confides it when engaged.
+Someone who likes the player (affinity 0.3 or more) and sees another person get at least twice their attention (and at
+least 1) asks about it once a day, on the second turn; the player admits it (they learn the attention fact), denies it (a
+lie, caught at once if they saw it themselves, or later when gossip brings the truth) or dodges it. A player who has
+caught someone out can call them on it. Lies are saved in `sonder.lies`. The `drama:` showcase sets these up for tests and
+screenshots.
+
+**Why:** conversation-system.md and Dean's answers (2026-12-08): lying both ways, with ripples, and drama that emerges
+from the system rather than authored events. Lying stays a separate switch so a game can keep everyone honest.
+
+**How to undo:** turn `enableLying` off: nobody lies and nobody is caught; a denial is simply believed.
+

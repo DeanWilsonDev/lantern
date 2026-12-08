@@ -568,6 +568,19 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   0.02 + 0.4 x selfishness x (1 - affinity) + 0.3 x dislike - 0.2 x relationship priority, at most 0.6. `ReadPatience(id)`
   is how many minutes someone bears being left on read before they follow it up: 30 to 720, shorter for anxious attachment
   and for people who put relationships first. The rolls are repeatable from the clock and `salt`.
+- Lies (D-660): with lying on (`SetLying(true)`, needs knowledge), `LieLikelihood(liar, listener, fact)` is how likely a
+  person is to lie rather than admit a true fact they know: sensitivity x (0.5 x risk tolerance + 0.5 x selfishness),
+  plus 0.2 for a freezer (stress response below 0.33), less (1 - selfishness) x their trust in the listener, from 0 to
+  1 (0 for the player, who decides). `WouldLie(liar, listener, fact, salt)` rolls against it. `TellLie(liar, listener,
+  truth)` makes an untrue copy standing in for the truth, which the listener believes as a retelling; it returns the lie's
+  fact. Whenever a listener holds both, they compare truth belief x trust in its teller (1 for what they saw themselves)
+  with lie belief x trust in the liar; if the truth weighs as much, they let go of the lie and it is a breach from the
+  liar at 0.3 + 0.7 x the truth's sensitivity. `TakeCaught(liar, listener)` takes the oldest caught lie between them and
+  gives how the listener takes it by stress response: 0 stews (below 0.33), 1 withdraws (below 0.67), 2 confronts, -1 for
+  none. `SecretOf(person, listener)` is the most private true fact (sensitivity 0.3 or more) about their own life the
+  listener doesn't know, or 0. `AttentionFact(other)` is the fact that the player gives `other` a lot of time, known to
+  both. `LieCount`, `LieNames(index)` (`[liar, listener]`), `LieNumbers(index)` (`[fact, truth, weight, caught]`),
+  `ClearLies` and `RestoreLie` keep them in a save; at most 64 are kept, and lies the listener forgot leave daily.
 
 Three free functions go with it. `lantern:::sonder:::Rolls(first, firstSalt, third, count)` gives Sonder's repeatable
 rolls from 0 to 1. `lantern:::sonder:::Archetype(name, variance, seed)` gives someone drawn from one of the twelve
@@ -1253,6 +1266,18 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `RestoreThread`~ | `(first: string, second: string, topic: string, kind: i32, weight: f32, dayPart: i64) -> void` |
 | method `TextReplyDelay` | `(speaker: string, listener: string, salt: i64) -> i32` |
 | method `ReadPatience` | `(id: string) -> i32` |
+| method `SetLying` | `(on: bool) -> void` |
+| method `LieLikelihood` | `(liar: string, listener: string, fact: i64) -> f32` |
+| method `WouldLie` | `(liar: string, listener: string, fact: i64, salt: i64) -> bool` |
+| method `TellLie`~ | `(liar: string, listener: string, truth: i64) -> i64` |
+| method `TakeCaught`~ | `(liar: string, listener: string) -> i32` |
+| method `SecretOf` | `(person: string, listener: string) -> i64` |
+| method `AttentionFact`~ | `(other: string) -> i64` |
+| method `LieCount` | `() -> i32` |
+| method `LieNames` | `(index: i32) -> Array<string>` |
+| method `LieNumbers` | `(index: i32) -> Array<f64>` |
+| method `ClearLies`~ | `() -> void` |
+| method `RestoreLie`~ | `(fact: i64, truth: i64, liar: string, listener: string, weight: f32, caught: bool) -> void` |
 | method `NoteAttention`~ | `(id: string, amount: f32) -> void` |
 | method `AttentionOf` | `(id: string) -> f32` |
 | method `AttentionShare` | `(id: string) -> f32` |
