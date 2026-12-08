@@ -8143,3 +8143,50 @@ suites wait for Dean. `docs/checklist-tests.md` has the rules, the audit and the
 **Why:** Dean (2026-12-08) asked for fewer gameplay tests that each run a checklist of cases. Starting the game is most
 of a gameplay test's cost: the talks suite went from about 75 starts to 16, 130 s to 70 s of scenario time and 39 s to
 21 s of wall time, while reporting 326 checks by name instead of 46.
+
+## D-630: The home land is rebuilt as a small open sandbox around Maplebrook
+
+**Decision:** region 1's outdoor world is drawn again from scratch: six maps in two rows of three, meeting along whole
+edges, with Maplebrook (area `ahornbach`) in the middle of the southern row, Brook Farm to its west, Lindentown to its
+east, and Ashwood, Beacon Hill and Kingsford (the home land's city) to the north. The railway station moves from
+Maplebrook's halt to Kingsford's north edge (Dean, 2026-12-08), where the line leaves; no track crosses the rest of the
+land. The Field Lane, the Meadow Path,
+Darkwood and Steinburg leave region 1. Every activity the player has now is kept and moved to a place on the new map.
+The plan, its slices (MS0 to MS5) and the decisions that follow (D-631 to D-635, written as each slice lands) are in
+`games/lexifera/docs/maplebrook-sandbox-plan.md`; board epic `lexifera-maplebrook-as-an-open-sandbox`.
+
+**Why:** Dean (2026-12-08): the home land still feels linear, from the collector's routes, many of its people belong to
+older designs, people speak German the further you walk from Maplebrook, and Steinburg is too close to Sternheim.
+Maplebrook should be the small town the player and Mia are from, with some surroundings and bigger towns and cities to
+visit and maybe work in, kept fairly small.
+
+**How to undo:** restore region 1's maps and areas from before the MS1 pull request.
+
+## D-631: The home land's six maps come from one layout script, and a terrain draft may be up to 1025 vertices a side
+
+**Decision:** the six home maps (`ashwood`, `beaconhill`, `kingsford`, `brookfarm`, `ahornbach`, `lindenstadt`) are
+written by `german_maplebrook_sandbox.py`, and everything that named a retired area is repointed by
+`german_maplebrook_sandbox_references.py` (both in the project files' `collector/tools`), so the layout can be
+redrawn and generated again. Neighbouring maps meet along whole edges; an edge square lands one square inside the next
+map. The railway station is on Kingsford's north edge and Mrs Signal works there; the Maplebrook halt is gone and no
+track crosses the land. The engine's `TerrainDraft` now takes up to 1025 vertices a side (`MAX_DRAFT_SIDE`), with the
+old total of 257 by 257 vertices as its budget, because the home world is 120 squares wide (289 vertex columns) but only
+33 rows deep.
+
+**Why:** Dean (2026-12-08) chose the two-rows-of-three layout and moved the station to Kingsford, with the line running
+north. With the old 257-a-side limit the wider world never began its terrain and the game hung at the start.
+
+**How to undo:** restore the maps from before the MS1 pull request and set the draft's side limit back to `MAX_COLUMNS`.
+
+## D-632: Old-design people and places leave the home land
+
+**Decision:** Mrs Linden, the route trainers and the people of Steinburg, the Field Lane, the Meadow Path and Darkwood
+leave with their areas. Lena the dog walker stays, English-speaking, at Brook Farm. Frau Steiner's classroom (the
+parked gym) stays as an unhosted room whose door leads to Kingsford, so the Schatten-hidden checks still find it
+closed; the mountain pass loses its exit to Steinburg. The rivals Noa, Tomasz and Victoria meet the player in
+Kingsford instead of anywhere.
+
+**Why:** Dean (2026-12-08) asked for no people from older iterations of the game and no German before the train. A
+rival scene with no area fired anywhere, including in Sternheim during the city week.
+
+**How to undo:** restore the people, the social profiles and the scenes from before the MS1 pull request.

@@ -1,0 +1,195 @@
+NyxC :: import NyxC;
+ChaosUiC :: import ChaosUiC;
+lantern :: import lantern;
+
+lantern:::scenarios:::lena_s_talks_out_in_the_world :: namespace {
+    // A checklist (docs/checklist-tests.md): one German game with no word landings plays Lena's talks in turn, each staged
+    // again in the running game. Its steps were the tests of the same names:
+    // - a-conversation-is-lost-when-fassung-runs-out: Lena's conversation allows three wrong meanings, so picking a wrong
+    //   meaning every time ends it at the third. Nothing is won, the words missed are seen but not collected.
+    // - a-conversation-repair-asks-again-for-a-little-fassung: "Wie bitte?" costs 4 of the 30 Fassung, the question stays
+    //   the same, and it is no longer offered.
+    // - a-conversation-shows-what-was-said-in-a-speech-bubble: what Lena says goes in a speech bubble with the word asked
+    //   about highlighted, and on the player's next turn the bubble still shows what she said last.
+    // - a-conversation-happens-where-the-other-person-stands: E in front of Lena turns the two to each other and eases the
+    //   camera in on her, the talk plays with no arena and the place's own music, and the camera eases back out after; a
+    //   talk started from beside her turns her to the player at once.
+    // The talk in front of Lena goes first, as a first talk with her: once she knows the player, E offers her own dialog
+    // instead. The lost talk comes before the others that collect words, since it checks that none has been collected.
+
+    GESPRAECH: string : "battle:feldweg-gespraech-lena";
+
+    TalkAmount :: (gameHost: lantern:::host:::GameHost*) -> string {
+        return lantern:::testing:::DebugText(gameHost, "Lexifera/TalkCamera");
+    }
+
+    LoseByFassung :: (runner: lantern:::testing:::ScenarioRunner~*, gameHost: lantern:::host:::GameHost~*, scriptedPlatform: lantern:::testing:::ScriptedPlatform~*, frameLoop: lantern:::engine:::GameLoop~*) -> void {
+        runner->Step("a-conversation-is-lost-when-fassung-runs-out");
+        lantern:::testing:::RestageLexifera(gameHost, GESPRAECH);
+        lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Lexifera/Screen") == "battle", "the conversation is on screen");
+        seenBefore: string! = lantern:::testing:::DebugText(gameHost, "Lexifera/SeenWords").copy();
+        defer delete seenBefore;
+        wrongPicks~ i32 = 0;
+        ended~ bool = false;
+        for step~ i32 = 0; step < 120 && !ended; step++ {
+            phase := lantern:::testing:::DebugText(gameHost, "Battle/Phase");
+            if phase == "won" || phase == "lost" {
+                runner->Check(gameHost, phase == "lost", "a wrong meaning every time loses");
+                lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+                ended = true;
+            } else if phase == "choosing" && lantern:::testing:::DebugText(gameHost, "Battle/Prompt") != "" {
+                expected := lantern:::testing:::DebugText(gameHost, "Battle/ExpectedChoice");
+                wrong: string = expected == "1" ? "2" : "1";
+                lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::testing:::LexiferaChoiceKey(wrong));
+                wrongPicks++;
+            } else if phase == "choosing" {
+                lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::testing:::LexiferaChoiceKey(lantern:::testing:::DebugText(gameHost, "Battle/ExpectedChoice")));
+            } else {
+                lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+            }
+        }
+        runner->Check(gameHost, ended, "the conversation ends");
+        runner->Check(gameHost, wrongPicks == 3, "it ends at the third wrong meaning");
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Lexifera/BattlesLost") == "1", "the loss is counted");
+        runner->Check(gameHost, !lantern:::testing:::DebugText(gameHost, "Lexifera/Flags").contains("won:feldweg-gespraech-lena"), "nothing is won");
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Lexifera/SeenWords") != seenBefore, "the missed words are seen");
+        runner->Check(gameHost, !lantern:::testing:::DebugText(gameHost, "Vault/WordSources").contains("conversation:"), "no word was understood, so none is collected");
+        runner->CheckNoScriptError(gameHost, "at the end");
+    }
+
+    // Answers Lena's lines with what she expects until she asks about a word and "Wie bitte?" is offered.
+    ReachTheFirstQuestion :: (gameHost: lantern:::host:::GameHost~*, scriptedPlatform: lantern:::testing:::ScriptedPlatform~*, frameLoop: lantern:::engine:::GameLoop~*, runner: lantern:::testing:::ScenarioRunner~*, checksTheLayout: bool) -> bool {
+        for step~ i32 = 0; step < 40; step++ {
+            phase := lantern:::testing:::DebugText(gameHost, "Battle/Phase");
+            if phase == "choosing" && lantern:::testing:::DebugText(gameHost, "Battle/Labels").contains("Wie bitte?") {
+                return true;
+            }
+            if phase == "choosing" {
+                if checksTheLayout {
+                    runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Battle/Layout") == "talk", "the player's turn is on the talk panel");
+                }
+                lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::testing:::LexiferaChoiceKey(lantern:::testing:::DebugText(gameHost, "Battle/ExpectedChoice")));
+            } else {
+                lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+            }
+        }
+        return false;
+    }
+
+    RepairOnce :: (runner: lantern:::testing:::ScenarioRunner~*, gameHost: lantern:::host:::GameHost~*, scriptedPlatform: lantern:::testing:::ScriptedPlatform~*, frameLoop: lantern:::engine:::GameLoop~*) -> void {
+        runner->Step("a-conversation-repair-asks-again-for-a-little-fassung");
+        lantern:::testing:::RestageLexifera(gameHost, GESPRAECH);
+        lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+        asking := ReachTheFirstQuestion(gameHost, scriptedPlatform, frameLoop, runner, false);
+        runner->Check(gameHost, asking, "Lena's answer asks about a word, and Wie bitte? is offered");
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Battle/Choices") == "5", "four meanings and Wie bitte?");
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Battle/Player").contains("30 / 30"), "Fassung is full before the repair");
+        askedBefore := lantern:::testing:::DebugText(gameHost, "Battle/Prompt").copy();
+        defer delete askedBefore;
+        lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Digit5);
+        for step~ i32 = 0; step < 10 && lantern:::testing:::DebugText(gameHost, "Battle/Phase") != "choosing"; step++ {
+            lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+        }
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Battle/Player").contains("26 / 30"), "the repair costs a little Fassung");
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Battle/Choices") == "4", "the same question, without Wie bitte?");
+        runner->Check(gameHost, askedBefore.contains("What does") && lantern:::testing:::DebugText(gameHost, "Battle/Prompt").contains(askedBefore), "the repair asks about the same word");
+        runner->Check(gameHost, !lantern:::testing:::DebugText(gameHost, "Battle/Labels").contains("Wie bitte?"), "the one repair is used");
+        runner->CheckNoScriptError(gameHost, "at the end");
+    }
+
+    ShowTheBubble :: (runner: lantern:::testing:::ScenarioRunner~*, gameHost: lantern:::host:::GameHost~*, scriptedPlatform: lantern:::testing:::ScriptedPlatform~*, frameLoop: lantern:::engine:::GameLoop~*) -> void {
+        runner->Step("a-conversation-shows-what-was-said-in-a-speech-bubble");
+        lantern:::testing:::RestageLexifera(gameHost, GESPRAECH);
+        lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+        asking := ReachTheFirstQuestion(gameHost, scriptedPlatform, frameLoop, runner, true);
+        runner->Check(gameHost, asking, "Lena's answer asks about a word");
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Battle/Layout") == "talk", "the question is on the talk panel");
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Battle/Talk").startsWith("Lena: "), "the bubble says who is talking");
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Battle/Talk").contains("[") && lantern:::testing:::DebugText(gameHost, "Battle/Talk").contains("]"), "the word asked about is highlighted");
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Battle/Prompt").contains("mean?"), "the panel asks what it means");
+        lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::testing:::LexiferaChoiceKey(lantern:::testing:::DebugText(gameHost, "Battle/ExpectedChoice")));
+        lining~ bool = false;
+        for step~ i32 = 0; step < 40 && !lining; step++ {
+            phase := lantern:::testing:::DebugText(gameHost, "Battle/Phase");
+            if phase == "choosing" && lantern:::testing:::DebugText(gameHost, "Battle/Prompt") == "" {
+                lining = true;
+            } else if phase == "choosing" {
+                lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::testing:::LexiferaChoiceKey(lantern:::testing:::DebugText(gameHost, "Battle/ExpectedChoice")));
+            } else {
+                lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+            }
+        }
+        runner->Check(gameHost, lining, "the player's next turn comes");
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Battle/Talk").startsWith("Lena: "), "the bubble still shows what Lena said last");
+        runner->CheckNoScriptError(gameHost, "at the end");
+    }
+
+    TalkInFront :: (runner: lantern:::testing:::ScenarioRunner~*, gameHost: lantern:::host:::GameHost~*, scriptedPlatform: lantern:::testing:::ScriptedPlatform~*, frameLoop: lantern:::engine:::GameLoop~*) -> void {
+        runner->Step("a-conversation-happens-where-the-other-person-stands (in front of Lena)");
+        lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 10);
+        runner->Check(gameHost, TalkAmount(gameHost).startsWith("free|0.00"), "the camera follows the player before the talk");
+        lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::E);
+        runner->Check(gameHost, TalkAmount(gameHost).startsWith("talking|"), "talking to Lena frames her");
+        choosing~ bool = false;
+        for step~ i32 = 0; step < 20 && !choosing; step++ {
+            if lantern:::testing:::DebugText(gameHost, "Battle/Phase") == "choosing" {
+                choosing = true;
+            } else {
+                lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+            }
+        }
+        runner->Check(gameHost, choosing, "the talk starts after her greeting");
+        lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 60);
+        runner->Check(gameHost, TalkAmount(gameHost).startsWith("talking|0.9") || TalkAmount(gameHost).startsWith("talking|1.0"), "the camera has eased in on her");
+        runner->Check(gameHost, TalkAmount(gameHost).endsWith("|in world"), "the talk is out in the world");
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Battle/BackdropParts") == "0", "no arena is built");
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Lexifera/View") == "follow", "the world stays in the follow view");
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Battle/Layout") == "talk", "the choices are on the talk panel");
+        runner->Check(gameHost, !lantern:::testing:::DebugText(gameHost, "Audio/Music").contains("battle"), "the place's own music keeps playing");
+        ended~ bool = false;
+        for step~ i32 = 0; step < 160 && !ended; step++ {
+            phase := lantern:::testing:::DebugText(gameHost, "Battle/Phase");
+            if phase == "won" || phase == "lost" {
+                runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Battle/Prompt") == "Good talk!", "the end says how the talk went, not who won");
+                lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+                ended = true;
+            } else if phase == "choosing" {
+                lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::testing:::LexiferaChoiceKey(lantern:::testing:::DebugText(gameHost, "Battle/ExpectedChoice")));
+            } else {
+                lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+            }
+        }
+        runner->Check(gameHost, ended, "the talk ends");
+        for step~ i32 = 0; step < 10 && lantern:::testing:::DebugText(gameHost, "Lexifera/Screen") != "exploring"; step++ {
+            lantern:::testing:::TapLexiferaKey(gameHost, scriptedPlatform, frameLoop, lantern:::core:::KeyCode:::Enter);
+        }
+        lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 90);
+        runner->Check(gameHost, TalkAmount(gameHost).startsWith("free|0.0"), "the camera eases back out once it ends");
+        runner->Check(gameHost, TalkAmount(gameHost).endsWith("|arena"), "the bubble's place is forgotten");
+        runner->Snapshot(gameHost, "after the talk with Lena", "Battle/Phase,Lexifera/Screen,Lexifera/View,Lexifera/TalkCamera");
+        runner->CheckNoScriptError(gameHost, "at the end");
+    }
+
+    TalkFromBeside :: (runner: lantern:::testing:::ScenarioRunner~*, gameHost: lantern:::host:::GameHost~*, scriptedPlatform: lantern:::testing:::ScriptedPlatform~*, frameLoop: lantern:::engine:::GameLoop~*) -> void {
+        runner->Step("a-conversation-happens-where-the-other-person-stands (beside Lena)");
+        lantern:::testing:::RestageLexifera(gameHost, "chat:brookfarm:7:19:feldweg-extra-lena");
+        lantern:::testing:::RunFrames(frameLoop, scriptedPlatform, gameHost, 5);
+        runner->Check(gameHost, lantern:::testing:::DebugText(gameHost, "Lexifera/LookingAtPlayer").contains("extra-lena"), "Lena turns at once to the player beside her, though the world stands still");
+        runner->CheckNoScriptError(gameHost, "beside her");
+    }
+
+    Run :: (runner: lantern:::testing:::ScenarioRunner~*, manifest: lantern:::host:::GameManifest*, gameHost: lantern:::host:::GameHost~*) -> void {
+        lantern:::testing:::BeginLexiferaWithShowcase(gameHost, true, false, "area:brookfarm:6:20");
+        scriptedPlatform := lantern:::testing:::NewLexiferaPlatform();
+        defer delete scriptedPlatform;
+        frameLoop := lantern:::testing:::NewFrameLoop();
+        defer delete frameLoop;
+        TalkInFront(runner, gameHost, scriptedPlatform, frameLoop);
+        TalkFromBeside(runner, gameHost, scriptedPlatform, frameLoop);
+        LoseByFassung(runner, gameHost, scriptedPlatform, frameLoop);
+        RepairOnce(runner, gameHost, scriptedPlatform, frameLoop);
+        ShowTheBubble(runner, gameHost, scriptedPlatform, frameLoop);
+        return;
+    }
+}
