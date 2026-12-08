@@ -92,6 +92,13 @@ public:
     pathMapWidth~ i32 = 0;
     pathMapDepth~ i32 = 0;
 
+    // The people within ACTIVE_SQUARES of the player, worked out for the player's tile (nearbyForX, nearbyForZ) and
+    // again whenever anyone steps to another tile.
+    nearbyIndices~ Array<i32> = [];
+    nearbyForX~ i32 = 0;
+    nearbyForZ~ i32 = 0;
+    nearbyStale~ bool = true;
+
     static TILE_KEY_STRIDE :: 8192;
     static MOST_PATH_FIELDS :: 64;
 
@@ -115,6 +122,8 @@ public:
         occupantByTile = {};
         pathFields = {};
         walkableTiles = [];
+        nearbyIndices = [];
+        nearbyStale = true;
         pathMapWidth = 0;
         pathMapDepth = 0;
         for character in map.characters {
@@ -259,11 +268,20 @@ public:
     // One fixed step: walkers walk, and wait for the player (on `playerX`, `playerZ`, or stepping from `playerFromX`,
     // `playerFromZ`) to get out of the way.
     Advance~: (dt: f32, map: TileMap, playerX: i32, playerZ: i32, playerFromX: i32, playerFromZ: i32) -> void {
-        for walkerIndex~ i32 = 0; walkerIndex < people.length(); walkerIndex++ {
+        if nearbyStale || playerX != nearbyForX || playerZ != nearbyForZ {
+            nearbyIndices = PeopleNear(playerX, playerZ);
+            nearbyForX = playerX;
+            nearbyForZ = playerZ;
+            nearbyStale = false;
+        }
+        for walkerIndex in nearbyIndices {
             walker ~= people[walkerIndex];
-            guard Math:::abs(walker.tileX - playerX) + Math:::abs(walker.tileZ - playerZ) <= ACTIVE_SQUARES continue;
             if flowing {
-                TurnTowardsLook(walker, dt);
+                settled := walker.yaw == walker.targetYaw
+                    && (walker.IsMoving() || walker.character.route.length() > 0 || !IsPlayerNear(walker.tileX, walker.tileZ, GREET_DISTANCE));
+                if !settled {
+                    TurnTowardsLook(walker, dt);
+                }
             }
             if walker.IsMoving() {
                 walker.stepProgress = Math:::min(1.0f, walker.stepProgress + dt / (flowing ? FLOWING_STEP_SECONDS : STEP_SECONDS));
@@ -308,7 +326,20 @@ public:
             walker.tileZ = nextZ;
             walker.stepProgress = 0.0f;
             EnterTile(walkerIndex, nextX, nextZ);
+            nearbyStale = true;
         }
+    }
+
+    // The indices of everyone within ACTIVE_SQUARES of tile (x, z), walked: the people Advance moves and turns.
+    PeopleNear :: (x: i32, z: i32) -> Array<i32> {
+        nearby~ Array<i32> = [];
+        for index~ i32 = 0; index < people.length(); index++ {
+            person := people[index];
+            if Math:::abs(person.tileX - x) + Math:::abs(person.tileZ - z) <= ACTIVE_SQUARES {
+                nearby.add(index);
+            }
+        }
+        return nearby;
     }
 
     EnterTile~: (index: i32, x: i32, z: i32) -> void {
@@ -387,7 +418,7 @@ public:
         }
         guard Math:::abs(difference) > 0.001f;
         most := TURN_SPEED * dt;
-        person.yaw = person.yaw + Math:::max(-most, Math:::min(most, difference));
+        person.yaw = Math:::abs(difference) <= most ? goal : person.yaw + Math:::max(-most, Math:::min(most, difference));
         lantern:::world:::SetYaw(person.root, person.yaw);
     }
 
