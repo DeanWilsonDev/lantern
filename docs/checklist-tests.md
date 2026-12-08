@@ -76,6 +76,10 @@ a test changes them to `Check` so the rest of the list still runs.
    coverage can be compared by message.
 7. **Keep a checklist to about 15 s on one core.** Its scenario runs in one child, so the slowest checklist sets the
    suite's floor. Split one that grows past that.
+8. **When state carries over, check against what the step found, not against a fresh game.** Coins, scenes built and
+   the clock keep counting across steps: read the value when the step starts and check the change (`+40 coins`, no new
+   scene since arriving). A case that wants an absolute time of day restages with the number of parts still to go
+   (the city week's `RestageAt`), and checks that the checklist hasn't already passed that time.
 
 ## The pilot: the talks suite
 
@@ -178,6 +182,30 @@ player can reach.
 
 Expected: the pilot cut its suite's CPU by about half. The suites with many starts of their own should do better than
 that, and the ones with one start per scenario (vault, menus) about the same or less.
+
+## Results (F3, 2026-12-08)
+
+Every suite measured on the cloud host as one run of its built binary, before and after, on the same commit otherwise.
+Wall time is the suite's binary from start to end; CPU is the user time of all its children.
+
+| Suite | Wall before | Wall after | CPU before | CPU after | What shares a start now |
+| --- | --- | --- | --- | --- | --- |
+| talks (pilot) | 39 s | 21 s | 130 s | 70 s | 16 scenarios into 10, about 75 starts into 16 |
+| people | 32.9 s | 31.0 s | 104.5 s | 98.9 s | Mia's talks over days, the visits, the classmates, the café, the stallholder group |
+| city | 63.3 s | 38.4 s | 193 s | 115 s | the city fortnight, the move, the arrival, homework, the Friday test, three walk-ins |
+| world | 37.2 s | 29.1 s | not measured | not measured | the every-region walk-ins (32 s into 20 s) |
+| words | 74.0 s | 52.7 s | 218 s | 167 s | the 13 minigames, the parked gym and word games, the city's shut ways |
+| menus | 10.8 s | 8.8 s | 28.7 s | 23.7 s | the trail job as one story, the battle, table and dialog lines |
+| **total** | **257 s** | **181 s** | | | |
+
+Left as they are, on purpose:
+
+- **phone-and-study** and **vault**: each start there carries its own flags, due cards or time of day, so nothing
+  shares a start without a restage that sets flags (above).
+- **Fresh-state cases** in the converted suites: relationships and branching (job pay, a partner who strays, people
+  teaching, close friends, time played), a brand new Schatten, saves, the gamepad hints that start on keys.
+- **The 37 gameplay programs** in `engine/tests/lexifera`: each is its own program and process, not a scenario.
+  Moving them into the suites is its own piece of work, best done with the "one boot for many scenarios" story.
 
 ## Appendix: every Lexifera test
 
