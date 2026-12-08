@@ -8600,3 +8600,20 @@ Mia and Paulina are the two the player talks to most, so they are first; the res
 
 **How to undo:** drop `voice` from the people and pen pal files; everyone then speaks by archetype and generic lines.
 
+
+## D-662: The debug window's Talk page shows what a conversation is doing and why (PC16)
+
+**Decision:** A talk face to face publishes its state on the debug window's Talk page (`Talk/*`): who it is with, the
+turn, their interest and band, the topic, their last act and why it was chosen (which rule fired: a pairing, the
+learner's ask every few turns, waning deflects, a lie, a confrontation), what the talk waits on, the acts that can follow,
+and the lie flags. `TalkOptions/*` lists the player's options with act, topic and line id, and `TalkLog/*` keeps the whole
+talk, wrapped to the window: each line said, its act and line id, how Sonder found the line (exact fit, any mood, any
+voice or any topic; how many lines fit and the chosen one's chance, from `SonderWorld.LastPick`), interest changes and
+topic drift. The phone's reply bar publishes `Texts/*` on the same page: what the options reply to (or that a written
+text above isn't on the conversation core), the acts after it, the topic, interest, each option, and why their answer was
+chosen.
+
+**Why:** Dean's playtest (2026-12-09): talks have no natural flow and loop, and texts answer something else. The page
+makes the cause visible in the game, before the flow is redesigned (PC17).
+
+**How to undo:** drop `PublishDebug` and the `Texts/*` values; nothing else reads them.
