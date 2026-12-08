@@ -1,6 +1,9 @@
 CityWeek :: import CityWeek;
 LexiferaGame :: import LexiferaGame;
 SonderTime :: import SonderTime;
+GameClock :: import GameClock;
+PersonTask :: import PersonTask;
+PersonWeek :: import PersonWeek;
 
 // One order at the café: who asks, what they say, the plates the player can bring and which one is right.
 CafeOrder :: data {
@@ -112,19 +115,49 @@ CafeShift :: namespace {
         return picked;
     }
 
-    // The people sitting in the café now, by their schedule in Sonder, with what they usually order.
+    // The people who sit in the café during this shift, by their schedule, with what they usually order. The shift
+    // takes the whole part of the day, so a regular who comes at 09:00 is served on a morning shift that starts at 06:00.
     Regulars :: (game: LexiferaGame) -> Array<CafeOrder> {
         regulars~ Array<CafeOrder> = [];
+        world := game.relationships.world;
+        weekday := PersonWeek:::WEEKDAYS[world.Weekday()];
+        part := world.PartOfDay();
         for person in game.library.ReadSchoolPeople() {
             guard person.usualOrder.line != "" continue;
             guard regulars.length() < ORDERS_PER_SHIFT break;
-            found := game.relationships.world.TaskNow(person.id);
-            guard task := found continue;
-            guard task.activityTag == CAFE_ACTIVITY && task.areaId == game.area.id continue;
+            guard InCafeDuring(person.schedule, game.area.id, weekday, part) continue;
             guard game.relationships.ActivityNow(person.id) != "event" continue;
             regulars.add({ customer: person.displayName, line: person.usualOrder.line, plates: person.usualOrder.plates, rightPlate: person.usualOrder.rightPlate });
         }
         return regulars;
+    }
+
+    // Whether the first task covering some half hour of part `part` on `weekday` is the café in `areaId`.
+    InCafeDuring :: (schedule: Array<PersonTask>, areaId: string, weekday: string, part: i32) -> bool {
+        start := GameClock:::PART_START_HOURS[part] * 60;
+        length := i32(GameClock:::PartLengthMinutes(part));
+        for offset~ i32 = 30; offset < length; offset += 60 {
+            minute := (start + offset) % (24 * 60);
+            for task in schedule {
+                if Covers(task, weekday, part, minute) {
+                    if task.activity == CAFE_ACTIVITY && task.areaId == areaId {
+                        return true;
+                    }
+                    break;
+                }
+            }
+        }
+        return false;
+    }
+
+    Covers :: (task: PersonTask, weekday: string, part: i32, minute: i32) -> bool {
+        guard task.weekdays.length() == 0 || task.weekdays.contains(weekday) return false;
+        from := PersonWeek:::ClockMinute(task.from);
+        until := PersonWeek:::ClockMinute(task.until);
+        guard from >= 0 && until >= 0 return task.dayParts.length() == 0 || task.dayParts.contains(PersonWeek:::DAY_PARTS[part]);
+        guard from != until return true;
+        guard from < until return minute >= from || minute < until;
+        return minute >= from && minute < until;
     }
 
     Serves :: (orders: Array<CafeOrder>, customer: string) -> bool {

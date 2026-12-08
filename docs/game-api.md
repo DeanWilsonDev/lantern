@@ -1036,6 +1036,7 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `DraftLanguage`~ | `(language: string, level: i32) -> void` |
 | method `DraftGrowth`~ | `(language: string, sessionsPerStep: i32, cap: i32) -> void` |
 | method `DraftTask`~ | `(weekdays: i32, dayParts: i32, areaId: string, spot: string, activityTag: string, teaches: string, urgency: f32, importance: f32) -> void` |
+| method `DraftTaskTimes`~ | `(startMinute: i32, endMinute: i32) -> void` |
 | method `DraftTrait`~ | `(tag: string) -> void` |
 | method `DraftPreference`~ | `(tag: string, weight: f32) -> void` |
 | method `DraftPersonalityPreference`~ | `(dimension: string, value: f32, weight: f32) -> void` |
@@ -1046,6 +1047,7 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `FinishPerson`~ | `() -> void` |
 | method `ClearSchedule`~ | `(id: string) -> void` |
 | method `AddTask`~ | `(id: string, weekdays: i32, dayParts: i32, areaId: string, spot: string, activityTag: string, teaches: string, urgency: f32, importance: f32) -> void` |
+| method `AddTaskTimes`~ | `(id: string, startMinute: i32, endMinute: i32) -> void` |
 | method `ScheduleChanged`~ | `(id: string) -> void` |
 | method `HasPerson` | `(id: string) -> bool` |
 | method `PeopleCount` | `() -> i32` |
@@ -1066,6 +1068,9 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `AdvanceDayParts`~ | `(count: i32) -> void` |
 | method `AdvanceTo`~ | `(partOfDay: i32) -> void` |
 | method `DayPart` | `() -> i64` |
+| method `SetPartStart` | `(part: i32, startMinute: i32) -> void` |
+| method `MinuteOfPart` | `() -> i32` |
+| method `SetMinuteOfPart`~ | `(minute: i32) -> void` |
 | method `SetDayPart`~ | `(dayPart: i64) -> void` |
 | method `Now` | `() -> string` |
 | method `PartOfDay` | `() -> i32` |

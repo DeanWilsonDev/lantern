@@ -19,6 +19,8 @@ lantern:::sonder :: namespace {
      * What someone is there for at a part of the week, as one number: their area and activity, or 0 at home.
      */
     TASK_AT_HOME: u64 : 0;
+    MINUTES_PER_DAY: i32 : 1440;
+    HOURS_PER_DAY: i32 : 24;
     /**
      * Not looked up yet.
      */
@@ -83,6 +85,15 @@ lantern:::sonder :: namespace {
         lastStepRounds~ i32 = 0;
         knowPlayer~ Array<u32>! = [];
         dayPart~ i64 = 0;
+        /**
+         * Minutes since the current part of the day began. The game moves it on as its clock runs; people's timed tasks
+         * (`ScheduledTask.startMinute`) follow it by the hour.
+         */
+        minuteOfPart~ i32 = 0;
+        /**
+         * When each part of the day starts, in minutes from midnight; the first part starts the world's day.
+         */
+        partStartMinutes~ Array<i32>! = [];
 
         SonderWorld~: () {
             names = new SonderNames();
@@ -92,6 +103,10 @@ lantern:::sonder :: namespace {
             residents = new SonderIdLists();
             lastSeen = new HashMap<u32, i64>();
             lastLived = new HashMap<u32, i64>();
+            partStartMinutes.push(360);
+            partStartMinutes.push(720);
+            partStartMinutes.push(1080);
+            partStartMinutes.push(1320);
             dayPartNames.push("morning".copy());
             dayPartNames.push("afternoon".copy());
             dayPartNames.push("evening".copy());
@@ -107,6 +122,7 @@ lantern:::sonder :: namespace {
 
         !SonderWorld~: () {
             delete names;
+            delete partStartMinutes;
             dayPartNames.freeAll();
             weekdayNames.freeAll();
             delete conversationTiers;
@@ -157,6 +173,102 @@ lantern:::sonder :: namespace {
             }
             calendar.partsPerDay = i32(dayPartNames.length());
             calendar.daysPerWeek = i32(weekdayNames.length());
+        }
+
+        /**
+         * Sets when part `part` of the day starts, in minutes from midnight. People are placed again, since their timed
+         * tasks fall in other hours.
+         */
+        SetPartStart~: (part: i32, startMinute: i32) -> void {
+            guard part >= 0 && part < 32 return;
+            while i32(partStartMinutes.length()) <= part {
+                partStartMinutes.push(0);
+            }
+            partStartMinutes[usize(part)] = ((startMinute % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+            whereaboutsSlots = 0;
+        }
+
+        /**
+         * When part `part` starts, in minutes from midnight. Parts without a start set divide the day evenly.
+         */
+        PartStartMinute :: (part: i32) -> i32 {
+            parts := SonderTime:::PartsPerDay(calendar);
+            guard i32(partStartMinutes.length()) == parts return (MINUTES_PER_DAY / parts) * part;
+            return partStartMinutes[usize(((part % parts) + parts) % parts)];
+        }
+
+        /**
+         * How long part `part` lasts, in minutes.
+         */
+        PartLengthMinutes :: (part: i32) -> i32 {
+            parts := SonderTime:::PartsPerDay(calendar);
+            guard parts > 1 return MINUTES_PER_DAY;
+            length := (PartStartMinute(part + 1) - PartStartMinute(part) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+            guard length > 0 return MINUTES_PER_DAY;
+            return length;
+        }
+
+        /**
+         * Minutes since the world's day began (its first part's start) at minute `minute` of part `part`.
+         */
+        MinuteOfWorldDay :: (part: i32, minute: i32) -> i32 {
+            offset := (PartStartMinute(part) - PartStartMinute(0) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+            whole := offset + minute;
+            guard whole < MINUTES_PER_DAY return MINUTES_PER_DAY - 1;
+            guard whole >= 0 return 0;
+            return whole;
+        }
+
+        /**
+         * The hour of the world's day, from 0 at its first part's start to 23.
+         */
+        HourOfDayNow :: () -> i32 {
+            return MinuteOfWorldDay(PartOfDay(), minuteOfPart) / 60;
+        }
+
+        /**
+         * The part of the day the middle of hour `hourOfDay` of the world's day falls in.
+         */
+        PartOfHour :: (hourOfDay: i32) -> i32 {
+            middle := hourOfDay * 60 + 30;
+            parts := SonderTime:::PartsPerDay(calendar);
+            found~ i32 = 0;
+            for part~ i32 = 0; part < parts; part++ {
+                if MinuteOfWorldDay(part, 0) <= middle {
+                    found = part;
+                }
+            }
+            return found;
+        }
+
+        /**
+         * The clock minute (from midnight) of the middle of hour `hourOfDay` of the world's day.
+         */
+        ClockMinuteOfHour :: (hourOfDay: i32) -> i32 {
+            return (PartStartMinute(0) + hourOfDay * 60 + 30) % MINUTES_PER_DAY;
+        }
+
+        HoursPerWeek :: () -> i32 {
+            return HOURS_PER_DAY * SonderTime:::DaysPerWeek(calendar);
+        }
+
+        /**
+         * The hour of the week now: every hour of every weekday has its own.
+         */
+        HourSlotNow :: () -> i32 {
+            return Weekday() * HOURS_PER_DAY + HourOfDayNow();
+        }
+
+        /**
+         * Moves the clock to minute `minute` of the current part. Whoever's timed task starts or ends in the hours
+         * between comes or goes from the player's area.
+         */
+        SetMinuteOfPart~: (minute: i32) -> void {
+            before := HourOfDayNow();
+            minuteOfPart = Math:::max(0, minute);
+            guard HourOfDayNow() != before return;
+            SettleOwedRounds();
+            RefreshActive();
         }
 
         /**
@@ -213,7 +325,7 @@ lantern:::sonder :: namespace {
                 personIndexById->insert(id, u32(people.length()));
                 people.push(person!);
             }
-            if whereaboutsSlots == SonderTime:::SlotsPerWeek(calendar) {
+            if whereaboutsSlots == HoursPerWeek() {
                 Place(id);
             }
             if playerAreaId != 0 && AreaNow(id) == playerAreaId {
@@ -270,6 +382,7 @@ lantern:::sonder :: namespace {
             SettleOwedRounds();
             from := dayPart;
             dayPart += i64(count);
+            minuteOfPart = 0;
             RefreshActive();
             MeetStrangers();
             LiveTheirLives();
@@ -304,7 +417,7 @@ lantern:::sonder :: namespace {
             defer delete seen;
             areas~ Array<u32>! = [];
             for person in people {
-                areaId := AreaAt(person, Weekday(), PartOfDay());
+                areaId := AreaAt(person, Weekday(), HourOfDayNow());
                 if areaId != 0 && areaId != playerAreaId && !seen->containsKey(areaId) {
                     seen->insert(areaId, true);
                     areas.push(areaId);
@@ -411,7 +524,7 @@ lantern:::sonder :: namespace {
         TaskNow :: (id: u32) -> ScheduledTask? {
             guard flags.enableSchedulerSystem && HasPerson(id) return null;
             person := PersonOf(id);
-            index := SonderSchedules:::TaskIndexAt(person->schedule, Weekday(), PartOfDay());
+            index := TaskIndexAt(person, Weekday(), HourOfDayNow());
             guard index >= 0 return null;
             return person->schedule[usize(index)];
         }
@@ -421,7 +534,7 @@ lantern:::sonder :: namespace {
          */
         AreaNow :: (id: u32) -> u32 {
             guard HasPerson(id) return 0;
-            return AreaAt(PersonOf(id), Weekday(), PartOfDay());
+            return AreaAt(PersonOf(id), Weekday(), HourOfDayNow());
         }
 
         /**
@@ -432,7 +545,7 @@ lantern:::sonder :: namespace {
             guard areaId != 0 return present!;
             WorkOutWhereabouts();
             whereabouts->AppendTo(
-                WhereaboutsKey(SonderTime:::SlotOfWeek(dayPart, calendar), areaId),
+                WhereaboutsKey(HourSlotNow(), areaId),
                 present
             );
             residents->AppendTo(u64(areaId), present);
@@ -766,7 +879,7 @@ lantern:::sonder :: namespace {
             guard HasPerson(id) return TASK_AT_HOME;
             person := PersonOf(id);
             guard person->isPlaced && !person->isResident return TASK_AT_HOME;
-            return person->placedTasks[usize(SonderTime:::SlotOfWeek(dayPart, calendar))];
+            return person->placedTasks[usize(HourSlotNow())];
         }
 
         /**
@@ -1420,15 +1533,15 @@ lantern:::sonder :: namespace {
         }
 
         /**
-         * The index of the task someone is doing at this part of the week, or -1 when they're at home.
+         * The index of the task someone is doing in hour `hourOfDay` of a weekday, or -1 when they're at home.
          */
-        TaskIndexAt :: (person: SonderPerson*, weekday: i32, partOfDay: i32) -> i32 {
+        TaskIndexAt :: (person: SonderPerson*, weekday: i32, hourOfDay: i32) -> i32 {
             guard flags.enableSchedulerSystem return -1;
-            return SonderSchedules:::TaskIndexAt(person->schedule, weekday, partOfDay);
+            return SonderSchedules:::TaskIndexAt(person->schedule, weekday, PartOfHour(hourOfDay), ClockMinuteOfHour(hourOfDay));
         }
 
-        AreaAt :: (person: SonderPerson*, weekday: i32, partOfDay: i32) -> u32 {
-            index := TaskIndexAt(person, weekday, partOfDay);
+        AreaAt :: (person: SonderPerson*, weekday: i32, hourOfDay: i32) -> u32 {
+            index := TaskIndexAt(person, weekday, hourOfDay);
             guard index >= 0 return person->homeAreaId;
             return person->schedule[usize(index)].areaId;
         }
@@ -1442,10 +1555,10 @@ lantern:::sonder :: namespace {
          * calendar's length changes; after that, people are placed one at a time.
          */
         WorkOutWhereabouts~: () -> void {
-            guard whereaboutsSlots != SonderTime:::SlotsPerWeek(calendar) return;
+            guard whereaboutsSlots != HoursPerWeek() return;
             whereabouts->Clear();
             residents->Clear();
-            whereaboutsSlots = SonderTime:::SlotsPerWeek(calendar);
+            whereaboutsSlots = HoursPerWeek();
             for index~ usize = 0; index < people.length(); index++ {
                 people[index]->isPlaced = false;
             }
@@ -1471,10 +1584,13 @@ lantern:::sonder :: namespace {
             }
             person->isResident = false;
             parts := SonderTime:::PartsPerDay(calendar);
+            for partSlot~ i32 = 0; partSlot < SonderTime:::SlotsPerWeek(calendar); partSlot++ {
+                person->placedTeaching.push(0);
+            }
             keys~ Array<u64>! = [];
             defer delete keys;
             for slot~ i32 = 0; slot < whereaboutsSlots; slot++ {
-                index := TaskIndexAt(person, slot / parts, slot % parts);
+                index := TaskIndexAt(person, slot / HOURS_PER_DAY, slot % HOURS_PER_DAY);
                 areaId~ u32 = person->homeAreaId;
                 taught~ u32 = 0;
                 task~ u64 = TASK_AT_HOME;
@@ -1487,7 +1603,10 @@ lantern:::sonder :: namespace {
                 }
                 person->placedTasks.push(task);
                 person->placedAreas.push(areaId);
-                person->placedTeaching.push(taught);
+                partSlot := usize((slot / HOURS_PER_DAY) * parts + PartOfHour(slot % HOURS_PER_DAY));
+                if taught != 0 && person->placedTeaching[partSlot] == 0 {
+                    person->placedTeaching[partSlot] = taught;
+                }
                 keys.push(WhereaboutsKey(slot, areaId));
             }
             for key in keys {

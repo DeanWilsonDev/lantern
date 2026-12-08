@@ -8301,3 +8301,21 @@ clock by their length. The rate is tuned by playing.
 express. He chose flowing time on a decision card the same day.
 
 **How to undo:** keep the day-part counter (`SonderCalendar`, `progress.dayPart`).
+
+## D-647: Sonder places people by the hour, and tasks can have clock times (PC1b)
+
+**Decision:** Sonder keeps counting parts of the day for living people's lives (rounds, growth, relaxing), and adds a
+minute within the part (`SonderWorld.minuteOfPart`, set by the game's clock) and each part's start
+(`partStartMinutes`, 06:00, 12:00, 18:00 and 22:00 for Lexifera). A scheduled task may give `startMinute` and
+`endMinute` instead of parts of the day (`from` and `until`, "07:30", in the people files). Whereabouts are worked out
+per hour of the week (168 slots) instead of per part (28): a task covers an hour when it covers its half past. The
+world's day still turns at its first part's start, so a Friday task from 22:00 to 02:00 is Friday's at 01:00. A class
+counts as one session per part it touches. The game moves Sonder's minute as its clock flows and shows the people of
+the area again on the hour. Mia's German class is now 13:00 to 16:00 on weekdays, and her Wednesday café 09:00 to 11:00;
+a café shift serves the regulars who come in at any time during it.
+
+**Why:** Dean (2026-12-08) wants real plans and clock time (D-646). Hours keep the per-person data small (168 entries
+each, about six times the old 28) while letting people come and go within a part.
+
+**How to undo:** leave `from` and `until` empty; every task then covers whole parts as before, and the hourly slots
+give the same answers.
