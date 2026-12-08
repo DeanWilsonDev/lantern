@@ -45,6 +45,8 @@ JobReward :: import JobReward;
 JobTask :: import JobTask;
 ItemStack :: import ItemStack;
 Json :: import standard:::Json;
+ValueStore :: import standard:::ValueStore;
+ContentStore :: import ContentStore;
 JsonRead :: import JsonRead;
 LearnedAction :: import LearnedAction;
 LegendEntry :: import LegendEntry;
@@ -121,8 +123,13 @@ public:
     poolWordIndex~ Dictionary<string, i32> = {};
     extrasByMapPath~ Dictionary<string, ContentIdList> = {};
     generatedAreas~ Dictionary<string, Area> = {};
-    // Every area of the pack, read once by Load: a start asks for areas over a thousand times.
+    // Each area read so far: a start asks for areas over a thousand times.
     areas~ Dictionary<string, Area> = {};
+    // Each map read so far, by path.
+    tileMaps~ Dictionary<string, TileMap> = {};
+    // The folder of the pack's stores (library/content-store.nyx) when they match the content, else "": then areas and
+    // maps are decoded from the baked content as they're asked for.
+    storeFolder~ string = "";
     generatedMaps~ Dictionary<string, TileMap> = {};
     generatedChallenges~ Dictionary<string, Challenge> = {};
     // The pack's self while it is hidden (`selfShown` off, D-526), and each listed text's hidden line by its shown one.
@@ -199,7 +206,8 @@ public:
         guard Has("Pack", "pack") throw Error:::NotFound(`content/packs/${pack}/pack.calamus is missing`);
         IndexExtras();
         ReadSelfHiding();
-        ReadAreas();
+        storeFolder = ContentStore:::CurrentFolder(pack);
+        ReadAreasAndMaps();
     }
 
     ReadSelfHiding~: () -> void {
@@ -281,16 +289,6 @@ public:
             }
         }
         return worded;
-    }
-
-    // Reads every area once, for FindArea.
-    ReadAreas~: () -> void {
-        areas = {};
-        for id in IdsOf("Area") {
-            if area := ReadArea(id) {
-                areas[id] = area;
-            }
-        }
     }
 
     // Which MapExtras files lay over each map, so reading a map doesn't look through them all.
@@ -850,6 +848,33 @@ public:
         return found;
     }
 
+    // Reads every area once, and every map too when the pack's stores are current: a start asks for areas over a
+    // thousand times. Without current stores, maps are decoded from the baked content as they're asked for.
+    ReadAreasAndMaps~: () -> void {
+        areas = {};
+        tileMaps = {};
+        if storeFolder != "" {
+            areaPath := ContentStore:::PathOf(storeFolder, "Area");
+            mapPath := ContentStore:::PathOf(storeFolder, "TileMap");
+            for id in ValueStore:::keys(areaPath) {
+                if area := ValueStore:::read<Area>(areaPath, id) {
+                    areas[id] = area;
+                }
+            }
+            for path in ValueStore:::keys(mapPath) {
+                if map := ValueStore:::read<TileMap>(mapPath, path) {
+                    tileMaps[path] = map;
+                }
+            }
+            return;
+        }
+        for id in IdsOf("Area") {
+            if area := ReadArea(id) {
+                areas[id] = area;
+            }
+        }
+    }
+
     ReadArea :: (id: string) -> Area? {
         guard value := Raw("Area", id) return null;
         zones~ Array<Zone> = [];
@@ -897,6 +922,40 @@ public:
             generated: TileMap = generatedMaps[path];
             return generated;
         }
+        if tileMaps.containsKey(path) {
+            known: TileMap = tileMaps[path];
+            return known;
+        }
+        guard storeFolder == "" return null;
+        return ReadTileMap(path);
+    }
+
+    // Writes the pack's stores into `folder`, stamped with `stamp`: every area and every map, decoded as the game reads
+    // them from the baked content. For the-committed-content-stores-match-the-content.
+    WriteStores :: (folder: string, stamp: string) -> void {
+        areaIds~ Array<string> = [];
+        readAreas~ Array<Area> = [];
+        for id in IdsOf("Area") {
+            if area := ReadArea(id) {
+                areaIds.add(id);
+                readAreas.add(area);
+            }
+        }
+        mapPaths~ Array<string> = [];
+        readMaps~ Array<TileMap> = [];
+        for entry in entries {
+            guard entry.typeName == "TileMap" continue;
+            if map := ReadTileMap(entry.path) {
+                mapPaths.add(entry.path);
+                readMaps.add(map);
+            }
+        }
+        ContentStore:::WriteStamp(folder, stamp);
+        ValueStore:::write(ContentStore:::PathOf(folder, "Area"), areaIds, readAreas);
+        ValueStore:::write(ContentStore:::PathOf(folder, "TileMap"), mapPaths, readMaps);
+    }
+
+    ReadTileMap :: (path: string) -> TileMap? {
         guard value := RawAtPath(path) return null;
         legend~ Array<LegendEntry> = [];
         for entryValue in JsonRead:::Objects(value, "legend") {

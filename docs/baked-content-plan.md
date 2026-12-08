@@ -63,19 +63,22 @@ This is an estimate; each slice reports measured before and after numbers.
 
 ## Slices (region 1 first, small PRs)
 
-1. **Store container and id index** (engine + game, works for A and B): `content.store` with records by type and id,
-   ids by type; `ContentLibrary` reads `Raw`, `Has` and `IdsOf` through it; records hold their JSON text and are parsed
-   one at a time on first use. `content.json` is no longer read by a running game. Rebaked by the content watcher and
-   packaged instead of `content.json`.
-2. **Game lookups baked**: words split out of the lexicons at bake time, pools by type, word index, extras by map
-   path, field phrases. `AddLexicon` and `IndexExtras` stop running at start.
-3. **Nyx typed value file** (Nyx board card, nyx-proto PR, then a Lantern lock bump).
-4. **Typed records**: `BakeContent` stores decoded values; `Find*` returns them straight from the store. One type per
-   PR, areas and tile maps first (the biggest decode costs), then definitions, then the rest.
-5. **Retire the run-time JSON path**: the `Read*` decoders run only in `BakeContent`, and the content check reads the
-   store.
+Dean chose A. The order changed once the Nyx store was built first:
 
-Slices 1 and 2 are option B. Slices 3 to 5 are what A adds.
+1. **Nyx typed value file**: `standard:::ValueStore` (nyx-proto, merged). `write<T>(path, keys, values)` writes typed
+   values with a key index; `read<T>(path, key)` reads one back without reading the rest.
+2. **Areas and tile maps** (this slice): the game writes one store per type and pack, `assets/stores/<pack>/Area.store`
+   and `TileMap.store`, plus `stamp.store`. The engine bake writes `assets/content.stamp`, the baked content's
+   fingerprint, next to `content.json`. A start reads the stores only when their stamp matches `content.stamp`;
+   otherwise it falls back to decoding `content.json`. The test
+   `the-committed-content-stores-match-the-content` keeps the committed stores current (`LANTERN_UPDATE_BAKED_CONTENT=1`
+   rewrites them). After a Calamus edit the stores are stale, and the game decodes JSON, until that test is rerun.
+3. **Definitions**, then the lexicon and action pools (words split at bake time, so `AddLexicon` stops running at
+   start), then the remaining `Raw` users.
+4. **Retire the run-time JSON path**: once every type a start reads comes from a store, `Load` stops parsing
+   `content.json`; the `Read*` decoders run only when the stores are written, and the content check reads the stores.
+5. **Bake at build time**: the stores are written by the build step that writes `content.json` (and the content
+   watcher), not by a test, and are packaged instead of `content.json`.
 
 ## Open questions
 
