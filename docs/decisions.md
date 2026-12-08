@@ -8370,3 +8370,21 @@ conversations, and asked that data growth be watched since everyone is in Sonder
 person and expiry keep it bounded; the timing test runs with knowledge on.
 
 **How to undo:** leave `enableKnowledgeSystem` off; no fact is made and nothing reads one yet.
+
+## D-651: News passes between people who spend time together, and sometimes comes out wrong (PC4)
+
+**Decision:** With `enableGossip` on (Lexifera turns it on; it needs knowledge), two people keeping company in a lives
+round may each pass on their likeliest two facts the other doesn't know, each on a roll of the design's share
+likelihood: salience times closeness (familiarity times trust) times talkativeness times belief, less discretion about
+someone the teller likes and plus malice about someone they dislike, both scaled by how sensitive it is. Nobody is told
+news about themselves. A retelling is believed 0.85 as much as the teller believes it, less again for a teller trusted
+less; it comes out wrong 4% of the time from someone sure of it, up to 16% from someone who doubts it, as a new fact that
+isn't true and stands in for the true one (a rumour grows a little). `Gossip(teller, listener)` lets a game make a
+meeting tell, and `TellPlayer(teller)` gives the player the thing the teller most wants to pass on, for conversations.
+The "told" list of the design is the listener's own knowing: someone already knowing a fact is never told it again. A
+couple keeping company now makes one fact of their commitment a day, not one each part of the day.
+
+**Why:** Dean (2026-12-08): gossip spreads with consequences and drama emerges from the system. Spreading runs only
+where people already meet (lives rounds), so it costs a few comparisons per meeting and never runs per frame.
+
+**How to undo:** leave `enableGossip` off; people keep only what they lived through or were told by the game.

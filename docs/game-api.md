@@ -508,7 +508,9 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   `FactNumbers` is `[kind, detail, salience, sensitivity, isTrue, contradicts, dayPart, minute, holders]` and `FactIds`
   `[subject, other, topic]`; `KnowingNumbers` gives `[fact, heardAt, belief]` for each knowing and `KnowingSources` who
   told them. Each holder keeps at most 48, letting go of the least relevant; at each day's turn knowings older than they
-  last are forgotten and facts nobody holds leave the pool.
+  last are forgotten and facts nobody holds leave the pool. With gossip on as well (`SetGossip(true)`, D-651), people
+  keeping company pass on their likeliest facts, sometimes wrong; `Gossip(teller, listener, salt)` makes a meeting tell
+  and `TellPlayer(teller)` returns the fact the teller most wants to tell the player (0 for none).
 
 Three free functions go with it. `lantern:::sonder:::Rolls(first, firstSalt, third, count)` gives Sonder's repeatable
 rolls from 0 to 1. `lantern:::sonder:::Archetype(name, variance, seed)` gives someone drawn from one of the twelve
@@ -1141,6 +1143,9 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `ClearAwayLifeEvents`~ | `() -> void` |
 | method `KnowPlayer` | `() -> Array<string>` |
 | method `SetKnowledge` | `(on: bool) -> void` |
+| method `SetGossip` | `(on: bool) -> void` |
+| method `Gossip`~ | `(teller: string, listener: string, salt: i64) -> i32` |
+| method `TellPlayer`~ | `(teller: string) -> i64` |
 | method `ClearKnowledge`~ | `() -> void` |
 | method `AddFact`~ | `(kind: i32, subject: string, other: string, topic: string, detail: i32, salience: f32, sensitivity: f32, isTrue: bool, contradicts: i64) -> i64` |
 | method `Learn`~ | `(holder: string, fact: i64, heardFrom: string, belief: f32) -> bool` |

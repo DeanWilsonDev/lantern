@@ -105,6 +105,12 @@ lantern:::sonder :: namespace {
         memories~ Array<SonderMemory*!>! = [];
         memoryIndexByHolder~ HashMap<u32, u32>*!;
         lastForgetDay~ i64 = 0;
+        /**
+         * The people of the area the last owed round was lived in, in order of their ids' text, kept while one call
+         * lives several rounds of the same area (the clock and everyone's week can't change in between).
+         */
+        owedHere~ Array<u32>! = [];
+        owedHereAreaId~ u32 = 0;
 
         SonderWorld~: () {
             names = new SonderNames();
@@ -158,6 +164,7 @@ lantern:::sonder :: namespace {
             delete factIndexById;
             memories.freeAll();
             delete memoryIndexByHolder;
+            delete owedHere;
         }
 
         /**
@@ -468,9 +475,14 @@ lantern:::sonder :: namespace {
                 owedRounds.clear();
                 owedRoundsRun = 0;
             }
-            here~ Array<u32>! = PeopleIn(round.areaId);
+            if round.areaId != owedHereAreaId {
+                delete owedHere;
+                owedHere = PeopleIn(round.areaId);
+                SortByText(owedHere);
+                owedHereAreaId = round.areaId;
+            }
+            here~ Array<u32>! = [...owedHere];
             defer delete here;
-            SortByText(here);
             for id in here {
                 CatchUpId(id);
             }
@@ -494,7 +506,9 @@ lantern:::sonder :: namespace {
          * the world reads the same however much `Step` did beforehand.
          */
         SettleOwedRounds~: () -> void {
+            owedHereAreaId = 0;
             while LiveOwedRound() { }
+            owedHereAreaId = 0;
         }
 
         /**
@@ -504,6 +518,7 @@ lantern:::sonder :: namespace {
         Step~: (budgetMilliseconds: f64) -> i32 {
             started := monotonicNanoseconds();
             lived~ i32 = 0;
+            owedHereAreaId = 0;
             while OwedRoundCount() > 0 {
                 LiveOwedRound();
                 lived += 1;
@@ -512,6 +527,7 @@ lantern:::sonder :: namespace {
                 }
             }
             lastStepRounds = lived;
+            owedHereAreaId = 0;
             return lived;
         }
 
@@ -707,6 +723,7 @@ lantern:::sonder :: namespace {
             guard KnowledgeOn() return;
             base := SonderKnowledgeRules:::InteractionSalience(event.kind);
             guard base > 0.0f return;
+            guard !KnowsRecently(event.instigator, event.instigator, event.target, SonderKnowledgeRules:::InteractionDetail(event.kind)) return;
             factId := AddFact(SonderFact {
                 kind: SonderFactKind:::Interaction,
                 subject: event.instigator,
@@ -720,6 +737,149 @@ lantern:::sonder :: namespace {
             });
             Learn(event.instigator, factId, event.instigator, 1.0f);
             Learn(event.target, factId, event.target, 1.0f);
+        }
+
+        /**
+         * Whether `holder` already knows of the same kind of interaction from `subject` to `other` from within the last
+         * day, so a couple who keep company every part of the day make one fact a day, not four.
+         */
+        KnowsRecently :: (holder: u32, subject: u32, other: u32, detail: i32) -> bool {
+            guard memory := MemoryIndexOf(holder) return false;
+            day := i64(SonderTime:::PartsPerDay(calendar));
+            for knowing in memories[usize(memory)]->knowings {
+                if fact := FactAt(knowing.fact) {
+                    if fact.kind == SonderFactKind:::Interaction && fact.subject == subject && fact.other == other &&
+                        fact.detail == detail && RollDayPart() - fact.dayPart < day {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Whether people pass on what they know: knowledge and gossip are both on.
+         */
+        GossipOn :: () -> bool {
+            return KnowledgeOn() && flags.enableGossip;
+        }
+
+        /**
+         * How likely `teller` is to pass the fact on to `listener` (knowledge-and-gossip.md): how worth telling it is,
+         * how close the two are and how talkative the teller is, less discretion about people they like and more malice
+         * about people they don't. 0 when the listener already knows it or it is about the listener.
+         */
+        ShareLikelihood :: (teller: u32, listener: u32, knowing: SonderKnowing) -> f32 {
+            guard fact := FactAt(knowing.fact) return 0.0f;
+            guard fact.subject != listener && fact.other != listener return 0.0f;
+            guard !KnowsFact(listener, knowing.fact) return 0.0f;
+            guard toListener := EdgeIndex(teller, listener) return 0.0f;
+            edge := edges[usize(toListener)];
+            return SonderKnowledgeRules:::ShareLikelihood(
+                fact.salience,
+                fact.sensitivity,
+                knowing.belief,
+                edge.familiarity,
+                edge.trust,
+                ProfileOf(PersonOf(teller)),
+                CareFor(teller, fact.subject)
+            );
+        }
+
+        /**
+         * `teller` and `listener` spend time together and `teller` may pass on what they know: their likeliest few facts,
+         * each on a roll. A retelling is believed a little less, and now and then comes out wrong: a new fact that isn't
+         * true and stands in for the one it got wrong. Returns how many facts were passed on.
+         */
+        Gossip~: (teller: u32, listener: u32, salt: i64) -> i32 {
+            guard GossipOn() && HasPerson(teller) && (listener == playerId || HasPerson(listener)) return 0;
+            guard memory := MemoryIndexOf(teller) return 0;
+            picked~ Array<SonderKnowing>! = [];
+            defer delete picked;
+            pickedLikelihood~ Array<f32>! = [];
+            defer delete pickedLikelihood;
+            for knowing in memories[usize(memory)]->knowings {
+                likelihood := ShareLikelihood(teller, listener, knowing);
+                if likelihood <= 0.0f {
+                    continue;
+                }
+                if i32(picked.length()) < SonderKnowledgeRules:::TOLD_PER_MEETING {
+                    picked.push(knowing);
+                    pickedLikelihood.push(likelihood);
+                } else {
+                    weakest~ usize = 0;
+                    for position~ usize = 1; position < pickedLikelihood.length(); position++ {
+                        if pickedLikelihood[position] < pickedLikelihood[weakest] {
+                            weakest = position;
+                        }
+                    }
+                    if likelihood > pickedLikelihood[weakest] {
+                        picked[weakest] = knowing;
+                        pickedLikelihood[weakest] = likelihood;
+                    }
+                }
+            }
+            told~ i32 = 0;
+            for position~ usize = 0; position < picked.length(); position++ {
+                roll := SonderAttraction:::Roll(salt * 131 + i64(teller), i64(listener) * 7 + i64(position), RollDayPart());
+                if roll >= pickedLikelihood[position] {
+                    continue;
+                }
+                Retell(teller, listener, picked[position], salt + i64(position));
+                told += 1;
+            }
+            return told;
+        }
+
+        /**
+         * `teller` tells `listener` a fact they know: believed a little less than the teller believes it, the more so
+         * the less the listener trusts them, and sometimes told wrong.
+         */
+        Retell~: (teller: u32, listener: u32, knowing: SonderKnowing, salt: i64) -> void {
+            guard fact := FactAt(knowing.fact) return;
+            trust := TrustIn(listener, teller);
+            belief := SonderKnowledgeRules:::RetoldBelief(knowing.belief, trust);
+            distortRoll := SonderAttraction:::Roll(salt * 17 + i64(knowing.fact), i64(listener), RollDayPart());
+            if distortRoll < SonderKnowledgeRules:::DistortChance(knowing.belief) {
+                wrong~ SonderFact = fact;
+                wrong.isTrue = false;
+                wrong.contradicts = fact.isTrue ? fact.id : fact.contradicts;
+                wrong.salience = Math:::min(1.0f, fact.salience + SonderKnowledgeRules:::RUMOUR_GROWTH);
+                wrongId := AddFact(wrong);
+                Learn(listener, wrongId, teller, belief);
+                return;
+            }
+            Learn(listener, knowing.fact, teller, belief);
+        }
+
+        /**
+         * How far `holder` trusts `other`: their edge's trust, or a stranger's 0.3.
+         */
+        TrustIn :: (holder: u32, other: u32) -> f32 {
+            guard holder != playerId return 1.0f;
+            guard index := EdgeIndex(holder, other) return 0.3f;
+            return edges[usize(index)].trust;
+        }
+
+        /**
+         * `teller` tells the player the thing they would most like to pass on, for a conversation. Returns the fact the
+         * player now knows, or 0 when they have nothing to tell.
+         */
+        TellPlayer~: (teller: u32) -> u32 {
+            guard GossipOn() && HasPerson(teller) return 0;
+            guard memory := MemoryIndexOf(teller) return 0;
+            best~ SonderKnowing = SonderKnowing { };
+            bestLikelihood~ f32 = 0.0f;
+            for knowing in memories[usize(memory)]->knowings {
+                likelihood := ShareLikelihood(teller, playerId, knowing);
+                if likelihood > bestLikelihood {
+                    bestLikelihood = likelihood;
+                    best = knowing;
+                }
+            }
+            guard bestLikelihood > 0.0f return 0;
+            Learn(playerId, best.fact, teller, SonderKnowledgeRules:::RetoldBelief(best.belief, 1.0f));
+            return best.fact;
         }
 
         /**
@@ -1662,6 +1822,9 @@ lantern:::sonder :: namespace {
                 });
             }
             GrowCloser(first, second, forward, backward, bothFree);
+            salt := i64(first) * 977 + i64(second);
+            Gossip(first, second, salt);
+            Gossip(second, first, salt + 1);
         }
 
         /**

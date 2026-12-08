@@ -1,0 +1,109 @@
+PersonalityProfile :: import PersonalityProfile;
+RelationshipEdge :: import RelationshipEdge;
+SonderCheck :: import SonderCheck;
+SonderFactKinds :: import SonderFactKinds;
+SonderTestCast :: import SonderTestCast;
+SonderWorld :: import SonderWorld;
+
+GossipChecks :: namespace {
+    TRIES :: 60;
+
+    Edge :: (fromId: string, toId: string, affinity: f32, trust: f32, familiarity: f32) -> RelationshipEdge {
+        edge ~= new RelationshipEdge();
+        edge.fromId = fromId;
+        edge.toId = toId;
+        edge.affinity = affinity;
+        edge.trust = trust;
+        edge.familiarity = familiarity;
+        return edge;
+    }
+
+    World :: (tellerProfile: PersonalityProfile, careForSubject: f32) -> SonderWorld {
+        world ~= new SonderWorld();
+        world.flags.enableKnowledgeSystem = true;
+        world.flags.enableGossip = true;
+        world.playerLanguages = SonderTestCast:::Speaks("en", 12);
+        world.AddPerson(SonderTestCast:::MakePerson("baker", "town", tellerProfile, SonderTestCast:::Speaks("en", 12)));
+        world.AddPerson(SonderTestCast:::MakePerson("smith", "town", {}, SonderTestCast:::Speaks("en", 12)));
+        world.AddPerson(SonderTestCast:::MakePerson("tailor", "town", {}, SonderTestCast:::Speaks("en", 12)));
+        world.EnterArea("town");
+        world.RestoreEdges([
+            Edge("baker", "smith", 0.7f, 0.8f, 0.9f),
+            Edge("smith", "baker", 0.7f, 0.8f, 0.9f),
+            Edge("baker", "tailor", careForSubject, 0.5f, 0.6f),
+            Edge("baker", "player", 0.5f, 0.6f, 0.8f)
+        ]);
+        return world;
+    }
+
+    // How many of TRIES meetings pass a fact about the tailor from the baker to the smith.
+    TimesTold :: (world~ SonderWorld, salience: f32, sensitivity: f32) -> i32 {
+        for knowing in world.KnowingsOf("baker") {
+            world.Forget("baker", knowing.factId);
+        }
+        fact := world.AddFact({ kind: SonderFactKinds:::LIFE_EVENT, subject: "tailor", topic: "love", salience: salience, sensitivity: sensitivity });
+        world.Learn("baker", fact, "baker", 1.0f);
+        told~ i32 = 0;
+        for attempt~ i32 = 0; attempt < TRIES; attempt++ {
+            if world.Gossip("baker", "smith", i64(attempt)) > 0 {
+                told += 1;
+            }
+            for knowing in world.KnowingsOf("smith") {
+                world.Forget("smith", knowing.factId);
+            }
+        }
+        return told;
+    }
+
+    Failures :: () -> i32 {
+        check ~= new SonderCheck();
+        chatty: PersonalityProfile = { socialDrive: 0.9f, selfishness: 0.1f };
+        spiteful: PersonalityProfile = { socialDrive: 0.9f, selfishness: 0.9f };
+
+        world ~= World(chatty, 0.0f);
+        big := TimesTold(world, 0.9f, 0.0f);
+        small := TimesTold(world, 0.2f, 0.0f);
+        check.That(big > TRIES / 3, `big news passes between close friends most of the time (${big} of ${TRIES})`);
+        check.That(small < big, `small news passes less often (${small} against ${big})`);
+
+        friendly ~= World(chatty, 0.9f);
+        kept := TimesTold(friendly, 0.9f, 0.95f);
+        check.That(kept == 0, `a kind teller keeps a friend's secret (${kept} of ${TRIES})`);
+        spite ~= World(spiteful, -0.8f);
+        spread := TimesTold(spite, 0.9f, 0.95f);
+        check.That(spread > TRIES / 2, `a spiteful teller spreads a secret about someone they dislike (${spread} of ${TRIES})`);
+
+        told ~= World(chatty, 0.0f);
+        news := told.AddFact({ kind: SonderFactKinds:::LIFE_EVENT, subject: "tailor", topic: "love", salience: 0.9f });
+        told.Learn("baker", news, "baker", 1.0f);
+        wrong~ i32 = 0;
+        heard~ i32 = 0;
+        for attempt~ i32 = 0; attempt < 200; attempt++ {
+            told.Gossip("baker", "smith", i64(attempt));
+            for knowing in told.KnowingsOf("smith") {
+                heard += 1;
+                if fact := told.FactOf(knowing.factId) {
+                    if !fact.isTrue {
+                        wrong += 1;
+                        check.That(fact.contradicts == news, "a wrong retelling stands in for the true fact");
+                    } else {
+                        check.That(knowing.belief < 1.0f && knowing.heardFrom == "baker", "a retelling is believed a little less, and the smith knows who told them");
+                    }
+                }
+                told.Forget("smith", knowing.factId);
+            }
+        }
+        check.That(heard > 0 && wrong > 0 && wrong < heard / 4, `now and then a retelling comes out wrong (${wrong} of ${heard})`);
+
+        player ~= World(chatty, 0.0f);
+        gift := player.AddFact({ kind: SonderFactKinds:::INTERACTION, subject: "tailor", other: "smith", topic: "people", salience: 0.4f });
+        breakup := player.AddFact({ kind: SonderFactKinds:::LIFE_EVENT, subject: "tailor", topic: "love", salience: 0.9f });
+        player.Learn("baker", gift, "baker", 1.0f);
+        player.Learn("baker", breakup, "baker", 1.0f);
+        check.That(player.TellPlayer("baker") == breakup, "telling the player, the baker picks the bigger news");
+        check.That(player.KnowsFact("player", breakup), "and the player knows it now");
+        check.That(player.TellPlayer("baker") == gift, "then the smaller news");
+        check.That(player.TellPlayer("baker") == 0, "and then has nothing left to tell");
+        return check.failures;
+    }
+}
