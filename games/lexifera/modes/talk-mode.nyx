@@ -1,0 +1,248 @@
+ChatMessage :: import ChatMessage;
+ChatOption :: import ChatOption;
+ChoiceView :: import ChoiceView;
+DialogWordView :: import DialogWordView;
+InputSettings :: import InputSettings;
+LexiferaGame :: import LexiferaGame;
+Math :: import standard:::Math;
+PhoneTexts :: import PhoneTexts;
+Relationships :: import Relationships;
+Screen :: import Screen;
+TextChats :: import TextChats;
+WordColours :: import WordColours;
+
+// A talk face to face on the conversation core (D-658, conversation-system.md "Channels: Talk and Text"): the same acts,
+// topics, interest and line library as texting, said in the dialog box over the world. A script can start it: its own
+// pages come first (`opening`), then the talk carries on from what they were about, with something about themselves. Each turn shows what they said and
+// the lines the player could say back, four at most: two for acts that fit (one, and a new subject, once their interest
+// runs low), the newest German phrase the player learnt, and goodbye. Their interest stays hidden; it shows in what they say, and when
+// it runs out they end the talk. How keen they were at the end decides how much closer it brings them, and the talk is
+// kept so texts and the next talk carry on from it.
+TalkMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    personId~ string = "";
+    speaker~ string = "";
+    opening~ Array<string> = [];
+    page~ i32 = 0;
+    topic~ string = "";
+    act~ string = "";
+    interest~ f32 = 0.5f;
+    turns~ i32 = 0;
+    line~ string = "";
+    options~ Array<ChatOption> = [];
+    closing~ bool = false;
+    spokeGerman~ bool = false;
+    knownLevels~ Dictionary<string, i32> = {};
+    pageWords~ Array<DialogWordView> = [];
+
+    static PLAYER :: "player";
+    static SPOKEN_CHANNEL :: 1;
+    static OFFERED_ACTS :: 2;
+    static GERMAN_OFFERS :: 1;
+    static LONGEST :: 12;
+    static OPENING_ACT :: "greet";
+    static AFTER_SCRIPT_ACT :: "share-self";
+    static FAREWELL_ACT :: "farewell";
+    static WANING_ACT :: "deflect";
+    static GERMAN_ACT :: "react";
+    static THREAD_WEIGHT :: 0.5f;
+
+    TalkMode~: (owner~ LexiferaGame, talkWith: string, speakerName: string, openingPages: Array<string>) {
+        game = owner;
+        personId = talkWith;
+        speaker = speakerName;
+        opening = openingPages;
+        world := owner.relationships.world;
+        interest = world.StartInterest(personId, PLAYER);
+        topic = TextChats:::LastTopic(owner.progress, personId);
+        if topic == "" {
+            leads := world.LeadTopics(personId, PLAYER, "", 1);
+            topic = leads.length() > 0 ? leads[0] : "";
+        }
+        if opening.length() == 0 {
+            Say(OPENING_ACT);
+        }
+    }
+
+    OnEnter~: () -> void {
+        knownLevels = WordColours:::KnownLevels(game.progress, game.library);
+        Show();
+    }
+
+    // Skips the script's pages, for screenshots.
+    SkipOpening~: () -> void {
+        guard page < opening.length();
+        page = opening.length();
+        Say(AFTER_SCRIPT_ACT);
+    }
+
+    OnUncovered~: () -> void {
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        game.ui.TickDialogArrow(frameSeconds);
+        if page < opening.length() {
+            if lantern:::input:::IsPressed(InputSettings:::CONTINUE) {
+                game.ui.CountDialogPage();
+                page++;
+                if page >= opening.length() {
+                    Say(AFTER_SCRIPT_ACT);
+                }
+                Show();
+            }
+            return;
+        }
+        if closing {
+            if lantern:::input:::IsPressed(InputSettings:::CONTINUE) || lantern:::input:::IsPressed(InputSettings:::BACK) {
+                Finish();
+            }
+            return;
+        }
+        clicked := game.ui.TakePick();
+        picked := clicked >= 0 ? clicked : InputSettings:::PressedChoice();
+        if picked >= 0 && picked < options.length() {
+            game.ui.SetDialogChoices([]);
+            Answered(options[picked]);
+            Show();
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            game.ui.SetDialogChoices([]);
+            Answered(Goodbye());
+            Show();
+        }
+    }
+
+    // Picks the player's option at `index` (from 0), for tests and screenshots.
+    Pick~: (index: i32) -> void {
+        guard !closing && page >= opening.length() && index >= 0 && index < options.length();
+        game.ui.SetDialogChoices([]);
+        Answered(options[index]);
+        Show();
+    }
+
+    // The labels of the options shown now.
+    OptionLabels :: () -> Array<string> {
+        return options.map((option: ChatOption) -> option.text);
+    }
+
+private:
+    // They say a line of `chosenAct` on the current topic, and the player's options follow it.
+    Say~: (chosenAct: string) -> void {
+        world := game.relationships.world;
+        salt := TextChats:::Stamp(game.progress) * 31 + i64(turns);
+        act = chosenAct;
+        lineId := game.relationships.world.PickLine(personId, PLAYER, act, topic, SPOKEN_CHANNEL, salt);
+        line = game.relationships.conversationLines.Render(lineId, TextChats:::Slots(game.relationships, PLAYER));
+        if line == "" {
+            line = "...";
+        }
+        closing = act == FAREWELL_ACT;
+        options = closing ? [] : Offer();
+    }
+
+    // What the player could say back to their last line.
+    Offer~: () -> Array<ChatOption> {
+        world := game.relationships.world;
+        lines := game.relationships.conversationLines;
+        salt := TextChats:::Stamp(game.progress) * 37 + i64(turns);
+        offered~ Array<ChatOption> = [];
+        waning := world.InterestBand(interest) < 2;
+        acts := waning ? OFFERED_ACTS - 1 : OFFERED_ACTS;
+        for offeredAct in world.OfferActs(act, OFFERED_ACTS + 2) {
+            guard offered.length() < acts break;
+            guard offeredAct != "silence" && offeredAct != FAREWELL_ACT continue;
+            lineId := game.relationships.world.PickLine(PLAYER, personId, offeredAct, topic, SPOKEN_CHANNEL, salt + i64(offered.length()));
+            guard lineId != "" continue;
+            offered.add({ act: offeredAct, topic: topic, lineId: lineId, text: lines.Render(lineId, TextChats:::Slots(game.relationships, personId)) });
+        }
+        if waning {
+            for lead in world.LeadTopics(personId, PLAYER, topic, 1) {
+                text := lines.LeadLine(lead);
+                if text != "" && lead != topic {
+                    offered.add({ act: "change-subject", topic: lead, lineId: `lead:${lead}`, text: text });
+                }
+            }
+        }
+        first := Math:::max(game.progress.collectedPhrases.length() - GERMAN_OFFERS, 0);
+        for index~ i32 = first; index < game.progress.collectedPhrases.length(); index++ {
+            phraseId := game.progress.collectedPhrases[index];
+            offered.add({ act: "share-self", topic: topic, lineId: phraseId, text: PhoneTexts:::ReplyText(phraseId, game.library), german: true });
+        }
+        offered.add(Goodbye());
+        return offered;
+    }
+
+    Goodbye~: () -> ChatOption {
+        lineId := game.relationships.world.PickLine(PLAYER, personId, FAREWELL_ACT, "", SPOKEN_CHANNEL, TextChats:::Stamp(game.progress) + i64(turns));
+        text := game.relationships.conversationLines.Render(lineId, TextChats:::Slots(game.relationships, personId));
+        return { act: FAREWELL_ACT, lineId: lineId, text: text == "" ? "Bye!" : text };
+    }
+
+    // The player said `option`: their interest moves with what it was about, and they answer, or say goodbye when the
+    // player did, when their interest has run out, or after a long talk.
+    Answered~: (option: ChatOption) -> void {
+        world := game.relationships.world;
+        turns++;
+        if option.german {
+            spokeGerman = true;
+            PhoneTexts:::MarkSaid(game.progress, option.lineId);
+        }
+        if option.act == FAREWELL_ACT {
+            Say(FAREWELL_ACT);
+            return;
+        }
+        interest = world.NextInterest(personId, PLAYER, interest, option.topic);
+        salt := TextChats:::Stamp(game.progress) * 41 + i64(turns);
+        band := world.InterestBand(interest);
+        if band == 0 || turns >= LONGEST {
+            Say(FAREWELL_ACT);
+            return;
+        }
+        if option.topic != "" {
+            topic = option.act == "change-subject" ? option.topic : world.NextTopic(personId, PLAYER, option.topic, salt);
+        }
+        if option.german {
+            Say(GERMAN_ACT);
+            return;
+        }
+        if band == 1 && turns % 2 == 0 {
+            Say(WANING_ACT);
+            return;
+        }
+        replyAct := world.PickReplyAct(personId, PLAYER, option.act, salt);
+        Say(replyAct == "" || replyAct == FAREWELL_ACT ? "react" : replyAct);
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Dialog);
+        game.ui.SetControls([]);
+        text := page < opening.length() ? opening[page] : line;
+        pageWords = WordColours:::Words(text, game.library, knownLevels, game.progress);
+        WordColours:::MarkSeen(pageWords, game.library, game.progress);
+        game.ui.SetDialog(speaker, pageWords, 1, 1);
+        guard page >= opening.length() && !closing;
+        choices~ Array<ChoiceView> = [];
+        for index~ i32 = 0; index < options.length(); index++ {
+            choices.add({ index: index, label: options[index].text, note: options[index].german ? "German" : "" });
+        }
+        game.ui.SetDialogChoices(choices);
+    }
+
+    // The talk is over: it counts for as much as they stayed keen, the topic is left open when they were still into it,
+    // and how it ended is kept for the next talk and for texts.
+    Finish~: () -> void {
+        game.ui.SetDialogChoices([]);
+        lantern:::modes:::Pop();
+        world := game.relationships.world;
+        keen := Math:::clamp(interest / 0.6f, 0.0f, 1.0f);
+        game.TalkWith(personId, Relationships:::WRONG_REPLY + (Relationships:::RIGHT_REPLY - Relationships:::WRONG_REPLY) * keen, !spokeGerman);
+        if topic != "" && world.InterestBand(interest) == 2 {
+            game.relationships.world.OpenThread(personId, PLAYER, topic, 0, THREAD_WEIGHT);
+        }
+        game.progress.talked.add({ personId: personId, act: act, topic: topic, sentAt: TextChats:::Stamp(game.progress), interest: interest });
+        game.RefreshPeople();
+    }
+}

@@ -8519,3 +8519,25 @@ now, later, forget or ignore; Dean's playtest found Mia's texts couldn't be answ
 
 **How to undo:** empty `talk/text-lines.calamus`; the reply page then offers only the learnt German phrases.
 
+
+## D-658: Talks face to face run on the same core as texts (PC11)
+
+**Decision:** Someone whose people file lists `interests` (region 1's Mia, Dev, Mr Pollard, Mrs Ashby and Mrs Hale)
+talks on the conversation core when nothing scripted takes over (`modes/talk-mode.nyx`). Scripts still come first: a
+person's next talk, a practice line, an invitation, the move, a busy line or a class. When the dialog they would have said
+is only lines (no effects, question or once flag), its pages open the talk and the procedural layer carries on from
+there, starting with something about themselves; with no dialog they greet the player. Each turn shows their line in the
+dialog box over the world and up to four whole lines the player could say back: two for the acts that fit after theirs
+(one, plus a new subject, once their interest wanes), the newest learnt German phrase, and goodbye, which Esc also says.
+Talk starts on what the two last talked about by text or face to face, else the topic that pulls them most, and drifts
+by pull. Their interest stays hidden: while it wanes they deflect every other turn ("Anyway..."), and when it runs out,
+or after twelve turns, they say goodbye. The talk counts as a conversation scaled by how keen they still were (0.35 to
+1, full at interest 0.6), leaves the topic open as a thread when they were still engaged, and is kept as `talked` in
+`sonder` (person, topic, last act, interest) so texts carry on from it. Spoken lines are `talk/spoken-lines.calamus`
+(channel spoken). The clock stays paused during a talk, as in any dialog.
+
+**Why:** conversation-system.md "Channels: Talk and Text" and "Scripted Conversations": one conversation per pair
+through two channels, and scripts that take over and hand off to the procedural layer, so people have more to say than a
+fixed line between their talks.
+
+**How to undo:** remove `interests` from a people file; that person's own dialog shows as before.
