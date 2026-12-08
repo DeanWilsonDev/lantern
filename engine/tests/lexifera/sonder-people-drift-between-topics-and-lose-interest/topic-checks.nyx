@@ -1,0 +1,142 @@
+Console :: import standard:::Console;
+PersonalityProfile :: import PersonalityProfile;
+RelationshipEdge :: import RelationshipEdge;
+SonderCheck :: import SonderCheck;
+SonderFact :: import SonderFact;
+SonderTestCast :: import SonderTestCast;
+SonderThread :: import SonderThread;
+SonderWorld :: import SonderWorld;
+
+TopicChecks :: namespace {
+    Edge :: (fromId: string, toId: string, familiarity: f32, affinity: f32) -> RelationshipEdge {
+        edge ~= new RelationshipEdge();
+        edge.fromId = fromId;
+        edge.toId = toId;
+        edge.affinity = affinity;
+        edge.trust = 0.7f;
+        edge.familiarity = familiarity;
+        return edge;
+    }
+
+    // A small map: weather and work for anyone, family for friends, love for close ones, secrets for the closest.
+    TeachTopics :: (world~ SonderWorld) -> void {
+        world.AddTopic("weather", 0);
+        world.AddTopic("work", 0);
+        world.AddTopic("family", 1);
+        world.AddTopic("love", 2);
+        world.AddTopic("secrets", 3);
+        world.SetTopicLean("work", 3, 0.6f);
+        world.SetTopicLean("work", 4, 0.4f);
+        world.SetTopicLean("family", 7, 0.8f);
+        world.SetTopicLean("love", 7, 0.5f);
+        world.SetTopicLean("weather", 0, -0.4f);
+        world.AddTopicLink("weather", "work", 1.0f);
+        world.AddTopicLink("weather", "family", 1.0f);
+        world.AddTopicLink("work", "family", 0.6f);
+        world.AddTopicLink("work", "weather", 0.6f);
+        world.AddTopicLink("family", "love", 0.8f);
+        world.AddTopicLink("family", "work", 0.5f);
+        world.AddTopicLink("love", "secrets", 0.5f);
+        world.AddTopicLink("love", "family", 0.6f);
+    }
+
+    Joined :: (names: Array<string>) -> string {
+        text~ string = "";
+        for name in names {
+            text = text == "" ? name : `${text}, ${name}`;
+        }
+        return text;
+    }
+
+    // Prints where a talk with the player drifts from the weather, and how `personId`'s interest goes.
+    Drift :: (world~ SonderWorld, personId: string) -> void {
+        topic~ string = "weather";
+        interest~ f32 = world.StartInterest(personId, "player");
+        for turn~ i32 = 0; turn < 6; turn++ {
+            interest = world.NextInterest(personId, "player", interest, topic);
+            Console:::print(`${personId} on ${topic}: interest ${interest:.2f}, band ${world.InterestBand(interest)}`);
+            guard world.InterestBand(interest) > 0 break;
+            topic = world.NextTopic(personId, "player", topic, i64(turn));
+        }
+    }
+
+    Failures :: () -> i32 {
+        check ~= new SonderCheck();
+        world ~= new SonderWorld();
+        world.flags.enableMood = true;
+        world.flags.enableKnowledgeSystem = true;
+        world.playerLanguages = SonderTestCast:::Speaks("en", 12);
+        world.AddPerson(SonderTestCast:::MakePerson("mia", "town", { socialDrive: 0.9f, attachmentStyle: 0.8f, relationshipPriority: 0.9f, decisionBasis: 0.2f }, SonderTestCast:::Speaks("en", 12)));
+        world.AddPerson(SonderTestCast:::MakePerson("jonas", "town", { socialDrive: 0.1f, decisionBasis: 0.9f, stabilityNeed: 0.8f, relationshipPriority: 0.1f }, SonderTestCast:::Speaks("en", 12)));
+        world.EnterArea("town");
+        world.RestoreEdges([Edge("mia", "player", 0.8f, 0.8f), Edge("jonas", "player", 0.1f, 0.0f)]);
+        TeachTopics(world);
+        check.That(world.TopicCount() == 5, "every topic is on the map");
+
+        check.That(world.TopicPull("mia", "player", "family") > world.TopicPull("jonas", "player", "family"), "someone who puts people first is pulled toward family");
+        check.That(world.TopicPull("jonas", "player", "work") > world.TopicPull("mia", "player", "work"), "someone who thinks things through is pulled toward work");
+        before := world.TopicPull("jonas", "player", "weather");
+        world.SetInterests("jonas", ["weather"]);
+        check.That(world.TopicPull("jonas", "player", "weather") > before + 0.9f, "an interest pulls hard");
+
+        check.That(world.ClosenessBetween("mia", "player") == 3, "Mia is close enough for anything");
+        check.That(world.TopicOpen("mia", "player", "secrets"), "Mia may bring up secrets");
+        check.That(!world.TopicOpen("jonas", "player", "family"), "Jonas is too distant for family");
+        check.That(world.TopicOpen("jonas", "player", "work"), "but work is small talk");
+        movedToFamily~ bool = false;
+        for salt~ i32 = 0; salt < 40; salt++ {
+            if world.NextTopic("jonas", "player", "weather", i64(salt)) == "family" {
+                movedToFamily = true;
+            }
+        }
+        check.That(!movedToFamily, "talk never drifts somewhere the two aren't close enough for");
+        drifts~ Dictionary<string, bool> = {};
+        for salt~ i32 = 0; salt < 40; salt++ {
+            drifts[world.NextTopic("mia", "player", "weather", i64(salt))] = true;
+        }
+        check.That(drifts.containsKey("family") && drifts.containsKey("work"), `Mia's talk can drift either way (${Joined(drifts.keys())})`);
+
+        workBefore := world.TopicPull("mia", "player", "work");
+        news: SonderFact = { kind: 0, subject: "mia", topic: "work", salience: 0.9f };
+        factId := world.AddFact(news);
+        world.Learn("mia", factId, "", 1.0f);
+        check.That(world.TopicPull("mia", "player", "work") > workBefore + 1.0f, "fresh news on a topic pulls toward it");
+        world.Learn("player", factId, "mia", 1.0f);
+        check.Near(world.TopicPull("mia", "player", "work"), workBefore, "once the listener knows, it pulls no more");
+
+        check.That(world.StartInterest("mia", "player") > world.StartInterest("jonas", "player"), "Mia starts a talk keener than Jonas");
+        check.That(world.NextInterest("mia", "player", 0.6f, "family") > world.NextInterest("mia", "player", 0.6f, "work"), "talk on what someone cares about keeps them interested");
+        check.That(world.InterestBand(0.1f) == 0 && world.InterestBand(0.3f) == 1 && world.InterestBand(0.8f) == 2, "interest shows as closing, waning or engaged");
+        fading~ f32 = 0.6f;
+        steps~ i32 = 0;
+        while world.InterestBand(fading) > 0 && steps < 20 {
+            fading = world.NextInterest("mia", "player", fading, "work");
+            steps += 1;
+        }
+        check.That(steps > 1 && steps < 10, `on a dull topic interest runs out in a few exchanges (${steps})`);
+
+        leads := world.LeadTopics("mia", "player", "weather", 3);
+        check.That(leads.length() == 3 && leads[0] == "family", `the leads offered start with what pulls most (${Joined(leads)})`);
+        check.That(world.LeadTopics("jonas", "player", "weather", 4).length() == 1, "only open topics are offered as leads");
+
+        lovePull := world.TopicPull("mia", "player", "love");
+        world.OpenThread("player", "mia", "love", 0, 1.0f);
+        check.That(world.TopicPull("mia", "player", "love") > lovePull + 0.9f, "an open thread pulls talk back to it");
+        world.OpenThread("mia", "player", "weather", 1, 1.0f);
+        check.That(world.Threads().length() == 2, "a thread and a running joke are kept");
+        kept := world.Threads();
+        world.AdvanceDayParts(4);
+        faded := world.Threads();
+        check.That(faded.length() == 2 && faded[0].weight < kept[0].weight && faded[1].weight > faded[0].weight, "threads fade by the day, running jokes more slowly");
+        world.RestoreThreads(kept);
+        check.Near(world.Threads()[0].weight, kept[0].weight, "threads come back from a save");
+        world.CloseThread("mia", "player", "love");
+        check.That(world.Threads().length() == 1, "a thread can be closed");
+
+        Console:::print("-- Mia --");
+        Drift(world, "mia");
+        Console:::print("-- Jonas --");
+        Drift(world, "jonas");
+        return check.failures;
+    }
+}

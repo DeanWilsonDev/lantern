@@ -1,0 +1,96 @@
+Progress :: import Progress;
+Relationships :: import Relationships;
+SonderLanguages :: import SonderLanguages;
+
+// The German the player and each person share (D-659, conversation-system.md "Shared vocabulary"). A learnt phrase is
+// shared once either of them said it to the other, by text or face to face, or the player taught it. Someone who speaks
+// German well enough says a line's German pieces whenever the player knows the phrase; a learner says only the ones they
+// share with the player, so teaching them a phrase makes them use it. A phrase taught wrong is shared as the phrase the
+// player gave instead, and they keep saying that one: a running joke between the two.
+//
+// Kept as flags: `vocab:<personId>:<phraseId>` when shared, plus `vocab:<personId>:<phraseId>:as:<givenId>` when it was
+// taught as another phrase.
+SharedWords :: namespace {
+    PREFIX :: "vocab:";
+    WRONG_MARK :: ":as:";
+    PLAYER :: "player";
+    FLUENT_FROM :: 2;
+    LEARNER_BELOW :: 6;
+
+    Shares :: (progress: Progress, personId: string, phraseId: string) -> bool {
+        return progress.HasFlag(`${PREFIX}${personId}:${phraseId}`);
+    }
+
+    Share :: (progress~ Progress, personId: string, phraseId: string) -> void {
+        guard personId != "" && personId != PLAYER && phraseId != "";
+        progress.SetFlag(`${PREFIX}${personId}:${phraseId}`);
+    }
+
+    ShareAll :: (progress~ Progress, personId: string, phraseIds: Array<string>) -> void {
+        for phraseId in phraseIds {
+            Share(progress, personId, phraseId);
+        }
+    }
+
+    // The player taught `personId` the phrase `phraseId` as `givenId`: the same phrase is right, another is a mistake
+    // they will keep.
+    Taught :: (progress~ Progress, personId: string, phraseId: string, givenId: string) -> void {
+        Share(progress, personId, phraseId);
+        if givenId != phraseId {
+            progress.SetFlag(`${PREFIX}${personId}:${phraseId}${WRONG_MARK}${givenId}`);
+        }
+    }
+
+    // The phrases `personId` learnt wrong from the player, each mapped to the phrase they say instead.
+    Mistakes :: (progress: Progress, personId: string) -> Dictionary<string, string> {
+        start := `${PREFIX}${personId}:`;
+        swaps~ Dictionary<string, string> = {};
+        for flag in progress.flags {
+            guard flag.startsWith(start) && flag.contains(WRONG_MARK) continue;
+            rest := flag.substring(start.length(), flag.length() - start.length());
+            pieces := rest.split(WRONG_MARK);
+            if pieces.length() == 2 {
+                swaps[pieces[0]] = pieces[1];
+            }
+        }
+        return swaps;
+    }
+
+    // How well `personId` speaks German (0 for someone Sonder doesn't know).
+    GermanLevel :: (relationships~ Relationships, personId: string) -> i32 {
+        guard relationships.world.people.containsKey(personId) return 0;
+        return SonderLanguages:::LevelIn(relationships.world.LanguagesNow(personId), "de");
+    }
+
+    Learner :: (relationships~ Relationships, personId: string) -> bool {
+        level := GermanLevel(relationships, personId);
+        return level > 0 && level < LEARNER_BELOW;
+    }
+
+    // The phrases a line from `speaker` to `listener` may say in German: the player says every phrase they learnt;
+    // someone else only phrases the player knows, all of them once they speak German well enough, else the ones the two
+    // share. A pen pal who isn't in Sonder writes German as a native.
+    GermanFor :: (progress: Progress, relationships~ Relationships, speaker: string, listener: string) -> Array<string> {
+        guard speaker != PLAYER return progress.collectedPhrases;
+        guard relationships.world.people.containsKey(speaker) return progress.collectedPhrases;
+        fluent := GermanLevel(relationships, speaker) >= FLUENT_FROM;
+        allowed~ Array<string> = [];
+        for phraseId in progress.collectedPhrases {
+            if fluent || Shares(progress, speaker, phraseId) {
+                allowed.add(phraseId);
+            }
+        }
+        return allowed;
+    }
+
+    // A phrase the player knows that `personId` doesn't share yet, to ask how to say: the newest first; "" when none.
+    ToAsk :: (progress: Progress, personId: string) -> string {
+        for index~ i32 = progress.collectedPhrases.length() - 1; index >= 0; index-- {
+            phraseId := progress.collectedPhrases[index];
+            if !Shares(progress, personId, phraseId) {
+                return phraseId;
+            }
+        }
+        return "";
+    }
+}

@@ -1,0 +1,104 @@
+PersonalityProfile :: import PersonalityProfile;
+RelationshipEdge :: import RelationshipEdge;
+SonderCaughtReactions :: import SonderCaughtReactions;
+SonderCheck :: import SonderCheck;
+SonderFactKinds :: import SonderFactKinds;
+SonderTestCast :: import SonderTestCast;
+SonderWorld :: import SonderWorld;
+
+LieChecks :: namespace {
+    Edge :: (fromId: string, toId: string, trust: f32) -> RelationshipEdge {
+        edge ~= new RelationshipEdge();
+        edge.fromId = fromId;
+        edge.toId = toId;
+        edge.affinity = 0.5f;
+        edge.trust = trust;
+        edge.familiarity = 0.8f;
+        return edge;
+    }
+
+    World :: (liarProfile: PersonalityProfile, lying: bool) -> SonderWorld {
+        world ~= new SonderWorld();
+        world.flags.enableKnowledgeSystem = true;
+        world.flags.enableGossip = true;
+        world.flags.enableLying = lying;
+        world.playerLanguages = SonderTestCast:::Speaks("en", 12);
+        fighter: PersonalityProfile = { stressResponse: 0.9f };
+        freezer: PersonalityProfile = { stressResponse: 0.1f };
+        world.AddPerson(SonderTestCast:::MakePerson("baker", "town", liarProfile, SonderTestCast:::Speaks("en", 12)));
+        world.AddPerson(SonderTestCast:::MakePerson("smith", "town", fighter, SonderTestCast:::Speaks("en", 12)));
+        world.AddPerson(SonderTestCast:::MakePerson("tailor", "town", {}, SonderTestCast:::Speaks("en", 12)));
+        world.AddPerson(SonderTestCast:::MakePerson("miller", "town", freezer, SonderTestCast:::Speaks("en", 12)));
+        world.EnterArea("town");
+        world.RestoreEdges([
+            Edge("baker", "smith", 0.2f),
+            Edge("baker", "tailor", 0.9f),
+            Edge("smith", "baker", 0.8f),
+            Edge("smith", "tailor", 0.9f),
+            Edge("miller", "tailor", 0.9f)
+        ]);
+        return world;
+    }
+
+    Failures :: () -> i32 {
+        check ~= new SonderCheck();
+        bold: PersonalityProfile = { riskTolerance: 0.9f, selfishness: 0.9f, stressResponse: 0.5f };
+        kind: PersonalityProfile = { riskTolerance: 0.2f, selfishness: 0.1f, stressResponse: 0.5f };
+
+        world ~= World(bold, true);
+        secret := world.AddFact({ kind: SonderFactKinds:::LIFE_EVENT, subject: "baker", other: "tailor", topic: "love", salience: 0.9f, sensitivity: 0.95f });
+        world.Learn("baker", secret, "baker", 1.0f);
+        world.Learn("tailor", secret, "tailor", 1.0f);
+        toSmith := world.LieLikelihood("baker", "smith", secret);
+        toTailor := world.LieLikelihood("baker", "tailor", secret);
+        check.That(toSmith > 0.5f, `a bold, selfish baker would lie about a secret to someone they hardly trust (${toSmith})`);
+        check.That(toTailor < toSmith, `and less readily to someone they trust (${toTailor} against ${toSmith})`);
+        check.That(world.LieLikelihood("baker", "smith", 0) == 0.0f, "nobody lies about a fact that isn't there");
+        check.That(world.SecretOf("baker", "smith") == secret, "the baker has a secret from the smith");
+        check.That(world.SecretOf("baker", "tailor") == 0, "but not from the tailor, who was there");
+
+        gentle ~= World(kind, true);
+        quiet := gentle.AddFact({ kind: SonderFactKinds:::LIFE_EVENT, subject: "baker", topic: "love", salience: 0.9f, sensitivity: 0.95f });
+        gentle.Learn("baker", quiet, "baker", 1.0f);
+        check.That(gentle.LieLikelihood("baker", "tailor", quiet) == 0.0f, "a kind baker doesn't lie to someone they trust");
+
+        trustBefore := world.EdgeBetween("smith", "baker")?.trust ?? 0.0f;
+        lie := world.TellLie("baker", "smith", secret);
+        check.That(lie != 0, "the baker lies to the smith");
+        if fact := world.FactOf(lie) {
+            check.That(!fact.isTrue && fact.contradicts == secret, "the lie is an untrue fact standing in for the secret");
+        }
+        check.That(world.KnowsFact("smith", lie) && !world.KnowsFact("baker", lie), "the smith believes it; the baker knows better");
+        check.That(world.TakeCaught("baker", "smith") == SonderCaughtReactions:::NONE, "nobody has caught the baker out yet");
+
+        world.Learn("smith", secret, "tailor", 1.0f);
+        check.That(!world.KnowsFact("smith", lie), "hearing the truth from the tailor, whom they trust, the smith lets go of the lie");
+        trustAfter := world.EdgeBetween("smith", "baker")?.trust ?? 0.0f;
+        check.That(trustAfter < trustBefore, `and trusts the baker less (${trustAfter} against ${trustBefore})`);
+        check.That(world.TakeCaught("baker", "smith") == SonderCaughtReactions:::CONFRONT, "the smith, a fighter, confronts the baker");
+        check.That(world.TakeCaught("baker", "smith") == SonderCaughtReactions:::NONE, "once");
+
+        doubt ~= World(bold, true);
+        rumour := doubt.AddFact({ kind: SonderFactKinds:::LIFE_EVENT, subject: "baker", topic: "love", salience: 0.9f, sensitivity: 0.95f });
+        doubt.Learn("baker", rumour, "baker", 1.0f);
+        cover := doubt.TellLie("baker", "smith", rumour);
+        doubt.Learn("smith", rumour, "miller", 0.4f);
+        check.That(doubt.KnowsFact("smith", cover), "a half-believed truth from a near stranger doesn't undo a lie from a friend");
+        check.That(doubt.TakeCaught("baker", "smith") == SonderCaughtReactions:::NONE, "so the baker isn't caught");
+
+        player ~= World(bold, true);
+        seeing := player.AttentionFact("tailor");
+        check.That(seeing != 0 && player.KnowsFact("player", seeing) && player.KnowsFact("tailor", seeing), "the player and the tailor both know the player sees a lot of the tailor");
+        check.That(player.AttentionFact("tailor") == seeing, "asked again, it is the same fact");
+        denial := player.TellLie("player", "miller", seeing);
+        check.That(player.KnowsFact("miller", denial), "the player denies it to the miller, who believes them");
+        player.Learn("miller", seeing, "tailor", 1.0f);
+        check.That(player.TakeCaught("player", "miller") == SonderCaughtReactions:::STEW, "the tailor lets it slip; the miller, a freezer, stews");
+
+        honest ~= World(bold, false);
+        truth := honest.AddFact({ kind: SonderFactKinds:::LIFE_EVENT, subject: "baker", topic: "love", salience: 0.9f, sensitivity: 0.95f });
+        honest.Learn("baker", truth, "baker", 1.0f);
+        check.That(honest.LieLikelihood("baker", "smith", truth) == 0.0f && honest.TellLie("baker", "smith", truth) == 0, "with lying off nobody lies");
+        return check.failures;
+    }
+}

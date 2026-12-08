@@ -1,0 +1,513 @@
+ChatMessage :: import ChatMessage;
+ChatOption :: import ChatOption;
+ChoiceView :: import ChoiceView;
+DialogWordView :: import DialogWordView;
+InputSettings :: import InputSettings;
+LexiferaGame :: import LexiferaGame;
+Math :: import standard:::Math;
+PhoneTexts :: import PhoneTexts;
+Relationships :: import Relationships;
+Screen :: import Screen;
+SharedWords :: import SharedWords;
+SonderCaughtReactions :: import SonderCaughtReactions;
+SonderLie :: import SonderLie;
+TextChats :: import TextChats;
+WordColours :: import WordColours;
+
+// A talk face to face on the conversation core (D-658, conversation-system.md "Channels: Talk and Text"): the same acts,
+// topics, interest and line library as texting, said in the dialog box over the world. A script can start it: its own
+// pages come first (`opening`), then the talk carries on from what they were about, with something about themselves. Each turn shows what they said and
+// the lines the player could say back, four at most: two for acts that fit (one, and a new subject, once their interest
+// runs low), the newest German phrase the player learnt, and goodbye. Their interest stays hidden; it shows in what they say, and when
+// it runs out they end the talk. How keen they were at the end decides how much closer it brings them, and the talk is
+// kept so texts and the next talk carry on from it.
+//
+// Lines come out in German where the two share the phrase (game/shared-words.nyx, D-659): the player's own lines use
+// every phrase they learnt, and someone learning German now and then asks how to say one they don't share yet. The
+// player teaches it (it is shared from then on), gives the wrong phrase (they keep saying that one, a running joke), or
+// doesn't know.
+//
+// People lie (D-660). Asked about themselves, someone with a secret may cover it with a lie, or, if they are keen and
+// trust the player, confide it. Someone who minds how much of the player's time another person gets asks about it; the
+// player can admit it or deny it, and a denial is a lie that the truth can catch out later, through gossip or at once
+// if they already know. Caught out, they take it by their stress response: a fighter opens the next talk confronting
+// the player, a flier keeps it short, a freezer stews and says nothing. When the player has caught someone out, they
+// can call them on it.
+TalkMode :: class : lantern:::modes:::Mode {
+public:
+    game~ LexiferaGame;
+    personId~ string = "";
+    speaker~ string = "";
+    opening~ Array<string> = [];
+    page~ i32 = 0;
+    topic~ string = "";
+    act~ string = "";
+    interest~ f32 = 0.5f;
+    turns~ i32 = 0;
+    line~ string = "";
+    options~ Array<ChatOption> = [];
+    closing~ bool = false;
+    spokeGerman~ bool = false;
+    knownLevels~ Dictionary<string, i32> = {};
+    // The phrase they asked how to say, while the player's answer waits; "" otherwise.
+    asking~ string = "";
+    pageWords~ Array<DialogWordView> = [];
+    // Who `{other}` names in their lines: the other person in a secret, a lie or a question about the player's time.
+    other~ string = "";
+    // The person they asked about, while the player's answer waits; "" otherwise.
+    askedAbout~ string = "";
+    secretHandled~ bool = false;
+    callOut~ bool = false;
+    confronting~ bool = false;
+
+    static PLAYER :: "player";
+    static SPOKEN_CHANNEL :: 1;
+    static OFFERED_ACTS :: 2;
+    static GERMAN_OFFERS :: 1;
+    static LONGEST :: 12;
+    static OPENING_ACT :: "greet";
+    static AFTER_SCRIPT_ACT :: "share-self";
+    static FAREWELL_ACT :: "farewell";
+    static WANING_ACT :: "deflect";
+    static GERMAN_ACT :: "react";
+    static THREAD_WEIGHT :: 0.5f;
+    static ASK_ACT :: "ask-how-to-say";
+    static TEACH_ACT :: "teach";
+    static LANGUAGE_TOPIC :: "language";
+    static JOKE_THREAD :: 1;
+    static ASK_EVERY :: 3;
+    static CONFRONT_ACT :: "confront";
+    static COVER_ACT :: "cover";
+    static CONFIDE_ACT :: "confide";
+    static ASK_ABOUT_OTHER_ACT :: "ask-about-other";
+    static ADMIT_ACT :: "admit";
+    static DENY_ACT :: "deny";
+    static SECRETS_TOPIC :: "secrets";
+    static ASKED_PREFIX :: "asked-about:";
+    static ASK_ABOUT_TURN :: 2;
+    static WITHDRAWN_INTEREST :: 0.2f;
+    static RIVAL_LEAD :: 2.0f;
+    static LEAST_RIVAL_ATTENTION :: 1.0f;
+    static JEALOUS_FROM :: 0.3f;
+
+    TalkMode~: (owner~ LexiferaGame, talkWith: string, speakerName: string, openingPages: Array<string>) {
+        game = owner;
+        personId = talkWith;
+        speaker = speakerName;
+        opening = openingPages;
+        world ~= owner.relationships.world;
+        interest = world.StartInterest(personId, PLAYER);
+        topic = TextChats:::LastTopic(owner.progress, personId);
+        if topic == "" {
+            leads := world.LeadTopics(personId, PLAYER, "", 1);
+            topic = leads.length() > 0 ? leads[0] : "";
+        }
+        if caught := CaughtLie(PLAYER, personId) {
+            other = OtherIn(caught.truth);
+        }
+        reaction := world.TakeCaught(PLAYER, personId);
+        confronting = reaction == SonderCaughtReactions:::CONFRONT;
+        if reaction == SonderCaughtReactions:::WITHDRAW {
+            interest = Math:::min(interest, WITHDRAWN_INTEREST);
+        }
+        callOut = world.TakeCaught(personId, PLAYER) != SonderCaughtReactions:::NONE;
+        if opening.length() == 0 {
+            Say(confronting ? CONFRONT_ACT : OPENING_ACT);
+        }
+    }
+
+    OnEnter~: () -> void {
+        knownLevels = WordColours:::KnownLevels(game.progress, game.library);
+        Show();
+    }
+
+    // Skips the script's pages, for screenshots.
+    SkipOpening~: () -> void {
+        guard page < opening.length();
+        page = opening.length();
+        Say(confronting ? CONFRONT_ACT : AFTER_SCRIPT_ACT);
+    }
+
+    OnUncovered~: () -> void {
+        Show();
+    }
+
+    OnUpdate~: (frameSeconds: f32) -> void {
+        game.ui.TickDialogArrow(frameSeconds);
+        if page < opening.length() {
+            if lantern:::input:::IsPressed(InputSettings:::CONTINUE) {
+                game.ui.CountDialogPage();
+                page++;
+                if page >= opening.length() {
+                    Say(confronting ? CONFRONT_ACT : AFTER_SCRIPT_ACT);
+                }
+                Show();
+            }
+            return;
+        }
+        if closing {
+            if lantern:::input:::IsPressed(InputSettings:::CONTINUE) || lantern:::input:::IsPressed(InputSettings:::BACK) {
+                Finish();
+            }
+            return;
+        }
+        clicked := game.ui.TakePick();
+        picked := clicked >= 0 ? clicked : InputSettings:::PressedChoice();
+        if picked >= 0 && picked < options.length() {
+            game.ui.SetDialogChoices([]);
+            Answered(options[picked]);
+            Show();
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::BACK) {
+            game.ui.SetDialogChoices([]);
+            Answered(Goodbye());
+            Show();
+        }
+    }
+
+    // Picks the player's option at `index` (from 0), for tests and screenshots.
+    Pick~: (index: i32) -> void {
+        guard !closing && page >= opening.length() && index >= 0 && index < options.length();
+        game.ui.SetDialogChoices([]);
+        Answered(options[index]);
+        Show();
+    }
+
+    // The labels of the options shown now.
+    OptionLabels :: () -> Array<string> {
+        return options.map((option: ChatOption) -> option.text);
+    }
+
+private:
+    // They say a line of `chosenAct` on the current topic, and the player's options follow it.
+    Say~: (chosenAct: string) -> void {
+        world ~= game.relationships.world;
+        salt := TextChats:::Stamp(game.progress) * 31 + i64(turns);
+        act = chosenAct;
+        lineId := game.relationships.world.PickLine(personId, PLAYER, act, topic, SPOKEN_CHANNEL, salt);
+        lines := game.relationships.conversationLines;
+        german := SharedWords:::GermanFor(game.progress, game.relationships, personId, PLAYER);
+        line = lines.RenderFor(lineId, Slots(PLAYER), german, SharedWords:::Mistakes(game.progress, personId));
+        SharedWords:::ShareAll(game.progress, personId, lines.GermanPhrases(lineId, german));
+        if line == "" {
+            line = "...";
+        }
+        closing = act == FAREWELL_ACT;
+        options = closing ? [] : (asking != "" ? TeachOptions() : (askedAbout != "" ? AboutOptions() : Offer()));
+    }
+
+    Slots~: (listener: string) -> Dictionary<string, string> {
+        slots~ Dictionary<string, string> = TextChats:::Slots(game.relationships, listener);
+        if asking != "" {
+            slots["thing"] = (game.library.FindPhrase(asking)?.english ?? asking).replace("{word}", "…");
+        }
+        people := game.relationships.world.people;
+        slots["other"] = people.containsKey(other) ? people[other].displayName : "them";
+        return slots;
+    }
+
+    // A player's line `lineId` of `offeredAct`, in their German where they know the phrase.
+    PlayerLine~: (offeredAct: string, lineTopic: string, lineId: string) -> ChatOption {
+        text := game.relationships.conversationLines.RenderFor(lineId, Slots(personId), game.progress.collectedPhrases, {});
+        return { act: offeredAct, topic: lineTopic, lineId: lineId, text: text };
+    }
+
+    // What the player can answer when asked how to say `asking`: the phrase, another they know (a mistake), not knowing,
+    // and goodbye.
+    TeachOptions~: () -> Array<ChatOption> {
+        offered~ Array<ChatOption> = [{ act: TEACH_ACT, topic: LANGUAGE_TOPIC, lineId: asking, text: PhoneTexts:::ReplyText(asking, game.library), german: true }];
+        for index~ i32 = game.progress.collectedPhrases.length() - 1; index >= 0; index-- {
+            phraseId := game.progress.collectedPhrases[index];
+            if phraseId != asking {
+                offered.add({ act: TEACH_ACT, topic: LANGUAGE_TOPIC, lineId: phraseId, text: PhoneTexts:::ReplyText(phraseId, game.library), german: true });
+                break;
+            }
+        }
+        unsure := game.relationships.world.PickLine(PLAYER, personId, "deflect", LANGUAGE_TOPIC, SPOKEN_CHANNEL, TextChats:::Stamp(game.progress) + i64(turns));
+        offered.add({ ...PlayerLine("deflect", LANGUAGE_TOPIC, unsure), text: "No idea, sorry." });
+        offered.add(Goodbye());
+        return offered.length() > 4 ? [offered[0], offered[1], offered[2], offered[3]] : offered;
+    }
+
+    // What the player could say back to their last line.
+    Offer~: () -> Array<ChatOption> {
+        world ~= game.relationships.world;
+        lines := game.relationships.conversationLines;
+        salt := TextChats:::Stamp(game.progress) * 37 + i64(turns);
+        offered~ Array<ChatOption> = [];
+        waning := world.InterestBand(interest) < 2;
+        acts := waning || callOut ? OFFERED_ACTS - 1 : OFFERED_ACTS;
+        if callOut {
+            callOutLine := world.PickLine(PLAYER, personId, CONFRONT_ACT, SECRETS_TOPIC, SPOKEN_CHANNEL, salt + 11);
+            if callOutLine != "" {
+                offered.add(PlayerLine(CONFRONT_ACT, SECRETS_TOPIC, callOutLine));
+            }
+        }
+        actLimit := offered.length() + acts;
+        for offeredAct in world.OfferActs(act, OFFERED_ACTS + 2) {
+            guard offered.length() < actLimit break;
+            guard offeredAct != "silence" && offeredAct != FAREWELL_ACT continue;
+            lineId := game.relationships.world.PickLine(PLAYER, personId, offeredAct, topic, SPOKEN_CHANNEL, salt + i64(offered.length()));
+            guard lineId != "" continue;
+            offered.add(PlayerLine(offeredAct, topic, lineId));
+        }
+        if waning {
+            for lead in world.LeadTopics(personId, PLAYER, topic, 1) {
+                text := lines.LeadLine(lead);
+                if text != "" && lead != topic {
+                    offered.add({ act: "change-subject", topic: lead, lineId: `lead:${lead}`, text: text });
+                }
+            }
+        }
+        first := Math:::max(game.progress.collectedPhrases.length() - GERMAN_OFFERS, 0);
+        for index~ i32 = first; index < game.progress.collectedPhrases.length(); index++ {
+            phraseId := game.progress.collectedPhrases[index];
+            offered.add({ act: "share-self", topic: topic, lineId: phraseId, text: PhoneTexts:::ReplyText(phraseId, game.library), german: true });
+        }
+        offered.add(Goodbye());
+        return offered;
+    }
+
+    Goodbye~: () -> ChatOption {
+        lineId := game.relationships.world.PickLine(PLAYER, personId, FAREWELL_ACT, "", SPOKEN_CHANNEL, TextChats:::Stamp(game.progress) + i64(turns));
+        said := PlayerLine(FAREWELL_ACT, "", lineId);
+        return { ...said, text: said.text == "" ? "Bye!" : said.text };
+    }
+
+    // The player said `option`: their interest moves with what it was about, and they answer, or say goodbye when the
+    // player did, when their interest has run out, or after a long talk.
+    Answered~: (option: ChatOption) -> void {
+        world ~= game.relationships.world;
+        turns++;
+        playerGerman := game.relationships.conversationLines.GermanPhrases(option.lineId, game.progress.collectedPhrases);
+        SharedWords:::ShareAll(game.progress, personId, playerGerman);
+        if playerGerman.length() > 0 {
+            spokeGerman = true;
+        }
+        if option.german {
+            spokeGerman = true;
+            PhoneTexts:::MarkSaid(game.progress, option.lineId);
+        }
+        if asking != "" {
+            Teach(option);
+            return;
+        }
+        if askedAbout != "" {
+            AnsweredAbout(option);
+            return;
+        }
+        if option.act == FAREWELL_ACT {
+            Say(FAREWELL_ACT);
+            return;
+        }
+        if option.act == CONFRONT_ACT {
+            callOut = false;
+            topic = SECRETS_TOPIC;
+            reply := world.PickReplyAct(personId, PLAYER, CONFRONT_ACT, TextChats:::Stamp(game.progress) + i64(turns));
+            Say(reply == "" || reply == FAREWELL_ACT ? "apologise" : reply);
+            return;
+        }
+        interest = world.NextInterest(personId, PLAYER, interest, option.topic);
+        salt := TextChats:::Stamp(game.progress) * 41 + i64(turns);
+        band := world.InterestBand(interest);
+        if band == 0 || turns >= LONGEST {
+            Say(FAREWELL_ACT);
+            return;
+        }
+        if option.topic != "" {
+            topic = option.act == "change-subject" ? option.topic : world.NextTopic(personId, PLAYER, option.topic, salt);
+        }
+        if option.german {
+            SharedWords:::Share(game.progress, personId, option.lineId);
+            Say(GERMAN_ACT);
+            return;
+        }
+        if (option.act == "ask" || option.act == "ask-about-them") && TellOrHide(band, salt) {
+            return;
+        }
+        if turns == ASK_ABOUT_TURN && AskAboutRival() {
+            return;
+        }
+        if band == 2 && turns % ASK_EVERY == 1 && SharedWords:::Learner(game.relationships, personId) {
+            phraseId := SharedWords:::ToAsk(game.progress, personId);
+            if phraseId != "" {
+                asking = phraseId;
+                topic = LANGUAGE_TOPIC;
+                Say(ASK_ACT);
+                return;
+            }
+        }
+        if band == 1 && turns % 2 == 0 {
+            Say(WANING_ACT);
+            return;
+        }
+        replyAct := world.PickReplyAct(personId, PLAYER, option.act, salt);
+        Say(replyAct == "" || replyAct == FAREWELL_ACT ? "react" : replyAct);
+    }
+
+    // Asked about themselves, someone with a secret from the player covers it with a lie when it is in them, or confides
+    // it when they are keen; once a talk. Returns whether they did either.
+    TellOrHide~: (band: i32, salt: i64) -> bool {
+        guard !secretHandled return false;
+        world ~= game.relationships.world;
+        secret := world.SecretOf(personId, PLAYER);
+        guard secret != 0 return false;
+        secretHandled = true;
+        other = OtherIn(secret);
+        if world.WouldLie(personId, PLAYER, secret, salt) {
+            world.TellLie(personId, PLAYER, secret);
+            Say(COVER_ACT);
+            return true;
+        }
+        guard band == 2 return false;
+        world.Learn(PLAYER, secret, personId, 1.0f);
+        topic = world.FactOf(secret)?.topic ?? topic;
+        Say(CONFIDE_ACT);
+        return true;
+    }
+
+    // Someone who likes the player and sees another person get far more of their time asks about it, once a day.
+    // Returns whether they asked.
+    AskAboutRival~: () -> bool {
+        asked := `${ASKED_PREFIX}${personId}:${game.progress.dayPart / 4}`;
+        guard !game.progress.HasFlag(asked) return false;
+        rival := Rival();
+        guard rival != "" return false;
+        game.progress.SetFlag(asked);
+        askedAbout = rival;
+        other = rival;
+        Say(ASK_ABOUT_OTHER_ACT);
+        return true;
+    }
+
+    // The person who has had far more of the player's time than this one lately, when this one likes the player enough
+    // to mind; "" otherwise.
+    Rival :: () -> string {
+        world := game.relationships.world;
+        mine := world.AttentionOf(personId);
+        best~ string = "";
+        bestAttention~ f32 = 0.0f;
+        for candidate in world.AttentionRecords().keys() {
+            attention := world.AttentionOf(candidate);
+            if candidate != personId && attention > bestAttention {
+                best = candidate;
+                bestAttention = attention;
+            }
+        }
+        guard best != "" && world.people.containsKey(best) return "";
+        guard bestAttention >= LEAST_RIVAL_ATTENTION && bestAttention >= RIVAL_LEAD * mine return "";
+        guard edge := world.EdgeBetween(personId, PLAYER) return "";
+        guard edge.affinity >= JEALOUS_FROM return "";
+        return best;
+    }
+
+    // What the player can say when asked about the time they give `askedAbout`: admit it, deny it, dodge it, or go.
+    AboutOptions~: () -> Array<ChatOption> {
+        world ~= game.relationships.world;
+        salt := TextChats:::Stamp(game.progress) * 43 + i64(turns);
+        offered~ Array<ChatOption> = [];
+        for offeredAct in [ADMIT_ACT, DENY_ACT, "deflect"] {
+            lineId := world.PickLine(PLAYER, personId, offeredAct, "", SPOKEN_CHANNEL, salt + i64(offered.length()));
+            if lineId != "" {
+                offered.add(PlayerLine(offeredAct, topic, lineId));
+            }
+        }
+        offered.add(Goodbye());
+        return offered;
+    }
+
+    // The player admitted it (they know it now), denied it (a lie, caught at once if they already knew), or dodged it.
+    AnsweredAbout~: (option: ChatOption) -> void {
+        world ~= game.relationships.world;
+        rival := askedAbout;
+        askedAbout = "";
+        if option.act == FAREWELL_ACT {
+            Say(FAREWELL_ACT);
+            return;
+        }
+        fact := world.AttentionFact(rival);
+        if option.act == ADMIT_ACT {
+            world.Learn(personId, fact, PLAYER, 1.0f);
+        }
+        if option.act == DENY_ACT {
+            world.TellLie(PLAYER, personId, fact);
+            reaction := world.TakeCaught(PLAYER, personId);
+            if reaction == SonderCaughtReactions:::CONFRONT {
+                Say(CONFRONT_ACT);
+                return;
+            }
+            if reaction == SonderCaughtReactions:::WITHDRAW {
+                interest = Math:::min(interest, WITHDRAWN_INTEREST);
+                Say(WANING_ACT);
+                return;
+            }
+        }
+        reply := world.PickReplyAct(personId, PLAYER, option.act, TextChats:::Stamp(game.progress) * 47 + i64(turns));
+        Say(reply == "" || reply == FAREWELL_ACT ? "react" : reply);
+    }
+
+    // A caught lie `liar` told `listener`, before it is taken off the list.
+    CaughtLie :: (liar: string, listener: string) -> SonderLie? {
+        for lie in game.relationships.world.Lies() {
+            if lie.caught && lie.liar == liar && lie.listener == listener {
+                return lie;
+            }
+        }
+        return null;
+    }
+
+    // The person in a fact who isn't this one: who a secret or a lie was about.
+    OtherIn :: (factId: i64) -> string {
+        guard fact := game.relationships.world.FactOf(factId) return "";
+        guard fact.subject == personId || fact.subject == PLAYER return fact.subject;
+        return fact.other;
+    }
+
+    // The player answered how to say `asking`: taught right, it is shared; taught wrong, they keep the wrong phrase and
+    // it becomes a running joke between the two; not knowing changes nothing. They react, on language.
+    Teach~: (option: ChatOption) -> void {
+        phraseId := asking;
+        asking = "";
+        topic = LANGUAGE_TOPIC;
+        if option.act == TEACH_ACT {
+            SharedWords:::Taught(game.progress, personId, phraseId, option.lineId);
+            if option.lineId != phraseId {
+                game.relationships.world.OpenThread(personId, PLAYER, LANGUAGE_TOPIC, JOKE_THREAD, 1.0f);
+            }
+            Say(GERMAN_ACT);
+            return;
+        }
+        Say("deflect");
+    }
+
+    Show~: () -> void {
+        game.ui.Show(Screen:::Dialog);
+        game.ui.SetControls([]);
+        text := page < opening.length() ? opening[page] : line;
+        pageWords = WordColours:::Words(text, game.library, knownLevels, game.progress);
+        WordColours:::MarkSeen(pageWords, game.library, game.progress);
+        game.ui.SetDialog(speaker, pageWords, 1, 1);
+        guard page >= opening.length() && !closing;
+        choices~ Array<ChoiceView> = [];
+        for index~ i32 = 0; index < options.length(); index++ {
+            choices.add({ index: index, label: options[index].text, note: options[index].german ? "German" : "" });
+        }
+        game.ui.SetDialogChoices(choices);
+    }
+
+    // The talk is over: it counts for as much as they stayed keen, the topic is left open when they were still into it,
+    // and how it ended is kept for the next talk and for texts.
+    Finish~: () -> void {
+        game.ui.SetDialogChoices([]);
+        lantern:::modes:::Pop();
+        world ~= game.relationships.world;
+        keen := Math:::clamp(interest / 0.6f, 0.0f, 1.0f);
+        game.TalkWith(personId, Relationships:::WRONG_REPLY + (Relationships:::RIGHT_REPLY - Relationships:::WRONG_REPLY) * keen, !spokeGerman);
+        if topic != "" && world.InterestBand(interest) == 2 {
+            game.relationships.world.OpenThread(personId, PLAYER, topic, 0, THREAD_WEIGHT);
+        }
+        game.progress.talked.add({ personId: personId, act: act, topic: topic, sentAt: TextChats:::Stamp(game.progress), interest: interest });
+        game.RefreshPeople();
+    }
+}

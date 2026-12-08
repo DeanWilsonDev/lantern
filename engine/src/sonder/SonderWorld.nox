@@ -72,6 +72,10 @@ lantern:::sonder :: namespace {
         lineLibrary~ Array<SonderLine>! = [];
         saidLines~ Array<SonderSaidLine>! = [];
         nextSaidLine~ usize = 0;
+        topics~ Array<SonderTopic>! = [];
+        topicLeans~ Array<f32>! = [];
+        topicLinks~ Array<SonderTopicLink>! = [];
+        threads~ Array<SonderThread>! = [];
         nextPlanId~ u32 = 1;
         personIndexById~ HashMap<u32, u32>*!;
         edges~ Array<RelationshipEdge>! = [];
@@ -122,6 +126,11 @@ lantern:::sonder :: namespace {
          * The player's attention (player-behaviour-digest.md): how much of it each person has had lately, fading by the
          * day, and the share of it each had at the last day's turn.
          */
+        /**
+         * The lies people (and the player) have told and not yet had played out (knowledge-and-gossip.md, "Lying"), at
+         * most `SonderLieRules:::MAX_LIES`, oldest first.
+         */
+        lies~ Array<SonderLie>! = [];
         attention~ HashMap<u32, f32>*!;
         attentionShares~ HashMap<u32, f32>*!;
         owedHereAreaId~ u32 = 0;
@@ -183,6 +192,17 @@ lantern:::sonder :: namespace {
             delete owedHere;
             delete attention;
             delete attentionShares;
+            delete lies;
+            delete plans;
+            delete speechActs;
+            delete actLeans;
+            delete actPairings;
+            delete lineLibrary;
+            delete saidLines;
+            delete topics;
+            delete topicLeans;
+            delete topicLinks;
+            delete threads;
         }
 
         /**
@@ -438,6 +458,7 @@ lantern:::sonder :: namespace {
                 AttentionDayTurn();
                 MoodDayTurn();
                 PlanDayTurn();
+                ThreadDayTurn();
             }
             ResolvePlans();
         }
@@ -922,6 +943,227 @@ lantern:::sonder :: namespace {
         }
 
         /**
+         * Whether people lie and get caught: knowledge and lying are both on.
+         */
+        LyingOn :: () -> bool {
+            return KnowledgeOn() && flags.enableLying;
+        }
+
+        /**
+         * How likely `liar` is to lie to `listener` rather than admit the fact (knowledge-and-gossip.md, "Lying"): 0 with
+         * lying off, for the player (who decides for themselves), and when the fact isn't true or the liar doesn't know
+         * it.
+         */
+        LieLikelihood :: (liar: u32, listener: u32, factId: u32) -> f32 {
+            guard LyingOn() && liar != playerId && HasPerson(liar) return 0.0f;
+            guard fact := FactAt(factId) return 0.0f;
+            guard fact.isTrue && KnowsFact(liar, factId) return 0.0f;
+            return SonderLieRules:::Likelihood(fact.sensitivity, ProfileOf(PersonOf(liar)), TrustIn(liar, listener));
+        }
+
+        /**
+         * Whether `liar` lies to `listener` about the fact this time, on a roll against `LieLikelihood`.
+         */
+        WouldLie :: (liar: u32, listener: u32, factId: u32, salt: i64) -> bool {
+            likelihood := LieLikelihood(liar, listener, factId);
+            guard likelihood > 0.0f return false;
+            return SonderAttraction:::Roll(salt * 37 + i64(liar), i64(listener) * 11 + i64(factId), RollDayPart()) < likelihood;
+        }
+
+        /**
+         * `liar` tells `listener` something untrue in place of the true fact `truthId`: a new fact that isn't true and
+         * stands in for it, believed as a retelling is. The liar keeps the truth. If the listener already holds the
+         * truth, or hears it later, they may see through the lie. Returns the lie's fact, or 0 with lying off.
+         */
+        TellLie~: (liar: u32, listener: u32, truthId: u32) -> u32 {
+            guard LyingOn() && liar != listener return 0;
+            guard (liar == playerId || HasPerson(liar)) && (listener == playerId || HasPerson(listener)) return 0;
+            guard truth := FactAt(truthId) return 0;
+            guard truth.isTrue return 0;
+            lie~ SonderFact = truth;
+            lie.isTrue = false;
+            lie.contradicts = truth.id;
+            lieId := AddFact(lie);
+            guard lieId != 0 return 0;
+            if i32(lies.length()) >= SonderLieRules:::MAX_LIES {
+                lies.remove(0);
+            }
+            lies.push(SonderLie { fact: lieId, truth: truth.id, liar: liar, listener: listener, weight: truth.sensitivity });
+            Learn(listener, lieId, liar, SonderKnowledgeRules:::RetoldBelief(1.0f, TrustIn(listener, liar)));
+            return lieId;
+        }
+
+        /**
+         * Who told `holder` the fact (themselves for what they lived through), or 0 when they don't know it.
+         */
+        HeardFrom :: (holder: u32, factId: u32) -> u32 {
+            guard memory := MemoryIndexOf(holder) return 0;
+            for knowing in memories[usize(memory)]->knowings {
+                if knowing.fact == factId {
+                    return knowing.heardFrom;
+                }
+            }
+            return 0;
+        }
+
+        /**
+         * How far `holder` trusts what `teller` told them: fully for what they lived through themselves.
+         */
+        TrustInTeller :: (holder: u32, teller: u32) -> f32 {
+            guard holder != teller return 1.0f;
+            return TrustIn(holder, teller);
+        }
+
+        /**
+         * `holder` weighs every lie told to them whose truth they now hold too, and sees through those the truth
+         * outweighs.
+         */
+        CheckLies~: (holder: u32) -> void {
+            guard LyingOn() return;
+            seen~ Array<usize>! = [];
+            defer delete seen;
+            for position~ usize = 0; position < lies.length(); position++ {
+                lie := lies[position];
+                if lie.caught || lie.listener != holder {
+                    continue;
+                }
+                truthBelief := BeliefIn(holder, lie.truth);
+                lieBelief := BeliefIn(holder, lie.fact);
+                if truthBelief < 0.0f || lieBelief < 0.0f {
+                    continue;
+                }
+                truthTrust := TrustInTeller(holder, HeardFrom(holder, lie.truth));
+                if SonderLieRules:::SeesThrough(truthBelief, truthTrust, lieBelief, TrustInTeller(holder, lie.liar)) {
+                    seen.push(position);
+                }
+            }
+            for position in seen {
+                CatchLie(position);
+            }
+        }
+
+        /**
+         * The listener sees through a lie: they let go of it, and it is a breach from the liar, harder the more the lie
+         * mattered. The lie stays, marked caught, until the game plays out what the listener does about it.
+         */
+        CatchLie~: (position: usize) -> void {
+            lies[position].caught = true;
+            lie := lies[position];
+            Forget(lie.listener, lie.fact);
+            Fire(InteractionEvent {
+                instigator: lie.liar,
+                target: lie.listener,
+                kind: InteractionKind:::Breach,
+                intensity: SonderLieRules:::CaughtIntensity(lie.weight)
+            });
+        }
+
+        /**
+         * How `listener` takes catching `liar` out, taking the oldest such caught lie off the list: 0 stews, 1
+         * withdraws, 2 confronts (by their stress response), or -1 when they haven't caught them out.
+         */
+        TakeCaught~: (liar: u32, listener: u32) -> i32 {
+            for position~ usize = 0; position < lies.length(); position++ {
+                if lies[position].caught && lies[position].liar == liar && lies[position].listener == listener {
+                    lies.remove(position);
+                    return SonderLieRules:::ReactionNumber(SonderLieRules:::Reaction(SpeakerProfile(listener).stressResponse));
+                }
+            }
+            return -1;
+        }
+
+        /**
+         * Once a day: lies the listener has let go of can no longer be seen through, and leave the list.
+         */
+        PruneLies~: () -> void {
+            position~ usize = 0;
+            while position < lies.length() {
+                lie := lies[position];
+                if lie.caught || KnowsFact(lie.listener, lie.fact) {
+                    position += 1;
+                } else {
+                    lies.remove(position);
+                }
+            }
+        }
+
+        /**
+         * The most private true fact about `person`'s own life that they know and `listener` doesn't, at least
+         * `SonderLieRules:::SECRET_FROM` sensitive, or 0 when they have no secret from them.
+         */
+        SecretOf :: (person: u32, listener: u32) -> u32 {
+            guard KnowledgeOn() return 0;
+            guard memory := MemoryIndexOf(person) return 0;
+            best~ u32 = 0;
+            bestSensitivity~ f32 = SonderLieRules:::SECRET_FROM;
+            for knowing in memories[usize(memory)]->knowings {
+                guard fact := FactAt(knowing.fact) continue;
+                if !fact.isTrue || (fact.subject != person && fact.other != person) || fact.subject == listener || fact.other == listener {
+                    continue;
+                }
+                if fact.sensitivity >= bestSensitivity && !KnowsFact(listener, fact.id) {
+                    best = fact.id;
+                    bestSensitivity = fact.sensitivity;
+                }
+            }
+            return best;
+        }
+
+        /**
+         * The fact that the player has been giving `other` a lot of their time, made the first time it is asked for and
+         * known to the player and `other`. 0 with knowledge off.
+         */
+        AttentionFact~: (other: u32) -> u32 {
+            guard KnowledgeOn() && HasPerson(other) return 0;
+            if memory := MemoryIndexOf(playerId) {
+                for knowing in memories[usize(memory)]->knowings {
+                    if fact := FactAt(knowing.fact) {
+                        if fact.isTrue && fact.kind == SonderFactKind:::Interaction && fact.subject == playerId && fact.other == other &&
+                            fact.detail == SonderLieRules:::ATTENTION_DETAIL {
+                            return fact.id;
+                        }
+                    }
+                }
+            }
+            factId := AddFact(SonderFact {
+                kind: SonderFactKind:::Interaction,
+                subject: playerId,
+                other: other,
+                topic: names->Intern("people"),
+                detail: SonderLieRules:::ATTENTION_DETAIL,
+                salience: SonderLieRules:::ATTENTION_SALIENCE,
+                sensitivity: SonderLieRules:::ATTENTION_SENSITIVITY,
+                dayPart: RollDayPart(),
+                minute: minuteOfPart
+            });
+            Learn(playerId, factId, playerId, 1.0f);
+            Learn(other, factId, other, 1.0f);
+            return factId;
+        }
+
+        LieCount :: () -> i32 {
+            return i32(lies.length());
+        }
+
+        LieAt :: (index: i32) -> SonderLie? {
+            guard index >= 0 && usize(index) < lies.length() return null;
+            return lies[usize(index)];
+        }
+
+        ClearLies~: () -> void {
+            lies.clear();
+        }
+
+        /**
+         * Puts a saved lie back, once its facts are back.
+         */
+        RestoreLie~: (lie: SonderLie) -> void {
+            guard lie.fact != 0 && lie.truth != 0 && lie.liar != 0 && lie.listener != 0 return;
+            guard i32(lies.length()) < SonderLieRules:::MAX_LIES return;
+            lies.push(lie);
+        }
+
+        /**
          * The player gave `personId` some of their attention: a talk, an answered text, a plan kept. Ignored with
          * relationships off.
          */
@@ -1233,6 +1475,281 @@ lantern:::sonder :: namespace {
             lineLibrary.push(line);
         }
 
+        /**
+         * Adds a topic to the shared map (D-656), or changes the tier it needs.
+         */
+        AddTopic~: (topic: u32, minimumTier: i32) -> void {
+            guard topic != 0 return;
+            index := TopicIndex(topic);
+            if index >= 0 {
+                topics[usize(index)].minimumTier = minimumTier;
+                return;
+            }
+            topics.push(SonderTopic { id: topic, minimumTier: minimumTier });
+            for lean~ usize = 0; lean < SonderConversationRules:::LEANS; lean++ {
+                topicLeans.push(0.0f);
+            }
+        }
+
+        SetTopicLean~: (topic: u32, dimension: i32, lean: f32) -> void {
+            index := TopicIndex(topic);
+            guard index >= 0 && dimension >= 0 && usize(dimension) < SonderConversationRules:::LEANS return;
+            topicLeans[usize(index) * SonderConversationRules:::LEANS + usize(dimension)] = Math:::clamp(lean, -1.0f, 1.0f);
+        }
+
+        AddTopicLink~: (from: u32, to: u32, weight: f32) -> void {
+            guard from != 0 && to != 0 && weight > 0.0f return;
+            topicLinks.push(SonderTopicLink { from: from, to: to, weight: weight });
+        }
+
+        TopicIndex :: (topic: u32) -> i32 {
+            for index~ usize = 0; index < topics.length(); index++ {
+                if topics[index].id == topic {
+                    return i32(index);
+                }
+            }
+            return -1;
+        }
+
+        TopicCount :: () -> i32 {
+            return i32(topics.length());
+        }
+
+        /**
+         * The short list of what someone cares to talk about, from their data.
+         */
+        SetInterests~: (id: u32, interests: Array<u32>) -> void {
+            guard HasPerson(id) return;
+            person := MutablePersonOf(id);
+            person->interests.clear();
+            for interest in interests {
+                person->interests.push(interest);
+            }
+        }
+
+        /**
+         * Gives `id` a voice of their own: their lines are looked up under it first, then under their nearest archetype.
+         */
+        SetVoice~: (id: u32, voice: u32) -> void {
+            guard HasPerson(id) return;
+            MutablePersonOf(id)->voice = voice;
+        }
+
+        /**
+         * `speaker`'s own voice, or 0: the player has none, so the player's lines are the unvoiced ones.
+         */
+        VoiceOf :: (speaker: u32) -> u32 {
+            guard speaker != playerId && HasPerson(speaker) return 0;
+            return PersonOf(speaker)->voice;
+        }
+
+        /**
+         * Whether `speaker` and `listener` are close enough for `topic` to come up.
+         */
+        TopicOpen :: (speaker: u32, listener: u32, topic: u32) -> bool {
+            index := TopicIndex(topic);
+            guard index >= 0 return false;
+            return topics[usize(index)].minimumTier <= ClosenessBetween(speaker, listener);
+        }
+
+        /**
+         * How hard `topic` pulls `speaker`'s talk with `listener` (conversation-system.md "Topics and Gravity"): their
+         * personality and mood through the topic's leans, their interests, fresh news on it they haven't told the
+         * listener, and threads and running jokes the two left open on it.
+         */
+        TopicPull :: (speaker: u32, listener: u32, topic: u32) -> f32 {
+            index := TopicIndex(topic);
+            guard index >= 0 return 0.0f;
+            pull~ f32 = SonderTopicRules:::BASE_PULL * SonderConversationRules:::Leaning(topicLeans, usize(index) * SonderConversationRules:::LEANS, SpeakerProfile(speaker), MoodOf(speaker));
+            if speaker != playerId && HasPerson(speaker) && SonderNamesIn:::Holds(PersonOf(speaker)->interests, topic) {
+                pull += SonderTopicRules:::INTEREST_PULL;
+            }
+            pull += SonderTopicRules:::FRESH_PULL * FreshNews(speaker, listener, topic);
+            for thread in threads {
+                if thread.topic == topic && SonderTopicRules:::Between(thread, speaker, listener) {
+                    pull += thread.weight * (thread.kind == SonderTopicRules:::RUNNING_JOKE ? SonderTopicRules:::JOKE_PULL : SonderTopicRules:::THREAD_PULL);
+                }
+            }
+            return pull;
+        }
+
+        /**
+         * The most worth telling of what `speaker` knows on `topic` and `listener` doesn't, 0 when nothing.
+         */
+        FreshNews :: (speaker: u32, listener: u32, topic: u32) -> f32 {
+            guard KnowledgeOn() return 0.0f;
+            guard memory := MemoryIndexOf(speaker) return 0.0f;
+            freshest~ f32 = 0.0f;
+            for knowing in memories[usize(memory)]->knowings {
+                if fact := FactAt(knowing.fact) {
+                    if fact.topic == topic && fact.subject != listener && !KnowsFact(listener, knowing.fact) {
+                        freshest = Math:::max(freshest, fact.salience * knowing.belief);
+                    }
+                }
+            }
+            return freshest;
+        }
+
+        /**
+         * Where talk drifts next from `current`: its links, each weighted by how much it pulls `speaker`, or staying
+         * put, among the topics the two are close enough for. A roll seeded by the two, the clock and `salt` picks.
+         */
+        NextTopic :: (speaker: u32, listener: u32, current: u32, salt: i64) -> u32 {
+            stay := TopicIndex(current) >= 0 ? SonderTopicRules:::STAY_SHARE * TopicPull(speaker, listener, current) : 0.0f;
+            total~ f32 = stay;
+            for link in topicLinks {
+                if link.from == current && TopicOpen(speaker, listener, link.to) {
+                    total += link.weight * TopicPull(speaker, listener, link.to);
+                }
+            }
+            guard total > 0.0f return current;
+            roll := SonderAttraction:::Roll(i64(speaker) * 37 + i64(listener), dayPart * 1440 + i64(minuteOfPart), salt + i64(current) * 3) * total;
+            running~ f32 = stay;
+            guard roll >= running return current;
+            for link in topicLinks {
+                if link.from == current && TopicOpen(speaker, listener, link.to) {
+                    running += link.weight * TopicPull(speaker, listener, link.to);
+                    if roll < running {
+                        return link.to;
+                    }
+                }
+            }
+            return current;
+        }
+
+        /**
+         * Topics the player could lead `speaker` to when talk runs dry: the open ones other than `current`, alternating
+         * between those that pull `speaker` most and least, so a player who paid attention can tell which will land.
+         */
+        LeadTopics :: (speaker: u32, listener: u32, current: u32, count: i32) -> Array<u32>! {
+            candidates~ Array<u32>! = [];
+            defer delete candidates;
+            pulls~ Array<f32>! = [];
+            defer delete pulls;
+            for topic in topics {
+                if topic.id != current && TopicOpen(speaker, listener, topic.id) {
+                    pull := TopicPull(speaker, listener, topic.id);
+                    at~ usize = 0;
+                    while at < pulls.length() && pulls[at] >= pull {
+                        at += 1;
+                    }
+                    candidates.insert(at, topic.id);
+                    pulls.insert(at, pull);
+                }
+            }
+            leads~ Array<u32>! = [];
+            low~ usize = candidates.length();
+            for high~ usize = 0; high < low && i32(leads.length()) < count; high++ {
+                leads.push(candidates[high]);
+                if high + 1 < low && i32(leads.length()) < count {
+                    low -= 1;
+                    leads.push(candidates[low]);
+                }
+            }
+            return leads!;
+        }
+
+        /**
+         * How interested `speaker` is as a talk with `listener` starts, from 0 to 1.
+         */
+        StartInterest :: (speaker: u32, listener: u32) -> f32 {
+            affinity := AffinityOrZero(speaker, listener);
+            return SonderTopicRules:::StartInterest(MoodOf(speaker).openness, affinity);
+        }
+
+        AffinityOrZero :: (fromId: u32, toId: u32) -> f32 {
+            guard index := EdgeIndex(fromId, toId) return 0.0f;
+            return edges[usize(index)].affinity;
+        }
+
+        /**
+         * `speaker`'s interest after one more exchange on `topic`.
+         */
+        NextInterest :: (speaker: u32, listener: u32, interest: f32, topic: u32) -> f32 {
+            return SonderTopicRules:::NextInterest(interest, TopicPull(speaker, listener, topic));
+        }
+
+        /**
+         * Leaves `topic` open between two people (kind 0), or marks a running joke on it (kind 1); an existing one is
+         * kept at the stronger weight.
+         */
+        OpenThread~: (first: u32, second: u32, topic: u32, kind: i32, weight: f32) -> void {
+            guard first != 0 && second != 0 && topic != 0 return;
+            for index~ usize = 0; index < threads.length(); index++ {
+                if threads[index].topic == topic && threads[index].kind == kind && SonderTopicRules:::Between(threads[index], first, second) {
+                    threads[index].weight = Math:::max(threads[index].weight, weight);
+                    return;
+                }
+            }
+            threads.push(SonderThread { first: first, second: second, topic: topic, kind: kind, weight: Math:::clamp(weight, 0.0f, 1.0f), dayPart: dayPart });
+        }
+
+        /**
+         * Closes every thread and joke the two have on `topic`.
+         */
+        CloseThread~: (first: u32, second: u32, topic: u32) -> void {
+            index~ usize = 0;
+            while index < threads.length() {
+                if threads[index].topic == topic && SonderTopicRules:::Between(threads[index], first, second) {
+                    threads.remove(index);
+                } else {
+                    index += 1;
+                }
+            }
+        }
+
+        ThreadDayTurn~: () -> void {
+            index~ usize = 0;
+            while index < threads.length() {
+                threads[index].weight = SonderTopicRules:::Faded(threads[index]);
+                if threads[index].weight < SonderTopicRules:::LEAST_THREAD {
+                    threads.remove(index);
+                } else {
+                    index += 1;
+                }
+            }
+        }
+
+        /**
+         * How many minutes `speaker` takes to answer a text from `listener` once they can look at their phone, or -1 when
+         * they leave it (D-657). A roll seeded by the two, the clock and `salt` decides, so a reload answers the same.
+         */
+        TextReplyDelay :: (speaker: u32, listener: u32, salt: i64) -> i32 {
+            profile := SpeakerProfile(speaker);
+            mood := MoodOf(speaker);
+            affinity := AffinityOrZero(speaker, listener);
+            forget := SonderAttraction:::Roll(i64(speaker) * 41 + i64(listener), dayPart * 1440 + i64(minuteOfPart), salt * 2 + 1);
+            guard forget >= SonderTextRules:::ForgetChance(profile.selfishness, profile.relationshipPriority, affinity) return -1;
+            roll := SonderAttraction:::Roll(i64(speaker) * 43 + i64(listener), dayPart * 1440 + i64(minuteOfPart), salt * 2);
+            return SonderTextRules:::Delay(SonderTextRules:::Keenness(profile.socialDrive, profile.attachmentStyle, mood.energy, affinity), roll);
+        }
+
+        /**
+         * How many minutes `id` bears being left on read before following it up.
+         */
+        ReadPatience :: (id: u32) -> i32 {
+            profile := SpeakerProfile(id);
+            return SonderTextRules:::Patience(profile.attachmentStyle, profile.relationshipPriority);
+        }
+
+        ThreadCount :: () -> i32 {
+            return i32(threads.length());
+        }
+
+        ThreadAt :: (index: i32) -> SonderThread? {
+            guard index >= 0 && usize(index) < threads.length() return null;
+            return threads[usize(index)];
+        }
+
+        ClearThreads~: () -> void {
+            threads.clear();
+        }
+
+        RestoreThread~: (thread: SonderThread) -> void {
+            guard thread.first != 0 && thread.second != 0 && thread.topic != 0 return;
+            threads.push(thread);
+        }
+
         ClearConversationLibrary~: () -> void {
             speechActs.clear();
             actLeans.clear();
@@ -1240,6 +1757,9 @@ lantern:::sonder :: namespace {
             lineLibrary.clear();
             saidLines.clear();
             nextSaidLine = 0;
+            topics.clear();
+            topicLeans.clear();
+            topicLinks.clear();
         }
 
         LineCount :: () -> i32 {
@@ -1383,12 +1903,13 @@ lantern:::sonder :: namespace {
          * Whether `line` fits `speaker` saying `act` to `listener` on `channel`, with the key's topic, voice and mood
          * either matching or left open as the step allows.
          */
-        LineFits :: (line: SonderLine, act: u32, topic: u32, voice: u32, moodBand: i32, channel: i32, closeness: i32, step: i32, speaker: u32) -> bool {
+        LineFits :: (line: SonderLine, act: u32, topic: u32, voice: u32, archetypeVoice: u32, moodBand: i32, channel: i32, closeness: i32, step: i32, speaker: u32) -> bool {
             guard line.act == act && line.tier <= closeness && SonderConversationRules:::Fits(line.channel, channel) return false;
             guard step >= 3 || line.topic == topic return false;
             guard step < 3 || line.topic == 0 return false;
-            guard step >= 2 || line.voice == voice return false;
-            guard step < 2 || line.voice == 0 || line.voice == voice return false;
+            voiced := (voice != 0 && line.voice == voice) || line.voice == archetypeVoice;
+            guard step >= 2 || voiced return false;
+            guard step < 2 || line.voice == 0 || voiced return false;
             guard step >= 1 || line.mood == moodBand return false;
             guard step < 1 || line.mood == -1 || line.mood == moodBand return false;
             return HoldsFactKind(speaker, line.needsFact);
@@ -1401,13 +1922,14 @@ lantern:::sonder :: namespace {
          * library has nothing for the act. It is remembered as said.
          */
         PickLine~: (speaker: u32, listener: u32, act: u32, topic: u32, channel: i32, salt: i64) -> u32 {
-            voice := names->Intern(SonderArchetypes:::Name(SonderArchetypes:::Nearest(SpeakerProfile(speaker))));
+            voice := VoiceOf(speaker);
+            archetypeVoice := speaker == playerId ? u32(0) : names->Intern(SonderArchetypes:::Name(SonderArchetypes:::Nearest(SpeakerProfile(speaker))));
             moodBand := SonderConversationRules:::MoodBand(MoodOf(speaker));
             closeness := ClosenessBetween(speaker, listener);
             for step~ i32 = 0; step < 4; step++ {
                 total~ f32 = 0.0f;
                 for line in lineLibrary {
-                    if LineFits(line, act, topic, voice, moodBand, channel, closeness, step, speaker) {
+                    if LineFits(line, act, topic, voice, archetypeVoice, moodBand, channel, closeness, step, speaker) {
                         total += LineWeight(line, speaker, listener);
                     }
                 }
@@ -1416,7 +1938,7 @@ lantern:::sonder :: namespace {
                     running~ f32 = 0.0f;
                     chosen~ u32 = 0;
                     for line in lineLibrary {
-                        if chosen == 0 && LineFits(line, act, topic, voice, moodBand, channel, closeness, step, speaker) {
+                        if chosen == 0 && LineFits(line, act, topic, voice, archetypeVoice, moodBand, channel, closeness, step, speaker) {
                             running += LineWeight(line, speaker, listener);
                             if roll < running {
                                 chosen = line.id;
@@ -1425,7 +1947,7 @@ lantern:::sonder :: namespace {
                     }
                     if chosen == 0 {
                         for line in lineLibrary {
-                            if LineFits(line, act, topic, voice, moodBand, channel, closeness, step, speaker) {
+                            if LineFits(line, act, topic, voice, archetypeVoice, moodBand, channel, closeness, step, speaker) {
                                 chosen = line.id;
                             }
                         }
@@ -2045,6 +2567,7 @@ lantern:::sonder :: namespace {
                 belief: Math:::clamp(belief, 0.0f, 1.0f)
             });
             facts[usize(factIndex)].holders += 1;
+            CheckLies(holder);
             return true;
         }
 
@@ -2137,6 +2660,7 @@ lantern:::sonder :: namespace {
                 }
             }
             FreeUnheldFacts();
+            PruneLies();
         }
 
         /**
@@ -2171,6 +2695,7 @@ lantern:::sonder :: namespace {
             memories = [];
             memoryIndexByHolder->clear();
             nextFactId = 1;
+            lies.clear();
         }
 
         /**

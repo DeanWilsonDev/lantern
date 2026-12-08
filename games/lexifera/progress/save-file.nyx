@@ -8,6 +8,9 @@ Progress :: import Progress;
 SonderFact :: import SonderFact;
 SonderKnowing :: import SonderKnowing;
 SonderPlan :: import SonderPlan;
+SonderThread :: import SonderThread;
+SonderLie :: import SonderLie;
+ChatMessage :: import ChatMessage;
 RelationshipRecord :: import RelationshipRecord;
 
 // Saving and loading the progress. The engine (lantern:::save) writes one JSON file per slot, with a type name and a
@@ -49,6 +52,10 @@ RelationshipRecord :: import RelationshipRecord;
 // And `attention` in `sonder` (D-652): how much of the player's time each person has had; a save without it starts everyone at none.
 // And `moods` in `sonder` (D-653): what lately lifted or lowered each person; a save without it starts everyone level.
 // And `plans` in `sonder` (D-654): the plans people have made; a save without them has nobody expecting anyone.
+// And `chats` in `sonder` (D-657): texts between the player and people; a save without them has only the written texts.
+// And `talked` in `sonder` (D-658): how each talk face to face ended, so texts and talks carry on from each other.
+// And `threads` in `sonder` (D-656): what people left open between them and their running jokes; a save without them has none.
+// And `lies` in `sonder` (D-660): lies told and not yet played out; a save without them has nobody lied to.
 SaveFile :: namespace {
     SAVE_FORMAT_VERSION :: 15;
     OLDEST_LOADABLE_VERSION :: 9;
@@ -301,6 +308,59 @@ SaveFile :: namespace {
             Json:::pushBack(plans, entry);
         }
         Json:::insert(sonder, "plans", plans);
+        threads~ Json:::Value = Json:::parseString("[]");
+        for thread in progress.threads {
+            entry~ Json:::Value = Json:::parseString("{}");
+            Json:::insert(entry, "first", Text(thread.first));
+            Json:::insert(entry, "second", Text(thread.second));
+            Json:::insert(entry, "topic", Text(thread.topic));
+            Json:::insert(entry, "kind", Whole(thread.kind));
+            Json:::insert(entry, "weight", Json:::parseString(`${thread.weight}`));
+            Json:::insert(entry, "dayPart", Json:::parseString(`${thread.dayPart}`));
+            Json:::pushBack(threads, entry);
+        }
+        Json:::insert(sonder, "threads", threads);
+        lies~ Json:::Value = Json:::parseString("[]");
+        for lie in progress.lies {
+            entry~ Json:::Value = Json:::parseString("{}");
+            Json:::insert(entry, "fact", Json:::parseString(`${lie.fact}`));
+            Json:::insert(entry, "truth", Json:::parseString(`${lie.truth}`));
+            Json:::insert(entry, "liar", Text(lie.liar));
+            Json:::insert(entry, "listener", Text(lie.listener));
+            Json:::insert(entry, "weight", Json:::parseString(`${lie.weight}`));
+            Json:::insert(entry, "caught", Json:::parseString(lie.caught ? "true" : "false"));
+            Json:::pushBack(lies, entry);
+        }
+        Json:::insert(sonder, "lies", lies);
+        chats~ Json:::Value = Json:::parseString("[]");
+        for message in progress.chats {
+            entry~ Json:::Value = Json:::parseString("{}");
+            Json:::insert(entry, "person", Text(message.personId));
+            Json:::insert(entry, "fromPlayer", Json:::parseString(message.fromPlayer ? "true" : "false"));
+            Json:::insert(entry, "act", Text(message.act));
+            Json:::insert(entry, "topic", Text(message.topic));
+            Json:::insert(entry, "line", Text(message.lineId));
+            Json:::insert(entry, "text", Text(message.text));
+            Json:::insert(entry, "sentAt", Json:::parseString(`${message.sentAt}`));
+            Json:::insert(entry, "answerAt", Json:::parseString(`${message.answerAt}`));
+            Json:::insert(entry, "readAt", Json:::parseString(`${message.readAt}`));
+            Json:::insert(entry, "interest", Json:::parseString(`${message.interest}`));
+            Json:::insert(entry, "german", Json:::parseString(message.german ? "true" : "false"));
+            Json:::insert(entry, "nudged", Json:::parseString(message.nudged ? "true" : "false"));
+            Json:::pushBack(chats, entry);
+        }
+        Json:::insert(sonder, "chats", chats);
+        talked~ Json:::Value = Json:::parseString("[]");
+        for talk in progress.talked {
+            entry~ Json:::Value = Json:::parseString("{}");
+            Json:::insert(entry, "person", Text(talk.personId));
+            Json:::insert(entry, "act", Text(talk.act));
+            Json:::insert(entry, "topic", Text(talk.topic));
+            Json:::insert(entry, "at", Json:::parseString(`${talk.sentAt}`));
+            Json:::insert(entry, "interest", Json:::parseString(`${talk.interest}`));
+            Json:::pushBack(talked, entry);
+        }
+        Json:::insert(sonder, "talked", talked);
         return sonder;
     }
 
@@ -492,6 +552,51 @@ SaveFile :: namespace {
                     organiserArrived: i64(Json:::numberOr(entry, "organiserArrived", f64(-1.0f))),
                     invitedArrived: i64(Json:::numberOr(entry, "invitedArrived", f64(-1.0f))),
                     outcome: JsonRead:::Whole(entry, "outcome", 0)
+                });
+            }
+            for entry in JsonRead:::Objects(sonder, "chats") {
+                progress.chats.add({
+                    personId: Json:::stringOr(entry, "person", ""),
+                    fromPlayer: Json:::boolOr(entry, "fromPlayer", false),
+                    act: Json:::stringOr(entry, "act", ""),
+                    topic: Json:::stringOr(entry, "topic", ""),
+                    lineId: Json:::stringOr(entry, "line", ""),
+                    text: Json:::stringOr(entry, "text", ""),
+                    sentAt: i64(Json:::numberOr(entry, "sentAt", f64(0.0f))),
+                    answerAt: i64(Json:::numberOr(entry, "answerAt", f64(-1.0f))),
+                    readAt: i64(Json:::numberOr(entry, "readAt", f64(-1.0f))),
+                    interest: JsonRead:::Number(entry, "interest", 0.5f),
+                    german: Json:::boolOr(entry, "german", false),
+                    nudged: Json:::boolOr(entry, "nudged", false)
+                });
+            }
+            for entry in JsonRead:::Objects(sonder, "talked") {
+                progress.talked.add({
+                    personId: Json:::stringOr(entry, "person", ""),
+                    act: Json:::stringOr(entry, "act", ""),
+                    topic: Json:::stringOr(entry, "topic", ""),
+                    sentAt: i64(Json:::numberOr(entry, "at", f64(0.0f))),
+                    interest: JsonRead:::Number(entry, "interest", 0.5f)
+                });
+            }
+            for entry in JsonRead:::Objects(sonder, "lies") {
+                progress.lies.add({
+                    fact: i64(Json:::numberOr(entry, "fact", f64(0.0f))),
+                    truth: i64(Json:::numberOr(entry, "truth", f64(0.0f))),
+                    liar: Json:::stringOr(entry, "liar", ""),
+                    listener: Json:::stringOr(entry, "listener", ""),
+                    weight: JsonRead:::Number(entry, "weight", 0.0f),
+                    caught: Json:::boolOr(entry, "caught", false)
+                });
+            }
+            for entry in JsonRead:::Objects(sonder, "threads") {
+                progress.threads.add({
+                    first: Json:::stringOr(entry, "first", ""),
+                    second: Json:::stringOr(entry, "second", ""),
+                    topic: Json:::stringOr(entry, "topic", ""),
+                    kind: JsonRead:::Whole(entry, "kind", 0),
+                    weight: JsonRead:::Number(entry, "weight", 1.0f),
+                    dayPart: i64(Json:::numberOr(entry, "dayPart", f64(0.0f)))
                 });
             }
             for entry in JsonRead:::Objects(sonder, "relationships") {

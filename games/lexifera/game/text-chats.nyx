@@ -1,0 +1,294 @@
+ChatMessage :: import ChatMessage;
+ChatOption :: import ChatOption;
+ContentLibrary :: import ContentLibrary;
+ConversationLines :: import ConversationLines;
+GameClock :: import GameClock;
+Math :: import standard:::Math;
+PhoneTexts :: import PhoneTexts;
+Progress :: import Progress;
+Relationships :: import Relationships;
+ScheduledTask :: import ScheduledTask;
+SharedWords :: import SharedWords;
+
+// Texting that answers what was said (D-657, conversation-system.md "Channels: Talk and Text"). The player picks a whole
+// line to send: one for each act Sonder thinks fits after their last text, a learnt German phrase, or a new subject when
+// they lose interest. The other person reads it when their day lets them look at their phone (not in a class, at work
+// or asleep) and answers after a while their personality and mood decide, or leaves it. Their answer follows the talk
+// from act to act and topic to topic, and their interest runs down as it would face to face. A text of theirs the player
+// reads and leaves unanswered too long gets a follow-up, and the silence stings a little. Their written texts
+// (pen-pal and person texts) stay; the chat carries on after them.
+TextChats :: namespace {
+    PLAYER :: "player";
+    TEXT_CHANNEL :: 2;
+    OFFERED_ACTS :: 2;
+    GERMAN_OFFERS :: 3;
+    LEAD_OFFERS :: 1;
+    OPENING_ACT :: "share-news";
+    NUDGE_ACT :: "nudge";
+    ANSWER_ACT :: "react";
+    PHONE_FREE_FROM :: 420;
+    PHONE_FREE_UNTIL :: 1410;
+    BUSY_ACTIVITIES :: ["class", "work"];
+    SENT_ATTENTION :: 0.25f;
+    READ_STING :: 0.15f;
+
+    // The world minute now: minutes since the first morning's 06:00.
+    Stamp :: (progress: Progress) -> i64 {
+        part := progress.dayPart % 4;
+        day := i64(progress.dayPart / 4);
+        start := i64(GameClock:::PART_START_HOURS[part] - GameClock:::PART_START_HOURS[0]) * 60;
+        return day * 1440 + start + i64(progress.minutesIntoPart);
+    }
+
+    // The part of the day a stamp falls in, counted the way `progress.dayPart` is.
+    DayPartOf :: (stamp: i64) -> i64 {
+        day := stamp / 1440;
+        minute := i32(stamp % 1440);
+        part~ i32 = 0;
+        for index~ i32 = 1; index < 4; index++ {
+            if minute >= (GameClock:::PART_START_HOURS[index] - GameClock:::PART_START_HOURS[0]) * 60 {
+                part = index;
+            }
+        }
+        return day * 4 + i64(part);
+    }
+
+    With :: (progress: Progress, personId: string) -> Array<ChatMessage> {
+        found~ Array<ChatMessage> = [];
+        for message in progress.chats {
+            if message.personId == personId {
+                found.add(message);
+            }
+        }
+        return found;
+    }
+
+    Last :: (progress: Progress, personId: string) -> ChatMessage? {
+        found~ ChatMessage? = null;
+        for message in progress.chats {
+            if message.personId == personId {
+                found = message;
+            }
+        }
+        return found;
+    }
+
+    // How the last talk face to face with `personId` ended, or null before the first (modes/talk-mode.nyx, D-658).
+    LastTalk :: (progress: Progress, personId: string) -> ChatMessage? {
+        found~ ChatMessage? = null;
+        for talk in progress.talked {
+            if talk.personId == personId {
+                found = talk;
+            }
+        }
+        return found;
+    }
+
+    // The last talk face to face as "person|topic|act|interest", for tests; "" before any.
+    LastTalkReading :: (progress: Progress) -> string {
+        guard progress.talked.length() > 0 return "";
+        talk := progress.talked[progress.talked.length() - 1];
+        return `${talk.personId}|${talk.topic}|${talk.act}|${talk.interest:.2f}`;
+    }
+
+    // What the player and `personId` last talked about, by text or face to face, whichever came last; "" before either.
+    LastTopic :: (progress: Progress, personId: string) -> string {
+        text := Last(progress, personId);
+        talk := LastTalk(progress, personId);
+        guard talk != null return text?.topic ?? "";
+        guard text != null && (text?.sentAt ?? 0) > (talk?.sentAt ?? 0) return talk?.topic ?? "";
+        return text?.topic ?? "";
+    }
+
+    // Whether the player can text `personId` now: always, unless their own text is still waiting for an answer.
+    CanSend :: (progress: Progress, personId: string) -> bool {
+        guard last := Last(progress, personId) return true;
+        return !last.fromPlayer;
+    }
+
+    // Whether `personId` can look at their phone now: not in a class, at work or asleep.
+    PhoneFree :: (relationships: Relationships, personId: string, stamp: i64) -> bool {
+        minute := i32((stamp + i64(GameClock:::PART_START_HOURS[0]) * 60) % 1440);
+        guard minute >= PHONE_FREE_FROM && minute < PHONE_FREE_UNTIL return false;
+        guard task := relationships.world.TaskNow(personId) return true;
+        return !BUSY_ACTIVITIES.contains(task.activityTag);
+    }
+
+    // The lines the player could send `personId`, worked out once when the reply bar opens so they don't change under
+    // the player: one per act that fits after their last text, the newest learnt phrases, and a new subject when their
+    // interest is running out.
+    Options :: (progress: Progress, relationships~ Relationships, library: ContentLibrary, personId: string) -> Array<ChatOption> {
+        options~ Array<ChatOption> = [];
+        last := Last(progress, personId);
+        after := last?.act ?? OPENING_ACT;
+        topic := LastTopic(progress, personId);
+        lines := relationships.conversationLines;
+        salt := Stamp(progress);
+        for act in relationships.world.OfferActs(after == NUDGE_ACT ? OPENING_ACT : after, OFFERED_ACTS + 1) {
+            guard options.length() < OFFERED_ACTS break;
+            guard act != "silence" && act != "farewell" continue;
+            lineId := relationships.world.PickLine(PLAYER, personId, act, topic, TEXT_CHANNEL, salt + i64(options.length()));
+            guard lineId != "" continue;
+            options.add({ act: act, topic: topic, lineId: lineId, text: lines.RenderFor(lineId, Slots(relationships, personId), progress.collectedPhrases, {}), note: "in English" });
+        }
+        if last != null && relationships.world.InterestBand(last?.interest ?? 1.0f) < 2 {
+            for lead in relationships.world.LeadTopics(personId, PLAYER, topic, LEAD_OFFERS) {
+                text := lines.LeadLine(lead);
+                if text != "" {
+                    options.add({ act: "change-subject", topic: lead, lineId: `lead:${lead}`, text: text, note: "something new" });
+                }
+            }
+        }
+        first := Math:::max(progress.collectedPhrases.length() - GERMAN_OFFERS, 0);
+        for index~ i32 = first; index < progress.collectedPhrases.length(); index++ {
+            phraseId := progress.collectedPhrases[index];
+            note := (library.FindPhrase(phraseId)?.english ?? "").replace("{word}", "…");
+            options.add({ act: "share-self", topic: topic, lineId: phraseId, text: PhoneTexts:::ReplyText(phraseId, library), note: note, german: true });
+        }
+        return options;
+    }
+
+    Slots :: (relationships: Relationships, personId: string) -> Dictionary<string, string> {
+        slots~ Dictionary<string, string> = {};
+        slots["listener"] = relationships.world.people.containsKey(personId) ? relationships.world.people[personId].displayName : "you";
+        slots["thing"] = "that";
+        return slots;
+    }
+
+    // Sends `option` to `personId`: it goes in the chat, the time it takes them goes on the clock, and Sonder notes the
+    // attention the player gave them.
+    Send :: (progress~ Progress, relationships~ Relationships, personId: string, option: ChatOption) -> void {
+        stamp := Stamp(progress);
+        delay := relationships.world.TextReplyDelay(personId, PLAYER, stamp + i64(progress.chats.length()));
+        progress.chats.add({
+            personId: personId,
+            fromPlayer: true,
+            act: option.act,
+            topic: option.topic,
+            lineId: option.lineId,
+            text: option.text,
+            sentAt: stamp,
+            answerAt: delay < 0 ? -1 : stamp + i64(delay),
+            german: option.german
+        });
+        relationships.world.NoteAttention(personId, SENT_ATTENTION);
+        SharedWords:::ShareAll(progress, personId, relationships.conversationLines.GermanPhrases(option.lineId, progress.collectedPhrases));
+        if option.german {
+            PhoneTexts:::MarkSaid(progress, option.lineId);
+            SharedWords:::Share(progress, personId, option.lineId);
+        }
+    }
+
+    // Brings every chat up to now: answers that are due arrive once their writer can look at their phone, and texts
+    // the player read and left too long get a follow-up. Returns how many texts arrived.
+    Deliver :: (progress~ Progress, relationships~ Relationships) -> i32 {
+        stamp := Stamp(progress);
+        arrived~ i32 = 0;
+        for personId in People(progress) {
+            guard last := Last(progress, personId) continue;
+            if last.fromPlayer {
+                if last.answerAt >= 0 && stamp >= last.answerAt && PhoneFree(relationships, personId, stamp) {
+                    progress.chats.add(Answer(progress, relationships, personId, last, stamp));
+                    arrived++;
+                }
+            } else if last.readAt >= 0 && !last.nudged && last.act != "farewell" && stamp - last.readAt > i64(relationships.world.ReadPatience(personId)) && PhoneFree(relationships, personId, stamp) {
+                Nudge(progress, relationships, personId, stamp);
+                arrived++;
+            }
+        }
+        return arrived;
+    }
+
+    People :: (progress: Progress) -> Array<string> {
+        found~ Array<string> = [];
+        for message in progress.chats {
+            if !found.contains(message.personId) {
+                found.add(message.personId);
+            }
+        }
+        return found;
+    }
+
+    // `personId`'s answer to the player's text `sent`.
+    Answer :: (progress~ Progress, relationships~ Relationships, personId: string, sent: ChatMessage, stamp: i64) -> ChatMessage {
+        world := relationships.world;
+        earlier := LastFrom(progress, personId);
+        interest := world.NextInterest(personId, PLAYER, earlier?.interest ?? world.StartInterest(personId, PLAYER), sent.topic);
+        salt := stamp + i64(progress.chats.length());
+        if sent.german {
+            reaction := PhoneTexts:::Reaction(sent.lineId, i32(DayPartOf(stamp) % 4), GermanSent(progress, personId) - 1);
+            if reaction != "" {
+                return { personId: personId, act: ANSWER_ACT, topic: sent.topic, lineId: sent.lineId, text: reaction, sentAt: stamp, interest: interest };
+            }
+        }
+        act~ string = world.InterestBand(interest) == 0 ? "farewell" : world.PickReplyAct(personId, PLAYER, sent.act, salt);
+        if act == "" {
+            act = "react";
+        }
+        topic := sent.topic == "" ? sent.topic : world.NextTopic(personId, PLAYER, sent.topic, salt);
+        lineId := relationships.world.PickLine(personId, PLAYER, act, topic, TEXT_CHANNEL, salt);
+        german := SharedWords:::GermanFor(progress, relationships, personId, PLAYER);
+        text := relationships.conversationLines.RenderFor(lineId, Slots(relationships, PLAYER), german, SharedWords:::Mistakes(progress, personId));
+        SharedWords:::ShareAll(progress, personId, relationships.conversationLines.GermanPhrases(lineId, german));
+        return { personId: personId, act: act, topic: topic, lineId: lineId, text: text, sentAt: stamp, interest: interest };
+    }
+
+    LastFrom :: (progress: Progress, personId: string) -> ChatMessage? {
+        found~ ChatMessage? = null;
+        for message in progress.chats {
+            if message.personId == personId && !message.fromPlayer {
+                found = message;
+            }
+        }
+        return found;
+    }
+
+    GermanSent :: (progress: Progress, personId: string) -> i32 {
+        count~ i32 = 0;
+        for message in progress.chats {
+            if message.personId == personId && message.german {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // `personId` follows up a text the player read and left: a nudge in the chat, and a small breach.
+    Nudge :: (progress~ Progress, relationships~ Relationships, personId: string, stamp: i64) -> void {
+        for index~ i32 = progress.chats.length() - 1; index >= 0; index-- {
+            if progress.chats[index].personId == personId {
+                progress.chats[index].nudged = true;
+                break;
+            }
+        }
+        lineId := relationships.world.PickLine(personId, PLAYER, NUDGE_ACT, "", TEXT_CHANNEL, stamp);
+        text := relationships.conversationLines.Render(lineId, Slots(relationships, PLAYER));
+        progress.chats.add({ personId: personId, act: NUDGE_ACT, lineId: lineId, text: text == "" ? "Hello??" : text, sentAt: stamp, interest: LastFrom(progress, personId)?.interest ?? 0.5f, nudged: true });
+        relationships.LeftOnRead(progress, personId, READ_STING);
+    }
+
+    // Marks everything `personId` sent as read now.
+    MarkRead :: (progress~ Progress, personId: string) -> void {
+        stamp := Stamp(progress);
+        for index~ i32 = 0; index < progress.chats.length(); index++ {
+            if progress.chats[index].personId == personId && !progress.chats[index].fromPlayer && progress.chats[index].readAt < 0 {
+                progress.chats[index].readAt = stamp;
+            }
+        }
+    }
+
+    Unread :: (progress: Progress, personId: string) -> i32 {
+        count~ i32 = 0;
+        for message in progress.chats {
+            if message.personId == personId && !message.fromPlayer && message.readAt < 0 {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // Where a chat text sorts among the written texts (PhoneTexts:::Order): after those of its part of the day.
+    Order :: (message: ChatMessage, index: i32) -> i64 {
+        return PhoneTexts:::Order(DayPartOf(message.sentAt), 3, index);
+    }
+}

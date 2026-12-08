@@ -8482,3 +8482,121 @@ without code.
 
 **How to undo:** leave the pack's `talk/` folder empty; nothing picks lines then.
 
+## D-656: Talk drifts between topics, and interest runs out (PC9)
+
+**Decision:** A pack's `TopicMap` files (`talk/topics.calamus`, 16 topics in the German pack: weather, town, food, work,
+hobbies, music, travel, language, plans, friends, family, the move, love, worries, dreams, secrets) give each topic the
+closeness tier it needs, how personality and mood lean toward it, a lead line, and links to where talk drifts. People
+files may list `interests` (region 1's Mia, Dev, Mr Pollard, Mrs Ashby and Mrs Hale do). Sonder works out each person's
+pull toward a topic from those, fresh news on it the listener hasn't heard, and threads and running jokes the two left
+open, and drifts talk along the links by pull, never to a topic the two aren't close enough for. A hidden interest
+starts from mood openness and affinity, falls every exchange, faster on topics that don't pull, and rises on ones that do;
+it shows as engaged, waning or closing. When talk runs dry the player can be offered lead topics, alternating the most
+and least pulling, so paying attention pays. Threads fade by the day, jokes more slowly, and are saved as `threads` in
+`sonder`. The content check requires every link, line topic and interest to name a topic and every topic a lead line.
+
+**Why:** conversation-system.md "Topics and Gravity" and "Interest and Taking the Lead": the same opener ends in different
+places for different people, and a talk ends when interest does rather than after a fixed number of lines.
+
+**How to undo:** leave the pack's topic map empty; `NextTopic` then stays put and every pull is 0.
+
+## D-657: Mia and Paulina answer texts in their own time (PC10)
+
+**Decision:** Texting runs on the conversation core. A message thread (`progress.chats`, saved as `chats` in `sonder`)
+holds who sent each line, its act, topic and line id, when it was sent, when its answer is due, and when the player read
+it. The player replies by picking a whole line: two lines for the acts the other person's last message most likely draws
+(`OfferActs`, `PickLine` on the text channel, `talk/text-lines.calamus`), a lead line on a topic they could take the talk
+to once interest is waning, and the last three German phrases they learnt. A reply is not answered at once: Sonder gives
+the delay from personality, mood and affinity (`TextReplyDelay`), and the answer arrives once that time has passed and the
+person's own day lets them look at their phone (07:00 to 23:30, not in class or at work). Some people forget to answer.
+Leaving someone on read past their patience (`ReadPatience`) brings a follow-up ("did you see my message?", the new
+`nudge` act) and a small breach in the relationship. Replies count toward the attention digest (0.25 each), so texting one
+friend more than another can stir jealousy. A German reply still gets Paulina's or Mia's reaction to it, and the phrase is
+marked as said. Texts arrive while the clock flows, also with the phone open.
+
+**Why:** conversation-system.md "Texting": async, people reply when their schedule lets them, and personality decides
+now, later, forget or ignore; Dean's playtest found Mia's texts couldn't be answered and Paulina's replies were a fixed list.
+
+**How to undo:** empty `talk/text-lines.calamus`; the reply page then offers only the learnt German phrases.
+
+
+## D-658: Talks face to face run on the same core as texts (PC11)
+
+**Decision:** Someone whose people file lists `interests` (region 1's Mia, Dev, Mr Pollard, Mrs Ashby and Mrs Hale)
+talks on the conversation core when nothing scripted takes over (`modes/talk-mode.nyx`). Scripts still come first: a
+person's next talk, a practice line, an invitation, the move, a busy line or a class. When the dialog they would have said
+is only lines (no effects, question or once flag), its pages open the talk and the procedural layer carries on from
+there, starting with something about themselves; with no dialog they greet the player. Each turn shows their line in the
+dialog box over the world and up to four whole lines the player could say back: two for the acts that fit after theirs
+(one, plus a new subject, once their interest wanes), the newest learnt German phrase, and goodbye, which Esc also says.
+Talk starts on what the two last talked about by text or face to face, else the topic that pulls them most, and drifts
+by pull. Their interest stays hidden: while it wanes they deflect every other turn ("Anyway..."), and when it runs out,
+or after twelve turns, they say goodbye. The talk counts as a conversation scaled by how keen they still were (0.35 to
+1, full at interest 0.6), leaves the topic open as a thread when they were still engaged, and is kept as `talked` in
+`sonder` (person, topic, last act, interest) so texts carry on from it. Spoken lines are `talk/spoken-lines.calamus`
+(channel spoken). The clock stays paused during a talk, as in any dialog.
+
+**Why:** conversation-system.md "Channels: Talk and Text" and "Scripted Conversations": one conversation per pair
+through two channels, and scripts that take over and hand off to the procedural layer, so people have more to say than a
+fixed line between their talks.
+
+**How to undo:** remove `interests` from a people file; that person's own dialog shows as before.
+
+## D-659: Lines turn German as people share phrases, and teach each other (PC12)
+
+**Decision:** A line's segments may name a learnt phrase (`phrase`, with an optional `german` of their own; otherwise the
+phrase's German is said). The player's lines say every phrase they learnt in German, so "Anyway, I should go. See you!"
+becomes "Anyway, I should go. Tschüss!" once they know Tschüss. Someone else says a phrase's German only when the player
+knows it too, and then always if they speak German at level 2 or better, else only when the two share it. A phrase is
+shared (`vocab:<personId>:<phraseId>` flags, `game/shared-words.nyx`) once either says it to the other, by text or face
+to face. In a talk, a learner (German level 1 to 5, Mia in region 1) who is engaged asks every third turn how to say the
+newest phrase the player knows that they don't share ("Wait, how do you say "Hello!" in German?"). The player teaches it
+(shared from then on), gives another phrase they know (shared as that one, `vocab:<personId>:<phraseId>:as:<givenId>`, and
+a running-joke thread on language opens: they keep saying the wrong German where the line has the phrase), or doesn't
+know. A native pen pal who isn't in Sonder writes German as a native. Region 1 lines with German pieces are a handful of
+greetings, goodbyes and how-are-yous; PC14 adds more.
+
+**Why:** conversation-system.md "Shared vocabulary" and Dean's answers (2026-12-08): lines turn German, hybrid lines
+stitched from tokens, and Mia and the player teach each other, with mistakes becoming inside jokes.
+
+**How to undo:** take `phrase` off the segments; lines are then English as before and nobody asks how to say anything.
+
+## D-660: People lie, the player can lie, and the truth catches liars out (PC13)
+
+**Decision:** Sonder gets a lying switch (`enableLying`, needs knowledge) and a short list of lies told (at most 64).
+A lie is an untrue copy of a true fact, standing in for it; the listener believes it as a retelling and the liar keeps the
+truth. How likely someone is to lie rather than admit a fact follows knowledge-and-gossip.md: the truth's sensitivity
+times nerve and selfishness, plus a freezer's fear, less conscience (unselfishness times trust in the listener). Whenever
+a listener holds both the lie and the truth, they weigh each by belief and trust in whoever told them (full trust for
+what they saw themselves); if the truth weighs as much, they let go of the lie and it is a breach from the liar, harder
+the more the truth mattered. The caught lie stays on the list until the game plays out the listener's reaction, by stress
+response: a freezer stews (nothing shows), a flier withdraws (their interest drops and the talk ends soon), a fighter
+confronts the liar at the start of the next talk ("You told me you weren't seeing much of Paulina. That's not what I
+heard."). In a talk (modes/talk-mode.nyx): asked about themselves, someone with a secret from the player (a true fact
+about their own life at least 0.3 sensitive) covers it with a lie when the roll says so, or confides it when engaged.
+Someone who likes the player (affinity 0.3 or more) and sees another person get at least twice their attention (and at
+least 1) asks about it once a day, on the second turn; the player admits it (they learn the attention fact), denies it (a
+lie, caught at once if they saw it themselves, or later when gossip brings the truth) or dodges it. A player who has
+caught someone out can call them on it. Lies are saved in `sonder.lies`. The `drama:` showcase sets these up for tests and
+screenshots.
+
+**Why:** conversation-system.md and Dean's answers (2026-12-08): lying both ways, with ripples, and drama that emerges
+from the system rather than authored events. Lying stays a separate switch so a game can keep everyone honest.
+
+**How to undo:** turn `enableLying` off: nobody lies and nobody is caught; a denial is simply believed.
+
+## D-661: Named people get voices of their own, and the library gets archetype voices (PC14)
+
+**Decision:** A people file or pen pal file may name a `voice`; Sonder looks a speaker's lines up under that voice or
+their nearest archetype's (either matches), before falling back to lines in any voice. The player has no voice, so their
+options come from the unvoiced library. Region 1 content: Mia (`talk/voice-mia.calamus`, 56 lines, spoken and texts:
+warm, teasing, learning German, the move), Paulina (`talk/voice-paulina.calamus`, 21 text lines: the café, Wolke, her
+newspaper, little German lessons), and the archetypes Maplebrook's cast falls into (anchor, connector, pragmatist,
+climber, powder-keg; about eight lines each). Voiced lines carry weight 2 so a person's own lines win over the generic
+ones. German comes only from known phrases on segments. The content check reports a voice nobody has lines for.
+
+**Why:** conversation-system.md "Style from personality" and the plan ("Named people can be given one in their file").
+Mia and Paulina are the two the player talks to most, so they are first; the rest of the cast speaks by archetype.
+
+**How to undo:** drop `voice` from the people and pen pal files; everyone then speaks by archetype and generic lines.
+
