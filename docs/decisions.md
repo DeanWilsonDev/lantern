@@ -8319,3 +8319,19 @@ each, about six times the old 28) while letting people come and go within a part
 
 **How to undo:** leave `from` and `until` empty; every task then covers whole parts as before, and the hourly slots
 give the same answers.
+
+
+## D-648: Activities take set lengths of time, and needs drain by the minute (PC1c)
+
+**Decision:** An activity moves the clock by a length of its own instead of a whole part of the day
+(`games/lexifera/game/activity-times.nyx`): studying at the desk 90 to 150 minutes, homework 60 to 105, a class 120, a
+café shift 360 and going out 150 to 210, each picked in quarter hours from the day and the activity so it is the same on
+a reload. The toast says the time afterwards ("It is 10:15 now.") and the study prompt how long it takes ("Study for
+two hours?"). Needs drain by the minutes that pass, flowing time included, at the old rate of a part of the day per six
+hours. A learnt card's in-game step still waits for the next part of the day (D-550), so a phrase learnt at the desk in
+the morning comes round in the afternoon. Dialog `spend` and the train still move whole parts for now.
+
+**Why:** Dean (2026-12-08) chose clock time with tasks of defined durations (D-646); a whole part of the day per
+activity made a morning's study end at noon.
+
+**How to undo:** give each activity in `ActivityTimes` a length of exactly the part it used to take.
