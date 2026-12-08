@@ -121,6 +121,8 @@ public:
     poolWordIndex~ Dictionary<string, i32> = {};
     extrasByMapPath~ Dictionary<string, ContentIdList> = {};
     generatedAreas~ Dictionary<string, Area> = {};
+    // Every area of the pack, read once by Load: a start asks for areas over a thousand times.
+    areas~ Dictionary<string, Area> = {};
     generatedMaps~ Dictionary<string, TileMap> = {};
     generatedChallenges~ Dictionary<string, Challenge> = {};
     // The pack's self while it is hidden (`selfShown` off, D-526), and each listed text's hidden line by its shown one.
@@ -175,7 +177,7 @@ public:
             path := Json:::asString(pathValue);
             guard path.startsWith(prefix) continue;
             guard value := Json:::get(file, "value") continue;
-            typeName := JsonRead:::Text(file, "type", "");
+            typeName := Json:::stringOr(file, "type", "");
             if typeName == LEXICON_TYPE {
                 AddLexicon(value);
                 continue;
@@ -190,13 +192,14 @@ public:
             indexByKey[`path:${path}`] = entries.length();
             entries.add({ path: path, typeName: typeName, id: id, value: value });
             typeIds.ids.add(id);
-            if typeName == FIELD_LEXICON_TYPE && TAUGHT_WORD_BY_WORD.contains(JsonRead:::Text(value, "teacher", "")) {
+            if typeName == FIELD_LEXICON_TYPE && TAUGHT_WORD_BY_WORD.contains(Json:::stringOr(value, "teacher", "")) {
                 AddFieldPhrases(value);
             }
         }
         guard Has("Pack", "pack") throw Error:::NotFound(`content/packs/${pack}/pack.calamus is missing`);
         IndexExtras();
         ReadSelfHiding();
+        ReadAreas();
     }
 
     ReadSelfHiding~: () -> void {
@@ -280,11 +283,21 @@ public:
         return worded;
     }
 
+    // Reads every area once, for FindArea.
+    ReadAreas~: () -> void {
+        areas = {};
+        for id in IdsOf("Area") {
+            if area := ReadArea(id) {
+                areas[id] = area;
+            }
+        }
+    }
+
     // Which MapExtras files lay over each map, so reading a map doesn't look through them all.
     IndexExtras~: () -> void {
         for id in IdsOf("MapExtras") {
             guard value := Raw("MapExtras", id) continue;
-            mapPath := JsonRead:::Text(value, "mapPath", "");
+            mapPath := Json:::stringOr(value, "mapPath", "");
             if !extrasByMapPath.containsKey(mapPath) {
                 extrasByMapPath[mapPath] = new ContentIdList();
             }
@@ -342,7 +355,7 @@ public:
         guard table := Raw("WordForms", "word-forms") return "";
         guard forms := Json:::get(table, "forms") return "";
         guard Json:::isObject(forms) && Json:::contains(forms, form) return "";
-        return JsonRead:::Text(forms, form, "");
+        return Json:::stringOr(forms, form, "");
     }
 
     // How many sentences the pack's sentence index (contract/sentence.nyx) holds, 0 when it has none.
@@ -360,11 +373,11 @@ public:
         guard Json:::isArray(sentences) && place >= 0 && place < Json:::size(sentences) return null;
         value := Json:::at(sentences, place);
         return Sentence {
-            text: JsonRead:::Text(value, "de", ""),
-            english: JsonRead:::Text(value, "en", ""),
-            wordIds: JsonRead:::Text(value, "ids", "").split(" "),
-            source: JsonRead:::Text(value, "source", ""),
-            topic: JsonRead:::Text(value, "topic", ""),
+            text: Json:::stringOr(value, "de", ""),
+            english: Json:::stringOr(value, "en", ""),
+            wordIds: Json:::stringOr(value, "ids", "").split(" "),
+            source: Json:::stringOr(value, "source", ""),
+            topic: Json:::stringOr(value, "topic", ""),
             band: JsonRead:::Whole(value, "band", 0)
         };
     }
@@ -409,7 +422,7 @@ public:
     PoolWordType :: (actionId: string) -> string {
         guard poolWordIndex.containsKey(actionId) return "";
         guard word := entries[poolWordIndex[actionId]].value return "";
-        return JsonRead:::Text(word, "type", "");
+        return Json:::stringOr(word, "type", "");
     }
 
     // The lexicon words of an action type's pool, in the order the pack writes them.
@@ -431,11 +444,11 @@ public:
         guard value := Raw("Milestone", id) return null;
         return Milestone {
             id: id,
-            topic: JsonRead:::Text(value, "topic", ""),
+            topic: Json:::stringOr(value, "topic", ""),
             share: JsonRead:::Number(value, "share", 1.0f),
-            speaker: JsonRead:::Text(value, "speaker", ""),
+            speaker: Json:::stringOr(value, "speaker", ""),
             lines: JsonRead:::TextList(value, "lines"),
-            title: JsonRead:::Text(value, "title", ""),
+            title: Json:::stringOr(value, "title", ""),
             reward: ReadJobReward(value, "reward")
         };
     }
@@ -505,7 +518,7 @@ public:
     AddFieldPhrases~: (value: Json:::Value) -> void {
         actions ~= IdListOf(ACTION_TYPE);
         for word in JsonRead:::Objects(value, "words") {
-            id := JsonRead:::Text(word, "id", "");
+            id := Json:::stringOr(word, "id", "");
             guard id != "" continue;
             indexByKey[`Action:${id}`] = entries.length();
             entries.add({ typeName: ACTION_TYPE, id: id, value: word });
@@ -525,7 +538,7 @@ public:
     // there is no such field.
     FieldTeacher :: (fieldId: string) -> string {
         guard value := Raw(FIELD_LEXICON_TYPE, fieldId) return "";
-        return JsonRead:::Text(value, "teacher", "");
+        return Json:::stringOr(value, "teacher", "");
     }
 
     // The fields a close friend or a partner teaches, each as its `lessons` block says (contract/field-teaching.nyx):
@@ -536,7 +549,7 @@ public:
             ofTeacher~ Array<FieldTeaching> = [];
             for fieldId in IdsOf(FIELD_LEXICON_TYPE) {
                 guard value := Raw(FIELD_LEXICON_TYPE, fieldId) continue;
-                guard JsonRead:::Text(value, "teacher", "") == teacher continue;
+                guard Json:::stringOr(value, "teacher", "") == teacher continue;
                 ofTeacher.add({ ...ReadTeaching(value, "lessons"), field: fieldId });
             }
             for teaching in ofTeacher.sort((first: FieldTeaching, second: FieldTeaching) -> first.minimumFamiliarity < second.minimumFamiliarity) {
@@ -551,7 +564,7 @@ public:
         ids~ Array<string> = [];
         guard value := Raw(FIELD_LEXICON_TYPE, fieldId) return ids;
         for word in JsonRead:::Objects(value, "words") {
-            id := JsonRead:::Text(word, "id", "");
+            id := Json:::stringOr(word, "id", "");
             if id != "" {
                 ids.add(id);
             }
@@ -575,51 +588,51 @@ public:
         guard value := Raw("Pack", "pack") return { id: packId };
         startingItems~ Array<ItemStack> = [];
         for stack in JsonRead:::Objects(value, "startingItems") {
-            startingItems.add({ itemId: JsonRead:::Text(stack, "itemId", ""), count: JsonRead:::Whole(stack, "count", 1) });
+            startingItems.add({ itemId: Json:::stringOr(stack, "itemId", ""), count: JsonRead:::Whole(stack, "count", 1) });
         }
         regions~ Array<PackRegion> = [];
         for region in JsonRead:::Objects(value, "regions") {
-            regions.add({ name: JsonRead:::Text(region, "name", ""), label: JsonRead:::Text(region, "label", ""), areaIds: JsonRead:::TextList(region, "areaIds") });
+            regions.add({ name: Json:::stringOr(region, "name", ""), label: Json:::stringOr(region, "label", ""), areaIds: JsonRead:::TextList(region, "areaIds") });
         }
         topicShortNames~ Array<TopicShortName> = [];
         for shortName in JsonRead:::Objects(value, "topicShortNames") {
-            topicShortNames.add({ topic: JsonRead:::Text(shortName, "topic", ""), short: JsonRead:::Text(shortName, "short", "") });
+            topicShortNames.add({ topic: Json:::stringOr(shortName, "topic", ""), short: Json:::stringOr(shortName, "short", "") });
         }
         topicIcons~ Array<TopicIcon> = [];
         for topicIcon in JsonRead:::Objects(value, "topicIcons") {
-            topicIcons.add({ topic: JsonRead:::Text(topicIcon, "topic", ""), icon: JsonRead:::Text(topicIcon, "icon", "") });
+            topicIcons.add({ topic: Json:::stringOr(topicIcon, "topic", ""), icon: Json:::stringOr(topicIcon, "icon", "") });
         }
         selfHiddenWording~ Array<HiddenWording> = [];
         for wording in JsonRead:::Objects(value, "selfHiddenWording") {
-            selfHiddenWording.add({ shown: JsonRead:::Text(wording, "shown", ""), hidden: JsonRead:::Text(wording, "hidden", "") });
+            selfHiddenWording.add({ shown: Json:::stringOr(wording, "shown", ""), hidden: Json:::stringOr(wording, "hidden", "") });
         }
         parkedPlaces~ Array<ParkedPlace> = [];
         for place in JsonRead:::Objects(value, "parkedPlaces") {
-            parkedPlaces.add({ areaId: JsonRead:::Text(place, "areaId", ""), sign: JsonRead:::Text(place, "sign", "") });
+            parkedPlaces.add({ areaId: Json:::stringOr(place, "areaId", ""), sign: Json:::stringOr(place, "sign", "") });
         }
         parkedGates~ Array<ParkedGate> = [];
         for gate in JsonRead:::Objects(value, "parkedGates") {
-            parkedGates.add({ gateId: JsonRead:::Text(gate, "gateId", ""), sign: JsonRead:::Text(gate, "sign", "") });
+            parkedGates.add({ gateId: Json:::stringOr(gate, "gateId", ""), sign: Json:::stringOr(gate, "sign", "") });
         }
         parkedPeople~ Array<ParkedPerson> = [];
         for person in JsonRead:::Objects(value, "parkedPeople") {
             parkedPeople.add({
-                mapId: JsonRead:::Text(person, "mapId", ""),
-                characterId: JsonRead:::Text(person, "characterId", ""),
-                dialogId: JsonRead:::Text(person, "dialogId", "")
+                mapId: Json:::stringOr(person, "mapId", ""),
+                characterId: Json:::stringOr(person, "characterId", ""),
+                dialogId: Json:::stringOr(person, "dialogId", "")
             });
         }
         written: Pack = {
             id: packId,
-            displayName: JsonRead:::Text(value, "displayName", packId),
-            description: JsonRead:::Text(value, "description", ""),
-            startAreaId: JsonRead:::Text(value, "startAreaId", ""),
-            wakeAreaId: JsonRead:::Text(value, "wakeAreaId", ""),
+            displayName: Json:::stringOr(value, "displayName", packId),
+            description: Json:::stringOr(value, "description", ""),
+            startAreaId: Json:::stringOr(value, "startAreaId", ""),
+            wakeAreaId: Json:::stringOr(value, "wakeAreaId", ""),
             startingCollection: JsonRead:::TextList(value, "startingCollection"),
             startingLevel: JsonRead:::Whole(value, "startingLevel", 5),
             duplicatesAllowed: JsonRead:::Flag(value, "duplicatesAllowed", true),
-            battleRuleSetId: JsonRead:::Text(value, "battleRuleSetId", "monster-battle"),
-            moveCheckId: JsonRead:::Text(value, "moveCheckId", ""),
+            battleRuleSetId: Json:::stringOr(value, "battleRuleSetId", "monster-battle"),
+            moveCheckId: Json:::stringOr(value, "moveCheckId", ""),
             startingCoins: JsonRead:::Whole(value, "startingCoins", 0),
             startingItems: startingItems,
             regions: regions,
@@ -629,10 +642,10 @@ public:
             meaningSortAmbiguous: JsonRead:::TextList(value, "meaningSortAmbiguous"),
             topicShortNames: topicShortNames,
             topicIcons: topicIcons,
-            selfDefinitionId: JsonRead:::Text(value, "selfDefinitionId", ""),
+            selfDefinitionId: Json:::stringOr(value, "selfDefinitionId", ""),
             partySize: JsonRead:::Whole(value, "partySize", 6),
-            healthName: JsonRead:::Text(value, "healthName", "HP"),
-            loseLine: JsonRead:::Text(value, "loseLine", ""),
+            healthName: Json:::stringOr(value, "healthName", "HP"),
+            loseLine: Json:::stringOr(value, "loseLine", ""),
             selfShown: JsonRead:::Flag(value, "selfShown", false),
             selfHiddenWording: selfHiddenWording,
             parkedPlaces: parkedPlaces,
@@ -648,8 +661,8 @@ public:
         places~ Array<WorldMapPlace> = [];
         for place in JsonRead:::Objects(value, "places") {
             places.add({
-                areaId: JsonRead:::Text(place, "areaId", ""),
-                kind: JsonRead:::Text(place, "kind", "route"),
+                areaId: Json:::stringOr(place, "areaId", ""),
+                kind: Json:::stringOr(place, "kind", "route"),
                 x: JsonRead:::Number(place, "x", 0.0f),
                 y: JsonRead:::Number(place, "y", 0.0f)
             });
@@ -657,10 +670,10 @@ public:
         return {
             width: JsonRead:::Number(value, "width", 2048.0f),
             height: JsonRead:::Number(value, "height", 1152.0f),
-            townIcon: JsonRead:::Text(value, "townIcon", ""),
-            routeIcon: JsonRead:::Text(value, "routeIcon", ""),
-            caveIcon: JsonRead:::Text(value, "caveIcon", ""),
-            pinIcon: JsonRead:::Text(value, "pinIcon", ""),
+            townIcon: Json:::stringOr(value, "townIcon", ""),
+            routeIcon: Json:::stringOr(value, "routeIcon", ""),
+            caveIcon: Json:::stringOr(value, "caveIcon", ""),
+            pinIcon: Json:::stringOr(value, "pinIcon", ""),
             places: places
         };
     }
@@ -670,10 +683,10 @@ public:
         guard value := RawAtPath(mapPath) return [];
         targets~ Array<string> = [];
         for entry in JsonRead:::Objects(value, "legend") {
-            if JsonRead:::Text(entry, "kind", "") != "exit" {
+            if Json:::stringOr(entry, "kind", "") != "exit" {
                 continue;
             }
-            target := JsonRead:::Text(entry, "toAreaId", "");
+            target := Json:::stringOr(entry, "toAreaId", "");
             if target != "" && !targets.contains(target) {
                 targets.add(target);
             }
@@ -685,24 +698,24 @@ public:
         guard value := Raw("Definition", id) return null;
         learnset~ Array<LearnedAction> = [];
         for learned in JsonRead:::Objects(value, "learnset") {
-            learnset.add({ level: JsonRead:::Whole(learned, "level", 1), actionId: JsonRead:::Text(learned, "actionId", "") });
+            learnset.add({ level: JsonRead:::Whole(learned, "level", 1), actionId: Json:::stringOr(learned, "actionId", "") });
         }
         return Definition {
             id: id,
-            displayName: JsonRead:::Text(value, "displayName", id),
-            description: JsonRead:::Text(value, "description", ""),
-            type: JsonRead:::Text(value, "type", ""),
-            meshPath: JsonRead:::Text(value, "meshPath", ""),
-            look: JsonRead:::Text(value, "look", "round"),
-            color: JsonRead:::Text(value, "color", "B0B0B0"),
-            accent: JsonRead:::Text(value, "accent", "FFFFFF"),
+            displayName: Json:::stringOr(value, "displayName", id),
+            description: Json:::stringOr(value, "description", ""),
+            type: Json:::stringOr(value, "type", ""),
+            meshPath: Json:::stringOr(value, "meshPath", ""),
+            look: Json:::stringOr(value, "look", "round"),
+            color: Json:::stringOr(value, "color", "B0B0B0"),
+            accent: Json:::stringOr(value, "accent", "FFFFFF"),
             tags: JsonRead:::TextList(value, "tags"),
             attributes: JsonRead:::Numbers(value, "attributes"),
             learnset: learnset,
             catchRate: JsonRead:::Number(value, "catchRate", 0.5f),
             experience: JsonRead:::Whole(value, "experience", 40),
             stage: JsonRead:::Whole(value, "stage", 1),
-            evolvesTo: JsonRead:::Text(value, "evolvesTo", ""),
+            evolvesTo: Json:::stringOr(value, "evolvesTo", ""),
             evolveLevel: JsonRead:::Whole(value, "evolveLevel", 0),
             source: value
         };
@@ -712,10 +725,10 @@ public:
         guard value := Raw("Action", id) return null;
         return Action {
             id: id,
-            displayName: JsonRead:::Text(value, "displayName", id),
-            type: JsonRead:::Text(value, "type", ""),
+            displayName: Json:::stringOr(value, "displayName", id),
+            type: Json:::stringOr(value, "type", ""),
             power: JsonRead:::Number(value, "power", 4.0f),
-            effect: JsonRead:::Text(value, "effect", ""),
+            effect: Json:::stringOr(value, "effect", ""),
             level: JsonRead:::Whole(value, "level", 1),
             source: value
         };
@@ -725,13 +738,13 @@ public:
         guard value := Raw("Item", id) return null;
         return Item {
             id: id,
-            displayName: JsonRead:::Text(value, "displayName", id),
-            description: Worded(JsonRead:::Text(value, "description", "")),
-            kind: JsonRead:::Text(value, "kind", ""),
+            displayName: Json:::stringOr(value, "displayName", id),
+            description: Worded(Json:::stringOr(value, "description", "")),
+            kind: Json:::stringOr(value, "kind", ""),
             strength: JsonRead:::Number(value, "strength", 1.0f),
-            effect: JsonRead:::Text(value, "effect", ""),
+            effect: Json:::stringOr(value, "effect", ""),
             price: JsonRead:::Whole(value, "price", 0),
-            icon: JsonRead:::Text(value, "icon", "")
+            icon: Json:::stringOr(value, "icon", "")
         };
     }
 
@@ -741,8 +754,8 @@ public:
         rings~ Array<BackdropRing> = [];
         for ring in JsonRead:::Objects(value, "rings") {
             rings.add({
-                piece: JsonRead:::Text(ring, "piece", "tree"),
-                color: JsonRead:::Text(ring, "color", ""),
+                piece: Json:::stringOr(ring, "piece", "tree"),
+                color: Json:::stringOr(ring, "color", ""),
                 count: JsonRead:::Whole(ring, "count", 8),
                 distance: JsonRead:::Number(ring, "distance", 8.0f),
                 spread: JsonRead:::Number(ring, "spread", 2.0f),
@@ -759,20 +772,20 @@ public:
                 width: JsonRead:::Number(patch, "width", 2.0f),
                 depth: JsonRead:::Number(patch, "depth", 2.0f),
                 height: JsonRead:::Number(patch, "height", 0.02f),
-                color: JsonRead:::Text(patch, "color", ""),
-                surface: JsonRead:::Text(patch, "surface", "")
+                color: Json:::stringOr(patch, "color", ""),
+                surface: Json:::stringOr(patch, "surface", "")
             });
         }
         return BattleBackdrop {
             id: id,
-            ground: JsonRead:::Text(value, "ground", ""),
-            surface: JsonRead:::Text(value, "surface", ""),
-            pad: JsonRead:::Text(value, "pad", "C9B98A"),
+            ground: Json:::stringOr(value, "ground", ""),
+            surface: Json:::stringOr(value, "surface", ""),
+            pad: Json:::stringOr(value, "pad", "C9B98A"),
             rings: rings,
             patches: patches,
-            wallColor: JsonRead:::Text(value, "wallColor", ""),
+            wallColor: Json:::stringOr(value, "wallColor", ""),
             wallHeight: JsonRead:::Number(value, "wallHeight", 4.0f),
-            lamp: JsonRead:::Text(value, "lamp", "")
+            lamp: Json:::stringOr(value, "lamp", "")
         };
     }
 
@@ -780,16 +793,16 @@ public:
         guard value := Raw("Garment", id) return null;
         return Garment {
             id: id,
-            displayName: JsonRead:::Text(value, "displayName", id),
-            article: JsonRead:::Text(value, "article", ""),
+            displayName: Json:::stringOr(value, "displayName", id),
+            article: Json:::stringOr(value, "article", ""),
             plural: JsonRead:::Flag(value, "plural", false),
-            english: JsonRead:::Text(value, "english", ""),
-            description: JsonRead:::Text(value, "description", ""),
-            slot: JsonRead:::Text(value, "slot", ""),
-            colour: JsonRead:::Text(value, "colour", ""),
-            colourWord: JsonRead:::Text(value, "colourWord", ""),
-            shape: JsonRead:::Text(value, "shape", ""),
-            icon: JsonRead:::Text(value, "icon", ""),
+            english: Json:::stringOr(value, "english", ""),
+            description: Json:::stringOr(value, "description", ""),
+            slot: Json:::stringOr(value, "slot", ""),
+            colour: Json:::stringOr(value, "colour", ""),
+            colourWord: Json:::stringOr(value, "colourWord", ""),
+            shape: Json:::stringOr(value, "shape", ""),
+            icon: Json:::stringOr(value, "icon", ""),
             starter: JsonRead:::Flag(value, "starter", false),
             wornAtStart: JsonRead:::Flag(value, "wornAtStart", false)
         };
@@ -801,8 +814,8 @@ public:
         matchups~ Array<TypeMatchup> = [];
         for row in JsonRead:::Objects(value, "matchups") {
             matchups.add({
-                attacker: JsonRead:::Text(row, "attacker", ""),
-                defender: JsonRead:::Text(row, "defender", ""),
+                attacker: Json:::stringOr(row, "attacker", ""),
+                defender: Json:::stringOr(row, "defender", ""),
                 multiplier: JsonRead:::Number(row, "multiplier", 1.0f)
             });
         }
@@ -832,6 +845,12 @@ public:
             generated: Area = generatedAreas[id];
             return generated;
         }
+        guard areas.containsKey(id) return null;
+        found: Area = areas[id];
+        return found;
+    }
+
+    ReadArea :: (id: string) -> Area? {
         guard value := Raw("Area", id) return null;
         zones~ Array<Zone> = [];
         for zoneValue in JsonRead:::Objects(value, "zones") {
@@ -845,31 +864,31 @@ public:
                 };
                 table.add(EncounterEntry {
                     kind: kind,
-                    targetId: JsonRead:::Text(entryValue, "targetId", ""),
+                    targetId: Json:::stringOr(entryValue, "targetId", ""),
                     weight: JsonRead:::Whole(entryValue, "weight", 1),
                     minLevel: JsonRead:::Whole(entryValue, "minLevel", 1),
                     maxLevel: JsonRead:::Whole(entryValue, "maxLevel", JsonRead:::Whole(entryValue, "minLevel", 1))
                 });
             }
             zones.add(Zone {
-                id: JsonRead:::Text(zoneValue, "id", ""),
+                id: Json:::stringOr(zoneValue, "id", ""),
                 encounterRatePerStep: JsonRead:::Number(zoneValue, "encounterRatePerStep", 0.0f),
                 table: table
             });
         }
         return Area {
             id: id,
-            displayName: JsonRead:::Text(value, "displayName", id),
-            mapPath: JsonRead:::Text(value, "mapPath", ""),
+            displayName: Json:::stringOr(value, "displayName", id),
+            mapPath: Json:::stringOr(value, "mapPath", ""),
             zones: zones,
-            gateId: JsonRead:::Text(value, "gateId", ""),
+            gateId: Json:::stringOr(value, "gateId", ""),
             haven: JsonRead:::Flag(value, "haven", false),
-            backdrop: JsonRead:::Text(value, "backdrop", ""),
-            hostAreaId: JsonRead:::Text(value, "hostAreaId", ""),
+            backdrop: Json:::stringOr(value, "backdrop", ""),
+            hostAreaId: Json:::stringOr(value, "hostAreaId", ""),
             hostX: JsonRead:::Whole(value, "hostX", 0),
             hostZ: JsonRead:::Whole(value, "hostZ", 0),
             hostFloor: JsonRead:::Whole(value, "hostFloor", 0),
-            worldId: JsonRead:::Text(value, "worldId", "")
+            worldId: Json:::stringOr(value, "worldId", "")
         };
     }
 
@@ -889,16 +908,16 @@ public:
                 default -> TileKind:::Wall
             };
             legend.add(LegendEntry {
-                symbol: JsonRead:::Text(entryValue, "symbol", "#"),
+                symbol: Json:::stringOr(entryValue, "symbol", "#"),
                 kind: kind,
-                zoneId: JsonRead:::Text(entryValue, "zoneId", ""),
-                gateId: JsonRead:::Text(entryValue, "gateId", ""),
-                toAreaId: JsonRead:::Text(entryValue, "toAreaId", ""),
+                zoneId: Json:::stringOr(entryValue, "zoneId", ""),
+                gateId: Json:::stringOr(entryValue, "gateId", ""),
+                toAreaId: Json:::stringOr(entryValue, "toAreaId", ""),
                 toX: JsonRead:::Whole(entryValue, "toX", 0),
                 toZ: JsonRead:::Whole(entryValue, "toZ", 0),
-                piece: JsonRead:::Text(entryValue, "piece", ""),
-                color: JsonRead:::Text(entryValue, "color", ""),
-                needs: JsonRead:::Text(entryValue, "needs", "")
+                piece: Json:::stringOr(entryValue, "piece", ""),
+                color: Json:::stringOr(entryValue, "color", ""),
+                needs: Json:::stringOr(entryValue, "needs", "")
             });
         }
         characters~ Array<MapCharacter> = [];
@@ -910,8 +929,8 @@ public:
             signs.add({
                 x: JsonRead:::Whole(signValue, "x", 0),
                 z: JsonRead:::Whole(signValue, "z", 0),
-                text: JsonRead:::Text(signValue, "text", ""),
-                dialogId: JsonRead:::Text(signValue, "dialogId", "")
+                text: Json:::stringOr(signValue, "text", ""),
+                dialogId: Json:::stringOr(signValue, "dialogId", "")
             });
         }
         displays~ Array<MapDisplay> = [];
@@ -930,8 +949,8 @@ public:
                 width: JsonRead:::Whole(buildingValue, "width", 3),
                 depth: JsonRead:::Whole(buildingValue, "depth", 3),
                 floors: JsonRead:::Whole(buildingValue, "floors", 1),
-                wallColor: JsonRead:::Text(buildingValue, "wallColor", "E8DCC0"),
-                roofColor: JsonRead:::Text(buildingValue, "roofColor", "A0483A")
+                wallColor: Json:::stringOr(buildingValue, "wallColor", "E8DCC0"),
+                roofColor: Json:::stringOr(buildingValue, "roofColor", "A0483A")
             });
         }
         spawnX~ i32 = 1;
@@ -956,7 +975,7 @@ public:
             signs: signs,
             buildings: buildings,
             displays: displays,
-            groundColor: JsonRead:::Text(value, "groundColor", "7FAF5F"),
+            groundColor: Json:::stringOr(value, "groundColor", "7FAF5F"),
             indoors: JsonRead:::Flag(value, "indoors", false),
             look: ReadLook(value)
         };
@@ -1045,32 +1064,32 @@ public:
 
     static ReadPickup :: (pickupValue: Json:::Value) -> MapPickup {
         return {
-            id: JsonRead:::Text(pickupValue, "id", ""),
+            id: Json:::stringOr(pickupValue, "id", ""),
             x: JsonRead:::Whole(pickupValue, "x", 0),
             z: JsonRead:::Whole(pickupValue, "z", 0),
-            itemId: JsonRead:::Text(pickupValue, "itemId", ""),
+            itemId: Json:::stringOr(pickupValue, "itemId", ""),
             count: JsonRead:::Whole(pickupValue, "count", 1)
         };
     }
 
     static ReadCharacter :: (characterValue: Json:::Value) -> MapCharacter {
         return MapCharacter {
-            id: JsonRead:::Text(characterValue, "id", ""),
-            displayName: JsonRead:::Text(characterValue, "displayName", ""),
+            id: Json:::stringOr(characterValue, "id", ""),
+            displayName: Json:::stringOr(characterValue, "displayName", ""),
             x: JsonRead:::Whole(characterValue, "x", 0),
             z: JsonRead:::Whole(characterValue, "z", 0),
-            color: JsonRead:::Text(characterValue, "color", "FFFFFF"),
-            accent: JsonRead:::Text(characterValue, "accent", "3C3C46"),
-            hair: JsonRead:::Text(characterValue, "hair", "4A3020"),
-            facing: JsonRead:::Text(characterValue, "facing", "south"),
-            dialogId: JsonRead:::Text(characterValue, "dialogId", ""),
-            challengeId: JsonRead:::Text(characterValue, "challengeId", ""),
+            color: Json:::stringOr(characterValue, "color", "FFFFFF"),
+            accent: Json:::stringOr(characterValue, "accent", "3C3C46"),
+            hair: Json:::stringOr(characterValue, "hair", "4A3020"),
+            facing: Json:::stringOr(characterValue, "facing", "south"),
+            dialogId: Json:::stringOr(characterValue, "dialogId", ""),
+            challengeId: Json:::stringOr(characterValue, "challengeId", ""),
             sightRange: JsonRead:::Whole(characterValue, "sightRange", 0),
-            afterDialogId: JsonRead:::Text(characterValue, "afterDialogId", ""),
+            afterDialogId: Json:::stringOr(characterValue, "afterDialogId", ""),
             route: ReadRoute(characterValue),
-            definitionId: JsonRead:::Text(characterValue, "definitionId", ""),
-            hideFlag: JsonRead:::Text(characterValue, "hideFlag", ""),
-            showFlag: JsonRead:::Text(characterValue, "showFlag", ""),
+            definitionId: Json:::stringOr(characterValue, "definitionId", ""),
+            hideFlag: Json:::stringOr(characterValue, "hideFlag", ""),
+            showFlag: Json:::stringOr(characterValue, "showFlag", ""),
             remembered: JsonRead:::Flag(characterValue, "remembered", false)
         };
     }
@@ -1080,7 +1099,7 @@ public:
         guard value := Raw("MemoryVault", "vault") return null;
         stampRewards~ Array<StampReward> = [];
         for reward in JsonRead:::Objects(value, "stampRewards") {
-            stampRewards.add({ stamps: JsonRead:::Whole(reward, "stamps", 0), itemId: JsonRead:::Text(reward, "itemId", ""), count: JsonRead:::Whole(reward, "count", 1) });
+            stampRewards.add({ stamps: JsonRead:::Whole(reward, "stamps", 0), itemId: Json:::stringOr(reward, "itemId", ""), count: JsonRead:::Whole(reward, "count", 1) });
         }
         looks~ Array<VaultLook> = [];
         for lookValue in JsonRead:::Objects(value, "looks") {
@@ -1089,9 +1108,9 @@ public:
         lights~ Array<VaultLight> = [];
         for lightValue in JsonRead:::Objects(value, "lights") {
             lights.add({
-                piece: JsonRead:::Text(lightValue, "piece", "torch"),
-                pieceColor: JsonRead:::Text(lightValue, "pieceColor", ""),
-                tint: JsonRead:::Text(lightValue, "tint", ""),
+                piece: Json:::stringOr(lightValue, "piece", "torch"),
+                pieceColor: Json:::stringOr(lightValue, "pieceColor", ""),
+                tint: Json:::stringOr(lightValue, "tint", ""),
                 exposure: JsonRead:::Number(lightValue, "exposure", 0.0f)
             });
         }
@@ -1099,21 +1118,21 @@ public:
         for archetypeValue in JsonRead:::Objects(value, "archetypes") {
             fallbackArchetype: VaultArchetype = {};
             archetypes.add({
-                id: JsonRead:::Text(archetypeValue, "id", ""),
-                displayName: JsonRead:::Text(archetypeValue, "displayName", ""),
-                fieldId: JsonRead:::Text(archetypeValue, "fieldId", ""),
+                id: Json:::stringOr(archetypeValue, "id", ""),
+                displayName: Json:::stringOr(archetypeValue, "displayName", ""),
+                fieldId: Json:::stringOr(archetypeValue, "fieldId", ""),
                 firstFloor: JsonRead:::Whole(archetypeValue, "firstFloor", fallbackArchetype.firstFloor),
                 every: JsonRead:::Whole(archetypeValue, "every", fallbackArchetype.every),
                 teaches: JsonRead:::Whole(archetypeValue, "teaches", fallbackArchetype.teaches),
                 keepsakes: JsonRead:::Whole(archetypeValue, "keepsakes", fallbackArchetype.keepsakes),
-                greeting: JsonRead:::Text(archetypeValue, "greeting", "")
+                greeting: Json:::stringOr(archetypeValue, "greeting", "")
             });
         }
         offers~ Array<VaultOffer> = [];
         for offerValue in JsonRead:::Objects(value, "offers") {
             offers.add({
-                kind: JsonRead:::Text(offerValue, "kind", "item"),
-                id: JsonRead:::Text(offerValue, "id", ""),
+                kind: Json:::stringOr(offerValue, "kind", "item"),
+                id: Json:::stringOr(offerValue, "id", ""),
                 level: JsonRead:::Whole(offerValue, "level", 1),
                 price: JsonRead:::Whole(offerValue, "price", 0)
             });
@@ -1124,9 +1143,9 @@ public:
         }
         fallback: MemoryVaultSettings = {};
         return MemoryVaultSettings {
-            areaId: JsonRead:::Text(value, "areaId", ""),
-            displayName: JsonRead:::Text(value, "displayName", ""),
-            exitAreaId: JsonRead:::Text(value, "exitAreaId", ""),
+            areaId: Json:::stringOr(value, "areaId", ""),
+            displayName: Json:::stringOr(value, "displayName", ""),
+            exitAreaId: Json:::stringOr(value, "exitAreaId", ""),
             exitX: JsonRead:::Whole(value, "exitX", 0),
             exitZ: JsonRead:::Whole(value, "exitZ", 0),
             wordsPerFloor: JsonRead:::Whole(value, "wordsPerFloor", fallback.wordsPerFloor),
@@ -1136,26 +1155,26 @@ public:
             paidPracticeFloors: JsonRead:::Whole(value, "paidPracticeFloors", fallback.paidPracticeFloors),
             keepsakesPerMemory: JsonRead:::Whole(value, "keepsakesPerMemory", fallback.keepsakesPerMemory),
             keepsakesPerBand: JsonRead:::Whole(value, "keepsakesPerBand", fallback.keepsakesPerBand),
-            currencyName: JsonRead:::Text(value, "currencyName", fallback.currencyName),
-            shopkeeper: JsonRead:::Text(value, "shopkeeper", ""),
-            shopLine: JsonRead:::Text(value, "shopLine", ""),
+            currencyName: Json:::stringOr(value, "currencyName", fallback.currencyName),
+            shopkeeper: Json:::stringOr(value, "shopkeeper", ""),
+            shopLine: Json:::stringOr(value, "shopLine", ""),
             offers: offers,
-            ruleSetId: JsonRead:::Text(value, "ruleSetId", fallback.ruleSetId),
+            ruleSetId: Json:::stringOr(value, "ruleSetId", fallback.ruleSetId),
             fokus: JsonRead:::Whole(value, "fokus", fallback.fokus),
-            wokeLine: JsonRead:::Text(value, "wokeLine", ""),
+            wokeLine: Json:::stringOr(value, "wokeLine", ""),
             chestItemIds: JsonRead:::TextList(value, "chestItemIds"),
             stampRewards: stampRewards,
             archetypes: archetypes,
             looks: looks,
             defaultLook: defaultLook,
             lights: lights,
-            entryLine: JsonRead:::Text(value, "entryLine", ""),
-            practiceLine: JsonRead:::Text(value, "practiceLine", ""),
-            wellLine: JsonRead:::Text(value, "wellLine", ""),
-            wellUsedLine: JsonRead:::Text(value, "wellUsedLine", ""),
-            restLine: JsonRead:::Text(value, "restLine", ""),
-            stampLine: JsonRead:::Text(value, "stampLine", ""),
-            tomorrowLine: JsonRead:::Text(value, "tomorrowLine", "")
+            entryLine: Json:::stringOr(value, "entryLine", ""),
+            practiceLine: Json:::stringOr(value, "practiceLine", ""),
+            wellLine: Json:::stringOr(value, "wellLine", ""),
+            wellUsedLine: Json:::stringOr(value, "wellUsedLine", ""),
+            restLine: Json:::stringOr(value, "restLine", ""),
+            stampLine: Json:::stringOr(value, "stampLine", ""),
+            tomorrowLine: Json:::stringOr(value, "tomorrowLine", "")
         };
     }
 
@@ -1172,12 +1191,12 @@ public:
     static ReadVaultLook :: (value: Json:::Value) -> VaultLook {
         fallback: VaultLook = {};
         return VaultLook {
-            topic: JsonRead:::Text(value, "topic", ""),
-            wallColor: JsonRead:::Text(value, "wallColor", fallback.wallColor),
-            floorColor: JsonRead:::Text(value, "floorColor", fallback.floorColor),
-            decoration: JsonRead:::Text(value, "decoration", fallback.decoration),
-            decorationColor: JsonRead:::Text(value, "decorationColor", ""),
-            rugColor: JsonRead:::Text(value, "rugColor", fallback.rugColor),
+            topic: Json:::stringOr(value, "topic", ""),
+            wallColor: Json:::stringOr(value, "wallColor", fallback.wallColor),
+            floorColor: Json:::stringOr(value, "floorColor", fallback.floorColor),
+            decoration: Json:::stringOr(value, "decoration", fallback.decoration),
+            decorationColor: Json:::stringOr(value, "decorationColor", ""),
+            rugColor: Json:::stringOr(value, "rugColor", fallback.rugColor),
             look: ReadLook(value)
         };
     }
@@ -1190,11 +1209,11 @@ public:
         }
         return Gate {
             id: id,
-            displayName: JsonRead:::Text(value, "displayName", id),
+            displayName: Json:::stringOr(value, "displayName", id),
             requirement: requirement,
-            challengeId: JsonRead:::Text(value, "challengeId", ""),
-            unlocksAreaId: JsonRead:::Text(value, "unlocksAreaId", ""),
-            lockedDialogId: JsonRead:::Text(value, "lockedDialogId", "")
+            challengeId: Json:::stringOr(value, "challengeId", ""),
+            unlocksAreaId: Json:::stringOr(value, "unlocksAreaId", ""),
+            lockedDialogId: Json:::stringOr(value, "lockedDialogId", "")
         };
     }
 
@@ -1203,8 +1222,8 @@ public:
         guard value := Raw(PHRASE_TYPE, id) return null;
         return Phrase {
             id: id,
-            german: JsonRead:::Text(value, "german", ""),
-            english: JsonRead:::Text(value, "english", ""),
+            german: Json:::stringOr(value, "german", ""),
+            english: Json:::stringOr(value, "english", ""),
             situations: JsonRead:::TextList(value, "situations"),
             words: JsonRead:::TextList(value, "words")
         };
@@ -1221,10 +1240,10 @@ public:
             }
             introductions.add(Introduction {
                 id: id,
-                title: Worded(JsonRead:::Text(value, "title", id)),
+                title: Worded(Json:::stringOr(value, "title", id)),
                 order: JsonRead:::Whole(value, "order", 0),
                 region: JsonRead:::Whole(value, "region", 1),
-                speaker: JsonRead:::Text(value, "speaker", ""),
+                speaker: Json:::stringOr(value, "speaker", ""),
                 pages: WordedLines(JsonRead:::TextList(value, "pages")),
                 opens: JsonRead:::TextList(value, "opens"),
                 automatic: JsonRead:::Flag(value, "automatic", false),
@@ -1239,10 +1258,10 @@ public:
         guard value := Raw("PenPal", id) return null;
         return PenPal {
             id: id,
-            displayName: JsonRead:::Text(value, "displayName", id),
-            sex: JsonRead:::Text(value, "sex", ""),
+            displayName: Json:::stringOr(value, "displayName", id),
+            sex: Json:::stringOr(value, "sex", ""),
             age: JsonRead:::Whole(value, "age", 0),
-            headline: JsonRead:::Text(value, "headline", ""),
+            headline: Json:::stringOr(value, "headline", ""),
             profile: JsonRead:::TextList(value, "profile"),
             firstTexts: JsonRead:::TextList(value, "firstTexts"),
             posts: JsonRead:::TextList(value, "posts"),
@@ -1257,9 +1276,9 @@ public:
             texts.add(PenPalText {
                 day: JsonRead:::Whole(text, "day", 1),
                 part: JsonRead:::Whole(text, "part", 0),
-                text: JsonRead:::Text(text, "text", ""),
-                echoPhrase: JsonRead:::Text(text, "echoPhrase", ""),
-                echoText: JsonRead:::Text(text, "echoText", "")
+                text: Json:::stringOr(text, "text", ""),
+                echoPhrase: Json:::stringOr(text, "echoPhrase", ""),
+                echoText: Json:::stringOr(text, "echoText", "")
             });
         }
         return texts;
@@ -1275,16 +1294,16 @@ public:
                 z: JsonRead:::Number(figure, "z", 0.0f),
                 faceX: JsonRead:::Number(figure, "faceX", 0.0f),
                 faceZ: JsonRead:::Number(figure, "faceZ", 1.0f),
-                shirt: JsonRead:::Text(figure, "shirt", "6A8CAF"),
-                trousers: JsonRead:::Text(figure, "trousers", "3D4A5C"),
-                hair: JsonRead:::Text(figure, "hair", "4A3020")
+                shirt: Json:::stringOr(figure, "shirt", "6A8CAF"),
+                trousers: Json:::stringOr(figure, "trousers", "3D4A5C"),
+                hair: Json:::stringOr(figure, "hair", "4A3020")
             });
         }
         return PhotoShoot {
             id: id,
-            areaId: JsonRead:::Text(value, "areaId", ""),
+            areaId: Json:::stringOr(value, "areaId", ""),
             partOfDay: JsonRead:::Whole(value, "partOfDay", 1),
-            lookAreaId: JsonRead:::Text(value, "lookAreaId", ""),
+            lookAreaId: Json:::stringOr(value, "lookAreaId", ""),
             standX: JsonRead:::Whole(value, "standX", -1),
             standZ: JsonRead:::Whole(value, "standZ", -1),
             eyeX: JsonRead:::Number(value, "eyeX", 0.0f),
@@ -1314,18 +1333,18 @@ public:
         guard value := Raw("School", id) return null;
         return School {
             id: id,
-            displayName: JsonRead:::Text(value, "displayName", id),
-            kind: JsonRead:::Text(value, "kind", ""),
-            headline: JsonRead:::Text(value, "headline", ""),
+            displayName: Json:::stringOr(value, "displayName", id),
+            kind: Json:::stringOr(value, "kind", ""),
+            headline: Json:::stringOr(value, "headline", ""),
             profile: JsonRead:::TextList(value, "profile"),
-            teacherId: JsonRead:::Text(value, "teacherId", ""),
-            rivalId: JsonRead:::Text(value, "rivalId", ""),
+            teacherId: Json:::stringOr(value, "teacherId", ""),
+            rivalId: Json:::stringOr(value, "rivalId", ""),
             experiencePercent: JsonRead:::Whole(value, "experiencePercent", 100),
             tipWordLevel: JsonRead:::Whole(value, "tipWordLevel", 2),
             glossesUntilBadges: JsonRead:::Whole(value, "glossesUntilBadges", -1),
             allyBonusPercent: JsonRead:::Whole(value, "allyBonusPercent", 100),
-            classTime: JsonRead:::Text(value, "classTime", ""),
-            areaId: JsonRead:::Text(value, "areaId", ""),
+            classTime: Json:::stringOr(value, "classTime", ""),
+            areaId: Json:::stringOr(value, "areaId", ""),
             order: JsonRead:::Whole(value, "order", 0)
         };
     }
@@ -1340,7 +1359,7 @@ public:
                 order: JsonRead:::Whole(value, "order", 0),
                 phrases: JsonRead:::TextList(value, "phrases"),
                 words: JsonRead:::TextList(value, "words"),
-                why: JsonRead:::Text(value, "why", "")
+                why: Json:::stringOr(value, "why", "")
             });
         }
         return lessons.sort((a: StudyLesson, b: StudyLesson) -> a.order < b.order);
@@ -1355,20 +1374,20 @@ public:
             for post in JsonRead:::Objects(value, "posts") {
                 posts.add(SocialPost {
                     day: JsonRead:::Whole(post, "day", 1),
-                    text: JsonRead:::Text(post, "text", ""),
-                    language: JsonRead:::Text(post, "language", ""),
+                    text: Json:::stringOr(post, "text", ""),
+                    language: Json:::stringOr(post, "language", ""),
                     level: JsonRead:::Whole(post, "level", 0),
-                    flagPrefix: JsonRead:::Text(post, "flagPrefix", "")
+                    flagPrefix: Json:::stringOr(post, "flagPrefix", "")
                 });
             }
             profiles.add(SocialProfile {
                 id: id,
-                displayName: JsonRead:::Text(value, "displayName", id),
-                handle: JsonRead:::Text(value, "handle", id),
-                areaId: JsonRead:::Text(value, "areaId", ""),
-                characterId: JsonRead:::Text(value, "characterId", ""),
-                language: JsonRead:::Text(value, "language", "english"),
-                about: JsonRead:::Text(value, "about", ""),
+                displayName: Json:::stringOr(value, "displayName", id),
+                handle: Json:::stringOr(value, "handle", id),
+                areaId: Json:::stringOr(value, "areaId", ""),
+                characterId: Json:::stringOr(value, "characterId", ""),
+                language: Json:::stringOr(value, "language", "english"),
+                about: Json:::stringOr(value, "about", ""),
                 posts: posts
             });
         }
@@ -1378,13 +1397,13 @@ public:
     // A word's English, from its lexicon entry or action file, or "" when the pack has no such word.
     WordEnglish :: (wordId: string) -> string {
         guard value := Raw("Action", wordId) return "";
-        return JsonRead:::Text(value, "english", "");
+        return Json:::stringOr(value, "english", "");
     }
 
     // A word as it is written, or its id when the pack has no such word.
     WordWritten :: (wordId: string) -> string {
         guard value := Raw("Action", wordId) return wordId;
-        return JsonRead:::Text(value, "displayName", wordId);
+        return Json:::stringOr(value, "displayName", wordId);
     }
 
     // Every school the start of a game offers, in their `order`.
@@ -1409,8 +1428,8 @@ public:
         scenes~ Array<RivalScene> = [];
         for scene in JsonRead:::Objects(value, "scenes") {
             scenes.add({
-                id: JsonRead:::Text(scene, "id", ""),
-                areaId: JsonRead:::Text(scene, "areaId", ""),
+                id: Json:::stringOr(scene, "id", ""),
+                areaId: Json:::stringOr(scene, "areaId", ""),
                 afterBadges: JsonRead:::Whole(scene, "afterBadges", 0),
                 lines: JsonRead:::TextList(scene, "lines")
             });
@@ -1420,11 +1439,11 @@ public:
             schedule.add({
                 weekdays: JsonRead:::TextList(task, "weekdays"),
                 dayParts: JsonRead:::TextList(task, "dayParts"),
-                areaId: JsonRead:::Text(task, "areaId", ""),
-                spot: JsonRead:::Text(task, "spot", ""),
-                activity: JsonRead:::Text(task, "activity", ""),
-                doing: JsonRead:::Text(task, "doing", ""),
-                teaches: JsonRead:::Text(task, "teaches", ""),
+                areaId: Json:::stringOr(task, "areaId", ""),
+                spot: Json:::stringOr(task, "spot", ""),
+                activity: Json:::stringOr(task, "activity", ""),
+                doing: Json:::stringOr(task, "doing", ""),
+                teaches: Json:::stringOr(task, "teaches", ""),
                 urgency: JsonRead:::Number(task, "urgency", 0.5f),
                 importance: JsonRead:::Number(task, "importance", 0.5f)
             });
@@ -1432,7 +1451,7 @@ public:
         growth~ Array<PersonLanguageGrowth> = [];
         for entry in JsonRead:::Objects(value, "languageGrowth") {
             growth.add({
-                language: JsonRead:::Text(entry, "language", ""),
+                language: Json:::stringOr(entry, "language", ""),
                 classesPerStep: JsonRead:::Whole(entry, "classesPerStep", 8),
                 cap: JsonRead:::Whole(entry, "cap", 12)
             });
@@ -1440,12 +1459,12 @@ public:
         talks~ Array<PersonTalk> = [];
         for talk in JsonRead:::Objects(value, "talks") {
             talks.add({
-                challengeId: JsonRead:::Text(talk, "challengeId", ""),
-                leadInDialogId: JsonRead:::Text(talk, "leadInDialogId", ""),
-                betweenDialogId: JsonRead:::Text(talk, "betweenDialogId", ""),
-                language: JsonRead:::Text(talk, "language", ""),
+                challengeId: Json:::stringOr(talk, "challengeId", ""),
+                leadInDialogId: Json:::stringOr(talk, "leadInDialogId", ""),
+                betweenDialogId: Json:::stringOr(talk, "betweenDialogId", ""),
+                language: Json:::stringOr(talk, "language", ""),
                 level: JsonRead:::Whole(talk, "level", 0),
-                flagPrefix: JsonRead:::Text(talk, "flagPrefix", "")
+                flagPrefix: Json:::stringOr(talk, "flagPrefix", "")
             });
         }
         texts~ Array<PersonText> = [];
@@ -1454,22 +1473,22 @@ public:
                 afterTalk: JsonRead:::Whole(text, "afterTalk", 1),
                 daysAfter: JsonRead:::Whole(text, "daysAfter", 1),
                 part: JsonRead:::Whole(text, "part", 0),
-                text: JsonRead:::Text(text, "text", "")
+                text: Json:::stringOr(text, "text", "")
             });
         }
         practice~ Array<PersonPractice> = [];
         for entry in JsonRead:::Objects(value, "practice") {
             practice.add({
-                phraseId: JsonRead:::Text(entry, "phraseId", ""),
-                language: JsonRead:::Text(entry, "language", ""),
+                phraseId: Json:::stringOr(entry, "phraseId", ""),
+                language: Json:::stringOr(entry, "language", ""),
                 level: JsonRead:::Whole(entry, "level", 0),
-                dialogId: JsonRead:::Text(entry, "dialogId", "")
+                dialogId: Json:::stringOr(entry, "dialogId", "")
             });
         }
         usualOrder~ UsualOrder = {};
         if orderValue := Json:::get(value, "usualOrder") {
             usualOrder = {
-                line: JsonRead:::Text(orderValue, "line", ""),
+                line: Json:::stringOr(orderValue, "line", ""),
                 plates: JsonRead:::TextList(orderValue, "plates"),
                 rightPlate: JsonRead:::Whole(orderValue, "rightPlate", 0)
             };
@@ -1477,7 +1496,7 @@ public:
         invitations~ Array<PersonInvitation> = [];
         for entry in JsonRead:::Objects(value, "invitations") {
             invitations.add({
-                dialogId: JsonRead:::Text(entry, "dialogId", ""),
+                dialogId: Json:::stringOr(entry, "dialogId", ""),
                 afterTalk: JsonRead:::Whole(entry, "afterTalk", 1),
                 weekdays: JsonRead:::TextList(entry, "weekdays"),
                 dayParts: JsonRead:::TextList(entry, "dayParts"),
@@ -1487,14 +1506,14 @@ public:
         appearances~ Array<PersonAppearance> = [];
         for entry in JsonRead:::Objects(value, "appearances") {
             appearances.add({
-                afterFlag: JsonRead:::Text(entry, "afterFlag", ""),
+                afterFlag: Json:::stringOr(entry, "afterFlag", ""),
                 daysAfter: JsonRead:::Whole(entry, "daysAfter", 0),
-                untilFlag: JsonRead:::Text(entry, "untilFlag", ""),
+                untilFlag: Json:::stringOr(entry, "untilFlag", ""),
                 dayParts: JsonRead:::TextList(entry, "dayParts"),
-                areaId: JsonRead:::Text(entry, "areaId", ""),
-                spot: JsonRead:::Text(entry, "spot", ""),
-                doing: JsonRead:::Text(entry, "doing", ""),
-                dialogId: JsonRead:::Text(entry, "dialogId", "")
+                areaId: Json:::stringOr(entry, "areaId", ""),
+                spot: Json:::stringOr(entry, "spot", ""),
+                doing: Json:::stringOr(entry, "doing", ""),
+                dialogId: Json:::stringOr(entry, "dialogId", "")
             });
         }
         attraction~ PersonAttraction = {};
@@ -1509,17 +1528,17 @@ public:
         }
         return SchoolPerson {
             id: id,
-            displayName: JsonRead:::Text(value, "displayName", id),
-            sex: JsonRead:::Text(value, "sex", ""),
+            displayName: Json:::stringOr(value, "displayName", id),
+            sex: Json:::stringOr(value, "sex", ""),
             age: JsonRead:::Whole(value, "age", 0),
-            role: JsonRead:::Text(value, "role", ""),
-            school: JsonRead:::Text(value, "school", ""),
-            headline: JsonRead:::Text(value, "headline", ""),
+            role: Json:::stringOr(value, "role", ""),
+            school: Json:::stringOr(value, "school", ""),
+            headline: Json:::stringOr(value, "headline", ""),
             languages: levels,
             germanOnly: JsonRead:::Flag(value, "germanOnly", false),
             personality: JsonRead:::Numbers(value, "personality"),
             attraction: attraction,
-            homeAreaId: JsonRead:::Text(value, "homeAreaId", ""),
+            homeAreaId: Json:::stringOr(value, "homeAreaId", ""),
             scenes: scenes,
             schedule: schedule,
             languageGrowth: growth,
@@ -1553,12 +1572,12 @@ public:
         }
         return Job {
             id: id,
-            title: JsonRead:::Text(value, "title", id),
-            board: JsonRead:::Text(value, "board", ""),
+            title: Json:::stringOr(value, "title", id),
+            board: Json:::stringOr(value, "board", ""),
             order: JsonRead:::Whole(value, "order", 0),
             region: JsonRead:::Whole(value, "region", 1),
             maximumBand: JsonRead:::Whole(value, "maximumBand", 1),
-            giver: JsonRead:::Text(value, "giver", ""),
+            giver: Json:::stringOr(value, "giver", ""),
             pages: JsonRead:::TextList(value, "pages"),
             takenLines: JsonRead:::TextList(value, "takenLines"),
             paidLines: JsonRead:::TextList(value, "paidLines"),
@@ -1568,14 +1587,14 @@ public:
             reward: ReadJobReward(value, "reward"),
             masteredReward: ReadJobReward(value, "masteredReward"),
             opensWhen: requirement,
-            practiceRuleSetId: JsonRead:::Text(value, "practiceRuleSetId", ""),
+            practiceRuleSetId: Json:::stringOr(value, "practiceRuleSetId", ""),
             practiceQuestions: JsonRead:::Whole(value, "practiceQuestions", 10),
             practiceLandings: JsonRead:::Whole(value, "practiceLandings", 1),
-            kind: JsonRead:::Text(value, "kind", ""),
+            kind: Json:::stringOr(value, "kind", ""),
             reading: JsonRead:::TextList(value, "reading"),
             tasks: ReadJobTasks(value),
             solvedInWorld: JsonRead:::Flag(value, "solvedInWorld", false),
-            penPal: JsonRead:::Text(value, "penPal", "")
+            penPal: Json:::stringOr(value, "penPal", "")
         };
     }
 
@@ -1583,11 +1602,11 @@ public:
         tasks~ Array<JobTask> = [];
         for task in JsonRead:::Objects(value, "tasks") {
             tasks.add({
-                prompt: JsonRead:::Text(task, "prompt", ""),
-                detail: JsonRead:::Text(task, "detail", ""),
+                prompt: Json:::stringOr(task, "prompt", ""),
+                detail: Json:::stringOr(task, "detail", ""),
                 choices: JsonRead:::TextList(task, "choices"),
                 answerIndex: JsonRead:::Whole(task, "answerIndex", 0),
-                why: JsonRead:::Text(task, "why", ""),
+                why: Json:::stringOr(task, "why", ""),
                 words: JsonRead:::TextList(task, "words")
             });
         }
@@ -1616,19 +1635,19 @@ public:
         destinations~ Array<FieldDestination> = [];
         for destinationValue in JsonRead:::Objects(value, "destinations") {
             destinations.add(FieldDestination {
-                areaId: JsonRead:::Text(destinationValue, "areaId", ""),
-                displayName: JsonRead:::Text(destinationValue, "displayName", ""),
+                areaId: Json:::stringOr(destinationValue, "areaId", ""),
+                displayName: Json:::stringOr(destinationValue, "displayName", ""),
                 x: JsonRead:::Whole(destinationValue, "x", -1),
                 z: JsonRead:::Whole(destinationValue, "z", -1)
             });
         }
         return FieldSkill {
             id: id,
-            displayName: JsonRead:::Text(value, "displayName", id),
-            use: JsonRead:::Text(value, "use", "cross"),
+            displayName: Json:::stringOr(value, "displayName", id),
+            use: Json:::stringOr(value, "use", "cross"),
             requirement: requirement,
-            blockedLine: JsonRead:::Text(value, "blockedLine", ""),
-            usedLine: JsonRead:::Text(value, "usedLine", ""),
+            blockedLine: Json:::stringOr(value, "blockedLine", ""),
+            usedLine: Json:::stringOr(value, "usedLine", ""),
             removesPiece: JsonRead:::Flag(value, "removesPiece", false),
             ride: JsonRead:::Flag(value, "ride", false),
             destinations: destinations
@@ -1643,11 +1662,11 @@ public:
         guard value := Raw("Challenge", id) return null;
         return Challenge {
             id: id,
-            displayName: JsonRead:::Text(value, "displayName", id),
-            opponentName: JsonRead:::Text(value, "opponentName", ""),
-            ruleSetId: JsonRead:::Text(value, "ruleSetId", ""),
+            displayName: Json:::stringOr(value, "displayName", id),
+            opponentName: Json:::stringOr(value, "opponentName", ""),
+            ruleSetId: Json:::stringOr(value, "ruleSetId", ""),
             parameters: Json:::get(value, "parameters"),
-            badge: JsonRead:::Text(value, "badge", ""),
+            badge: Json:::stringOr(value, "badge", ""),
             shadowPart: ReadShadowPart(value)
         };
     }
@@ -1657,12 +1676,12 @@ public:
         guard value := Json:::get(challengeValue, "shadowPart") return {};
         return {
             step: JsonRead:::Whole(value, "step", 0),
-            level: JsonRead:::Text(value, "level", ""),
-            name: JsonRead:::Text(value, "name", ""),
-            english: JsonRead:::Text(value, "english", ""),
-            setOffBy: JsonRead:::Text(value, "setOffBy", ""),
+            level: Json:::stringOr(value, "level", ""),
+            name: Json:::stringOr(value, "name", ""),
+            english: Json:::stringOr(value, "english", ""),
+            setOffBy: Json:::stringOr(value, "setOffBy", ""),
             setOffLines: WordedLines(JsonRead:::TextList(value, "setOffLines")),
-            certificate: JsonRead:::Text(value, "certificate", ""),
+            certificate: Json:::stringOr(value, "certificate", ""),
             letterLines: JsonRead:::TextList(value, "letterLines")
         };
     }
@@ -1672,35 +1691,35 @@ public:
         effects~ Array<DialogEffect> = [];
         for effectValue in JsonRead:::Objects(value, "effects") {
             effects.add(DialogEffect {
-                kind: JsonRead:::Text(effectValue, "kind", ""),
-                flag: JsonRead:::Text(effectValue, "flag", ""),
-                definitionId: JsonRead:::Text(effectValue, "definitionId", ""),
+                kind: Json:::stringOr(effectValue, "kind", ""),
+                flag: Json:::stringOr(effectValue, "flag", ""),
+                definitionId: Json:::stringOr(effectValue, "definitionId", ""),
                 level: JsonRead:::Whole(effectValue, "level", 0),
-                challengeId: JsonRead:::Text(effectValue, "challengeId", ""),
-                itemId: JsonRead:::Text(effectValue, "itemId", ""),
+                challengeId: Json:::stringOr(effectValue, "challengeId", ""),
+                itemId: Json:::stringOr(effectValue, "itemId", ""),
                 count: JsonRead:::Whole(effectValue, "count", 1),
                 itemIds: JsonRead:::TextList(effectValue, "itemIds"),
                 pricePercent: JsonRead:::Whole(effectValue, "pricePercent", 100),
-                introductionId: JsonRead:::Text(effectValue, "introductionId", ""),
-                boardId: JsonRead:::Text(effectValue, "boardId", ""),
-                label: JsonRead:::Text(effectValue, "label", ""),
+                introductionId: Json:::stringOr(effectValue, "introductionId", ""),
+                boardId: Json:::stringOr(effectValue, "boardId", ""),
+                label: Json:::stringOr(effectValue, "label", ""),
                 parts: JsonRead:::Whole(effectValue, "parts", 0),
                 coins: JsonRead:::Whole(effectValue, "coins", 0),
                 needs: JsonRead:::Numbers(effectValue, "needs"),
-                line: JsonRead:::Text(effectValue, "line", ""),
-                withPerson: JsonRead:::Text(effectValue, "withPerson", "")
+                line: Json:::stringOr(effectValue, "line", ""),
+                withPerson: Json:::stringOr(effectValue, "withPerson", "")
             });
         }
         return Dialog {
             id: id,
-            speaker: JsonRead:::Text(value, "speaker", ""),
+            speaker: Json:::stringOr(value, "speaker", ""),
             lines: WordedLines(JsonRead:::TextList(value, "lines")),
             effects: effects,
-            onceFlag: JsonRead:::Text(value, "onceFlag", ""),
+            onceFlag: Json:::stringOr(value, "onceFlag", ""),
             repeatLines: WordedLines(JsonRead:::TextList(value, "repeatLines")),
-            talkWith: JsonRead:::Text(value, "talkWith", ""),
+            talkWith: Json:::stringOr(value, "talkWith", ""),
             reply: ReadReply(value),
-            gift: JsonRead:::Text(value, "gift", "")
+            gift: Json:::stringOr(value, "gift", "")
         };
     }
 
@@ -1716,12 +1735,12 @@ private:
         guard Json:::isObject(teaching) return {};
         defaults: FieldTeaching = {};
         return {
-            field: JsonRead:::Text(teaching, "field", ""),
+            field: Json:::stringOr(teaching, "field", ""),
             tier: JsonRead:::Whole(teaching, "tier", defaults.tier),
             wordsPerLesson: JsonRead:::Whole(teaching, "wordsPerLesson", defaults.wordsPerLesson),
             minimumFamiliarity: JsonRead:::Number(teaching, "minimumFamiliarity", defaults.minimumFamiliarity),
             minimumAffinity: JsonRead:::Number(teaching, "minimumAffinity", defaults.minimumAffinity),
-            offer: JsonRead:::Text(teaching, "offer", "")
+            offer: Json:::stringOr(teaching, "offer", "")
         };
     }
 
@@ -1729,7 +1748,7 @@ private:
         guard reply := Json:::get(dialogValue, "reply") return {};
         guard Json:::isObject(reply) return {};
         return {
-            prompt: JsonRead:::Text(reply, "prompt", ""),
+            prompt: Json:::stringOr(reply, "prompt", ""),
             choices: JsonRead:::TextList(reply, "choices"),
             answer: JsonRead:::Whole(reply, "answer", 0)
         };
@@ -1747,27 +1766,27 @@ private:
         fallback: AreaLook = {};
         guard value := Json:::get(map, "look") return fallback;
         return AreaLook {
-            sky: JsonRead:::Text(value, "sky", fallback.sky),
+            sky: Json:::stringOr(value, "sky", fallback.sky),
             fogStart: JsonRead:::Number(value, "fogStart", fallback.fogStart),
             fogEnd: JsonRead:::Number(value, "fogEnd", fallback.fogEnd),
-            fogColor: JsonRead:::Text(value, "fogColor", fallback.fogColor),
+            fogColor: Json:::stringOr(value, "fogColor", fallback.fogColor),
             heightFog: JsonRead:::Number(value, "heightFog", fallback.heightFog),
-            sunColor: JsonRead:::Text(value, "sunColor", fallback.sunColor),
+            sunColor: Json:::stringOr(value, "sunColor", fallback.sunColor),
             sunHeight: JsonRead:::Number(value, "sunHeight", fallback.sunHeight),
-            skyAmbient: JsonRead:::Text(value, "skyAmbient", fallback.skyAmbient),
-            groundAmbient: JsonRead:::Text(value, "groundAmbient", fallback.groundAmbient),
+            skyAmbient: Json:::stringOr(value, "skyAmbient", fallback.skyAmbient),
+            groundAmbient: Json:::stringOr(value, "groundAmbient", fallback.groundAmbient),
             exposure: JsonRead:::Number(value, "exposure", fallback.exposure),
             saturation: JsonRead:::Number(value, "saturation", fallback.saturation),
             contrast: JsonRead:::Number(value, "contrast", fallback.contrast),
-            tint: JsonRead:::Text(value, "tint", fallback.tint),
+            tint: Json:::stringOr(value, "tint", fallback.tint),
             vignette: JsonRead:::Number(value, "vignette", fallback.vignette),
-            weather: JsonRead:::Text(value, "weather", fallback.weather),
+            weather: Json:::stringOr(value, "weather", fallback.weather),
             weatherAmount: JsonRead:::Number(value, "weatherAmount", fallback.weatherAmount),
             wetness: JsonRead:::Number(value, "wetness", fallback.wetness),
             dark: JsonRead:::Flag(value, "dark", fallback.dark),
             foliage: JsonRead:::TextList(value, "foliage"),
-            grass: JsonRead:::Text(value, "grass", fallback.grass),
-            water: JsonRead:::Text(value, "water", fallback.water)
+            grass: Json:::stringOr(value, "grass", fallback.grass),
+            water: Json:::stringOr(value, "water", fallback.water)
         };
     }
 
@@ -1775,9 +1794,9 @@ private:
         guard value := Json:::get(job, key) return {};
         return JobReward {
             coins: JsonRead:::Whole(value, "coins", 0),
-            itemId: JsonRead:::Text(value, "itemId", ""),
+            itemId: Json:::stringOr(value, "itemId", ""),
             count: JsonRead:::Whole(value, "count", 1),
-            garmentId: JsonRead:::Text(value, "garmentId", "")
+            garmentId: Json:::stringOr(value, "garmentId", "")
         };
     }
 
@@ -1793,13 +1812,13 @@ private:
         for child in JsonRead:::Objects(value, "children") {
             requirement.children.add(ReadRequirement(child));
         }
-        requirement.definitionId = JsonRead:::Text(value, "definitionId", "");
-        requirement.tag = JsonRead:::Text(value, "tag", "");
+        requirement.definitionId = Json:::stringOr(value, "definitionId", "");
+        requirement.tag = Json:::stringOr(value, "tag", "");
         requirement.atLeast = JsonRead:::Whole(value, "atLeast", 1);
-        requirement.flag = JsonRead:::Text(value, "flag", "");
-        requirement.description = JsonRead:::Text(value, "description", "");
+        requirement.flag = Json:::stringOr(value, "flag", "");
+        requirement.description = Json:::stringOr(value, "description", "");
         if where := Json:::get(value, "where") {
-            requirement.whereNumber = JsonRead:::Text(where, "number", "");
+            requirement.whereNumber = Json:::stringOr(where, "number", "");
             requirement.whereAtLeast = JsonRead:::Number(where, "atLeast", 0.0f);
         }
         return requirement;
