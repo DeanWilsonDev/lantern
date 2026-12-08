@@ -12,6 +12,11 @@ lantern:::host :: namespace {
      */
     PUBLISH_DEBUG_VALUES_METHOD: string : "OnPublishDebugValues";
     /**
+     * The application method `GameHost.RefreshQuickDebugValues` calls to have the game publish the few debug values a
+     * reader such as the test rig asks for every frame, which cost little to build. A game may leave it out.
+     */
+    PUBLISH_QUICK_DEBUG_VALUES_METHOD: string : "OnPublishQuickDebugValues";
+    /**
      * The colour of the panel's text, as a 0xRRGGBB number (a light red).
      */
     SCRIPT_ERROR_COLOR: u32 : 16737872;
@@ -78,6 +83,7 @@ lantern:::host :: namespace {
         mouse~ MouseForUi = MouseForUi { };
         contentWatcher~ ReloadSource*!? = null;
         debugValuesStale~ bool = true;
+        quickDebugValuesStale~ bool = true;
 
         GameHost~: (engineState: EngineState*!, scriptSource: ScriptSource*!) {
             state = engineState!;
@@ -147,6 +153,7 @@ lantern:::host :: namespace {
         Call~: (hook: GameHook, arguments: Array<f32>) -> void {
             guard running ~= session return;
             debugValuesStale = true;
+            quickDebugValuesStale = true;
             timer: u64 = state->debugWindow->budget->Start();
             failure: string!? = running->Call(hook, arguments);
             state->debugWindow->budget->Stop(lantern:::core:::BUDGET_PHASE_SCRIPTING, timer);
@@ -216,8 +223,9 @@ lantern:::host :: namespace {
          */
         CallApplicationMethod~: (method: string) -> bool {
             guard running ~= session return false;
-            if method != PUBLISH_DEBUG_VALUES_METHOD {
+            if method != PUBLISH_DEBUG_VALUES_METHOD && method != PUBLISH_QUICK_DEBUG_VALUES_METHOD {
                 debugValuesStale = true;
+                quickDebugValuesStale = true;
             }
             guard mountedProgram ~= running->program return false;
             when mountedProgram->DefinesMethod(method) {
@@ -265,6 +273,40 @@ lantern:::host :: namespace {
             timer: u64 = state->debugWindow->budget->Start();
             CallApplicationMethod(PUBLISH_DEBUG_VALUES_METHOD);
             state->debugWindow->budget->Stop(lantern:::core:::BUDGET_PHASE_SCRIPTING, timer);
+        }
+
+        /**
+         * Asks the game to publish its quick debug values (`OnPublishQuickDebugValues`) when anything ran in its script
+         * since it last did, and notes which paths that publish set, so `PublishedDebugValue` can answer a read of one of
+         * them without building every value.
+         */
+        RefreshQuickDebugValues~: () -> void {
+            if !quickDebugValuesStale {
+                return;
+            }
+            quickDebugValuesStale = false;
+            timer: u64 = state->debugWindow->budget->Start();
+            state->debugValues->StartRecordingPaths();
+            CallApplicationMethod(PUBLISH_QUICK_DEBUG_VALUES_METHOD);
+            state->debugValues->StopRecordingPaths();
+            state->debugWindow->budget->Stop(lantern:::core:::BUDGET_PHASE_SCRIPTING, timer);
+        }
+
+        /**
+         * The debug values, with `path` up to date: refreshed by the quick publish when that sets `path`, else refreshed
+         * as `RefreshDebugValues` does. Like `PublishedDebugValues` it takes a shared host, since the values are a cache of
+         * what the game would publish now.
+         */
+        PublishedDebugValue :: (path: string) -> lantern:::core:::DebugValues* {
+            unsafe {
+                shared: raw GameHost* = this;
+                mutableHost: raw GameHost~* = rawCast<raw GameHost~*>(shared);
+                mutableHost->RefreshQuickDebugValues();
+                if !mutableHost->state->debugValues->Recorded(path) {
+                    mutableHost->RefreshDebugValues();
+                }
+            }
+            return state->debugValues;
         }
 
         /**

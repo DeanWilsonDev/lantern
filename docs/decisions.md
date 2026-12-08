@@ -8093,3 +8093,19 @@ comes from its ground floor whichever storey the player is on.
 out the ground's vertices in script and 0.7 s working out its terrain. Laying out the world's rows took about 0.4 s more. Entering region 1 went from
 2.4 to 2.7 s to 0.8 to 0.9 s. The asset rule (2026-11-18) says builds bake what
 the game needs; this keeps the bake checked against its sources the way `content.json` is.
+
+
+## D-627: A game can publish a few debug values quickly, and a reader of one of them doesn't build the rest
+
+**Decision:** besides `OnPublishDebugValues`, a game's application may define `OnPublishQuickDebugValues`, which
+publishes the few cheap values a reader asks for on every frame. `GameHost.PublishedDebugValue(path)` runs the quick
+publish when the script has run since it last did, noting which paths it set (`DebugValues.StartRecordingPaths`,
+`Recorded`), and runs the full publish only when `path` isn't one of them. The test rig's `DebugText` reads through it;
+the debug window (F1) and a failed expectation's dump still read every value. Lexifera's quick values are where the
+player is (`Lexifera/Area`, `Tile`, `SceneTile`, `SceneArea`), the screen (`Screen`, `ModeDepth`, `Dialog`,
+`DialogSpeaker`) and `SonderOwed`; its full publish sets them too. A game without the quick method publishes everything
+on every read, as before.
+
+**Why:** the Nyx profiler (2026-12-08) found that half of the world scenarios' Nyx time was the full publish, because
+the rig reads `Lexifera/Tile` on each frame it steps. With the quick publish the world scenarios' Nyx frame time went
+from 73.3 s to 31.3 s, and the suite from 1m38 to 1m14 on a 4-core cloud box.
