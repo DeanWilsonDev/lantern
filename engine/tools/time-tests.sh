@@ -15,6 +15,7 @@ mkdir -p "$output_directory/programs" "$output_directory/logs"
 output_directory="$(cd "$output_directory" && pwd)"
 
 cd "$engine_directory"
+"$engine_directory/tools/bake-games.sh"
 program_directories=()
 if [[ $# -gt 0 ]]; then
     program_directories=("$@")

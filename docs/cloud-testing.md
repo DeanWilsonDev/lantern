@@ -10,6 +10,10 @@ A cloud session can run the whole suite with `mist run test`, so a game change c
 | `mist run test` once set up (every suite, the screenshots and a build of the world editor) | about 15 to 45 minutes |
 | `mist run test-affected` (the tests a branch's changes can affect) | a few minutes |
 
+Every test script first runs `mist run bake` (`engine/tools/bake-games.sh`), which bakes each game's content and its
+stores (D-628): `content.json` and the stores aren't committed, so a fresh checkout has none until then. A test run by
+hand with `nox test` needs `mist run bake` first.
+
 Threads should use the default path. The source build is the fallback when a download or checksum fails, or when the
 session isn't Linux x86-64.
 

@@ -56,6 +56,7 @@ else
     rm -rf "$LANTERN_SCREENSHOT_OUTPUT"
 fi
 
+"$engine_directory/tools/bake-games.sh"
 "$nox_command" test tests/screenshots
 
 if [[ "$update_references" == 1 ]]; then

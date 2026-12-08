@@ -10,6 +10,7 @@ if [[ "$(uname -s)" == Linux && -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
 fi
 
 cd "$engine_directory"
+"$engine_directory/tools/bake-games.sh"
 test_main_file="$(find tests -path "*/$test_name/main.nox" | head -n 1)"
 [[ -n "$test_main_file" ]] || { echo "no test program named $test_name under engine/tests" >&2; exit 1; }
 test_directory="$(dirname "$test_main_file")"

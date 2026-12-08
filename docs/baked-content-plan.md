@@ -73,14 +73,16 @@ Dean chose A. The order changed once the Nyx store was built first:
    otherwise it falls back to decoding `content.json`. The test
    `the-committed-content-stores-match-the-content` keeps the committed stores current (`LANTERN_UPDATE_BAKED_CONTENT=1`
    rewrites them). After a Calamus edit the stores are stale, and the game decodes JSON, until that test is rerun.
-3. **Records and lookups from the store**: the game also writes `Index.store` (every lookup `Load` builds: ids by
+3. **Records and lookups from the store** (merged): the game also writes `Index.store` (every lookup `Load` builds: ids by
    type, word pools, extras by map path) and `Record.store` (each record's JSON text by its place). With current
    stores, `Load` reads the index and never opens `content.json`; a record is read and parsed the first time it's
    asked for. `AddLexicon` and the whole-file parse no longer run at start.
 4. **Typed records, type by type**: definitions, actions and the rest stored as the game's types, so the `Read*`
    decoders run only when the stores are written. Then `content.json` stops being packaged.
-5. **Bake at build time**: the stores are written by the build step that writes `content.json` (and the content
-   watcher), not by a test, and are packaged instead of `content.json`.
+5. **Bake at build time** (D-628): `game.json`'s `content_bake` names the game's Nyx function the engine runs after it
+   bakes `content.json`, at every start from the game's folder, in the content watcher and in `lantern bake`
+   (`mist run bake`, run first by the test scripts and `package-game.sh`). `content.json` and the stores aren't
+   committed, and a package ships the stores, not `content.json`.
 
 ## Open questions
 

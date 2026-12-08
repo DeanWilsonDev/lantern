@@ -15,12 +15,17 @@ built_program="$engine_directory/build/lantern"
 
 (cd "$engine_directory" && nox run --release --project tools/build-graphs -- "$game_directory" >/dev/null && nox run --release --project tools/build-materials -- "$game_directory" >/dev/null)
 
+"$built_program" bake "$game_directory" >/dev/null
+
 staging_directory="$(mktemp -d)"
 trap 'rm -rf "$staging_directory"' EXIT
 cp -R "$game_directory/." "$staging_directory/"
 rm -rf "$staging_directory/assets/silhouettes" "$staging_directory/assets/editor" "$staging_directory/build" "$staging_directory/mist_packages" "$staging_directory/saves"
 rm -f "$staging_directory/lantern.project.json" "$staging_directory/mist.json" "$staging_directory/mist.local.json" "$staging_directory/README.md"
 find "$staging_directory" \( -name '*.calamus' -o -name '*.graph.json' -o -name '.editor-play*' -o -path '*/game-assets/materials/*.frag' \) -delete
+if [[ -d "$staging_directory/assets/stores" ]]; then
+    rm -f "$staging_directory/assets/content.json" "$staging_directory/assets/content-bake.stamp"
+fi
 if find "$staging_directory" -name '*.calamus' | grep -q .; then
     echo "a Calamus file reached the package" >&2
     exit 1

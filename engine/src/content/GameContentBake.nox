@@ -1,0 +1,154 @@
+lantern:::gamecontent :: namespace {
+    /**
+     * The file in a game's assets folder that holds the content stamp the game's own bake last finished for.
+     */
+    GAME_BAKE_STAMP_FILE: string : "content-bake.stamp";
+
+    /**
+     * The folder, inside a game's assets folder, that the game's own bake writes into.
+     */
+    GAME_STORES_FOLDER: string : "stores";
+
+    /**
+     * Runs the game's own content bake when it hasn't finished for the content as it is now: the Nyx function
+     * `game.json` names as `content_bake`, which reads the baked content and writes what the running game reads in
+     * its place into `<assets>/stores`. A game with no `content_bake`, or no baked content, has nothing to do. Returns
+     * the problem, or null.
+     */
+    BakeGameStores :: (gameDirectory: string, assetsDirectory: string, bakeFunction: string) -> string!? {
+        if bakeFunction == "" {
+            return null;
+        }
+        stampPath: string! = `${assetsDirectory}/${BAKED_CONTENT_STAMP_FILE}`;
+        defer delete stampPath;
+        current: string!? = tryReadTextFile(stampPath);
+        defer delete current;
+        guard currentStamp := current return null;
+        donePath: string! = `${assetsDirectory}/${GAME_BAKE_STAMP_FILE}`;
+        defer delete donePath;
+        done: string!? = tryReadTextFile(donePath);
+        upToDate~ bool = false;
+        if doneStamp := done {
+            upToDate = doneStamp == currentStamp;
+        }
+        delete done;
+        if upToDate {
+            return null;
+        }
+        storesFolder: string! = `${assetsDirectory}/${GAME_STORES_FOLDER}`;
+        defer delete storesFolder;
+        problem: string!? = RunGameBakeFunction(gameDirectory, assetsDirectory, bakeFunction, storesFolder);
+        if problem != null {
+            return problem!;
+        }
+        when writeTextFile(donePath, currentStamp) {
+            Result:::Ok(bytes) -> { },
+            Result:::Err(error) -> {
+                failure: string! = `could not write ${donePath}: ${error.message()}`;
+                delete error;
+                return failure!;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Calls the game's bake function, `bakeFunction(storesFolder) -> string`, in a runtime of its own: the engine's API
+     * on a headless engine state over the game's assets, so the game's Nyx analyses as it does in the game, but no
+     * window, no frames and no game start. The function's text is its problem, "" when it succeeded.
+     */
+    RunGameBakeFunction :: (gameDirectory: string, assetsDirectory: string, bakeFunction: string, storesFolder: string) -> string!? {
+        separator: usize? = bakeFunction.lastIndexOf(":::");
+        guard at := separator return `the content bake '${bakeFunction}' isn't a namespace's function`;
+        namespaceName: string! = `${bakeFunction.substring(0, at)}`;
+        defer delete namespaceName;
+        when lantern:::host:::EngineState:::Create(new lantern:::renderer:::HeadlessRenderer(), new lantern:::engine:::AudioSystem(null), assetsDirectory) {
+            Result:::Err(message) -> {
+                return message!;
+            },
+            Result:::Ok(made) -> {
+                state~ lantern:::host:::EngineState*! = made!;
+                ui~ lantern:::host:::GameUiState*! = new lantern:::host:::GameUiState();
+                runtime~ lantern:::nyx:::Runtime*! = new lantern:::nyx:::Runtime();
+                problem: string!? = CallGameBake(runtime, state, ui, gameDirectory, namespaceName, bakeFunction, storesFolder);
+                ui->Release();
+                delete runtime;
+                delete ui;
+                delete state;
+                return problem!;
+            }
+        }
+    }
+
+    CallGameBake :: (runtime: lantern:::nyx:::Runtime~*, state: lantern:::host:::EngineState~*, ui: lantern:::host:::GameUiState~*, gameDirectory: string, namespaceName: string, bakeFunction: string, storesFolder: string) -> string!? {
+        math~ lantern:::host:::MathTypes = lantern:::host:::MathTypes { };
+        statePointer~ raw lantern:::host:::EngineState~* = null;
+        uiPointer~ raw lantern:::host:::GameUiState~* = null;
+        unsafe {
+            statePointer = state;
+            uiPointer = ui;
+        }
+        registered: lantern:::nyx:::NyxError*!? = lantern:::host:::RegisterEngineApis(runtime, statePointer, math, uiPointer);
+        if error := registered {
+            failure: string! = error->Text();
+            delete registered;
+            return failure!;
+        }
+        searched: lantern:::nyx:::NyxError*!? = runtime->AddImportSearchPath(gameDirectory);
+        if error := searched {
+            failure: string! = error->Text();
+            delete searched;
+            return failure!;
+        }
+        source~ string! = "";
+        defer delete source;
+        source += `${namespaceName} :: import ${namespaceName};`;
+        source += "\n";
+        source += `BakeGameContent :: () -> string { return ${bakeFunction}("${storesFolder}"); }`;
+        source += "\n";
+        source += "GameContentBake :: class : Application {\npublic:\n    Run :: () -> void { }\n}\n";
+        when runtime->MountSource(source, "content-bake.nyx", "GameContentBake") {
+            Result:::Err(error) -> {
+                failure: string! = error->Text();
+                delete error;
+                return failure!;
+            },
+            Result:::Ok(program) -> {
+                noArguments: Array<lantern:::nyx:::Value*>! = [];
+                called := program->CallFunction("BakeGameContent", noArguments);
+                delete noArguments;
+                problem: string!? = BakeProblemOf(called!);
+                delete program;
+                return problem!;
+            }
+        }
+    }
+
+    BakeProblemOf :: (called: Result<lantern:::nyx:::Value*!, lantern:::nyx:::NyxError*!>) -> string!? {
+        when called! {
+            Result:::Err(error) -> {
+                failure: string! = error->Text();
+                delete error;
+                return failure!;
+            },
+            Result:::Ok(value) -> {
+                read := value->Text();
+                delete value;
+                when read! {
+                    Result:::Err(error) -> {
+                        failure: string! = error->Text();
+                        delete error;
+                        return failure!;
+                    },
+                    Result:::Ok(text) -> {
+                        if text == "" {
+                            delete text;
+                            return null;
+                        }
+                        return text!;
+                    }
+                }
+            }
+        }
+    }
+}
