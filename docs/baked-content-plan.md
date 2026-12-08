@@ -67,16 +67,18 @@ Dean chose A. The order changed once the Nyx store was built first:
 
 1. **Nyx typed value file**: `standard:::ValueStore` (nyx-proto, merged). `write<T>(path, keys, values)` writes typed
    values with a key index; `read<T>(path, key)` reads one back without reading the rest.
-2. **Areas and tile maps** (this slice): the game writes one store per type and pack, `assets/stores/<pack>/Area.store`
+2. **Areas and tile maps** (merged): the game writes one store per type and pack, `assets/stores/<pack>/Area.store`
    and `TileMap.store`, plus `stamp.store`. The engine bake writes `assets/content.stamp`, the baked content's
    fingerprint, next to `content.json`. A start reads the stores only when their stamp matches `content.stamp`;
    otherwise it falls back to decoding `content.json`. The test
    `the-committed-content-stores-match-the-content` keeps the committed stores current (`LANTERN_UPDATE_BAKED_CONTENT=1`
    rewrites them). After a Calamus edit the stores are stale, and the game decodes JSON, until that test is rerun.
-3. **Definitions**, then the lexicon and action pools (words split at bake time, so `AddLexicon` stops running at
-   start), then the remaining `Raw` users.
-4. **Retire the run-time JSON path**: once every type a start reads comes from a store, `Load` stops parsing
-   `content.json`; the `Read*` decoders run only when the stores are written, and the content check reads the stores.
+3. **Records and lookups from the store**: the game also writes `Index.store` (every lookup `Load` builds: ids by
+   type, word pools, extras by map path) and `Record.store` (each record's JSON text by its place). With current
+   stores, `Load` reads the index and never opens `content.json`; a record is read and parsed the first time it's
+   asked for. `AddLexicon` and the whole-file parse no longer run at start.
+4. **Typed records, type by type**: definitions, actions and the rest stored as the game's types, so the `Read*`
+   decoders run only when the stores are written. Then `content.json` stops being packaged.
 5. **Bake at build time**: the stores are written by the build step that writes `content.json` (and the content
    watcher), not by a test, and are packaged instead of `content.json`.
 

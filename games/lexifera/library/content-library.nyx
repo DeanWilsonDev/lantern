@@ -85,6 +85,16 @@ WorldMapPlace :: import WorldMapPlace;
 
 // One content file as the bake wrote it: where it was, its `@type`, and its value with its `@base` chain already laid
 // under it.
+// What a pack's content index holds (library/content-store.nyx): every lookup Load builds from the baked content, so a
+// start with current stores reads it instead of parsing content.json. Record places are the keys of Record.store.
+ContentStoreIndex :: data {
+    indexByKey: Dictionary<string, i32> = {};
+    idsByType: Dictionary<string, Array<string>> = {};
+    poolsByType: Dictionary<string, Array<string>> = {};
+    poolWordIndex: Dictionary<string, i32> = {};
+    extrasByMapPath: Dictionary<string, Array<string>> = {};
+}
+
 ContentEntry :: data {
     path: string = "";
     typeName: string = "";
@@ -143,6 +153,8 @@ public:
     parkedPeople~ Dictionary<string, ParkedPerson> = {};
 
     static BAKED_CONTENT_FILE :: "content.json";
+    static INDEX_STORE :: "Index";
+    static RECORD_STORE :: "Record";
     static LEXICON_TYPE :: "Lexicon";
     static ACTION_TYPE :: "Action";
     static FIELD_LEXICON_TYPE :: "FieldLexicon";
@@ -170,6 +182,53 @@ public:
         poolWordIndex = {};
         extrasByMapPath = {};
         ClearGenerated();
+        ContentStore:::ForgetRecords();
+        storeFolder = ContentStore:::CurrentFolder(pack);
+        if !ReadIndex() {
+            storeFolder = "";
+            ReadBakedContent(pack);
+            IndexExtras();
+        }
+        guard Has("Pack", "pack") throw Error:::NotFound(`content/packs/${pack}/pack.calamus is missing`);
+        ReadSelfHiding();
+        ReadAreasAndMaps();
+    }
+
+    // Reads the pack's content index from its stores, when they're current. False when there are none to read.
+    ReadIndex~: () -> bool {
+        guard storeFolder != "" return false;
+        stored := when ValueStore:::read<ContentStoreIndex>(ContentStore:::PathOf(storeFolder, INDEX_STORE), INDEX_STORE) {
+            (index) -> index,
+            override -> null
+        };
+        guard index := stored return false;
+        indexByKey = index.indexByKey;
+        poolWordIndex = index.poolWordIndex;
+        idsByType = IdListsOf(index.idsByType);
+        poolsByType = IdListsOf(index.poolsByType);
+        extrasByMapPath = IdListsOf(index.extrasByMapPath);
+        return true;
+    }
+
+    IdListsOf :: (lists: Dictionary<string, Array<string>>) -> Dictionary<string, ContentIdList> {
+        made~ Dictionary<string, ContentIdList> = {};
+        for name in lists.keys() {
+            list~ ContentIdList = new ContentIdList();
+            list.ids = lists[name];
+            made[name] = list;
+        }
+        return made;
+    }
+
+    IdArraysOf :: (lists: Dictionary<string, ContentIdList>) -> Dictionary<string, Array<string>> {
+        made~ Dictionary<string, Array<string>> = {};
+        for name in lists.keys() {
+            made[name] = lists[name].ids;
+        }
+        return made;
+    }
+
+    ReadBakedContent~: (pack: string) -> void {
         document := Json:::parseString(lantern:::files:::ReadText(BAKED_CONTENT_FILE));
         prefix := `packs/${pack}/`;
         guard files := Json:::get(document, "files") throw Error:::NotFound(`content/packs/${pack}/pack.calamus is missing`);
@@ -203,11 +262,6 @@ public:
                 AddFieldPhrases(value);
             }
         }
-        guard Has("Pack", "pack") throw Error:::NotFound(`content/packs/${pack}/pack.calamus is missing`);
-        IndexExtras();
-        ReadSelfHiding();
-        storeFolder = ContentStore:::CurrentFolder(pack);
-        ReadAreasAndMaps();
     }
 
     ReadSelfHiding~: () -> void {
@@ -333,12 +387,19 @@ public:
     // a pack's own fields.
     Raw :: (typeName: string, id: string) -> :Json:::Value? {
         guard Has(typeName, id) return null;
-        return entries[indexByKey[Key(typeName, id)]].value;
+        return RecordAt(indexByKey[Key(typeName, id)]);
     }
 
     RawAtPath :: (path: string) -> :Json:::Value? {
         guard indexByKey.containsKey(`path:${path}`) return null;
-        return entries[indexByKey[`path:${path}`]].value;
+        return RecordAt(indexByKey[`path:${path}`]);
+    }
+
+    // The value of the record at `place`: from the baked content, or read from the pack's Record.store the first time
+    // it's asked for.
+    RecordAt :: (place: i32) -> :Json:::Value? {
+        guard storeFolder != "" return entries[place].value;
+        return ContentStore:::Record(ContentStore:::PathOf(storeFolder, RECORD_STORE), place);
     }
 
     // The ids of every file of a type, in name order.
@@ -412,14 +473,14 @@ public:
     // A lexicon word's band (its `level`, how hard it is), 0 for an action that isn't one.
     PoolWordLevel :: (actionId: string) -> i32 {
         guard poolWordIndex.containsKey(actionId) return 0;
-        guard word := entries[poolWordIndex[actionId]].value return 0;
+        guard word := RecordAt(poolWordIndex[actionId]) return 0;
         return JsonRead:::Whole(word, "level", 1);
     }
 
     // A lexicon word's type, its pool, "" for an action that isn't one.
     PoolWordType :: (actionId: string) -> string {
         guard poolWordIndex.containsKey(actionId) return "";
-        guard word := entries[poolWordIndex[actionId]].value return "";
+        guard word := RecordAt(poolWordIndex[actionId]) return "";
         return Json:::stringOr(word, "type", "");
     }
 
@@ -950,7 +1011,23 @@ public:
                 readMaps.add(map);
             }
         }
+        recordKeys~ Array<string> = [];
+        recordTexts~ Array<string> = [];
+        for place~ i32 = 0; place < entries.length(); place++ {
+            guard value := entries[place].value continue;
+            recordKeys.add(`${place}`);
+            recordTexts.add(Json:::toString(value));
+        }
+        index := ContentStoreIndex {
+            indexByKey: indexByKey,
+            idsByType: IdArraysOf(idsByType),
+            poolsByType: IdArraysOf(poolsByType),
+            poolWordIndex: poolWordIndex,
+            extrasByMapPath: IdArraysOf(extrasByMapPath)
+        };
         ContentStore:::WriteStamp(folder, stamp);
+        ValueStore:::write(ContentStore:::PathOf(folder, RECORD_STORE), recordKeys, recordTexts);
+        ValueStore:::write(ContentStore:::PathOf(folder, INDEX_STORE), [INDEX_STORE], [index]);
         ValueStore:::write(ContentStore:::PathOf(folder, "Area"), areaIds, readAreas);
         ValueStore:::write(ContentStore:::PathOf(folder, "TileMap"), mapPaths, readMaps);
     }
