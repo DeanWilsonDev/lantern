@@ -8259,8 +8259,8 @@ rooms they host) is English. The exceptions are Mia, Mrs Summer, the pen pal's l
 content check now walks every home area: its name, its signs and the dialogs they open, its map characters and their
 dialogs and talks, and the people who live there. It reports any `german` field and any text that looks German
 (umlauts, ß, or common German words), except for Mia, Mrs Summer and their spots. Talks with no German in them hide
-the "Verstehen" badge and the understood bar. A person too busy to talk says so in English until the player has left
-for Deutschland. The talks tests that played the old Field Lane and route talks now play the new cast's talks, and
+the "Verstehen" badge and the understood bar. A person too busy to talk says so in English while the player is in the home land, and in
+German everywhere else. The talks tests that played the old Field Lane and route talks now play the new cast's talks, and
 17 old route challenges nothing names any more go to the archive (D-636). Paul's market line no longer speaks of his
 mother (adults only).
 
@@ -8268,7 +8268,7 @@ mother (adults only).
 the train. A check keeps later content from slipping German back in by accident.
 
 **How to undo:** drop `HomeLandLanguageCheck:::Problems` from `content-check.nyx`; the badge and busy line read
-`AnyGerman` and `MovingChain:::LEFT_FLAG`.
+`AnyGerman` and the scene's world.
 
 ## D-640: Scenery near the player streams in over a wider ring and grows in with the cutaway's inked edge
 
