@@ -66,6 +66,12 @@ lantern:::sonder :: namespace {
         lifeEvents~ Array<SonderLifeEvent>! = [];
         people~ Array<SonderPerson*!>! = [];
         plans~ Array<SonderPlan>! = [];
+        speechActs~ Array<u32>! = [];
+        actLeans~ Array<f32>! = [];
+        actPairings~ Array<SonderActPairing>! = [];
+        lineLibrary~ Array<SonderLine>! = [];
+        saidLines~ Array<SonderSaidLine>! = [];
+        nextSaidLine~ usize = 0;
         nextPlanId~ u32 = 1;
         personIndexById~ HashMap<u32, u32>*!;
         edges~ Array<RelationshipEdge>! = [];
@@ -1175,6 +1181,268 @@ lantern:::sonder :: namespace {
             person->moodBad = bad;
             person->moodLoss = loss;
             person->moodArrival = arrival;
+        }
+
+        /**
+         * Adds a speech act, or replaces its leans: twelve numbers from -1 to 1 (see `SonderConversationRules:::Leaning`).
+         */
+        AddSpeechAct~: (name: u32, leans: Array<f32>) -> void {
+            index~ i32 = ActIndex(name);
+            if index < 0 {
+                index = i32(speechActs.length());
+                speechActs.push(name);
+                for lean~ usize = 0; lean < SonderConversationRules:::LEANS; lean++ {
+                    actLeans.push(0.0f);
+                }
+            }
+            for lean~ usize = 0; lean < SonderConversationRules:::LEANS && lean < leans.length(); lean++ {
+                actLeans[usize(index) * SonderConversationRules:::LEANS + lean] = Math:::clamp(leans[lean], -1.0f, 1.0f);
+            }
+        }
+
+        /**
+         * Sets one of an act's leans, adding the act first when it is new.
+         */
+        SetActLean~: (name: u32, dimension: i32, lean: f32) -> void {
+            guard dimension >= 0 && usize(dimension) < SonderConversationRules:::LEANS return;
+            if ActIndex(name) < 0 {
+                empty~ Array<f32>! = [];
+                AddSpeechAct(name, empty);
+                delete empty;
+            }
+            index := ActIndex(name);
+            actLeans[usize(index) * SonderConversationRules:::LEANS + usize(dimension)] = Math:::clamp(lean, -1.0f, 1.0f);
+        }
+
+        ActIndex :: (name: u32) -> i32 {
+            for index~ usize = 0; index < speechActs.length(); index++ {
+                if speechActs[index] == name {
+                    return i32(index);
+                }
+            }
+            return -1;
+        }
+
+        AddPairing~: (after: u32, reply: u32, weight: f32) -> void {
+            guard weight > 0.0f return;
+            actPairings.push(SonderActPairing { after: after, reply: reply, weight: weight });
+        }
+
+        AddLine~: (line: SonderLine) -> void {
+            guard line.id != 0 && line.act != 0 && line.weight > 0.0f return;
+            lineLibrary.push(line);
+        }
+
+        ClearConversationLibrary~: () -> void {
+            speechActs.clear();
+            actLeans.clear();
+            actPairings.clear();
+            lineLibrary.clear();
+            saidLines.clear();
+            nextSaidLine = 0;
+        }
+
+        LineCount :: () -> i32 {
+            return i32(lineLibrary.length());
+        }
+
+        /**
+         * Who someone is for the lines they use: their profile (the player's own for the player) and today's mood.
+         */
+        SpeakerProfile :: (speaker: u32) -> PersonalityProfile {
+            guard speaker != playerId && HasPerson(speaker) return playerProfile;
+            return ProfileOf(PersonOf(speaker));
+        }
+
+        /**
+         * How much `speaker` leans toward saying `act` today, 1 for an act with no leans.
+         */
+        ActLeaning :: (speaker: u32, act: u32) -> f32 {
+            index := ActIndex(act);
+            guard index >= 0 return 1.0f;
+            return SonderConversationRules:::Leaning(actLeans, usize(index) * SonderConversationRules:::LEANS, SpeakerProfile(speaker), MoodOf(speaker));
+        }
+
+        /**
+         * The acts that can follow `after`, each weighted for `speaker`: the pairing's own weight times how much they
+         * lean toward it today.
+         */
+        ReplyActs :: (speaker: u32, after: u32) -> Array<SonderActPairing>! {
+            found~ Array<SonderActPairing>! = [];
+            for pairing in actPairings {
+                if pairing.after == after {
+                    weighted~ SonderActPairing = pairing;
+                    weighted.weight = pairing.weight * ActLeaning(speaker, pairing.reply);
+                    found.push(weighted);
+                }
+            }
+            return found!;
+        }
+
+        /**
+         * The act `speaker` answers `after` with, picked by weight from a roll seeded by the two, the clock and `salt`,
+         * so a reload says the same; 0 when nothing follows `after`.
+         */
+        PickReplyAct :: (speaker: u32, listener: u32, after: u32, salt: i64) -> u32 {
+            replies := ReplyActs(speaker, after);
+            defer delete replies;
+            total~ f32 = 0.0f;
+            for reply in replies {
+                total += reply.weight;
+            }
+            guard total > 0.0f return 0;
+            roll := SonderAttraction:::Roll(i64(speaker) * 31 + i64(listener), dayPart * 1440 + i64(minuteOfPart), salt + i64(after)) * total;
+            running~ f32 = 0.0f;
+            for reply in replies {
+                running += reply.weight;
+                if roll < running {
+                    return reply.reply;
+                }
+            }
+            return replies[replies.length() - 1].reply;
+        }
+
+        /**
+         * Up to `count` different acts the player could answer `after` with, the likeliest first, so every line offered
+         * fits what was just said.
+         */
+        OfferActs :: (after: u32, count: i32) -> Array<u32>! {
+            replies := ReplyActs(playerId, after);
+            defer delete replies;
+            offered~ Array<u32>! = [];
+            weights~ Array<f32>! = [];
+            defer delete weights;
+            for reply in replies {
+                position~ usize = 0;
+                while position < offered.length() && weights[position] >= reply.weight {
+                    position += 1;
+                }
+                if !SonderNamesIn:::Holds(offered, reply.reply) {
+                    offered.insert(position, reply.reply);
+                    weights.insert(position, reply.weight);
+                }
+            }
+            while i32(offered.length()) > count {
+                offered.pop();
+            }
+            return offered!;
+        }
+
+        /**
+         * How close `speaker` feels to `listener`, for the lines they use: 0 small talk up to 3 confessions.
+         */
+        ClosenessBetween :: (speaker: u32, listener: u32) -> i32 {
+            guard index := EdgeIndex(speaker, listener) return 0;
+            return SonderConversationRules:::Closeness(edges[usize(index)].familiarity, edges[usize(index)].trust);
+        }
+
+        HoldsFactKind :: (holder: u32, kindIndex: i32) -> bool {
+            guard kindIndex >= 0 return true;
+            guard memory := MemoryIndexOf(holder) return false;
+            for knowing in memories[usize(memory)]->knowings {
+                if fact := FactAt(knowing.fact) {
+                    if FactKindNumber(fact.kind) == kindIndex {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        FactKindNumber :: (kind: SonderFactKind) -> i32 {
+            return when kind {
+                SonderFactKind:::LifeEvent -> 0,
+                SonderFactKind:::Interaction -> 1,
+                SonderFactKind:::Plan -> 2,
+                SonderFactKind:::Trait -> 3,
+                SonderFactKind:::Opinion -> 4,
+                SonderFactKind:::Whereabouts -> 5
+            };
+        }
+
+        SaidRecently :: (speaker: u32, listener: u32, line: u32) -> bool {
+            for said in saidLines {
+                if said.line == line && said.speaker == speaker && said.listener == listener {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        NoteSaid~: (speaker: u32, listener: u32, line: u32) -> void {
+            said := SonderSaidLine { speaker: speaker, listener: listener, line: line };
+            if i32(saidLines.length()) < SonderConversationRules:::RECENT_LINES {
+                saidLines.push(said);
+                return;
+            }
+            saidLines[nextSaidLine] = said;
+            nextSaidLine = (nextSaidLine + 1) % saidLines.length();
+        }
+
+        /**
+         * Whether `line` fits `speaker` saying `act` to `listener` on `channel`, with the key's topic, voice and mood
+         * either matching or left open as the step allows.
+         */
+        LineFits :: (line: SonderLine, act: u32, topic: u32, voice: u32, moodBand: i32, channel: i32, closeness: i32, step: i32, speaker: u32) -> bool {
+            guard line.act == act && line.tier <= closeness && SonderConversationRules:::Fits(line.channel, channel) return false;
+            guard step >= 3 || line.topic == topic return false;
+            guard step < 3 || line.topic == 0 return false;
+            guard step >= 2 || line.voice == voice return false;
+            guard step < 2 || line.voice == 0 || line.voice == voice return false;
+            guard step >= 1 || line.mood == moodBand return false;
+            guard step < 1 || line.mood == -1 || line.mood == moodBand return false;
+            return HoldsFactKind(speaker, line.needsFact);
+        }
+
+        /**
+         * The line `speaker` says to `listener` for `act` about `topic` (0 for none) on `channel`, from the most
+         * specific key that has one (exact, then any mood, then any voice, then any topic), by weight, closer lines
+         * weighing a little more and lines said to this listener lately much less. Returns the line's id, 0 when the
+         * library has nothing for the act. It is remembered as said.
+         */
+        PickLine~: (speaker: u32, listener: u32, act: u32, topic: u32, channel: i32, salt: i64) -> u32 {
+            voice := names->Intern(SonderArchetypes:::Name(SonderArchetypes:::Nearest(SpeakerProfile(speaker))));
+            moodBand := SonderConversationRules:::MoodBand(MoodOf(speaker));
+            closeness := ClosenessBetween(speaker, listener);
+            for step~ i32 = 0; step < 4; step++ {
+                total~ f32 = 0.0f;
+                for line in lineLibrary {
+                    if LineFits(line, act, topic, voice, moodBand, channel, closeness, step, speaker) {
+                        total += LineWeight(line, speaker, listener);
+                    }
+                }
+                if total > 0.0f {
+                    roll := SonderAttraction:::Roll(i64(speaker) * 31 + i64(listener), dayPart * 1440 + i64(minuteOfPart), salt + i64(act) * 7 + i64(step)) * total;
+                    running~ f32 = 0.0f;
+                    chosen~ u32 = 0;
+                    for line in lineLibrary {
+                        if chosen == 0 && LineFits(line, act, topic, voice, moodBand, channel, closeness, step, speaker) {
+                            running += LineWeight(line, speaker, listener);
+                            if roll < running {
+                                chosen = line.id;
+                            }
+                        }
+                    }
+                    if chosen == 0 {
+                        for line in lineLibrary {
+                            if LineFits(line, act, topic, voice, moodBand, channel, closeness, step, speaker) {
+                                chosen = line.id;
+                            }
+                        }
+                    }
+                    NoteSaid(speaker, listener, chosen);
+                    return chosen;
+                }
+            }
+            return 0;
+        }
+
+        LineWeight :: (line: SonderLine, speaker: u32, listener: u32) -> f32 {
+            weight~ f32 = line.weight * (1.0f + SonderConversationRules:::TIER_BONUS * f32(line.tier));
+            if SaidRecently(speaker, listener, line.id) {
+                weight = weight * SonderConversationRules:::RECENT_WEIGHT;
+            }
+            return weight;
         }
 
         /**

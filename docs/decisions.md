@@ -8461,3 +8461,24 @@ the planned time; a no-show hurts. Plan-making runs only for people near the pla
 whole web stays cheap.
 
 **How to undo:** leave `enablePlans` off; schedules are authored only.
+
+## D-655: People talk in speech acts and handwritten lines (PC8)
+
+**Decision:** Conversations are built from speech acts (greet, ask, answer, share news, react, joke, complain,
+sympathise, invite, decline, teach, deflect, silence and the rest of conversation-system.md's list, 28 in the German
+pack). A pack's `SpeechActs` files give each act how the twelve personality and mood dimensions lean toward it and which
+acts can answer it, with weights; its `LinePool` files hold handwritten lines keyed by act, topic, voice (nearest
+archetype), closeness tier, mood band, channel (spoken, text or either) and an optional fact kind the speaker must hold.
+`game/conversation-lines.nyx` loads them and teaches Sonder the keys (`AddSpeechAct`, `SetActLean`, `AddPairing`,
+`AddLine`) each time the world is built; the words stay in Nyx. Sonder picks the next act from the pairings reweighted by
+the speaker's personality and mood, offers the player the likeliest replies, and picks a line from most to least
+specific (exact, any mood, any voice, any topic), seeded by speaker, listener and clock so a reload says the same thing,
+with lines the speaker said lately weighing a fifth as much. The content check requires a plain fallback line for every
+act and that every reply and line names a known act. Lines are English for now; their German forms come with PC12.
+
+**Why:** Dean (2026-12-08): procedural talks and texts on top of Sonder, offline and with no language model, where the
+player only says lines they have learnt or English. Keeping words in the pack and keys in Sonder lets writers add lines
+without code.
+
+**How to undo:** leave the pack's `talk/` folder empty; nothing picks lines then.
+

@@ -536,6 +536,17 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   where someone they dislike (affinity -0.4 or less) will be. `PlanIds`, `PlanNumbers(plan)` (`[start, minutes,
   proposedAt, organiserAnswer, invitedAnswer, organiserArrived, invitedArrived, outcome, daysAhead, clockMinute]`),
   `PlanNames(plan)` (`[organiser, invited, area, spot, activity]`), `ClearPlans` and `RestorePlan` keep them in a save.
+- The conversation library (D-655) is taught to the world by the game: `AddSpeechAct(name)`, `SetActLean(name,
+  dimension, lean)` (dimension 0-8 the personality's, in `PersonalityProfile`'s order, then 9 valence, 10 energy, 11
+  openness; lean -1 to 1), `AddPairing(after, reply, weight)` for which act can answer which, and `AddLine(id, act, topic,
+  voice, tier, mood, channel, needsFact, weight)` for each handwritten line's key (topic and voice `""` for any; tier the
+  least closeness, 0 small talk to 3 confessions; mood -1 any, 0 low, 1 level, 2 high; channel 0 either, 1 spoken, 2
+  text; needsFact -1 or a fact kind, 0 life event to 5 whereabouts). `PickReplyAct(speaker, listener, after, salt)` picks
+  what someone says next, the pairings reweighted by their personality and mood (`ActLeaning(speaker, act)`); `OfferActs(after,
+  count)` gives the player's likeliest replies. `PickLine(speaker, listener, act, topic, channel, salt)` picks a line:
+  the topic, the speaker's voice (their nearest archetype), their mood and closeness to the listener (`ClosenessBetween`)
+  must fit, falling back to any mood, then any voice, then any topic; lines said lately by that speaker count a fifth as
+  much. The words stay in the game: Sonder only keeps keys.
 
 Three free functions go with it. `lantern:::sonder:::Rolls(first, firstSalt, third, count)` gives Sonder's repeatable
 rolls from 0 to 1. `lantern:::sonder:::Archetype(name, variance, seed)` gives someone drawn from one of the twelve
@@ -1189,6 +1200,17 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `PlanNames` | `(plan: i64) -> Array<string>` |
 | method `ClearPlans`~ | `() -> void` |
 | method `RestorePlan`~ | `(plan: i64, organiser: string, invited: string, areaId: string, spot: string, activity: string, start: i64, minutes: i32, proposedAt: i64, organiserAnswer: i32, invitedAnswer: i32, organiserArrived: i64, invitedArrived: i64, outcome: i32) -> void` |
+| method `ClearConversationLibrary`~ | `() -> void` |
+| method `AddSpeechAct`~ | `(name: string) -> void` |
+| method `SetActLean`~ | `(name: string, dimension: i32, lean: f32) -> void` |
+| method `AddPairing`~ | `(after: string, reply: string, weight: f32) -> void` |
+| method `AddLine`~ | `(id: string, act: string, topic: string, voice: string, tier: i32, mood: i32, channel: i32, needsFact: i32, weight: f32) -> void` |
+| method `LineCount` | `() -> i32` |
+| method `ActLeaning` | `(speaker: string, act: string) -> f32` |
+| method `ClosenessBetween` | `(speaker: string, listener: string) -> i32` |
+| method `PickReplyAct` | `(speaker: string, listener: string, after: string, salt: i64) -> string` |
+| method `OfferActs` | `(after: string, count: i32) -> Array<string>` |
+| method `PickLine`~ | `(speaker: string, listener: string, act: string, topic: string, channel: i32, salt: i64) -> string` |
 | method `NoteAttention`~ | `(id: string, amount: f32) -> void` |
 | method `AttentionOf` | `(id: string) -> f32` |
 | method `AttentionShare` | `(id: string) -> f32` |
