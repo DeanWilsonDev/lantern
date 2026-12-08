@@ -10,6 +10,7 @@ TileMap :: import TileMap;
 Terrain :: import Terrain;
 TileSpace :: import TileSpace;
 StationPieces :: import StationPieces;
+Math :: import standard:::Math;
 
 // The 3D world of one area, built from its tile map out of the shapes in world/shapes.nyx. Nothing here knows what the
 // area is about: the map's legend names a scenery piece for each symbol ("tree", "hedge", "fence", "water", "flowers"),
@@ -80,11 +81,13 @@ public:
     insideAreaId~ string = "";
     // An open world (TileMap.parts, D-580) is too big to build at once, so its squares are built in chunks of CHUNK_SQUARES
     // by CHUNK_SQUARES, each a group of its own ("chunk <column>,<row>"), when the player comes within NEAR_CHUNK_SQUARES
-    // of one, and cleared beyond FAR_CHUNK_SQUARES (D-581). StreamNear builds at most `budget` missing chunks each call,
-    // nearest first, so walking on spreads the building over frames; entering an area builds every near chunk at once.
+    // of one, and cleared beyond FAR_CHUNK_SQUARES (D-581, widened by D-640). StreamNear builds at most `budget` missing
+    // chunks each call, nearest first, so walking on spreads the building over frames, and each fades in; entering an area
+    // builds every chunk within ARRIVE_CHUNK_SQUARES at once and leaves the rest to stream in the same way.
     static CHUNK_SQUARES :: 4;
-    static NEAR_CHUNK_SQUARES :: 24;
-    static FAR_CHUNK_SQUARES :: 32;
+    static ARRIVE_CHUNK_SQUARES :: 24;
+    static NEAR_CHUNK_SQUARES :: 40;
+    static FAR_CHUNK_SQUARES :: 48;
     streaming~ bool = false;
     loadedChunks~ Array<i32> = [];
     chunkFromX~ i32 = 0;
@@ -98,6 +101,12 @@ public:
     streamedX~ i32 = -1;
     streamedZ~ i32 = -1;
     chunksPending~ bool = false;
+    // A building is built with the chunk holding its north-west corner, so that chunk is wanted as soon as any of the
+    // building comes near: how many squares its buildings reach past it, by chunk key, and the most any chunk's do.
+    chunkReach~ Dictionary<string, i32> = {};
+    mostChunkReach~ i32 = 0;
+    // Chunks built while walking (not on arriving) dissolve in over this many seconds rather than popping into view.
+    static CHUNK_FADE_SECONDS :: 0.8f;
     loadedChunkKeys~ Dictionary<string, bool> = {};
     pendingChunks~ Array<i32> = [];
     nextPendingChunk~ i32 = 0;
@@ -179,9 +188,17 @@ public:
         buildGroup = GROUP;
         builtInterior = "";
         streaming = map.parts.length() > 0;
+        chunkReach = {};
+        mostChunkReach = 0;
         if streaming {
             for building in map.buildings {
                 buildingEntities.add([]);
+                key := `${building.x / CHUNK_SQUARES + (building.z / CHUNK_SQUARES) * CHUNK_KEY_ROW:d}`;
+                reach := Math:::max(building.width, building.depth);
+                if !chunkReach.containsKey(key) || chunkReach[key] < reach {
+                    chunkReach[key] = reach;
+                }
+                mostChunkReach = Math:::max(mostChunkReach, reach);
             }
             return;
         }
@@ -376,7 +393,8 @@ public:
     }
 
     // In an open world, builds the chunks within NEAR_CHUNK_SQUARES of (x, z) that aren't built yet, nearest first and
-    // at most `budget` of them (every one when `budget` is below 0), and clears those now beyond FAR_CHUNK_SQUARES.
+    // at most `budget` of them (when `budget` is below 0, every one within ARRIVE_CHUNK_SQUARES), and clears those now
+    // beyond FAR_CHUNK_SQUARES.
     // Returns how many it built.
     StreamNear~: (map: TileMap, x: i32, z: i32, budget: i32, progress: Progress, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> i32 {
         guard streaming return 0;
@@ -390,11 +408,14 @@ public:
             nextPendingChunk = 0;
         }
         built~ i32 = 0;
-        while nextPendingChunk < pendingChunks.length() && (budget < 0 || built < budget) {
+        while nextPendingChunk < pendingChunks.length() && (budget < 0 ? ChunkReachAway(pendingChunks[nextPendingChunk], x, z) <= ARRIVE_CHUNK_SQUARES : built < budget) {
             chunk := pendingChunks[nextPendingChunk];
             nextPendingChunk++;
             guard !loadedChunkKeys.containsKey(`${chunk:d}`) continue;
             BuildChunk(map, chunk, progress, shapes, atmosphere);
+            if budget >= 0 {
+                shapes.FadeIn(ChunkGroup(chunk), CHUNK_FADE_SECONDS);
+            }
             loadedChunks.add(chunk);
             loadedChunkKeys[`${chunk:d}`] = true;
             built++;
@@ -406,7 +427,7 @@ public:
     ForgetFarChunks~: (map: TileMap, x: i32, z: i32, shapes~ Shapes, atmosphere~ AreaAtmosphere) -> void {
         kept~ Array<i32> = [];
         for chunk in loadedChunks {
-            if ChunkSquaresAway(chunk, x, z) > FAR_CHUNK_SQUARES {
+            if ChunkReachAway(chunk, x, z) > FAR_CHUNK_SQUARES {
                 shapes.Clear(ChunkGroup(chunk));
                 atmosphere.ForgetGlowGroup(ChunkGroup(chunk));
                 ForgetChunk(map, chunk);
@@ -422,20 +443,48 @@ public:
     WantedChunks :: (map: TileMap, x: i32, z: i32) -> Array<i32> {
         columns := (map.Width() + CHUNK_SQUARES - 1) / CHUNK_SQUARES;
         rows := (map.Height() + CHUNK_SQUARES - 1) / CHUNK_SQUARES;
-        fromColumn := (x - NEAR_CHUNK_SQUARES) / CHUNK_SQUARES - 1;
-        fromRow := (z - NEAR_CHUNK_SQUARES) / CHUNK_SQUARES - 1;
+        fromColumn := (x - NEAR_CHUNK_SQUARES - mostChunkReach) / CHUNK_SQUARES - 1;
+        fromRow := (z - NEAR_CHUNK_SQUARES - mostChunkReach) / CHUNK_SQUARES - 1;
         toColumn := (x + NEAR_CHUNK_SQUARES) / CHUNK_SQUARES + 1;
         toRow := (z + NEAR_CHUNK_SQUARES) / CHUNK_SQUARES + 1;
-        wanted~ Array<i32> = [];
+        found~ Array<i32> = [];
+        distances~ Array<i32> = [];
+        nextSlot~ Array<i32> = [];
+        for distance~ i32 = 0; distance <= NEAR_CHUNK_SQUARES + 1; distance++ {
+            nextSlot.add(0);
+        }
         for row~ i32 = fromRow < 0 ? 0 : fromRow; row <= toRow && row < rows; row++ {
             for column~ i32 = fromColumn < 0 ? 0 : fromColumn; column <= toColumn && column < columns; column++ {
                 chunk := column + row * CHUNK_KEY_ROW;
                 guard !loadedChunkKeys.containsKey(`${chunk:d}`) continue;
-                guard ChunkSquaresAway(chunk, x, z) <= NEAR_CHUNK_SQUARES continue;
-                wanted.add(chunk);
+                distance := ChunkReachAway(chunk, x, z);
+                guard distance <= NEAR_CHUNK_SQUARES continue;
+                found.add(chunk);
+                distances.add(distance);
+                nextSlot[distance + 1] = nextSlot[distance + 1] + 1;
             }
         }
-        return wanted.sort((first: i32, second: i32) -> ChunkSquaresAway(first, x, z) < ChunkSquaresAway(second, x, z));
+        for distance~ i32 = 1; distance <= NEAR_CHUNK_SQUARES + 1; distance++ {
+            nextSlot[distance] = nextSlot[distance] + nextSlot[distance - 1];
+        }
+        wanted~ Array<i32> = [];
+        for index~ i32 = 0; index < found.length(); index++ {
+            wanted.add(0);
+        }
+        for index~ i32 = 0; index < found.length(); index++ {
+            distance := distances[index];
+            wanted[nextSlot[distance]] = found[index];
+            nextSlot[distance] = nextSlot[distance] + 1;
+        }
+        return wanted;
+    }
+
+    // How far (x, z) is from the nearest square of the chunk or of a building built with it.
+    ChunkReachAway :: (chunk: i32, x: i32, z: i32) -> i32 {
+        away := ChunkSquaresAway(chunk, x, z);
+        key := `${chunk:d}`;
+        guard chunkReach.containsKey(key) return away;
+        return Math:::max(away - chunkReach[key], 0);
     }
 
     // The rows of chunks built, "first-last" ("" when none, or the scene isn't streamed), for tests.

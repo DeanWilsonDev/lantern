@@ -13,6 +13,13 @@ void main() {
             discard;
         }
     }
+    // A draw fading in (material.flags.w above 0) grows in with the cutaway's inked edge.
+    if (material.flags.w > 0.0) {
+        cutaway_reach = min(cutaway_reach, AppearReach(world_position, 1.0 - material.flags.w));
+        if (cutaway_reach < 1.0) {
+            discard;
+        }
+    }
     vec4 albedo = vec4(surface.base_color, 1.0) * surface_color * material.color;
     // Interpolating unit normals across a triangle shortens them, so normalise again per pixel.
     vec3 normal = normalize(world_normal);
