@@ -77,9 +77,11 @@ Dean chose A. The order changed once the Nyx store was built first:
    type, word pools, extras by map path) and `Record.store` (each record's JSON text by its place). With current
    stores, `Load` reads the index and never opens `content.json`; a record is read and parsed the first time it's
    asked for. `AddLexicon` and the whole-file parse no longer run at start.
-4. **Typed records, type by type**: definitions, actions and the rest stored as the game's types, so the `Read*`
+4. **Baked answers to whole-content questions**: what a start would otherwise read every record of a type for goes in
+   the index, such as the badge challenges (`BadgeChallengeIds`: 742 challenges read, 60 ms, before).
+5. **Typed records, type by type**: definitions, actions and the rest stored as the game's types, so the `Read*`
    decoders run only when the stores are written. Then `content.json` stops being packaged.
-5. **Bake at build time** (D-628): `game.json`'s `content_bake` names the game's Nyx function the engine runs after it
+6. **Bake at build time** (D-628, merged): `game.json`'s `content_bake` names the game's Nyx function the engine runs after it
    bakes `content.json`, at every start from the game's folder, in the content watcher and in `lantern bake`
    (`mist run bake`, run first by the test scripts and `package-game.sh`). `content.json` and the stores aren't
    committed, and a package ships the stores, not `content.json`.
