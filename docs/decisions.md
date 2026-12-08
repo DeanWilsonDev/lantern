@@ -8116,7 +8116,8 @@ from 73.3 s to 31.3 s, and the suite from 1m38 to 1m14 on a 4-core cloud box.
 problem, or ""). After the engine bakes the Calamus files into `<assets>/content.json` and `content.stamp`, it calls that
 function in a headless runtime of its own (`lantern:::gamecontent:::BakeGameStores`: the engine's API on a headless
 state, no window, no game start) whenever the stamp differs from `<assets>/content-bake.stamp`, which it writes after
-the function succeeds. Every start from the game's folder does this, as does the content watcher and
+the function succeeds. That stamp also holds a fingerprint of the `.nyx` files in the folders `content_bake_sources`
+names (Lexifera's `library` and `contract`), so a change to the bake's code bakes again too. Every start from the game's folder does this, as does the content watcher and
 `lantern bake <game-directory>` (`mist run bake`, `engine/tools/bake-games.sh`), which the test scripts and
 `package-game.sh` run first. Lexifera's is `ContentStoreBake:::WriteStores`: each pack loaded from `content.json` and its
 stores written to `assets/stores/<pack>/`. `content.json`, `content.stamp`, `content-bake.stamp` and `assets/stores/`
