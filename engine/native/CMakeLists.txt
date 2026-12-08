@@ -40,6 +40,7 @@ FetchContent_MakeAvailable(cosmos)
 add_library(lantern-native SHARED
     src/ChaosUiBridge.cpp
     src/FileStamp.cpp
+    src/NyxImports.cpp
     "${LANTERN_PENUMBRA_BRIDGE_SOURCE_DIR}/capi/src/BridgeNode.cpp"
     "${LANTERN_PENUMBRA_BRIDGE_SOURCE_DIR}/capi/src/ChangeLog.cpp"
     "${LANTERN_PENUMBRA_BRIDGE_SOURCE_DIR}/capi/src/PenumbraBridge.cpp"
