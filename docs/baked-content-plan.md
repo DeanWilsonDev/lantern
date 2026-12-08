@@ -1,6 +1,6 @@
 # Baked content: no JSON at run time
 
-Status: plan, awaiting Dean's choice of option (2026-12-08).
+Status: plan. Dean chose option A, the typed store (2026-12-08).
 
 ## What Dean asked
 
@@ -79,6 +79,5 @@ Slices 1 and 2 are option B. Slices 3 to 5 are what A adds.
 
 ## Open questions
 
-- Option A or B (asked of Dean as a decision card).
 - Whether the store is one file for every pack or one per pack. Proposed: one per pack (`content-german.store`), so a
   start opens only its own.
