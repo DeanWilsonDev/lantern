@@ -72,7 +72,8 @@ Every person in the home land is an English-speaking adult with a Sonder life an
 built from systems, not per-person code.
 
 - **Kept:** Mum, Mia (and her appearances at the post office and the platform), Mrs Summer, Mr Becker, Mr Fern,
-  Mrs Penny, Mrs Signal, Mr Maple, Mr Last. Their talks and roles do not change.
+  Mrs Penny, Mrs Signal, Mr Maple, Mr Last. Their roles do not change; Mr Becker's "Guten Appetit!" becomes
+  English, since he is not one of the German speakers below.
 - **Gone from region 1:** every route trainer, word-game host, hide-and-seek host, gym person, guard, child and German
   walker on Field Lane, Lindentown, the Meadow Path, Darkwood and Steinburg, and Mrs Linden's lab. Their files stay for
   the later regions that still use the same ids; region 1's maps simply stop placing them. Tests about them are

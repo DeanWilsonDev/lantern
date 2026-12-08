@@ -88,13 +88,10 @@ fresh games, which keep their own starts but report named checks.
 
 | Checklist | Steps | Was |
 | --- | --- | --- |
-| `lena-s-talks-on-the-field-lane` | talk from in front, from beside, lose on Fassung, repair once, the speech bubble | 5 scenarios |
+| `lena-s-talks-out-in-the-world` | talk from in front, from beside, lose on Fassung, repair once, the speech bubble | 5 scenarios |
 | `english-talks-on-the-field-lane` | 7 English talks and the topic talk | 2 scenarios |
 | `english-talks-on-the-routes` | 12 route talks and the lost talk with Lotte | 2 scenarios |
 | `meeting-people-as-strangers-and-friends` | 8 meetings and the won talk with Lotte | 2 scenarios |
-| `nobody-on-the-meadow-path-starts-a-battle` | 2 signs and 11 people | 2 scenarios |
-| `nobody-in-the-darkwood-starts-a-battle` | 9 people | 1 scenario |
-| `nobody-further-into-the-darkwood-starts-a-battle` | 8 people | 1 scenario |
 | `talking-to-people-in-german-brings-them-closer` | 7 cases, own starts (each needs a stranger) | 1 scenario |
 | `the-schatten-s-personality-grows-from-how-the-player-talks` | 2 cases, own starts (each needs a new Schatten) | 1 scenario |
 | `talking-to-rowan-leads-to-a-spar` | 1 case | 1 scenario |
@@ -314,7 +311,7 @@ Left as they are, on purpose:
 | people | `a-weekday-morning-shift-at-the-cafe-pays-and-takes-the-morning` | gameplay e2e (scenario) | 3 | 7 |
 | people | `close-friends-and-partners-teach-their-words` | gameplay e2e (scenario) | 5 | 3 |
 | people | `mia-s-talks-come-one-a-day-and-she-hears-about-the-move` | gameplay e2e (scenario) | 8 | 4 |
-| people | `nobody-at-home-starts-a-fight-mrs-linden-and-the-inns` | gameplay e2e (scenario) | 4 | 12 |
+| people | `the-innkeepers-offer-a-drink-not-a-fight` | gameplay e2e (scenario) | 4 | 12 |
 | people | `not-everyone-falls-for-the-player-and-dates-make-a-couple` | gameplay e2e (scenario) | 6 | 5 |
 | people | `people-teach-their-fields-once-you-are-close` | gameplay e2e (scenario) | 5 | 15 |
 | people | `practising-a-jobs-words-lands-them` | gameplay e2e (scenario) | 1 | 6 |
@@ -401,7 +398,7 @@ Left as they are, on purpose:
 | words | `the-german-app-lists-words-and-grammar-with-when-they-come-back` | gameplay e2e (scenario) | 1 | 9 |
 | words | `the-german-gym-wants-words-used-right` | gameplay e2e (scenario) | 1 | 3 |
 | words | `the-german-minigames-play-to-the-end` | gameplay e2e (scenario) | 2 | 6 |
-| words | `the-gym-school-and-word-games-are-parked-while-the-schatten-is-hidden` | gameplay e2e (scenario) | 4 | 8 |
+| words | `the-gym-and-the-word-games-are-parked-while-the-schatten-is-hidden` | gameplay e2e (scenario) | 4 | 8 |
 | words | `the-kanalviertel-arrival-is-not-pure-black` | gameplay e2e (scenario) | 1 | 4 |
 | words | `the-schatten-carries-words-of-every-topic` | gameplay e2e (scenario) | 3 | 15 |
 | words | `the-schatten-fights-alone-and-picks-up-a-word` | gameplay e2e (scenario) | 1 | 6 |
@@ -426,7 +423,7 @@ Left as they are, on purpose:
 | world | `the-map-page-fills-in-as-you-travel` | gameplay e2e (scenario) | 1 | 1 |
 | world | `the-road-east-of-uhrenberg-wants-the-third-badge` | gameplay e2e (scenario) | 1 | 4 |
 | world | `the-world-shows-only-what-you-can-do-now` | gameplay e2e (scenario) | 1 | 11 |
-| world | `walking-from-maplebrook-into-the-field-lane-needs-no-load` | gameplay e2e (scenario) | 2 | 1 |
+| world | `walking-from-maplebrook-up-beacon-hill-needs-no-load` | gameplay e2e (scenario) | 2 | 1 |
 | world | `walking-into-the-maplebrook-house-needs-no-load` | gameplay e2e (scenario) | 3 | 3 |
 
 Counter({'gameplay e2e (scenario)': 153, 'gameplay e2e (program)': 37, 'rule (bare runtime)': 23, 'build or budget check': 6, 'rule (Sonder runtime)': 3, 'layout sweep': 2})
