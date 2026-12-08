@@ -65,7 +65,8 @@ layout(set = 3, binding = 1) uniform MaterialUniforms {
     // A material graph's parameters (its mat_param nodes), four to a vec4 in slot order; zero for a draw without a graph.
     vec4 parameters[2];
     // x: 1 when the cutaway may take this draw away (DrawItem.cutaway), else 0. y: the draw's ink outline weight
-    // (DrawItem.inkWeight). z: 1 when a blending pipeline draws it (a translucent material), else 0.
+    // (DrawItem.inkWeight). z: 1 when a blending pipeline draws it (a translucent material), else 0. w: how much of the draw
+    // is still left out while it fades in (1 - DrawItem.appear), 0 once it is fully drawn.
     vec4 flags;
 } material;
 
@@ -494,4 +495,14 @@ vec3 PenHatching(vec3 lit, vec3 position, vec3 normal, float shade) {
     float cover = max(first, second) * strength;
     vec3 ink = min(light.hatch_ink_and_spacing.rgb, lit * 0.45);
     return mix(lit, ink, cover);
+}
+
+// A draw fading in (DrawItem.appear) is drawn as if the cutaway were closing over it: it comes in as patches with the
+// cutaway's ragged inked edge and paper wash (CutawayEdge), growing until the whole draw is there. `shown` is how far it has
+// faded in, 0 to 1. The patches follow a value noise in world space, so they stay put on the mesh while it fades. Returns a
+// reach in the cutaway's terms: below 1 is not drawn yet, near 1 is the inked edge, and from 1.4 on the surface is untouched.
+float AppearReach(vec3 position, float shown) {
+    float patches = CutawayNoise(position * 1.2) * 0.75 + CutawayNoise(position * 7.0) * 0.25;
+    float grown = mix(-0.25, 1.25, clamp(shown, 0.0, 1.0));
+    return 1.0 + (grown - patches) * 2.0;
 }
