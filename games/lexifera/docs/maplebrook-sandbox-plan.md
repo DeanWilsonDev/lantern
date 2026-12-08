@@ -100,7 +100,7 @@ the pen pals).
 | MS1 | The new world: six maps generated from one layout script, Maplebrook rebuilt with all its places and interiors, old areas retired, the bake redone, the world tests moved | D-631, D-632 |
 | MS2 | The places: café, desk, kitchen, cinema, inn, shop, bench, walk, picnic, explore and museum spots in their new homes; Lindentown and Kingsford interiors laid in | |
 | MS3 | The new cast: about 25 English-speaking people with Sonder schedules and talks | D-633, D-634, D-635 |
-| MS4 | English only: signs, job boards parked, the region 1 German check, the map page and world map | D-636 |
+| MS4 | English only: signs, job boards parked, the region 1 German check, the map page and world map | D-637 |
 | MS5 | Playtest pass: screenshots, a run on Dean's Mac, frame times, fixes | |
 
 Each story is one or two small pull requests, tested with `mist run test-affected`; the reviewer runs the full suite.

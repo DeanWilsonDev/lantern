@@ -1,0 +1,145 @@
+ContentLibrary :: import ContentLibrary;
+Json :: import standard:::Json;
+
+// What the home land's language check has walked so far: the files it has read and the problems it found.
+HomeLandLanguageWalk :: class {
+public:
+    seen~ Array<string> = [];
+    problems~ Array<string> = [];
+
+    // Reads the `typeName` file `id` once, reporting German in its text and following the dialogs and challenges it names.
+    VisitFile~: (library: ContentLibrary, typeName: string, id: string, owner: string) -> void {
+        guard id != "";
+        key := `${typeName}/${id}`;
+        guard !seen.contains(key);
+        seen.add(key);
+        guard value := library.Raw(typeName, id);
+        VisitValue(library, `${owner}, ${typeName.toLower()} ${id}`, "", value);
+    }
+
+    VisitValue~: (library: ContentLibrary, owner: string, key: string, value: Json:::Value) -> void {
+        if Json:::isString(value) {
+            text := Json:::asString(value);
+            if key == "german" && text != "" {
+                problems.add(`${owner}: says German ("${text}")`);
+            } else if HomeLandLanguageCheck:::TEXT_KEYS.contains(key) && HomeLandLanguageCheck:::LooksGerman(text) {
+                problems.add(`${owner}: says German ("${text}")`);
+            } else if HomeLandLanguageCheck:::DIALOG_KEYS.contains(key) {
+                VisitFile(library, "Dialog", text, owner);
+            } else if key == "challengeId" {
+                VisitFile(library, "Challenge", text, owner);
+            }
+            return;
+        }
+        if Json:::isArray(value) {
+            for index~ i32 = 0; index < Json:::size(value); index++ {
+                VisitValue(library, owner, key, Json:::at(value, index));
+            }
+            return;
+        }
+        guard Json:::isObject(value);
+        for name in Json:::keys(value) {
+            guard entry := Json:::get(value, name) continue;
+            VisitValue(library, owner, name, entry);
+        }
+    }
+}
+
+// The home land is English until the train (D-630, D-636): no area name, sign, map character, dialog, talk or person
+// file there says German, except Mia and Mrs Summer, the two villagers who show some German at home, whose own
+// characters (and the places their routines add, `mia-post`) and files are left out. The pen pal writes from Sternheim,
+// so the phone is not part of the land. German is a `german` field with text, or text with an umlaut, an ß or one of a
+// few German words that English never uses.
+HomeLandLanguageCheck :: namespace {
+    HOME_WORLD :: "home";
+    GERMAN_SPEAKERS :: ["mia", "frau-sommer"];
+    TEXT_KEYS :: ["lines", "english", "text", "speaker", "displayName", "label", "prompt", "line", "simpler"];
+    DIALOG_KEYS :: ["dialogId", "afterDialogId", "leadInDialogId", "betweenDialogId"];
+    GERMAN_LETTERS :: ["ä", "ö", "ü", "Ä", "Ö", "Ü", "ß"];
+    GERMAN_WORDS :: ["ich", "und", "nicht", "ist", "der", "das", "Guten", "Tschüss", "Danke", "bitte", "Bitte", "Hallo", "Wie", "Morgen", "Herr", "Frau", "Ja", "Nein", "Sie", "du", "Entschuldigung", "Wiedersehen"];
+    WORD_BREAKS :: [".", ",", "!", "?", ";", ":", "(", ")", "\"", "'", "…", "-"];
+
+    Problems :: (library: ContentLibrary) -> Array<string> {
+        walk ~= new HomeLandLanguageWalk();
+        homeAreas := HomeAreas(library);
+        for areaId in homeAreas {
+            guard area := library.FindArea(areaId) continue;
+            if LooksGerman(area.displayName) {
+                walk.problems.add(`home land ${areaId}: its name "${area.displayName}" is German`);
+            }
+            guard map := library.FindTileMap(area.mapPath) continue;
+            for sign in map.signs {
+                owner := `home land ${areaId}: the sign at ${sign.x:d},${sign.z:d}`;
+                if LooksGerman(sign.text) {
+                    walk.problems.add(`${owner}: says German ("${sign.text}")`);
+                }
+                walk.VisitFile(library, "Dialog", sign.dialogId, owner);
+            }
+            for character in map.characters {
+                guard !SpeaksGerman(character.id) continue;
+                owner := `home land ${areaId}: ${character.id}`;
+                if LooksGerman(character.displayName) {
+                    walk.problems.add(`${owner}: the name "${character.displayName}" is German`);
+                }
+                for dialogId in [character.dialogId, character.afterDialogId] {
+                    walk.VisitFile(library, "Dialog", dialogId, owner);
+                }
+                walk.VisitFile(library, "Challenge", character.challengeId, owner);
+            }
+        }
+        for personId in library.IdsOf("Person") {
+            guard !GERMAN_SPEAKERS.contains(personId) continue;
+            guard person := library.FindSchoolPerson(personId) continue;
+            guard homeAreas.contains(person.homeAreaId) continue;
+            walk.VisitFile(library, "Person", personId, `home land person ${personId}`);
+        }
+        return walk.problems;
+    }
+
+    // Whether the map character `characterId` is one of the villagers who may show German, or a place their routine adds.
+    SpeaksGerman :: (characterId: string) -> bool {
+        for speaker in GERMAN_SPEAKERS {
+            if characterId == speaker || characterId.startsWith(`${speaker}-`) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The home world's areas and the rooms inside them.
+    HomeAreas :: (library: ContentLibrary) -> Array<string> {
+        outdoor~ Array<string> = [];
+        for areaId in library.IdsOf("Area") {
+            guard area := library.FindArea(areaId) continue;
+            if area.worldId == HOME_WORLD {
+                outdoor.add(areaId);
+            }
+        }
+        all~ Array<string> = outdoor;
+        for areaId in library.IdsOf("Area") {
+            guard area := library.FindArea(areaId) continue;
+            if area.hostAreaId != "" && outdoor.contains(area.hostAreaId) {
+                all.add(areaId);
+            }
+        }
+        return all;
+    }
+
+    LooksGerman :: (text: string) -> bool {
+        for letter in GERMAN_LETTERS {
+            if text.contains(letter) {
+                return true;
+            }
+        }
+        spaced~ string = text;
+        for mark in WORD_BREAKS {
+            spaced = spaced.replace(mark, " ");
+        }
+        for word in spaced.split(" ") {
+            if GERMAN_WORDS.contains(word) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
