@@ -8190,3 +8190,32 @@ Kingsford instead of anywhere.
 rival scene with no area fired anywhere, including in Sternheim during the city week.
 
 **How to undo:** restore the people, the social profiles and the scenes from before the MS1 pull request.
+
+## D-645: Lexifera's conversations are built on a finished Sonder
+
+**Decision:** The player's texts and talks become procedural: lines tagged by speech act, topics each person pulls
+toward, news and gossip from Sonder, open threads, mood, plans, a shared vocabulary per relationship, async texts with
+left-on-read, and lies both ways. Everything is hidden from the player, who picks whole lines. Sonder is finished first
+(archetypes, knowledge and gossip, the attention digest, mood, plans), then the conversation layer is built on it,
+mostly in Nox inside Sonder and content-neutral. Lexifera keeps German rendering, shared vocabulary and teaching on the
+game side. The plan is `games/lexifera/docs/procedural-conversations-plan.md`, and the engine-neutral design is in
+fearless-hq's `projects/sonder-social-simulation-engine/` (`knowledge-and-gossip.md`, `mood-and-plans.md`,
+`conversation-system.md`, and the v4 milestone in `overview.md`).
+
+**Why:** Dean (2026-12-08) found the player barely gets to say anything: Mia's texts can't be answered and Paulina's
+four replies rarely fit. In a design session he chose systems over per-person scripts, with scripted conversations
+layered on top.
+
+**How to undo:** keep the fixed reply list in `game/phone-texts.nyx` and drop the PC epic.
+
+## D-646: Sonder and Lexifera move to clock time
+
+**Decision:** Sonder's clock counts minutes. Tasks have a start, a duration and optionally a duration range. Lexifera
+shows 24-hour time, and morning, afternoon, evening and night become names for ranges of hours, derived from the
+clock, until every user of day parts has been moved over. Whether time flows while the player walks around was put to
+Dean on 2026-12-08 (recommended: yes, paused in talks and menus).
+
+**Why:** Dean (2026-12-08): plans should be real (meet Mia at a time, be late, not show), which day parts can't
+express.
+
+**How to undo:** keep the day-part counter (`SonderCalendar`, `progress.dayPart`).
