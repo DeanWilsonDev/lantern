@@ -59,6 +59,9 @@ public:
     secretHandled~ bool = false;
     callOut~ bool = false;
     confronting~ bool = false;
+    // Why their last act was chosen, and every turn so far, for the debug window's Talk page.
+    why~ string = "";
+    log~ Array<string> = [];
 
     static PLAYER :: "player";
     static SPOKEN_CHANNEL :: 1;
@@ -89,6 +92,9 @@ public:
     static RIVAL_LEAD :: 2.0f;
     static LEAST_RIVAL_ATTENTION :: 1.0f;
     static JEALOUS_FROM :: 0.3f;
+    static LOG_ROWS :: 60;
+    static LOG_WIDTH :: 58;
+    static OPTION_ROWS :: 5;
 
     TalkMode~: (owner~ LexiferaGame, talkWith: string, speakerName: string, openingPages: Array<string>) {
         game = owner;
@@ -111,7 +117,10 @@ public:
             interest = Math:::min(interest, WITHDRAWN_INTEREST);
         }
         callOut = world.TakeCaught(personId, PLAYER) != SonderCaughtReactions:::NONE;
+        lantern:::debug:::SetPage("TalkLog", "Talk");
+        lantern:::debug:::SetPage("TalkOptions", "Talk");
         if opening.length() == 0 {
+            why = confronting ? "opens confronting: caught the player lying" : "opens the talk";
             Say(confronting ? CONFRONT_ACT : OPENING_ACT);
         }
     }
@@ -125,6 +134,7 @@ public:
     SkipOpening~: () -> void {
         guard page < opening.length();
         page = opening.length();
+        why = confronting ? "after the script, confronting" : "after the script's pages";
         Say(confronting ? CONFRONT_ACT : AFTER_SCRIPT_ACT);
     }
 
@@ -139,6 +149,7 @@ public:
                 game.ui.CountDialogPage();
                 page++;
                 if page >= opening.length() {
+                    why = confronting ? "after the script, confronting" : "after the script's pages";
                     Say(confronting ? CONFRONT_ACT : AFTER_SCRIPT_ACT);
                 }
                 Show();
@@ -188,13 +199,37 @@ private:
         lineId := game.relationships.world.PickLine(personId, PLAYER, act, topic, SPOKEN_CHANNEL, salt);
         lines := game.relationships.conversationLines;
         german := SharedWords:::GermanFor(game.progress, game.relationships, personId, PLAYER);
+        pick := game.relationships.world.LastPick();
         line = lines.RenderFor(lineId, Slots(PLAYER), german, SharedWords:::Mistakes(game.progress, personId));
         SharedWords:::ShareAll(game.progress, personId, lines.GermanPhrases(lineId, german));
         if line == "" {
             line = "...";
         }
         closing = act == FAREWELL_ACT;
+        Note(`${speaker}: "${line}"`);
+        Note(`[${ActTopic(act, topic)}] ${lineId == "" ? "(no line)" : lineId}, ${PickText(pick)}. Why: ${why}`);
         options = closing ? [] : (asking != "" ? TeachOptions() : (askedAbout != "" ? AboutOptions() : Offer()));
+    }
+
+    // How the line was found: the lookup step, how many lines fit there, and the chosen one's chance.
+    PickText :: (pick: Array<f64>) -> string {
+        guard pick.length() == 3 && pick[0] >= f64(0.0f) return "nothing fit";
+        steps := ["exact fit", "any mood", "any voice", "any topic"];
+        step := i32(pick[0]);
+        return `${steps[step]}, 1 of ${i32(pick[1]):d} at ${pick[2] * f64(100.0f):.0f}%`;
+    }
+
+    // Adds `entry` to the log, wrapped into rows short enough for the debug window.
+    Note~: (entry: string) -> void {
+        row~ string = `${turns:d}.`;
+        for word in entry.split(" ") {
+            if row.length() + 1 + word.length() > LOG_WIDTH && row.trim() != "" {
+                log.add(row);
+                row = "   ";
+            }
+            row = `${row} ${word}`;
+        }
+        log.add(row);
     }
 
     Slots~: (listener: string) -> Dictionary<string, string> {
@@ -280,6 +315,9 @@ private:
     Answered~: (option: ChatOption) -> void {
         world ~= game.relationships.world;
         turns++;
+        before := interest;
+        Note(`You: "${option.text}"`);
+        Note(`[${ActTopic(option.act, option.topic)}] ${option.lineId}${option.german ? " (German)" : ""}`);
         playerGerman := game.relationships.conversationLines.GermanPhrases(option.lineId, game.progress.collectedPhrases);
         SharedWords:::ShareAll(game.progress, personId, playerGerman);
         if playerGerman.length() > 0 {
@@ -298,10 +336,12 @@ private:
             return;
         }
         if option.act == FAREWELL_ACT {
+            why = "the player said goodbye";
             Say(FAREWELL_ACT);
             return;
         }
         if option.act == CONFRONT_ACT {
+            why = "the player called out their lie";
             callOut = false;
             topic = SECRETS_TOPIC;
             reply := world.PickReplyAct(personId, PLAYER, CONFRONT_ACT, TextChats:::Stamp(game.progress) + i64(turns));
@@ -311,15 +351,22 @@ private:
         interest = world.NextInterest(personId, PLAYER, interest, option.topic);
         salt := TextChats:::Stamp(game.progress) * 41 + i64(turns);
         band := world.InterestBand(interest);
+        Note(`interest ${before:.2f} -> ${interest:.2f} (${BandName(band)}) on "${option.topic}"`);
         if band == 0 || turns >= LONGEST {
+            why = band == 0 ? "interest ran out" : `the talk reached ${LONGEST:d} turns`;
             Say(FAREWELL_ACT);
             return;
         }
         if option.topic != "" {
+            previousTopic := topic;
             topic = option.act == "change-subject" ? option.topic : world.NextTopic(personId, PLAYER, option.topic, salt);
+            if topic != previousTopic {
+                Note(`topic ${previousTopic == "" ? "(none)" : previousTopic} -> ${topic} (${option.act == "change-subject" ? "the player changed the subject" : "drifted"})`);
+            }
         }
         if option.german {
             SharedWords:::Share(game.progress, personId, option.lineId);
+            why = "the player said a German phrase, so they react to it";
             Say(GERMAN_ACT);
             return;
         }
@@ -334,16 +381,31 @@ private:
             if phraseId != "" {
                 asking = phraseId;
                 topic = LANGUAGE_TOPIC;
+                why = `they are learning German and ask every ${ASK_EVERY:d} turns while keen (turn ${turns:d}), overriding a reply to ${option.act}`;
                 Say(ASK_ACT);
                 return;
             }
         }
         if band == 1 && turns % 2 == 0 {
+            why = `interest is waning, so every other turn they deflect, overriding a reply to ${option.act}`;
             Say(WANING_ACT);
             return;
         }
         replyAct := world.PickReplyAct(personId, PLAYER, option.act, salt);
+        why = replyAct == "" || replyAct == FAREWELL_ACT ? `no pairing after ${option.act} (or only farewell), so react` : `pairing ${option.act} -> ${replyAct}, rolled by their leanings`;
         Say(replyAct == "" || replyAct == FAREWELL_ACT ? "react" : replyAct);
+    }
+
+    ActTopic :: (said: string, about: string) -> string {
+        return about == "" ? said : `${said}/${about}`;
+    }
+
+    BandName :: (band: i32) -> string {
+        return when band {
+            0 -> "band 0, done",
+            1 -> "band 1, waning",
+            default -> "band 2, keen"
+        };
     }
 
     // Asked about themselves, someone with a secret from the player covers it with a lie when it is in them, or confides
@@ -357,12 +419,14 @@ private:
         other = OtherIn(secret);
         if world.WouldLie(personId, PLAYER, secret, salt) {
             world.TellLie(personId, PLAYER, secret);
+            why = `asked about themselves with a secret (${other}), they lie to cover it`;
             Say(COVER_ACT);
             return true;
         }
         guard band == 2 return false;
         world.Learn(PLAYER, secret, personId, 1.0f);
         topic = world.FactOf(secret)?.topic ?? topic;
+        why = `asked about themselves while keen, they confide a secret (${other})`;
         Say(CONFIDE_ACT);
         return true;
     }
@@ -377,6 +441,7 @@ private:
         game.progress.SetFlag(asked);
         askedAbout = rival;
         other = rival;
+        why = `turn ${ASK_ABOUT_TURN:d}, and ${rival} gets far more of the player's time`;
         Say(ASK_ABOUT_OTHER_ACT);
         return true;
     }
@@ -423,6 +488,7 @@ private:
         rival := askedAbout;
         askedAbout = "";
         if option.act == FAREWELL_ACT {
+            why = "the player said goodbye";
             Say(FAREWELL_ACT);
             return;
         }
@@ -434,16 +500,19 @@ private:
             world.TellLie(PLAYER, personId, fact);
             reaction := world.TakeCaught(PLAYER, personId);
             if reaction == SonderCaughtReactions:::CONFRONT {
+                why = "the player denied it and they already knew: they confront";
                 Say(CONFRONT_ACT);
                 return;
             }
             if reaction == SonderCaughtReactions:::WITHDRAW {
                 interest = Math:::min(interest, WITHDRAWN_INTEREST);
+                why = "the player denied it and they already knew: they withdraw";
                 Say(WANING_ACT);
                 return;
             }
         }
         reply := world.PickReplyAct(personId, PLAYER, option.act, TextChats:::Stamp(game.progress) * 47 + i64(turns));
+        why = reply == "" || reply == FAREWELL_ACT ? `no pairing after ${option.act}, so react` : `pairing ${option.act} -> ${reply}`;
         Say(reply == "" || reply == FAREWELL_ACT ? "react" : reply);
     }
 
@@ -475,9 +544,11 @@ private:
             if option.lineId != phraseId {
                 game.relationships.world.OpenThread(personId, PLAYER, LANGUAGE_TOPIC, JOKE_THREAD, 1.0f);
             }
+            why = option.lineId == phraseId ? `taught ${phraseId}, they react` : `taught the wrong phrase for ${phraseId}, a joke thread opens`;
             Say(GERMAN_ACT);
             return;
         }
+        why = "the player didn't know how to say it";
         Say("deflect");
     }
 
@@ -488,12 +559,46 @@ private:
         pageWords = WordColours:::Words(text, game.library, knownLevels, game.progress);
         WordColours:::MarkSeen(pageWords, game.library, game.progress);
         game.ui.SetDialog(speaker, pageWords, 1, 1);
+        PublishDebug();
         guard page >= opening.length() && !closing;
         choices~ Array<ChoiceView> = [];
         for index~ i32 = 0; index < options.length(); index++ {
             choices.add({ index: index, label: options[index].text, note: options[index].german ? "German" : "" });
         }
         game.ui.SetDialogChoices(choices);
+    }
+
+    // What the talk is doing and why, on the debug window's Talk page.
+    PublishDebug~: () -> void {
+        world := game.relationships.world;
+        waiting~ string = closing ? "closing" : "the player's pick";
+        if page < opening.length() {
+            waiting = `the script, page ${page + 1:d} of ${opening.length():d}`;
+        }
+        if asking != "" {
+            waiting = `the player to teach ${asking}`;
+        }
+        if askedAbout != "" {
+            waiting = `the player to answer about ${askedAbout}`;
+        }
+        lantern:::debug:::SetValue("Talk/With", `${speaker} (${personId})${SharedWords:::Learner(game.relationships, personId) ? ", learning German" : ""}`);
+        lantern:::debug:::SetValue("Talk/Turn", `${turns:d} of ${LONGEST:d}`);
+        lantern:::debug:::SetValue("Talk/Interest", `${interest:.2f} (${BandName(world.InterestBand(interest))})`);
+        lantern:::debug:::SetValue("Talk/Topic", topic == "" ? "(none)" : topic);
+        lantern:::debug:::SetValue("Talk/Their act", act);
+        lantern:::debug:::SetValue("Talk/Why", why);
+        lantern:::debug:::SetValue("Talk/Waiting on", waiting);
+        lantern:::debug:::SetValue("Talk/Next acts", world.OfferActs(act, OFFERED_ACTS + 2).reduce((all: string, each: string) -> all == "" ? each : `${all}, ${each}`, ""));
+        lantern:::debug:::SetValue("Talk/Lies", `called out ${callOut}, confronting ${confronting}, secret handled ${secretHandled}${other == "" ? "" : ", other " + other}`);
+        for index~ i32 = 0; index < OPTION_ROWS; index++ {
+            shown := index < options.length() ? `${ActTopic(options[index].act, options[index].topic)} ${options[index].lineId}: "${options[index].text}"` : "";
+            lantern:::debug:::SetValue(`TalkOptions/${index + 1:d}`, shown);
+        }
+        first := Math:::max(log.length() - LOG_ROWS, 0);
+        for row~ i32 = 0; row < LOG_ROWS; row++ {
+            index := first + row;
+            lantern:::debug:::SetValue(`TalkLog/${row < 9 ? "0" : ""}${row + 1:d}`, index < log.length() ? log[index] : "");
+        }
     }
 
     // The talk is over: it counts for as much as they stayed keen, the topic is left open when they were still into it,
