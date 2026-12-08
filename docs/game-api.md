@@ -502,6 +502,13 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   or `LANTERN_SONDER_THREADS=0`, runs it inline instead; `DescribeBackground` says how many jobs ran and how long
   members waited for them.
 
+Three free functions go with it. `lantern:::sonder:::Rolls(first, firstSalt, third, count)` gives Sonder's repeatable
+rolls from 0 to 1. `lantern:::sonder:::Archetype(name, variance, seed)` gives someone drawn from one of the twelve
+archetypes (anchor, drifter, operator, romantic, pragmatist, powder-keg, ghost, connector, loyalist, climber, empath,
+free-agent) as the nine personality dimensions in order, each moved from the archetype's base by up to `variance`, the
+same for the same seed; an unknown name gives an empty array. `lantern:::sonder:::NearestArchetype(...)` takes the nine
+dimensions and names the archetype they sit nearest.
+
 The full list of members is in the signature index below.
 
 ## Examples

@@ -8335,3 +8335,19 @@ the morning comes round in the afternoon. Dialog `spend` and the train still mov
 activity made a morning's study end at noon.
 
 **How to undo:** give each activity in `ActivityTimes` a length of exactly the part it used to take.
+
+## D-649: World people are drawn from twelve archetypes (PC2)
+
+**Decision:** Sonder holds the twelve archetypes its design names (`engine/src/sonder/SonderArchetypes.nox`): anchor,
+drifter, operator, romantic, pragmatist, powder-keg, ghost, connector, loyalist, climber, empath and free-agent, each a
+base profile on the nine personality dimensions. Lexifera's world people (the map characters without a people file) are
+no longer nine independent rolls: each picks an archetype by how common it is in a town (anchors and pragmatists most,
+then romantics, loyalists and empaths, one of each of the rest in every twenty) and moves each dimension up to 0.15 from
+its base, the same on every load. People written by hand keep their own profiles. Any profile can be read as the
+archetype it sits nearest (`NearestArchetype`), which the conversation system will use to pick a person's voice.
+
+**Why:** Dean (2026-12-08) wants style from personality, with pools of responses per type (conversation-system.md).
+Random rolls gave a town of people with no recognisable kind; archetypes give each a kind to write lines for, while the
+variance keeps two anchors from being the same person.
+
+**How to undo:** give `WorldPeople:::Personality` its nine rolls back; nothing else reads the archetypes yet.
