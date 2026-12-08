@@ -148,6 +148,7 @@ lantern:::host :: namespace {
         profileSession~ u64 = 0;
         profileWarmedUp~ bool = true;
         profilingFrames~ bool = false;
+        profileRestartPending~ bool = false;
 
         ScriptSession~: (sessionRuntime: lantern:::nyx:::Runtime*!, sessionProgram: lantern:::nyx:::Program*!, sessionMath: MathTypes, path: string!, sessionUi: GameUiState*!) {
             gameUi = sessionUi!;
@@ -289,18 +290,30 @@ lantern:::host :: namespace {
         }
 
         /**
-         * Called at the very start of each frame. Counts it for the frames profile; once LANTERN_NYX_PROFILE_FROM_FRAME frames
-         * have passed it starts the profile again, so those whole frames are left out.
+         * Called before a frame's first fixed step and before its `FrameUpdate`. Once LANTERN_NYX_PROFILE_FROM_FRAME frames
+         * have finished it starts the profile again here, so the next frame is profiled from its first fixed step.
+         */
+        ProfileFrameBoundary~: () -> void {
+            if !profileRestartPending {
+                return;
+            }
+            restarted: lantern:::nyx:::NyxError*!? = runtime->StartProfiling();
+            delete restarted;
+            profileStartedAt = monotonicNanoseconds();
+            profiledFrames = 0;
+            profileWarmedUp = true;
+            profileRestartPending = false;
+        }
+
+        /**
+         * Called in each frame's `FrameUpdate`, after `ProfileFrameBoundary`. Counts the frame for the frames profile, and
+         * asks for the restart at the next boundary once the warm-up's frames are done.
          */
         CountProfiledFrame~: () -> void {
             guard profilePrefix != null return;
             profiledFrames += 1;
-            if !profileWarmedUp && profiledFrames > profileFromFrame {
-                restarted: lantern:::nyx:::NyxError*!? = runtime->StartProfiling();
-                delete restarted;
-                profileStartedAt = monotonicNanoseconds();
-                profiledFrames = 1;
-                profileWarmedUp = true;
+            if !profileWarmedUp && profiledFrames >= profileFromFrame {
+                profileRestartPending = true;
             }
         }
 
