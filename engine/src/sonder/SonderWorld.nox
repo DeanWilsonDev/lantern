@@ -110,6 +110,12 @@ lantern:::sonder :: namespace {
          * lives several rounds of the same area (the clock and everyone's week can't change in between).
          */
         owedHere~ Array<u32>! = [];
+        /**
+         * The player's attention (player-behaviour-digest.md): how much of it each person has had lately, fading by the
+         * day, and the share of it each had at the last day's turn.
+         */
+        attention~ HashMap<u32, f32>*!;
+        attentionShares~ HashMap<u32, f32>*!;
         owedHereAreaId~ u32 = 0;
 
         SonderWorld~: () {
@@ -122,6 +128,8 @@ lantern:::sonder :: namespace {
             lastLived = new HashMap<u32, i64>();
             factIndexById = new HashMap<u32, u32>();
             memoryIndexByHolder = new HashMap<u32, u32>();
+            attention = new HashMap<u32, f32>();
+            attentionShares = new HashMap<u32, f32>();
             partStartMinutes.push(360);
             partStartMinutes.push(720);
             partStartMinutes.push(1080);
@@ -165,6 +173,8 @@ lantern:::sonder :: namespace {
             memories.freeAll();
             delete memoryIndexByHolder;
             delete owedHere;
+            delete attention;
+            delete attentionShares;
         }
 
         /**
@@ -414,6 +424,9 @@ lantern:::sonder :: namespace {
             LiveTheirLives();
             OweRounds(from);
             ForgetOld();
+            if from / i64(SonderTime:::PartsPerDay(calendar)) != dayPart / i64(SonderTime:::PartsPerDay(calendar)) {
+                AttentionDayTurn();
+            }
         }
 
         /**
@@ -880,6 +893,152 @@ lantern:::sonder :: namespace {
             guard bestLikelihood > 0.0f return 0;
             Learn(playerId, best.fact, teller, SonderKnowledgeRules:::RetoldBelief(best.belief, 1.0f));
             return best.fact;
+        }
+
+        /**
+         * The player gave `personId` some of their attention: a talk, an answered text, a plan kept. Ignored with
+         * relationships off.
+         */
+        NoteAttention~: (personId: u32, amount: f32) -> void {
+            guard flags.enableRelationshipSystem && HasPerson(personId) && amount > 0.0f return;
+            attention->insert(personId, attention->getOr(personId, 0.0f) + amount);
+        }
+
+        /**
+         * `personId`'s share at the last day's turn.
+         */
+        KeptShare :: (personId: u32) -> f32 {
+            return attentionShares->getOr(personId, 0.0f);
+        }
+
+        /**
+         * Everyone with attention or a kept share, for a game to save.
+         */
+        AttentionIds :: () -> Array<u32>! {
+            ids~ Array<u32>! = [];
+            for personId in attention->keys() {
+                ids.push(personId);
+            }
+            for personId in attentionShares->keys() {
+                if !attention->containsKey(personId) {
+                    ids.push(personId);
+                }
+            }
+            return ids!;
+        }
+
+        AttentionOf :: (personId: u32) -> f32 {
+            return attention->getOr(personId, 0.0f);
+        }
+
+        /**
+         * The people the player has given the most attention lately, most first, at most `SonderAttentionRules:::CIRCLE`.
+         */
+        AttentionCircle :: () -> Array<u32>! {
+            circle~ Array<u32>! = [];
+            for personId in attention->keys() {
+                amount := attention->getOr(personId, 0.0f);
+                position~ usize = 0;
+                while position < circle.length() && AttentionOf(circle[position]) >= amount {
+                    position += 1;
+                }
+                if i32(position) < SonderAttentionRules:::CIRCLE {
+                    circle.insert(position, personId);
+                    if i32(circle.length()) > SonderAttentionRules:::CIRCLE {
+                        circle.pop();
+                    }
+                }
+            }
+            return circle!;
+        }
+
+        /**
+         * `personId`'s share of the attention the player gives the people they see most (them included), from 0 to 1.
+         */
+        AttentionShare :: (personId: u32) -> f32 {
+            circle := AttentionCircle();
+            defer delete circle;
+            total~ f32 = AttentionOf(personId);
+            for other in circle {
+                if other != personId {
+                    total += AttentionOf(other);
+                }
+            }
+            guard total > 0.0f return 0.0f;
+            return AttentionOf(personId) / total;
+        }
+
+        /**
+         * How much `personId`'s share fell since the last day's turn (0 when it rose), for "you never text me any more".
+         */
+        AttentionDrop :: (personId: u32) -> f32 {
+            return Math:::max(0.0f, attentionShares->getOr(personId, 0.0f) - AttentionShare(personId));
+        }
+
+        /**
+         * Once a day: everyone who cares about the player and saw their share fall while someone else's rose minds it,
+         * as much as their attachment and how central people are to them say. They like the player a little less, and
+         * the one who took their place too when they know them. Then the day's shares are kept and attention fades.
+         */
+        AttentionDayTurn~: () -> void {
+            guard flags.enableRelationshipSystem && CanRun() && attention->length() > 0 return;
+            circle := AttentionCircle();
+            defer delete circle;
+            shares~ Array<f32>! = [];
+            defer delete shares;
+            for personId in circle {
+                shares.push(AttentionShare(personId));
+            }
+            for index~ usize = 0; index < circle.length(); index++ {
+                personId := circle[index];
+                before := attentionShares->getOr(personId, shares[index]);
+                drop := before - shares[index];
+                guard toPlayer := EdgeIndex(personId, playerId) continue;
+                guard edges[usize(toPlayer)].affinity >= SonderAttentionRules:::LEAST_CARE continue;
+                sting := SonderAttentionRules:::Sting(drop, ProfileOf(PersonOf(personId)));
+                guard sting > 0.0f continue;
+                rival~ u32 = 0;
+                rivalGain~ f32 = 0.0f;
+                for otherIndex~ usize = 0; otherIndex < circle.length(); otherIndex++ {
+                    other := circle[otherIndex];
+                    gain := shares[otherIndex] - attentionShares->getOr(other, 0.0f);
+                    if other != personId && gain > rivalGain {
+                        rivalGain = gain;
+                        rival = other;
+                    }
+                }
+                guard rival != 0 continue;
+                edges[usize(toPlayer)].affinity = Math:::clamp(edges[usize(toPlayer)].affinity - sting, -1.0f, 1.0f);
+                if towardRival := EdgeIndex(personId, rival) {
+                    edges[usize(towardRival)].affinity = Math:::clamp(edges[usize(towardRival)].affinity - sting, -1.0f, 1.0f);
+                }
+            }
+            attentionShares->clear();
+            for index~ usize = 0; index < circle.length(); index++ {
+                attentionShares->insert(circle[index], shares[index]);
+            }
+            faded := attention->keys();
+            for personId in faded {
+                amount := attention->getOr(personId, 0.0f) * SonderAttentionRules:::DAILY_FADE;
+                if amount < SonderAttentionRules:::LEAST_ATTENTION {
+                    attention->remove(personId);
+                } else {
+                    attention->insert(personId, amount);
+                }
+            }
+        }
+
+        /**
+         * Puts back a saved attention record: how much attention `personId` has had and their share at the last day's
+         * turn.
+         */
+        RestoreAttention~: (personId: u32, amount: f32, share: f32) -> void {
+            if amount > 0.0f {
+                attention->insert(personId, amount);
+            }
+            if share > 0.0f {
+                attentionShares->insert(personId, share);
+            }
         }
 
         /**

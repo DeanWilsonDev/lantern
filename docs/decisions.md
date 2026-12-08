@@ -8388,3 +8388,20 @@ couple keeping company now makes one fact of their commitment a day, not one eac
 where people already meet (lives rounds), so it costs a few comparisons per meeting and never runs per frame.
 
 **How to undo:** leave `enableGossip` off; people keep only what they lived through or were told by the game.
+
+## D-652: People mind when the player gives their time to someone else (PC5)
+
+**Decision:** Sonder keeps an attention digest of the player: each talk (every player interaction Lexifera fires) adds
+its intensity to that person's attention, which fades by a fifth at each day's turn. A person's share is their attention
+over that of the five people the player gives the most time to. At the day's turn, someone who likes the player
+(affinity 0.2 or more) and whose share fell while someone else's rose loses affinity toward the player, and toward the one
+who gained most if they know them: the drop times attachment style times relationship priority times 0.5. Then the
+shares are kept for the next day. Nothing is shown; it is read only through how people treat the player.
+`AttentionDrop` is there for conversations ("you never text me any more", PC8 on). Saved as `attention` in `sonder`.
+Phone replies add attention from PC10, when texts start to count.
+
+**Why:** Dean (2026-12-08): jealousy must emerge from the system (Mia jealous you text Paulina more), all hidden. A
+share, not a raw amount, means a busy week with everyone stings nobody; the sting is once a day over at most five
+people, so it costs nothing per frame.
+
+**How to undo:** stop calling `NoteAttention`; with no attention nobody's share moves.

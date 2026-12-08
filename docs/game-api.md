@@ -511,6 +511,13 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   last are forgotten and facts nobody holds leave the pool. With gossip on as well (`SetGossip(true)`, D-651), people
   keeping company pass on their likeliest facts, sometimes wrong; `Gossip(teller, listener, salt)` makes a meeting tell
   and `TellPlayer(teller)` returns the fact the teller most wants to tell the player (0 for none).
+- With relationships on, Sonder keeps how much of the player's time each person has had lately (D-652). A game calls
+  `NoteAttention(id, amount)` for each talk, answered text or kept plan; it fades by a fifth at each day's turn.
+  `AttentionShare(id)` is that person's share among the five the player gives most time to, and `AttentionDrop(id)` how
+  far it fell since the last day's turn. At the turn, someone who likes the player (affinity 0.2 or more) and lost share
+  while someone else gained it likes the player, and that someone, a little less: the drop times their attachment times
+  how central people are to them, times 0.5. `AttentionIds`, `AttentionOf` and `KeptShare` read it out for a save and
+  `RestoreAttention(id, amount, share)` puts it back.
 
 Three free functions go with it. `lantern:::sonder:::Rolls(first, firstSalt, third, count)` gives Sonder's repeatable
 rolls from 0 to 1. `lantern:::sonder:::Archetype(name, variance, seed)` gives someone drawn from one of the twelve
@@ -1146,6 +1153,13 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `SetGossip` | `(on: bool) -> void` |
 | method `Gossip`~ | `(teller: string, listener: string, salt: i64) -> i32` |
 | method `TellPlayer`~ | `(teller: string) -> i64` |
+| method `NoteAttention`~ | `(id: string, amount: f32) -> void` |
+| method `AttentionOf` | `(id: string) -> f32` |
+| method `AttentionShare` | `(id: string) -> f32` |
+| method `AttentionDrop` | `(id: string) -> f32` |
+| method `KeptShare` | `(id: string) -> f32` |
+| method `AttentionIds` | `() -> Array<string>` |
+| method `RestoreAttention`~ | `(id: string, amount: f32, share: f32) -> void` |
 | method `ClearKnowledge`~ | `() -> void` |
 | method `AddFact`~ | `(kind: i32, subject: string, other: string, topic: string, detail: i32, salience: f32, sensitivity: f32, isTrue: bool, contradicts: i64) -> i64` |
 | method `Learn`~ | `(holder: string, fact: i64, heardFrom: string, belief: f32) -> bool` |
