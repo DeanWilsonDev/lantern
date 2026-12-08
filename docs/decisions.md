@@ -8148,7 +8148,8 @@ of a gameplay test's cost: the talks suite went from about 75 starts to 16, 130 
 
 **Decision:** region 1's outdoor world is drawn again from scratch: six maps in two rows of three, meeting along whole
 edges, with Maplebrook (area `ahornbach`) in the middle of the southern row, Brook Farm to its west, Lindentown to its
-east, and Ashwood, Beacon Hill and Kingsford (the home land's city) to the north. The Field Lane, the Meadow Path,
+east, and Ashwood, Beacon Hill and Kingsford (the home land's city) to the north. The railway station moves from
+Maplebrook's halt to Kingsford (Dean, 2026-12-08), where the line leaves east. The Field Lane, the Meadow Path,
 Darkwood and Steinburg leave region 1. Every activity the player has now is kept and moved to a place on the new map.
 The plan, its slices (MS0 to MS5) and the decisions that follow (D-631 to D-635, written as each slice lands) are in
 `games/lexifera/docs/maplebrook-sandbox-plan.md`; board epic `lexifera-maplebrook-as-an-open-sandbox`.

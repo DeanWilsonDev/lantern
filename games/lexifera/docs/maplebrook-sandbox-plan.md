@@ -36,19 +36,19 @@ across, never one gate.
  | Ashwood        | Beacon Hill    | Kingsford      |
  | woods, stream, | open hill, the | the city: high |
  | quiet walks    | picnic spot,   | street, museum,|
- |                | the view       | pub, river     |
+ |                | the view       | pub, STATION ==== line east, to the German land
  +----------------+----------------+----------------+
  | Brook Farm     | MAPLEBROOK     | Lindentown     |
  | fields, farm,  | home, green,   | market town:   |
  | the brook,     | café, post     | cinema, inn,   |
  | the mill pond  | office, hall   | shops, park    |
- +================+=== the halt ===+================+
-   railway along the south edge; the train stops only at Maplebrook's halt
+ +----------------+----------------+----------------+
 ```
 
 - **Maplebrook** (area `ahornbach`, kept so saves, flags and tests keep working) is rebuilt as a small village around a
   green, in the middle of the land: the player's home and bedroom, Mrs Summer next door, Mia's house, the village hall
-  where Mia has German class, Mr Becker's café, Mr Fern's post office, Mrs Penny's shop and the halt.
+  where Mia has German class, Mr Becker's café, Mr Fern's post office and Mrs Penny's shop. No station: Maplebrook's
+  halt goes (Dean, 2026-12-08).
 - **Brook Farm** (new, west): fields, a farmyard, the brook and the mill pond. Takes over the Field Lane walk.
 - **Ashwood** (new, north-west): woodland and a stream. Takes over Darkwood's explore spot.
 - **Beacon Hill** (new, north): open hill with the picnic spot and a view over the land. Takes over the Meadow Path
@@ -56,8 +56,11 @@ across, never one gate.
 - **Lindentown** (`lindenstadt`, kept, redrawn, east): the market town: cinema, inn, shop, a bench in the park, its
   house. The school building goes.
 - **Kingsford** (new, north-east): the city of the home land, bigger and busier: a high street, the museum, a pub, the
-  river. Replaces Steinburg, whose gym, guard, house and road north go with it.
-- **Leaving.** The train from Maplebrook's halt stays the only way out (D-544). No gates, no roads that close.
+  river and the railway station, where the line leaves east for the German land. Replaces Steinburg, whose gym, guard,
+  house and road north go with it.
+- **Leaving.** Dean (2026-12-08): the station is in Kingsford, not Maplebrook. Mrs Signal, the ticket, the platform
+  goodbye (Mia's appearance) and the train all move to Kingsford station; the train is still the only way out (D-544),
+  and the moving chain only changes where it happens. No gates, no roads that close.
 - **Work.** The café shift stays the job. Lindentown and Kingsford each get a place that could take the player on
   (the shop, a bookshop): shown, not yet playable, so a second job is a later slice.
 
