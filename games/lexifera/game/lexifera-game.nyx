@@ -179,6 +179,8 @@ public:
     wakesAtHome~ bool = true;
     // How many game minutes go by each second of play while the clock flows (game/clock.nyx); 0 stops it.
     clockMinutesPerSecond~ f32 = 1.0f;
+    // Counts each time the clock jumps (PassTime, SleepFor), so flowing time can tell when a jump slept the player on.
+    timeChanges~ i32 = 0;
     wantsTitleMenu~ bool = false;
     // The field guide tab a guide page asked for as it closed ("" for none): see modes/guide.nyx.
     guideRequest~ string = "";
@@ -1193,9 +1195,11 @@ public:
     ClockLine :: () -> string {
         world := relationships.world;
         time := GameClock:::TimeText(world.PartOfDay(), progress.minutesIntoPart);
-        guard !CityWeek:::LivesIn(area.id, progress) return CityWeek:::ClockLine(world.Weekday(), time);
+        weekdays := world.calendar.weekdayNames.length();
+        weekday := (world.Weekday() + (GameClock:::IsPastMidnight(world.PartOfDay(), progress.minutesIntoPart) ? 1 : 0)) % weekdays;
+        guard !CityWeek:::LivesIn(area.id, progress) return CityWeek:::ClockLine(weekday, time);
         guard InHomeHub() return "";
-        return `${world.calendar.weekdayNames[world.Weekday()]}, ${time}`;
+        return `${world.calendar.weekdayNames[weekday]}, ${time}`;
     }
 
     // Builds the area's scenery again where the player stands, after something in it changed.
@@ -1801,6 +1805,7 @@ public:
 
     PassTime~: (parts: i32, what: string, tiring: bool = true) -> void {
         textsBefore := TextsArrived();
+        timeChanges++;
         progress.minutesIntoPart = 0.0f;
         relationships.PassTime(progress, parts);
         progress.needs = Needs:::Awake(progress.needs, parts);
@@ -1827,8 +1832,11 @@ public:
             progress.minutesIntoPart = flowed;
         } else {
             left := GameClock:::MinutesLeftAfter(part, flowed);
+            changesBefore := timeChanges;
             PassTime(crossed, "");
-            progress.minutesIntoPart = left;
+            if timeChanges == changesBefore + 1 {
+                progress.minutesIntoPart = left;
+            }
         }
     }
 
@@ -1909,6 +1917,7 @@ public:
     }
 
     SleepFor~: (parts: i32) -> void {
+        timeChanges++;
         progress.minutesIntoPart = 0.0f;
         relationships.PassTime(progress, parts);
         progress.needs = Needs:::Slept(progress.needs, parts);
