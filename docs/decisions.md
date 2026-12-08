@@ -8206,3 +8206,22 @@ writing is placeholder for Dean; daily routines and talks that open over days ar
 **Why:** Dean (2026-12-08): the land "feels a bit empty with the amount of buildings there are and lack of people".
 
 **How to undo:** run the script's characters back out of the extras and room maps, and delete `dialogs/home-*`.
+
+## D-634: The home land's cast keep a weekly routine, and a routine's extra places are map characters of their own
+
+**Decision:** each of the 26 people of D-633 has a person file, `people/<id>`, with a weekly schedule, written by the
+same script. Shopkeepers, the museum guide, the ranger, the farmers and the stallholders work their days; Mr Grant
+rushes for his train on weekday mornings, is away at work in the afternoon and sits outside the Crown in the evening;
+Dev runs in the mornings and goes to the Crown's Thursday quiz; Owen, Ruth, Kit and Mr Hart spend evenings at the Linden
+Inn; Joan Brook and Ms Patel are at the Saturday market; Ruth's picnic on Beacon Hill is on Sundays; Pat runs the
+projector from the afternoon; Nell, Theo and Mr Reed come out in the afternoon. A place a routine adds is a map
+character of its own, `<id>-<place>` with the person's look and a dialog `home-<id>-<place>`, shown only while the
+routine puts them there (game/relationships.nyx's spots). Nobody in the home land is out at night. Every task has
+urgency 0.1 and importance 0.2, below the pull of the player, so nobody turns the player away: the "busy" line is
+German, and region 1 shows none.
+
+**Why:** Dean (2026-12-08) asked for a land that feels lived in; a routine makes the time of day matter, and the same
+people turn up in more than one place.
+
+**How to undo:** delete the 26 person files and the ten `<id>-<place>` characters and their dialogs; the people of D-633
+then stand where they are all day.
