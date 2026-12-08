@@ -8,6 +8,8 @@ RelationshipEdge :: import RelationshipEdge;
 RelationshipKind :: import RelationshipKind;
 ScheduledTask :: import ScheduledTask;
 SimulationTier :: import SimulationTier;
+SonderMood :: import SonderMood;
+SonderPlan :: import SonderPlan;
 SonderCalendar :: import SonderCalendar;
 SonderFlagRules :: import SonderFlagRules;
 SonderFact :: import SonderFact;
@@ -72,6 +74,8 @@ public:
         simulation.SetFlags(flags.enablePersonalitySystem, flags.enableRelationshipSystem, flags.enableRomanticRelationships, flags.enableSchedulerSystem, flags.enableSocialAttractionSystem, flags.enableLivesOfTheirOwn);
         simulation.SetKnowledge(flags.enableKnowledgeSystem);
         simulation.SetGossip(flags.enableGossip);
+        simulation.SetMood(flags.enableMood);
+        simulation.SetPlans(flags.enablePlans);
         simulation.SetSettings(familiarityCeilingWithoutTier, relaxRatePerDayPart, realConversationTier, romanceAttraction, firstContactIntensity, strangersPerPart, preferenceShiftRate);
         simulation.SetCalendar(calendar.dayPartNames, calendar.weekdayNames);
         for part~ i32 = 0; part < calendar.partStartMinutes.length(); part++ {
@@ -459,6 +463,138 @@ public:
             records[personId] = [simulation.AttentionOf(personId), simulation.KeptShare(personId)];
         }
         return records;
+    }
+
+    // How `personId` is today: valence from -1 to 1, energy and openness from 0 to 1 (D-653). Neutral with moods off.
+    MoodOf :: (personId: string) -> SonderMood {
+        Ready();
+        numbers := simulation.MoodOf(personId);
+        mood: SonderMood = {};
+        guard numbers.length() == 3 return mood;
+        found: SonderMood = { valence: f32(numbers[0]), energy: f32(numbers[1]), openness: f32(numbers[2]) };
+        return found;
+    }
+
+    // The game's own rest and comfort for `personId`, from 0 to 1; below 0 hands one back to Sonder.
+    SetNeeds~: (personId: string, comfort: f32, rest: f32) -> void {
+        Ready();
+        simulation.SetNeeds(personId, comfort, rest);
+    }
+
+    // `personId` has just moved here, and wants company more for a while.
+    NewArrival~: (personId: string) -> void {
+        Ready();
+        simulation.NewArrival(personId);
+    }
+
+    // What everyone's mood keeps from lately, for a save: person id to [good, bad, loss, arrival].
+    MoodRecords :: () -> Dictionary<string, Array<f32>> {
+        Ready();
+        records~ Dictionary<string, Array<f32>> = {};
+        for personId in simulation.MoodIds() {
+            numbers := simulation.MoodRecord(personId);
+            if numbers.length() == 4 {
+                records[personId] = [f32(numbers[0]), f32(numbers[1]), f32(numbers[2]), f32(numbers[3])];
+            }
+        }
+        return records;
+    }
+
+    RestoreMoods~: (records: Dictionary<string, Array<f32>>) -> void {
+        Ready();
+        for personId in records.keys() {
+            record := records[personId];
+            if record.length() == 4 {
+                simulation.RestoreMood(personId, record[0], record[1], record[2], record[3]);
+            }
+        }
+    }
+
+    // `organiser` asks `invited` to be at `spot` in `areaId` for `activity`, `daysAhead` days from today at `clockMinute`
+    // minutes after midnight, for `minutes` (D-654). Returns the plan's id, or 0 when it can't be made.
+    ProposePlan~: (organiser: string, invited: string, areaId: string, spot: string, activity: string, daysAhead: i32, clockMinute: i32, minutes: i32) -> i64 {
+        Ready();
+        return simulation.ProposePlan(organiser, invited, areaId, spot, activity, daysAhead, clockMinute, minutes);
+    }
+
+    // The one asked answers (SonderPlanStates ACCEPTED, DECLINED or MAYBE).
+    AnswerPlan~: (planId: i64, personId: string, answer: i32) -> bool {
+        Ready();
+        return simulation.AnswerPlan(planId, personId, answer);
+    }
+
+    // The one asked, someone Sonder simulates, decides for themselves; returns their answer.
+    DecidePlan~: (planId: i64) -> i32 {
+        Ready();
+        return simulation.DecidePlan(planId);
+    }
+
+    CancelPlan~: (planId: i64, personId: string) -> bool {
+        Ready();
+        return simulation.CancelPlan(planId, personId);
+    }
+
+    // `personId` (the player) is there for the plan now.
+    ShowUp~: (planId: i64, personId: string) -> void {
+        Ready();
+        simulation.ShowUp(planId, personId);
+    }
+
+    PlanOf :: (planId: i64) -> SonderPlan? {
+        Ready();
+        names := simulation.PlanNames(planId);
+        numbers := simulation.PlanNumbers(planId);
+        guard names.length() == 5 && numbers.length() == 10 return null;
+        plan: SonderPlan = {
+            id: planId,
+            organiser: names[0],
+            invited: names[1],
+            areaId: names[2],
+            spot: names[3],
+            activity: names[4],
+            start: i64(numbers[0]),
+            minutes: i32(numbers[1]),
+            proposedAt: i64(numbers[2]),
+            organiserAnswer: i32(numbers[3]),
+            invitedAnswer: i32(numbers[4]),
+            organiserArrived: i64(numbers[5]),
+            invitedArrived: i64(numbers[6]),
+            outcome: i32(numbers[7]),
+            daysAhead: i32(numbers[8]),
+            clockMinute: i32(numbers[9])
+        };
+        return plan;
+    }
+
+    // Every plan Sonder keeps, from yesterday's settled ones on.
+    Plans :: () -> Array<SonderPlan> {
+        Ready();
+        found~ Array<SonderPlan> = [];
+        for planId in simulation.PlanIds() {
+            if plan := PlanOf(planId) {
+                found.add(plan);
+            }
+        }
+        return found;
+    }
+
+    // The plans `personId` is part of that haven't happened yet.
+    PlansWith :: (personId: string) -> Array<SonderPlan> {
+        found~ Array<SonderPlan> = [];
+        for plan in Plans() {
+            if plan.outcome == 0 && (plan.organiser == personId || plan.invited == personId) {
+                found.add(plan);
+            }
+        }
+        return found;
+    }
+
+    RestorePlans~: (kept: Array<SonderPlan>) -> void {
+        Ready();
+        simulation.ClearPlans();
+        for plan in kept {
+            simulation.RestorePlan(plan.id, plan.organiser, plan.invited, plan.areaId, plan.spot, plan.activity, plan.start, plan.minutes, plan.proposedAt, plan.organiserAnswer, plan.invitedAnswer, plan.organiserArrived, plan.invitedArrived, plan.outcome);
+        }
     }
 
     RestoreAttention~: (records: Dictionary<string, Array<f32>>) -> void {

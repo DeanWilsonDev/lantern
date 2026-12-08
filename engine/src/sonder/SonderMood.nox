@@ -1,0 +1,116 @@
+lantern:::sonder :: namespace {
+    /**
+     * How someone is today (mood-and-plans.md, "Mood"). `valence` from -1 (a bad day) to 1 (a good one), `energy` from 0
+     * (drained) to 1 (lively), `openness` from 0 (closed) to 1 (willing to talk and share). Worked out when asked, from
+     * what happened to them lately, how rested and comfortable they are and how much they want company; never stored.
+     */
+    SonderMood :: struct {
+        valence~ f32 = 0.0f;
+        energy~ f32 = 0.5f;
+        openness~ f32 = 0.5f;
+    }
+
+    /**
+     * The rules for mood: how much each kind of event lifts or lowers someone, how fast that wears off, how rested
+     * people are by the time of day when the game says nothing, and how mood changes the weight of what happens next.
+     */
+    SonderMoodRules :: namespace {
+        DAILY_FADE: f32 : 0.6f;
+        LEAST: f32 : 0.01f;
+        NEUTRAL_COMFORT: f32 : 0.5f;
+        LOSS_NEED: f32 : 0.4f;
+        ARRIVAL_NEED: f32 : 0.3f;
+        KIND_WORD_DAMPING: f32 : 0.3f;
+        ANXIOUS_LIFT: f32 : 0.6f;
+        BAD_DAY_STING: f32 : 0.3f;
+
+        /**
+         * How much an event of `kind` lifts (above 0) or lowers (below 0) the one it happens to. Small talk does neither:
+         * only things that matter move a mood.
+         */
+        Feeling :: (kind: InteractionKind) -> f32 {
+            return when kind {
+                InteractionKind:::Gift -> 0.6f,
+                InteractionKind:::SharedExperience -> 0.5f,
+                InteractionKind:::Rescue -> 1.0f,
+                InteractionKind:::Commitment -> 0.8f,
+                InteractionKind:::Conflict -> -0.6f,
+                InteractionKind:::Betrayal -> -1.0f,
+                InteractionKind:::Breach -> -0.8f,
+                default -> 0.0f
+            };
+        }
+
+        /**
+         * How much a change in someone's life lifts or lowers them, and whether it is a loss.
+         */
+        LifeFeeling :: (kind: SonderLifeEventKind) -> f32 {
+            return when kind {
+                SonderLifeEventKind:::Friends -> 0.6f,
+                SonderLifeEventKind:::Together -> 1.0f,
+                SonderLifeEventKind:::Strayed -> 0.2f,
+                SonderLifeEventKind:::Caught -> -1.0f,
+                SonderLifeEventKind:::Confessed -> -0.8f,
+                SonderLifeEventKind:::Ended -> -1.0f
+            };
+        }
+
+        /**
+         * What is left of a mood's store after a day, nothing once it is small.
+         */
+        Faded :: (amount: f32) -> f32 {
+            faded := amount * DAILY_FADE;
+            guard faded >= LEAST return 0.0f;
+            return faded;
+        }
+
+        /**
+         * How rested people are at a part of the day when the game gives no needs of its own: fresh in the morning,
+         * tired at night.
+         */
+        RestAt :: (partOfDay: i32) -> f32 {
+            return when partOfDay {
+                0 -> 0.9f,
+                1 -> 0.8f,
+                2 -> 0.6f,
+                default -> 0.35f
+            };
+        }
+
+        /**
+         * The lean that recent good and bad things give a mood, from -1 to 1. More of either keeps adding less, and
+         * people who need routine are steadier.
+         */
+        Lean :: (good: f32, bad: f32, profile: PersonalityProfile) -> f32 {
+            difference := good - bad;
+            return difference / (1.0f + Math:::abs(difference)) * (1.0f - 0.5f * profile.stabilityNeed);
+        }
+
+        Compute :: (profile: PersonalityProfile, good: f32, bad: f32, comfort: f32, rest: f32, need: f32) -> SonderMood {
+            valence := Math:::clamp(Lean(good, bad, profile) + comfort - NEUTRAL_COMFORT, -1.0f, 1.0f);
+            return SonderMood {
+                valence: valence,
+                energy: Math:::clamp(rest * (0.75f + 0.25f * profile.socialDrive), 0.0f, 1.0f),
+                openness: Math:::clamp(0.5f * profile.socialDrive + 0.5f * need + 0.25f * valence, 0.0f, 1.0f)
+            };
+        }
+
+        /**
+         * How much more (above 1) or less (below 1) an event weighs in someone's mood: a kind word lands harder on a bad
+         * day for someone anxious and barely registers on a great day; a harsh one hurts more on a bad day.
+         */
+        IntensityScale :: (mood: SonderMood, profile: PersonalityProfile, feeling: f32) -> f32 {
+            low := Math:::max(0.0f, -mood.valence);
+            guard feeling != 0.0f return 1.0f;
+            guard feeling > 0.0f return 1.0f + BAD_DAY_STING * low;
+            return Math:::max(0.0f, 1.0f - KIND_WORD_DAMPING * mood.valence + ANXIOUS_LIFT * profile.attachmentStyle * low);
+        }
+
+        /**
+         * How much someone wants company, with the terms the attraction rules leave out: a recent loss and a recent move.
+         */
+        NeedWith :: (need: f32, loss: f32, arrival: f32) -> f32 {
+            return Math:::clamp(need + LOSS_NEED * loss + ARRIVAL_NEED * arrival, 0.0f, 1.0f);
+        }
+    }
+}

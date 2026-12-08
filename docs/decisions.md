@@ -8423,3 +8423,41 @@ share, not a raw amount, means a busy week with everyone stings nobody; the stin
 people, so it costs nothing per frame.
 
 **How to undo:** stop calling `NoteAttention`; with no attention nobody's share moves.
+
+## D-653: People have moods that colour what happens to them (PC6)
+
+**Decision:** With `enableMood` on (Lexifera turns it on; it needs relationships), each person keeps what lately lifted
+and lowered them: events that matter (gift, shared experience, rescue, commitment up; conflict, betrayal, breach down; small
+talk neither) by their intensity, and life events (friends and couples up; being caught, a confession and a break-up
+down, the one left behind counting it a loss). It fades by 0.6 a day. Mood is worked out when asked, never stored:
+valence is the lean of good over bad (each more adds less, steadier for people who need routine) plus comfort less a half;
+energy is rest by the time of day (0.9, 0.8, 0.6, 0.35) unless the game gives it, lifted a little by sociability;
+openness is half sociability plus half the need for company plus a quarter of valence. The need for company gains the
+missing terms of the attraction design: a recent loss and a recent move. Mood scales the next event: a kind thing weighs
+less on a good day and more on a bad one for someone anxious, a harsh one more on a bad day. Saved as `moods` in `sonder`.
+
+**Why:** Dean (2026-12-08) said yes to moods. Conversations (PC8 on) read energy and openness for short or open answers
+and valence for jokes. Small talk is left out so a chat never makes someone's day, and routine company between other
+people stays in, at its lower intensity.
+
+**How to undo:** leave `enableMood` off; everyone is level and events weigh what they did.
+
+## D-654: People make plans, and mind when they are broken (PC7)
+
+**Decision:** With `enablePlans` on (Lexifera turns it on; it needs the scheduler and relationships), Sonder keeps plans
+between two people: where, what for, when (clock time, up to six days ahead) and for how long, each side's answer and
+arrival. A yes puts a timed task carrying the plan's id first in both people's days, so it beats everything else, and a
+game's new schedule for someone keeps it. Someone Sonder simulates decides by affinity, openness and whether it breaks a
+routine they need (`DecidePlan`); the player answers through the game. Plans settle once their time is over: both there
+is a shared experience, lateness past ten minutes a small breach, a no-show a breach that hurts the anxiously attached
+more, and someone simulated who said yes occasionally stands the other up (selfishness x risk tolerance). Calling off
+stings less the earlier it is done. With knowledge on a plan is a fact both know, so others can hear of it. At each day's
+turn people in the player's area may plan an evening for tomorrow with the person they like most, and everyone keeps
+away from low-priority tasks where someone they dislike will be. Plans are between two people for now; group plans wait
+for group talks. Saved as `plans` in `sonder`.
+
+**Why:** Dean (2026-12-08): Mia's invitation must be genuine, answered by phone or in person and then actually kept at
+the planned time; a no-show hurts. Plan-making runs only for people near the player, and avoidance only once a day, so the
+whole web stays cheap.
+
+**How to undo:** leave `enablePlans` off; schedules are authored only.

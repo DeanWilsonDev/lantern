@@ -1,0 +1,146 @@
+PersonalityProfile :: import PersonalityProfile;
+RelationshipEdge :: import RelationshipEdge;
+ScheduledTask :: import ScheduledTask;
+SonderCheck :: import SonderCheck;
+SonderPlan :: import SonderPlan;
+SonderPlanStates :: import SonderPlanStates;
+SonderTestCast :: import SonderTestCast;
+SonderWorld :: import SonderWorld;
+
+PlanChecks :: namespace {
+    EVENING :: 2;
+    SIX_PM :: 1080;
+
+    Edge :: (fromId: string, toId: string, affinity: f32) -> RelationshipEdge {
+        edge ~= new RelationshipEdge();
+        edge.fromId = fromId;
+        edge.toId = toId;
+        edge.affinity = affinity;
+        edge.trust = 0.6f;
+        edge.familiarity = 0.8f;
+        return edge;
+    }
+
+    World :: (miaLikesPaulina: f32) -> SonderWorld {
+        world ~= new SonderWorld();
+        world.flags.enablePlans = true;
+        world.flags.enableMood = true;
+        world.playerLanguages = SonderTestCast:::Speaks("en", 12);
+        mia ~= SonderTestCast:::MakePerson("mia", "town", { socialDrive: 0.9f, attachmentStyle: 0.8f, relationshipPriority: 1.0f }, SonderTestCast:::Speaks("en", 12));
+        paulina ~= SonderTestCast:::MakePerson("paulina", "town", { socialDrive: 0.9f, relationshipPriority: 1.0f }, SonderTestCast:::Speaks("en", 12));
+        cafe: ScheduledTask = { areaId: "cafe", urgency: 0.3f, importance: 0.3f };
+        mia.schedule = [cafe];
+        paulina.schedule = [cafe];
+        world.AddPerson(mia);
+        world.AddPerson(paulina);
+        world.EnterArea("town");
+        world.RestoreEdges([
+            Edge("mia", "player", 0.5f),
+            Edge("mia", "paulina", miaLikesPaulina),
+            Edge("paulina", "mia", 0.9f)
+        ]);
+        world.WorkOutWhereabouts();
+        return world;
+    }
+
+    AffinityOf :: (world: SonderWorld, fromId: string, toId: string) -> f32 {
+        found := world.StoredEdgeBetween(fromId, toId);
+        guard edge := found return 0.0f;
+        return edge.affinity;
+    }
+
+    OutcomeOf :: (world: SonderWorld, planId: i64) -> i32 {
+        found := world.PlanOf(planId);
+        guard plan := found return -1;
+        return plan.outcome;
+    }
+
+    // Mia asks the player to the lake this evening; the player says yes and turns up `late` minutes late (or not at
+    // all, below 0). Returns how Mia's feeling for the player moved, and the outcome.
+    Evening :: (late: i32) -> Array<f32> {
+        world ~= World(0.6f);
+        planId := world.ProposePlan("mia", "player", "lake", "jetty", "swim", 0, SIX_PM, 120);
+        world.AnswerPlan(planId, "player", SonderPlanStates:::ACCEPTED);
+        before := AffinityOf(world, "mia", "player");
+        world.AdvanceTo(EVENING);
+        there := world.AreaNow("mia");
+        if late >= 0 {
+            world.SetMinuteOfPart(late);
+            world.ShowUp(planId, "player");
+        }
+        world.SetMinuteOfPart(150);
+        return [AffinityOf(world, "mia", "player") - before, f32(OutcomeOf(world, planId)), there == "lake" ? 1.0f : 0.0f];
+    }
+
+    Failures :: () -> i32 {
+        check ~= new SonderCheck();
+
+        refused ~= World(0.6f);
+        check.That(refused.ProposePlan("mia", "player", "lake", "jetty", "swim", 9, SIX_PM, 60) == 0, "a plan more than six days off can't be made");
+        check.That(refused.ProposePlan("mia", "player", "lake", "jetty", "swim", 0, 360, 60) == 0, "nor one that has already started");
+        planId := refused.ProposePlan("mia", "player", "lake", "jetty", "swim", 1, SIX_PM, 60);
+        found := refused.PlanOf(planId);
+        if plan := found {
+            check.That(plan.daysAhead == 1 && plan.clockMinute == SIX_PM && plan.invitedAnswer == SonderPlanStates:::PROPOSED, "a plan for tomorrow at six waits for an answer");
+        } else {
+            check.That(false, "a plan for tomorrow at six is made");
+        }
+        check.That(refused.PlansWith("player").length() == 1, "and it is one of the player's plans");
+
+        kept := Evening(0);
+        check.That(kept[2] == 1.0f, "an accepted plan takes Mia where they agreed to be");
+        check.That(i32(kept[1]) == SonderPlanStates:::KEPT && kept[0] > 0.0f, `turning up keeps it and brings them closer (${kept[0]})`);
+        late := Evening(70);
+        check.That(i32(late[1]) == SonderPlanStates:::KEPT && late[0] < kept[0], `turning up an hour late still counts, for less (${late[0]})`);
+        missed := Evening(-1);
+        check.That(i32(missed[1]) == SonderPlanStates:::MISSED && missed[0] < 0.0f, `not turning up at all hurts (${missed[0]})`);
+
+        early ~= World(0.6f);
+        aheadId := early.ProposePlan("mia", "player", "lake", "jetty", "swim", 3, SIX_PM, 60);
+        early.AnswerPlan(aheadId, "player", SonderPlanStates:::ACCEPTED);
+        beforeEarly := AffinityOf(early, "mia", "player");
+        early.CancelPlan(aheadId, "player");
+        lateCall ~= World(0.6f);
+        soonId := lateCall.ProposePlan("mia", "player", "lake", "jetty", "swim", 0, 420, 60);
+        lateCall.AnswerPlan(soonId, "player", SonderPlanStates:::ACCEPTED);
+        beforeLate := AffinityOf(lateCall, "mia", "player");
+        lateCall.CancelPlan(soonId, "player");
+        stingEarly := beforeEarly - AffinityOf(early, "mia", "player");
+        stingLate := beforeLate - AffinityOf(lateCall, "mia", "player");
+        check.That(stingLate > stingEarly && stingEarly > 0.0f, `calling it off stings, less the earlier (${stingEarly} against ${stingLate})`);
+        check.That(OutcomeOf(early, aheadId) == SonderPlanStates:::CANCELLED, "and the plan is off");
+
+        fond ~= World(0.9f);
+        fondId := fond.ProposePlan("paulina", "mia", "cafe", "", "coffee", 1, SIX_PM, 60);
+        check.That(fond.DecidePlan(fondId) == SonderPlanStates:::ACCEPTED, "Mia says yes to someone she's fond of");
+        cold ~= World(-0.9f);
+        coldId := cold.ProposePlan("paulina", "mia", "cafe", "", "coffee", 1, SIX_PM, 60);
+        check.That(cold.DecidePlan(coldId) != SonderPlanStates:::ACCEPTED, "and doesn't to someone she dislikes");
+
+        check.That(cold.AreaNow("mia") == "cafe", "Mia goes to the café like everyone");
+        cold.AdvanceDayParts(4);
+        check.That(cold.AreaNow("mia") == "town" && cold.AreaNow("paulina") == "cafe", "until she takes stock and keeps away from Paulina");
+
+        busy ~= World(0.9f);
+        busy.EnterArea("cafe");
+        made~ i32 = 0;
+        for day~ i32 = 0; day < 10; day++ {
+            busy.AdvanceDayParts(4);
+            for plan in busy.Plans() {
+                if plan.organiser != "player" && plan.activity == "meet" && plan.daysAhead >= 0 {
+                    made += 1;
+                }
+            }
+        }
+        check.That(made > 0, `over ten days friends make plans of their own (${made})`);
+
+        saved ~= World(0.6f);
+        savedId := saved.ProposePlan("mia", "player", "lake", "jetty", "swim", 0, SIX_PM, 120);
+        saved.AnswerPlan(savedId, "player", SonderPlanStates:::ACCEPTED);
+        loaded ~= World(0.6f);
+        loaded.RestorePlans(saved.Plans());
+        loaded.AdvanceTo(EVENING);
+        check.That(loaded.AreaNow("mia") == "lake", "a loaded plan still takes Mia where they agreed to be");
+        return check.failures;
+    }
+}
