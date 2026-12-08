@@ -6,7 +6,7 @@ has a name too close to Sternheim's. Start the first map fresh: Maplebrook is th
 in, with some countryside around it and a bigger town and a city the player can visit and maybe work in. Keep the map
 fairly small, keep every activity the player has now, and flesh it out later.
 
-Decisions: D-630 to D-635 in `docs/decisions.md`. Board: epic `lexifera-maplebrook-as-an-open-sandbox`.
+Decisions: D-630 to D-636 in `docs/decisions.md`. Board: epic `lexifera-maplebrook-as-an-open-sandbox`.
 Region 1 only (standing rule): nothing here changes Deutschland.
 
 ## What is wrong now
@@ -98,9 +98,9 @@ the pen pals).
 | --- | --- | --- |
 | MS0 | This plan and the board | D-630 |
 | MS1 | The new world: six maps generated from one layout script, Maplebrook rebuilt with all its places and interiors, old areas retired, the bake redone, the world tests moved | D-631, D-632 |
-| MS2 | The places: café, desk, kitchen, cinema, inn, shop, bench, walk, picnic, explore and museum spots in their new homes; Lindentown and Kingsford interiors laid in | D-633 |
-| MS3 | The new cast: about 25 English-speaking people with Sonder schedules and talks | D-634 |
-| MS4 | English only: signs, job boards parked, the region 1 German check, the map page and world map | D-635 |
+| MS2 | The places: café, desk, kitchen, cinema, inn, shop, bench, walk, picnic, explore and museum spots in their new homes; Lindentown and Kingsford interiors laid in | |
+| MS3 | The new cast: about 25 English-speaking people with Sonder schedules and talks | D-633, D-634, D-635 |
+| MS4 | English only: signs, job boards parked, the region 1 German check, the map page and world map | D-636 |
 | MS5 | Playtest pass: screenshots, a run on Dean's Mac, frame times, fixes | |
 
 Each story is one or two small pull requests, tested with `mist run test-affected`; the reviewer runs the full suite.
