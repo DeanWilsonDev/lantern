@@ -146,6 +146,7 @@ lantern:::host :: namespace {
         profileStartedAt~ u64 = 0;
         profiledFrames~ u64 = 0;
         profileSession~ u64 = 0;
+        profileWarmedUp~ bool = true;
 
         ScriptSession~: (sessionRuntime: lantern:::nyx:::Runtime*!, sessionProgram: lantern:::nyx:::Program*!, sessionMath: MathTypes, path: string!, sessionUi: GameUiState*!) {
             gameUi = sessionUi!;
@@ -161,9 +162,13 @@ lantern:::host :: namespace {
 
         !ScriptSession~: () {
             if prefix := profilePrefix {
-                heading: string! = `Nyx profile: ${profiledFrames} frames after the start, ${SecondsSince(profileStartedAt)} s wall`;
-                WriteNyxProfile(runtime, prefix, profileSession, "frames", heading);
-                delete heading;
+                if profileWarmedUp {
+                    heading: string! = `Nyx profile: ${profiledFrames} frames after the start, ${SecondsSince(profileStartedAt)} s wall`;
+                    WriteNyxProfile(runtime, prefix, profileSession, "frames", heading);
+                    delete heading;
+                } else {
+                    lantern:::core:::LogInfo("nyx-profile", "the session ended inside LANTERN_NYX_PROFILE_FROM_FRAME's warm-up, so no frames profile was written");
+                }
             }
             delete profilePrefix;
             delete gameUi;
@@ -276,21 +281,23 @@ lantern:::host :: namespace {
             delete restarted;
             profileStartedAt = monotonicNanoseconds();
             profiledFrames = 0;
+            profileWarmedUp = profileFromFrame == 0;
         }
 
         /**
-         * Counts a frame for the frames profile; at LANTERN_NYX_PROFILE_FROM_FRAME it starts the profile again, leaving the
-         * frames before it out.
+         * Called at the very start of each frame. Counts it for the frames profile; once LANTERN_NYX_PROFILE_FROM_FRAME frames
+         * have passed it starts the profile again, so those whole frames are left out.
          */
-        CountProfiledFrame~: (frameNumber: u64) -> void {
+        CountProfiledFrame~: () -> void {
             guard profilePrefix != null return;
-            if profileFromFrame > 0 && frameNumber == profileFromFrame {
+            profiledFrames += 1;
+            if !profileWarmedUp && profiledFrames > profileFromFrame {
                 restarted: lantern:::nyx:::NyxError*!? = runtime->StartProfiling();
                 delete restarted;
                 profileStartedAt = monotonicNanoseconds();
-                profiledFrames = 0;
+                profiledFrames = 1;
+                profileWarmedUp = true;
             }
-            profiledFrames += 1;
         }
 
         static MountFailure :: (runtime: lantern:::nyx:::Runtime*, entryPath: string, error: lantern:::nyx:::NyxError*!) -> string! {
