@@ -11,7 +11,10 @@ PenPals :: import PenPals;
 PersonTexts :: import PersonTexts;
 PhoneBubbleView :: import PhoneBubbleView;
 PhoneRowView :: import PhoneRowView;
+Calendar :: import Calendar;
 PhoneTexts :: import PhoneTexts;
+TextChats :: import TextChats;
+ChatOption :: import ChatOption;
 ReviewQuestion :: import ReviewQuestion;
 ReviewQuestions :: import ReviewQuestions;
 SchoolPerson :: import SchoolPerson;
@@ -59,6 +62,10 @@ public:
     // The people from the people files who text the player (game/person-texts.nyx).
     texters~ Array<SchoolPerson> = [];
     actions~ Array<string> = [];
+    // The lines the reply bar offers, worked out when it opens (TextChats:::Options).
+    chatOptions~ Array<ChatOption> = [];
+    // How many chat texts there were when the page was last shown, to show it again when one arrives.
+    shownChats~ i32 = 0;
     // The review under way: the cards in the order they are asked, the one shown and its question, what the player
     // picked ("" before they answer), and how they did. A missed card is asked once more at the end.
     reviewCards~ Array<string> = [];
@@ -118,7 +125,7 @@ public:
     }
 
     OnUpdate~: (frameSeconds: f32) -> void {
-        if !Typing() && game.relationships.world.dayPart != shownDayPart {
+        if !Typing() && (game.relationships.world.dayPart != shownDayPart || game.progress.chats.length() != shownChats) {
             Show();
         }
         if Typing() {
@@ -234,18 +241,18 @@ public:
     static Unread :: (game: LexiferaGame) -> i32 {
         fromPeople~ i32 = 0;
         for person in PersonTexts:::Texters(game.library.ReadSchoolPeople()) {
-            fromPeople += PersonTexts:::Unread(person, game.progress, PartsPerDay(game));
+            fromPeople += PersonTexts:::Unread(person, game.progress, PartsPerDay(game)) + TextChats:::Unread(game.progress, person.id);
         }
         guard friend := PenPals:::Find(game.progress, game.library) return fromPeople;
         moving := MovingChain:::IdeaUnread(game.progress, MovingChain:::Today(game.relationships.world)) ? MovingTexts(game).length() : 0;
-        return PhoneTexts:::Unread(friend, game.progress, game.library, PartsPerDay(game)) + moving + fromPeople;
+        return PhoneTexts:::Unread(friend, game.progress, game.library, PartsPerDay(game)) + TextChats:::Unread(game.progress, friend.id) + moving + fromPeople;
     }
 
     // The unread texts from the friend alone, with their texts about moving.
     static FriendUnread :: (game: LexiferaGame) -> i32 {
         guard friend := PenPals:::Find(game.progress, game.library) return 0;
         moving := MovingChain:::IdeaUnread(game.progress, MovingChain:::Today(game.relationships.world)) ? MovingTexts(game).length() : 0;
-        return PhoneTexts:::Unread(friend, game.progress, game.library, PartsPerDay(game)) + moving;
+        return PhoneTexts:::Unread(friend, game.progress, game.library, PartsPerDay(game)) + TextChats:::Unread(game.progress, friend.id) + moving;
     }
 
     // The friend's texts about moving to Sternheim, once the idea has come (game/moving-chain.nyx).
@@ -265,6 +272,9 @@ public:
         }
         for line in MovingTexts(game) {
             texts.add(line);
+        }
+        for message in TextChats:::With(game.progress, friend.id) {
+            texts.add(message.text);
         }
         return texts;
     }
@@ -294,6 +304,7 @@ private:
         action := actions[index];
         cursor = 0;
         if action == COMPOSE {
+            chatOptions = TextChats:::Options(game.progress, game.relationships, game.library, conversation);
             page = REPLY;
             cursor = LAST_ROW;
             Show();
@@ -393,18 +404,16 @@ private:
     }
 
     SendReply~: (choice: string) -> void {
-        PhoneTexts:::Reply(game.progress, conversation, choice);
-        if !choice.startsWith(PhoneTexts:::ENGLISH_PREFIX) {
-            game.UseCard(game.progress.PhraseCardId(choice), true);
+        index := Calendar:::WholeNumber(choice);
+        guard index >= 0 && index < chatOptions.length();
+        option := chatOptions[index];
+        TextChats:::Send(game.progress, game.relationships, conversation, option);
+        if option.german {
+            game.UseCard(game.progress.PhraseCardId(option.lineId), true);
         }
         game.Save();
         page = CONVERSATION;
         Show();
-    }
-
-    ReplyNote :: (choice: string) -> string {
-        guard phrase := game.library.FindPhrase(choice) return "in English";
-        return phrase.english.replace("{word}", "…");
     }
 
     OpenSocial~: () -> void {
@@ -521,6 +530,7 @@ private:
 
     Show~: () -> void {
         shownDayPart = game.relationships.world.dayPart;
+        shownChats = game.progress.chats.length();
         game.ui.Show(Screen:::Phone);
         game.ui.SetControls([]);
         rows~ Array<PhoneRowView> = [];
@@ -646,9 +656,11 @@ private:
                 }
                 for person in texters {
                     texts := PersonTexts:::Bubbles(person, game.progress, PartsPerDay(game));
-                    guard texts.length() > 0 continue;
-                    unread := PersonTexts:::Unread(person, game.progress, PartsPerDay(game));
-                    rows.add({ kind: "chat", icon: Initial(person.displayName), tone: Hue(person.displayName), label: person.displayName, note: texts[texts.length() - 1].text, badge: unread > 0 ? `${unread:d}` : "" });
+                    lastChat := TextChats:::Last(game.progress, person.id);
+                    guard texts.length() > 0 || lastChat != null continue;
+                    unread := PersonTexts:::Unread(person, game.progress, PartsPerDay(game)) + TextChats:::Unread(game.progress, person.id);
+                    note := lastChat?.text ?? (texts.length() > 0 ? texts[texts.length() - 1].text : "");
+                    rows.add({ kind: "chat", icon: Initial(person.displayName), tone: Hue(person.displayName), label: person.displayName, note: note, badge: unread > 0 ? `${unread:d}` : "" });
                     actions.add(person.id);
                 }
                 rows.add({ kind: "chat", icon: "M", tone: "family", label: "Mum", note: Last(MumTexts()) });
@@ -666,7 +678,15 @@ private:
                     for bubble in PersonTexts:::Bubbles(person, game.progress, PartsPerDay(game)) {
                         bubbles.add(Bubble(bubble.text, ""));
                     }
+                    for message in TextChats:::With(game.progress, person.id) {
+                        bubbles.add({ ...Bubble(message.text, ""), fromMe: message.fromPlayer });
+                    }
                     PersonTexts:::MarkSeen(game.progress, person, PartsPerDay(game));
+                    TextChats:::MarkRead(game.progress, person.id);
+                    if TextChats:::CanSend(game.progress, person.id) {
+                        rows.add({ kind: "compose", glyph: "phone/send", label: "Reply", note: `Write back to ${person.displayName}` });
+                        actions.add(COMPOSE);
+                    }
                 } else if friend := game.library.FindPenPal(conversation) {
                     title = friend.displayName;
                     text = `${friend.age:d}, ${friend.headline}, in Sternheim`;
@@ -676,24 +696,27 @@ private:
                     for line in MovingTexts(game) {
                         bubbles.add(Bubble(line, ""));
                     }
+                    for message in TextChats:::With(game.progress, friend.id) {
+                        bubbles.add({ ...Bubble(message.text, ""), fromMe: message.fromPlayer });
+                    }
                     PhoneTexts:::MarkSeen(game.progress, friend, game.library, PartsPerDay(game));
+                    TextChats:::MarkRead(game.progress, friend.id);
                     if MovingTexts(game).length() > 0 {
                         game.progress.SetFlag(MovingChain:::IDEA_READ_FLAG);
                     }
-                    if PhoneTexts:::CanReply(friend, game.progress, game.library, PartsPerDay(game)) {
+                    if PhoneTexts:::CanReply(friend, game.progress, game.library, PartsPerDay(game)) && TextChats:::CanSend(game.progress, friend.id) {
                         rows.add({ kind: "compose", glyph: "phone/send", label: "Reply", note: `Write back to ${friend.displayName}` });
                         actions.add(COMPOSE);
                     }
                 }
             },
             "reply" -> {
-                if friend := game.library.FindPenPal(conversation) {
-                    title = `Reply to ${friend.displayName}`;
-                    text = "Pick what to send.";
-                    for choice in PhoneTexts:::ReplyChoices(game.progress, game.relationships.world.PartOfDay()) {
-                        rows.add({ kind: "choice", label: PhoneTexts:::ReplyText(choice, game.library), note: ReplyNote(choice) });
-                        actions.add(`${REPLY_PREFIX}${choice}`);
-                    }
+                name := game.library.FindPenPal(conversation)?.displayName ?? Texter(conversation)?.displayName ?? conversation;
+                title = `Reply to ${name}`;
+                text = "Pick what to send.";
+                for index~ i32 = 0; index < chatOptions.length(); index++ {
+                    rows.add({ kind: "choice", label: chatOptions[index].text, note: chatOptions[index].note });
+                    actions.add(`${REPLY_PREFIX}${index:d}`);
                 }
             },
             "sign-up" -> {

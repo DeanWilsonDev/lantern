@@ -8500,3 +8500,22 @@ places for different people, and a talk ends when interest does rather than afte
 
 **How to undo:** leave the pack's topic map empty; `NextTopic` then stays put and every pull is 0.
 
+## D-657: Mia and Paulina answer texts in their own time (PC10)
+
+**Decision:** Texting runs on the conversation core. A message thread (`progress.chats`, saved as `chats` in `sonder`)
+holds who sent each line, its act, topic and line id, when it was sent, when its answer is due, and when the player read
+it. The player replies by picking a whole line: two lines for the acts the other person's last message most likely draws
+(`OfferActs`, `PickLine` on the text channel, `talk/text-lines.calamus`), a lead line on a topic they could take the talk
+to once interest is waning, and the last three German phrases they learnt. A reply is not answered at once: Sonder gives
+the delay from personality, mood and affinity (`TextReplyDelay`), and the answer arrives once that time has passed and the
+person's own day lets them look at their phone (07:00 to 23:30, not in class or at work). Some people forget to answer.
+Leaving someone on read past their patience (`ReadPatience`) brings a follow-up ("did you see my message?", the new
+`nudge` act) and a small breach in the relationship. Replies count toward the attention digest (0.25 each), so texting one
+friend more than another can stir jealousy. A German reply still gets Paulina's or Mia's reaction to it, and the phrase is
+marked as said. Texts arrive while the clock flows, also with the phone open.
+
+**Why:** conversation-system.md "Texting": async, people reply when their schedule lets them, and personality decides
+now, later, forget or ignore; Dean's playtest found Mia's texts couldn't be answered and Paulina's replies were a fixed list.
+
+**How to undo:** empty `talk/text-lines.calamus`; the reply page then offers only the learnt German phrases.
+

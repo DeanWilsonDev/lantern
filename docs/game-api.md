@@ -562,6 +562,12 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   joke (kind 1); threads fade to 0.85 a day and jokes to 0.95, and go below 0.05. `CloseThread`, `ThreadCount`,
   `ThreadNames(index)` (`[first, second, topic]`), `ThreadNumbers(index)` (`[kind, weight, dayPart]`), `ClearThreads`
   and `RestoreThread` keep them in a save.
+- Texts (D-657): `TextReplyDelay(speaker, listener, salt)` is how many minutes `speaker` takes to answer a text from
+  `listener`, or -1 when they "forget". Keenness is 0.4 x social drive + 0.25 x attachment + 0.15 x mood energy + 0.2 x
+  affinity (above 0); the delay is 2 minutes plus (1 - keenness) squared x 238 x (0.5 + a roll). The chance to forget is
+  0.02 + 0.4 x selfishness x (1 - affinity) + 0.3 x dislike - 0.2 x relationship priority, at most 0.6. `ReadPatience(id)`
+  is how many minutes someone bears being left on read before they follow it up: 30 to 720, shorter for anxious attachment
+  and for people who put relationships first. The rolls are repeatable from the clock and `salt`.
 
 Three free functions go with it. `lantern:::sonder:::Rolls(first, firstSalt, third, count)` gives Sonder's repeatable
 rolls from 0 to 1. `lantern:::sonder:::Archetype(name, variance, seed)` gives someone drawn from one of the twelve
@@ -1245,6 +1251,8 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `ThreadNumbers` | `(index: i32) -> Array<f64>` |
 | method `ClearThreads`~ | `() -> void` |
 | method `RestoreThread`~ | `(first: string, second: string, topic: string, kind: i32, weight: f32, dayPart: i64) -> void` |
+| method `TextReplyDelay` | `(speaker: string, listener: string, salt: i64) -> i32` |
+| method `ReadPatience` | `(id: string) -> i32` |
 | method `NoteAttention`~ | `(id: string, amount: f32) -> void` |
 | method `AttentionOf` | `(id: string) -> f32` |
 | method `AttentionShare` | `(id: string) -> f32` |
