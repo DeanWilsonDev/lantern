@@ -94,6 +94,7 @@ guide rustle, turn and flick like paper. Every sound is a placeholder the engine
 | [deutschland-loop-design.md](deutschland-loop-design.md) | Deutschland's main loop (approved): Sternheim's week, school classes in six steps, homework, how classes feed conversations and the phrasebook, one memory model on real days, the ramp from zero German, and the first slice (arrival and school week one). |
 | [true-3d-assessment.md](true-3d-assessment.md) | Moving to true 3D and one open region 1: what breaks, what survives, the V stories. |
 | [sonder-in-nox-plan.md](sonder-in-nox-plan.md) | Sonder as a Nox engine system with a background job. |
+| [procedural-conversations-plan.md](procedural-conversations-plan.md) | Procedural texts and talks built on a finished Sonder (proposed): speech acts, topic gravity, gossip, plans, mood, clock time, lines that turn German, teaching each other, and the build order PC0 to PC15. |
 | [sonder-performance-ideas.md](sonder-performance-ideas.md) | Ideas for Sonder's speed, nothing built. |
 | [wardrobe-design.md](wardrobe-design.md) | Clothing as words with articles and colours. |
 | [design-audit-2026-12-06.md](design-audit-2026-12-06.md) | What of the old design is still in the game, what of the current design is built, and what was archived (D-573). |
