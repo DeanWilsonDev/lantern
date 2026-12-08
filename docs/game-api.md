@@ -126,6 +126,7 @@ Defining an action twice is a script error (`the action 'jump' is defined twice`
 | `lantern:::world:::SetGlow(entity, color, strength)` | the entity's emissive light as `color` times `strength`; a strength above 1 is brighter than white, so it blooms. Keeps metallic and roughness |
 | `lantern:::world:::SetCutaway(entity, cutaway)` | whether the cutaway may take the entity away where it hides the focus (`docs/cutaway.md`); off by default |
 | `lantern:::world:::SetInkWeight(entity, weight)` | how heavy the entity's ink outline is when outlines are on (`docs/ink-outlines.md`): 1 usual, 2 for a figure, 0 none; 0 to 4 |
+| `lantern:::world:::FadeIn(entity, seconds)` | the entity's mesh dissolves into view over `seconds` instead of appearing at once (D-640), for scenery streamed in near the player |
 | `lantern:::world:::SetCastsShadows(entity, castsShadows)` | whether the entity blocks light |
 | `lantern:::world:::SetParent(child, parent)` | transforms become relative to the parent |
 | `lantern:::world:::Position(entity) -> Vec3` | local position |
@@ -680,6 +681,7 @@ Every function the engine registers, as `games/platformer/engine-host-surface.js
 | `SetGlow` | `(entity: i64, color: string, strength: f32) -> void` |
 | `SetCutaway` | `(entity: i64, cutaway: bool) -> void` |
 | `SetInkWeight` | `(entity: i64, weight: f32) -> void` |
+| `FadeIn` | `(entity: i64, seconds: f32) -> void` |
 | `SetCastsShadows` | `(entity: i64, castsShadows: bool) -> void` |
 | `SetParent` | `(child: i64, parent: i64) -> void` |
 | `Position` | `(entity: i64) -> lantern:::math:::Vec3` |

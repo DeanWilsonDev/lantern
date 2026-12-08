@@ -8225,3 +8225,23 @@ people turn up in more than one place.
 
 **How to undo:** delete the 26 person files and the ten `<id>-<place>` characters and their dialogs; the people of D-633
 then stand where they are all day.
+
+## D-640: Scenery near the player streams in over a wider ring and grows in with the cutaway's inked edge
+
+**Decision:** in an open world, `AreaScene` builds chunks within 40 squares (was 24) and clears them beyond 48 (was 32).
+Arriving still builds only the chunks within 24 squares at once, so the start costs the same; the rest stream in a chunk a
+frame. A chunk counts as near as soon as a building anchored in it reaches that near (`chunkReach`), so a large house no
+longer waits for its north-west corner. Every chunk built while walking fades in over 0.8 s through a new engine call,
+`lantern:::world:::FadeIn(entity, seconds)`: `MeshRenderer.appear` grows each frame (`World.AdvanceAppearing`), the lit
+shader grows the mesh in as patches with the cutaway's ragged ink line and paper wash (`AppearReach` in
+`lit-common.glsl`), and its shadow starts halfway.
+
+**Why:** Dean (2026-12-08, playing the home land of PR #571) found buildings popping in very aggressively. They appeared
+24 m away in clear air, since the daytime fog only starts at 40 m, and a house approached from the south or east
+appeared even nearer. Dean suggested reusing the cutaway's look for the fade. Measured on the cloud box (Nyx profiler,
+walking north through Maplebrook at about 20 squares a second): building costs 1.8 ms a frame (was 1.3 ms), the start's
+build is unchanged, and the chunk list sort that would have cost 20 ms a crossing at 40 squares was replaced by a
+counting sort (2 ms).
+
+**How to undo:** set `NEAR_CHUNK_SQUARES` and `FAR_CHUNK_SQUARES` back to 24 and 32 and drop the `shapes.FadeIn` call in
+`AreaScene.StreamNear`; the engine call can stay unused.

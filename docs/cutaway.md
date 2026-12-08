@@ -97,6 +97,12 @@ In Nox, the same settings are `RenderWorld.cutaway` (a `Cutaway`) and `DrawItem.
 backend, seconds)` moves the fade; it needs the backend for each mesh's bounds (`RenderBackend.MeshBounds`). A program that
 renders a `RenderWorld` without the game host sets `opening` itself (1 for a hole at the game's strength).
 
+## Fading in
+
+A mesh told to fade in (`lantern:::world:::FadeIn(entity, seconds)`, D-640) uses the same edge: it grows in as ragged
+patches with the ink line and paper wash round them, as if a cutaway were closing over it, until it is whole. Its shadow
+starts halfway. Lexifera fades every chunk of scenery it builds while the player walks.
+
 ## Tests
 
 - `engine/tests/renderer/the-cutaway-opens-only-while-something-hides-the-focus`: a marked wall or balcony in front of a
@@ -107,3 +113,5 @@ renders a `RenderWorld` without the game host sets `opening` itself (1 for a hol
   away from the hole stays, an unmarked wall is never cut, the edge is inked and the marked floor isn't cut.
 - `engine/tests/screenshots/the-cutaway-matches-its-screenshot` (`references/cutaway.png`): a building cut round a figure
   behind it, beside a building that isn't in the way.
+- `engine/tests/engine/a-mesh-faded-in-is-drawn-thinner-until-it-is-whole`: a faded mesh's `appear` grows over the time
+  asked, its shadow starts halfway, and a mesh never faded stays whole.
