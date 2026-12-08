@@ -518,6 +518,13 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   while someone else gained it likes the player, and that someone, a little less: the drop times their attachment times
   how central people are to them, times 0.5. `AttentionIds`, `AttentionOf` and `KeptShare` read it out for a save and
   `RestoreAttention(id, amount, share)` puts it back.
+- With moods on (`SetMood(true)`, D-653), `MoodOf(id)` gives `[valence, energy, openness]`: valence from what lately
+  lifted or lowered them (gifts, shared times, rescues and commitments up; rows, betrayals and breaches down; life events
+  too; small talk neither), fading by 0.6 a day, plus comfort; energy from rest, by the time of day unless the game gives
+  it with `SetNeeds(id, comfort, rest)`; openness from sociability, how much they want company and valence. Mood scales
+  how much the next event weighs: a kind word lands harder on a bad day for someone anxious, a harsh one hurts more. A
+  loss (a break-up, being caught out) and a move (`NewArrival(id)`) make people want company more for a while.
+  `MoodIds`, `MoodRecord(id)` (`[good, bad, loss, arrival]`) and `RestoreMood` keep it in a save.
 
 Three free functions go with it. `lantern:::sonder:::Rolls(first, firstSalt, third, count)` gives Sonder's repeatable
 rolls from 0 to 1. `lantern:::sonder:::Archetype(name, variance, seed)` gives someone drawn from one of the twelve
@@ -1153,6 +1160,13 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `SetGossip` | `(on: bool) -> void` |
 | method `Gossip`~ | `(teller: string, listener: string, salt: i64) -> i32` |
 | method `TellPlayer`~ | `(teller: string) -> i64` |
+| method `SetMood` | `(on: bool) -> void` |
+| method `MoodOf` | `(id: string) -> Array<f64>` |
+| method `MoodRecord` | `(id: string) -> Array<f64>` |
+| method `MoodIds` | `() -> Array<string>` |
+| method `RestoreMood`~ | `(id: string, good: f32, bad: f32, loss: f32, arrival: f32) -> void` |
+| method `SetNeeds`~ | `(id: string, comfort: f32, rest: f32) -> void` |
+| method `NewArrival`~ | `(id: string) -> void` |
 | method `NoteAttention`~ | `(id: string, amount: f32) -> void` |
 | method `AttentionOf` | `(id: string) -> f32` |
 | method `AttentionShare` | `(id: string) -> f32` |

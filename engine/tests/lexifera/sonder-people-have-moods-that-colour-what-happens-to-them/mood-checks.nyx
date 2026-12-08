@@ -1,0 +1,87 @@
+InteractionKind :: import InteractionKind;
+PersonalityProfile :: import PersonalityProfile;
+RelationshipEdge :: import RelationshipEdge;
+SonderCheck :: import SonderCheck;
+SonderTestCast :: import SonderTestCast;
+SonderWorld :: import SonderWorld;
+
+MoodChecks :: namespace {
+    DAY :: 4;
+
+    World :: (profile: PersonalityProfile, moodOn: bool) -> SonderWorld {
+        world ~= new SonderWorld();
+        world.flags.enableMood = moodOn;
+        world.playerLanguages = SonderTestCast:::Speaks("en", 12);
+        world.AddPerson(SonderTestCast:::MakePerson("mia", "town", profile, SonderTestCast:::Speaks("en", 12)));
+        world.AddPerson(SonderTestCast:::MakePerson("paulina", "town", {}, SonderTestCast:::Speaks("en", 12)));
+        world.EnterArea("town");
+        return world;
+    }
+
+    AffinityOf :: (world: SonderWorld, fromId: string, toId: string) -> f32 {
+        found := world.StoredEdgeBetween(fromId, toId);
+        guard edge := found return 0.0f;
+        return edge.affinity;
+    }
+
+    // How much a small gift from the player moves Mia, after `lowered` rows with Paulina.
+    GiftLands :: (profile: PersonalityProfile, lowered: i32) -> f32 {
+        world ~= World(profile, true);
+        for row~ i32 = 0; row < lowered; row++ {
+            world.Fire({ instigator: "paulina", target: "mia", kind: InteractionKind:::Conflict, intensity: 1.0f });
+        }
+        before := AffinityOf(world, "mia", "player");
+        world.Fire({ instigator: "player", target: "mia", kind: InteractionKind:::Gift, intensity: 0.3f });
+        return AffinityOf(world, "mia", "player") - before;
+    }
+
+    Failures :: () -> i32 {
+        check ~= new SonderCheck();
+        anxious: PersonalityProfile = { attachmentStyle: 0.9f, socialDrive: 0.5f };
+        secure: PersonalityProfile = { attachmentStyle: 0.1f, socialDrive: 0.5f };
+
+        off ~= World(anxious, false);
+        off.Fire({ instigator: "player", target: "mia", kind: InteractionKind:::Gift, intensity: 1.0f });
+        check.Near(off.MoodOf("mia").valence, 0.0f, "with moods off everyone is level");
+
+        world ~= World(anxious, true);
+        level := world.MoodOf("mia").valence;
+        world.Fire({ instigator: "player", target: "mia", kind: InteractionKind:::Conversation, intensity: 1.0f });
+        check.Near(world.MoodOf("mia").valence, level, "small talk leaves a mood alone");
+        world.Fire({ instigator: "player", target: "mia", kind: InteractionKind:::Gift, intensity: 1.0f });
+        lifted := world.MoodOf("mia").valence;
+        check.That(lifted > level + 0.2f, `a gift lifts it (${level} to ${lifted})`);
+        world.AdvanceDayParts(DAY);
+        check.That(world.MoodOf("mia").valence < lifted && world.MoodOf("mia").valence > level, "and it wears off by the day");
+        world.Fire({ instigator: "paulina", target: "mia", kind: InteractionKind:::Conflict, intensity: 1.0f });
+        world.Fire({ instigator: "paulina", target: "mia", kind: InteractionKind:::Conflict, intensity: 1.0f });
+        check.That(world.MoodOf("mia").valence < level, "a row or two brings it down");
+
+        morning := world.MoodOf("paulina").energy;
+        world.AdvanceTo(3);
+        night := world.MoodOf("paulina").energy;
+        check.That(night < morning - 0.2f, `night leaves people tired (${morning} to ${night})`);
+        world.SetNeeds("paulina", 0.5f, 1.0f);
+        check.That(world.MoodOf("paulina").energy > night + 0.3f, "unless the game says they are rested");
+
+        badDay := GiftLands(anxious, 2);
+        goodDay := GiftLands(anxious, 0);
+        calm := GiftLands(secure, 2);
+        check.That(badDay > goodDay * 1.2f, `a kind word lands harder on a bad day for someone anxious (${badDay} against ${goodDay})`);
+        check.That(badDay > calm, `than for someone secure on the same day (${calm})`);
+
+        moved ~= World(anxious, true);
+        settled := moved.MoodOf("mia").openness;
+        moved.NewArrival("mia");
+        check.That(moved.MoodOf("mia").openness > settled, "someone who just moved here wants company more");
+
+        kept ~= World(anxious, true);
+        kept.Fire({ instigator: "player", target: "mia", kind: InteractionKind:::Gift, intensity: 1.0f });
+        records := kept.MoodRecords();
+        check.That(records.containsKey("mia") && records["mia"][0] > 0.0f, "a save keeps what lifted them");
+        fresh ~= World(anxious, true);
+        fresh.RestoreMoods(records);
+        check.Near(fresh.MoodOf("mia").valence, kept.MoodOf("mia").valence, "and a load puts it back");
+        return check.failures;
+    }
+}

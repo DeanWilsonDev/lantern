@@ -426,6 +426,7 @@ lantern:::sonder :: namespace {
             ForgetOld();
             if from / i64(SonderTime:::PartsPerDay(calendar)) != dayPart / i64(SonderTime:::PartsPerDay(calendar)) {
                 AttentionDayTurn();
+                MoodDayTurn();
             }
         }
 
@@ -689,12 +690,19 @@ lantern:::sonder :: namespace {
             CatchUpId(stamped.instigator);
             moved~ bool = false;
             if HasPerson(stamped.target) {
-                Feel(stamped.target, stamped.instigator, stamped);
+                Feel(stamped.target, stamped.instigator, InMood(stamped.target, stamped));
                 moved = true;
             }
             if TakesBothSides(stamped.kind) && HasPerson(stamped.instigator) {
-                Feel(stamped.instigator, stamped.target, stamped);
+                Feel(stamped.instigator, stamped.target, InMood(stamped.instigator, stamped));
                 moved = true;
+            }
+            if MoodOn() {
+                feeling := SonderMoodRules:::Feeling(stamped.kind) * stamped.intensity;
+                MoveMood(stamped.target, feeling, 0.0f);
+                if TakesBothSides(stamped.kind) {
+                    MoveMood(stamped.instigator, feeling, 0.0f);
+                }
             }
             KnowInteraction(stamped);
             return moved;
@@ -713,6 +721,12 @@ lantern:::sonder :: namespace {
          */
         RecordLifeEvent~: (event: SonderLifeEvent) -> void {
             lifeEvents.push(event);
+            if MoodOn() {
+                feeling := SonderMoodRules:::LifeFeeling(event.kind);
+                lost := event.kind == SonderLifeEventKind:::Ended || event.kind == SonderLifeEventKind:::Caught;
+                MoveMood(event.personId, event.kind == SonderLifeEventKind:::Ended ? feeling * 0.5f : feeling, 0.0f);
+                MoveMood(event.otherId, feeling, lost ? 1.0f : 0.0f);
+            }
             guard KnowledgeOn() return;
             factId := AddFact(SonderFact {
                 kind: SonderFactKind:::LifeEvent,
@@ -1039,6 +1053,122 @@ lantern:::sonder :: namespace {
             if share > 0.0f {
                 attentionShares->insert(personId, share);
             }
+        }
+
+        /**
+         * Whether people have moods: the mood switch is on and the switches can run.
+         */
+        MoodOn :: () -> bool {
+            return flags.enableMood && flags.enableRelationshipSystem && CanRun();
+        }
+
+        /**
+         * How much someone wants company: the attraction rules' need, plus a recent loss and a recent move with moods
+         * on.
+         */
+        NeedOf :: (person: SonderPerson*, profile: PersonalityProfile) -> f32 {
+            need := SonderAttraction:::NeedState(i32(person->outgoing->length()), profile);
+            guard MoodOn() return need;
+            return SonderMoodRules:::NeedWith(need, person->moodLoss, person->moodArrival);
+        }
+
+        /**
+         * How `personId` is today. Neutral with moods off or for someone Sonder doesn't know. Rest and comfort are the
+         * game's when it gave them, else rest follows the time of day and comfort is neutral.
+         */
+        MoodOf :: (personId: u32) -> SonderMood {
+            guard MoodOn() && HasPerson(personId) return SonderMood { };
+            person := PersonOf(personId);
+            profile := ProfileOf(person);
+            comfort := person->comfort >= 0.0f ? person->comfort : SonderMoodRules:::NEUTRAL_COMFORT;
+            rest := person->rest >= 0.0f ? person->rest : SonderMoodRules:::RestAt(PartOfDay());
+            return SonderMoodRules:::Compute(profile, person->moodGood, person->moodBad, comfort, rest, NeedOf(person, profile));
+        }
+
+        /**
+         * The event as `receiverId` takes it: its intensity scaled by their mood.
+         */
+        InMood :: (receiverId: u32, event: InteractionEvent) -> InteractionEvent {
+            guard MoodOn() && HasPerson(receiverId) return event;
+            feeling := SonderMoodRules:::Feeling(event.kind);
+            guard feeling != 0.0f return event;
+            scaled~ InteractionEvent = event;
+            scaled.intensity = Math:::clamp(
+                event.intensity * SonderMoodRules:::IntensityScale(MoodOf(receiverId), ProfileOf(PersonOf(receiverId)), feeling),
+                0.0f,
+                1.0f
+            );
+            return scaled;
+        }
+
+        /**
+         * Something lifted (`feeling` above 0) or lowered (below 0) `personId`, and `loss` of someone close.
+         */
+        MoveMood~: (personId: u32, feeling: f32, loss: f32) -> void {
+            guard HasPerson(personId) return;
+            person := MutablePersonOf(personId);
+            if feeling > 0.0f {
+                person->moodGood += feeling;
+            } else {
+                person->moodBad -= feeling;
+            }
+            person->moodLoss = Math:::min(1.0f, person->moodLoss + loss);
+        }
+
+        /**
+         * The game's own needs for `personId`, rest and comfort from 0 to 1; below 0 hands that one back to Sonder.
+         */
+        SetNeeds~: (personId: u32, comfort: f32, rest: f32) -> void {
+            guard HasPerson(personId) return;
+            person := MutablePersonOf(personId);
+            person->comfort = comfort;
+            person->rest = rest;
+        }
+
+        /**
+         * `personId` has just moved here: they want company more for a while.
+         */
+        NewArrival~: (personId: u32) -> void {
+            guard HasPerson(personId) return;
+            MutablePersonOf(personId)->moodArrival = 1.0f;
+        }
+
+        /**
+         * Once a day what happened lately wears off a little, a loss and a move too.
+         */
+        MoodDayTurn~: () -> void {
+            guard MoodOn() return;
+            for person in people {
+                person->moodGood = SonderMoodRules:::Faded(person->moodGood);
+                person->moodBad = SonderMoodRules:::Faded(person->moodBad);
+                person->moodLoss = SonderMoodRules:::Faded(person->moodLoss);
+                person->moodArrival = SonderMoodRules:::Faded(person->moodArrival);
+            }
+        }
+
+        /**
+         * Everyone whose mood has something to keep, for a game to save.
+         */
+        MoodIds :: () -> Array<u32>! {
+            ids~ Array<u32>! = [];
+            for person in people {
+                if person->moodGood > 0.0f || person->moodBad > 0.0f || person->moodLoss > 0.0f || person->moodArrival > 0.0f {
+                    ids.push(person->id);
+                }
+            }
+            return ids!;
+        }
+
+        /**
+         * Puts back what a game saved of someone's mood.
+         */
+        RestoreMood~: (personId: u32, good: f32, bad: f32, loss: f32, arrival: f32) -> void {
+            guard HasPerson(personId) return;
+            person := MutablePersonOf(personId);
+            person->moodGood = good;
+            person->moodBad = bad;
+            person->moodLoss = loss;
+            person->moodArrival = arrival;
         }
 
         /**
@@ -1497,10 +1627,7 @@ lantern:::sonder :: namespace {
                 subjectProfile
             );
             context := SonderAttraction:::SharedContext(sameTask);
-            need := SonderAttraction:::NeedState(
-                i32(initiator->outgoing->length()),
-                initiatorProfile
-            );
+            need := NeedOf(initiator, initiatorProfile);
             compatibility := SonderAttraction:::Compatibility(initiatorProfile, subjectProfile);
             return SonderAttraction:::ContactLikelihood(
                 physical,
