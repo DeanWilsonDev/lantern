@@ -70,6 +70,9 @@ Run it from this directory, since the asset paths are relative to it. The compil
   host functions with their own time, time including callees and call counts. Beside each is a `.folded` file of call
   stacks for flame graph tools. `LANTERN_NYX_PROFILE_FROM_FRAME=N` leaves the first N frames out (a session that ends before then writes no frames profile). It works in tests too,
   where each forked scenario writes its own files.
+- Scripts run on Nyx's bytecode VM by default: every Nyx runtime the engine creates sets `NYX_EXECUTION_ENGINE=bytecode`
+  unless it is already set. `NYX_EXECUTION_ENGINE=walker` (any other value) runs them on the tree walker instead, to
+  compare the two or rule out a VM bug, and `NYX_VM_EXPLAIN=1` prints which functions compiled and why the rest didn't.
 - `LANTERN_WINDOW_SCRIPT=1` resizes the window to 800x450 on frame 5, minimises it on frame 15, restores it on frame 30
   and asks to quit on frame 45.
 
