@@ -8482,3 +8482,21 @@ without code.
 
 **How to undo:** leave the pack's `talk/` folder empty; nothing picks lines then.
 
+## D-656: Talk drifts between topics, and interest runs out (PC9)
+
+**Decision:** A pack's `TopicMap` files (`talk/topics.calamus`, 16 topics in the German pack: weather, town, food, work,
+hobbies, music, travel, language, plans, friends, family, the move, love, worries, dreams, secrets) give each topic the
+closeness tier it needs, how personality and mood lean toward it, a lead line, and links to where talk drifts. People
+files may list `interests` (region 1's Mia, Dev, Mr Pollard, Mrs Ashby and Mrs Hale do). Sonder works out each person's
+pull toward a topic from those, fresh news on it the listener hasn't heard, and threads and running jokes the two left
+open, and drifts talk along the links by pull, never to a topic the two aren't close enough for. A hidden interest
+starts from mood openness and affinity, falls every exchange, faster on topics that don't pull, and rises on ones that do;
+it shows as engaged, waning or closing. When talk runs dry the player can be offered lead topics, alternating the most
+and least pulling, so paying attention pays. Threads fade by the day, jokes more slowly, and are saved as `threads` in
+`sonder`. The content check requires every link, line topic and interest to name a topic and every topic a lead line.
+
+**Why:** conversation-system.md "Topics and Gravity" and "Interest and Taking the Lead": the same opener ends in different
+places for different people, and a talk ends when interest does rather than after a fixed number of lines.
+
+**How to undo:** leave the pack's topic map empty; `NextTopic` then stays put and every pull is 0.
+

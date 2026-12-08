@@ -547,6 +547,21 @@ The host type passes only numbers, text and arrays of them, so it follows a few 
   the topic, the speaker's voice (their nearest archetype), their mood and closeness to the listener (`ClosenessBetween`)
   must fit, falling back to any mood, then any voice, then any topic; lines said lately by that speaker count a fifth as
   much. The words stay in the game: Sonder only keeps keys.
+- The topic map (D-656) is taught the same way: `AddTopic(topic, minimumTier)`, `SetTopicLean(topic, dimension, lean)`
+  (dimensions as for `SetActLean`) and `AddTopicLink(from, to, weight)`; `SetInterests(id, topics)` gives someone the
+  short list they care about. `TopicPull(speaker, listener, topic)` is how hard a topic pulls someone's talk: 0.3 x their
+  leaning, plus 1 for an interest, plus 1.5 x the most worth telling of what they know on it and the listener doesn't,
+  plus open threads (1) and running jokes (0.6) between the two, by weight. `TopicOpen` says whether the two are close
+  enough for it (`ClosenessBetween` at least its tier). `NextTopic(speaker, listener, current, salt)` drifts along
+  `current`'s links weighted by pull, or stays (half its own pull), only to open topics. `LeadTopics(speaker, listener,
+  current, count)` gives open topics the player could lead with, alternating the most and least pulling.
+  `StartInterest(speaker, listener)` (0.25 + 0.45 x mood openness + 0.3 x affinity) and `NextInterest(speaker,
+  listener, interest, topic)` (less 0.06, less 0.12 x how little it pulls, plus 0.15 x pull share squared; a pull of 1
+  or more counts fully) track a hidden interest; `InterestBand` shows it as 0 closing (below 0.15), 1 waning (below
+  0.35) or 2 engaged. `OpenThread(first, second, topic, kind, weight)` leaves a topic open (kind 0) or marks a running
+  joke (kind 1); threads fade to 0.85 a day and jokes to 0.95, and go below 0.05. `CloseThread`, `ThreadCount`,
+  `ThreadNames(index)` (`[first, second, topic]`), `ThreadNumbers(index)` (`[kind, weight, dayPart]`), `ClearThreads`
+  and `RestoreThread` keep them in a save.
 
 Three free functions go with it. `lantern:::sonder:::Rolls(first, firstSalt, third, count)` gives Sonder's repeatable
 rolls from 0 to 1. `lantern:::sonder:::Archetype(name, variance, seed)` gives someone drawn from one of the twelve
@@ -1211,6 +1226,25 @@ though a read may catch someone up to the clock first, and sending settings coun
 | method `PickReplyAct` | `(speaker: string, listener: string, after: string, salt: i64) -> string` |
 | method `OfferActs` | `(after: string, count: i32) -> Array<string>` |
 | method `PickLine`~ | `(speaker: string, listener: string, act: string, topic: string, channel: i32, salt: i64) -> string` |
+| method `AddTopic`~ | `(topic: string, minimumTier: i32) -> void` |
+| method `SetTopicLean`~ | `(topic: string, dimension: i32, lean: f32) -> void` |
+| method `AddTopicLink`~ | `(from: string, to: string, weight: f32) -> void` |
+| method `TopicCount` | `() -> i32` |
+| method `SetInterests`~ | `(id: string, interests: Array<string>) -> void` |
+| method `TopicPull` | `(speaker: string, listener: string, topic: string) -> f32` |
+| method `TopicOpen` | `(speaker: string, listener: string, topic: string) -> bool` |
+| method `NextTopic` | `(speaker: string, listener: string, current: string, salt: i64) -> string` |
+| method `LeadTopics` | `(speaker: string, listener: string, current: string, count: i32) -> Array<string>` |
+| method `StartInterest` | `(speaker: string, listener: string) -> f32` |
+| method `NextInterest` | `(speaker: string, listener: string, interest: f32, topic: string) -> f32` |
+| method `InterestBand` | `(interest: f32) -> i32` |
+| method `OpenThread`~ | `(first: string, second: string, topic: string, kind: i32, weight: f32) -> void` |
+| method `CloseThread`~ | `(first: string, second: string, topic: string) -> void` |
+| method `ThreadCount` | `() -> i32` |
+| method `ThreadNames` | `(index: i32) -> Array<string>` |
+| method `ThreadNumbers` | `(index: i32) -> Array<f64>` |
+| method `ClearThreads`~ | `() -> void` |
+| method `RestoreThread`~ | `(first: string, second: string, topic: string, kind: i32, weight: f32, dayPart: i64) -> void` |
 | method `NoteAttention`~ | `(id: string, amount: f32) -> void` |
 | method `AttentionOf` | `(id: string) -> f32` |
 | method `AttentionShare` | `(id: string) -> f32` |

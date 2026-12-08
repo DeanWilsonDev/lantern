@@ -19,6 +19,16 @@ SpeechActEntry :: data {
     replies: Dictionary<string, f32> = {};
 }
 
+// A topic on the talk map (`TopicMap` files, D-656): the closeness tier it needs, how each dimension leans toward it,
+// the line the player can lead with, and the topics talk drifts to from it.
+TopicEntry :: data {
+    id: string = "";
+    tier: i32 = 0;
+    lead: string = "";
+    leans: Dictionary<string, f32> = {};
+    links: Dictionary<string, f32> = {};
+}
+
 // A line from the pack (`LinePool` files), keyed as Sonder looks lines up.
 ConversationLineEntry :: data {
     id: string = "";
@@ -40,6 +50,7 @@ ConversationLines :: class {
 public:
     static ACTS_TYPE :: "SpeechActs";
     static LINES_TYPE :: "LinePool";
+    static TOPICS_TYPE :: "TopicMap";
     static DIMENSIONS :: ["socialDrive", "attachmentStyle", "stressResponse", "decisionBasis", "stabilityNeed", "riskTolerance", "partnerExclusivity", "relationshipPriority", "selfishness", "valence", "energy", "openness"];
     static MOODS :: ["low", "level", "high"];
     static CHANNELS :: ["either", "spoken", "text"];
@@ -48,11 +59,33 @@ public:
     acts~ Array<SpeechActEntry> = [];
     lines~ Dictionary<string, ConversationLineEntry> = {};
     lineOrder~ Array<string> = [];
+    topics~ Array<TopicEntry> = [];
 
     Load~: (library: ContentLibrary) -> void {
         acts = [];
         lines = {};
         lineOrder = [];
+        topics = [];
+        for fileId in library.IdsOf(TOPICS_TYPE) {
+            guard raw := library.Raw(TOPICS_TYPE, fileId) continue;
+            for entry in JsonRead:::Objects(raw, "topics") {
+                leans~ Dictionary<string, f32> = {};
+                if leansObject := Json:::get(entry, "leans") {
+                    for dimension in Json:::keys(leansObject) {
+                        leans[dimension] = JsonRead:::Number(leansObject, dimension, 0.0f);
+                    }
+                }
+                links~ Dictionary<string, f32> = {};
+                for link in JsonRead:::Objects(entry, "links") {
+                    to := Json:::stringOr(link, "topic", "");
+                    if to != "" {
+                        links[to] = JsonRead:::Number(link, "weight", 1.0f);
+                    }
+                }
+                topic: TopicEntry = { id: Json:::stringOr(entry, "id", ""), tier: JsonRead:::Whole(entry, "tier", 0), lead: Json:::stringOr(entry, "lead", ""), leans: leans, links: links };
+                topics.add(topic);
+            }
+        }
         for fileId in library.IdsOf(ACTS_TYPE) {
             guard raw := library.Raw(ACTS_TYPE, fileId) continue;
             for entry in JsonRead:::Objects(raw, "acts") {
@@ -122,6 +155,19 @@ public:
                 world.AddPairing(act.id, reply, act.replies[reply]);
             }
         }
+        for topic in topics {
+            world.AddTopic(topic.id, topic.tier);
+            for index~ i32 = 0; index < DIMENSIONS.length(); index++ {
+                if topic.leans.containsKey(DIMENSIONS[index]) {
+                    world.SetTopicLean(topic.id, index, topic.leans[DIMENSIONS[index]]);
+                }
+            }
+        }
+        for topic in topics {
+            for to in topic.links.keys().sort((first: string, second: string) -> first < second) {
+                world.AddTopicLink(topic.id, to, topic.links[to]);
+            }
+        }
         for lineId in lineOrder {
             line := lines[lineId];
             world.AddLine(line.id, line.act, line.topic, line.voice, line.tier, MoodIndex(line.mood), ChannelIndex(line.channel), FactKindIndex(line.needsFact), line.weight);
@@ -148,6 +194,25 @@ public:
             }
         }
         return -1;
+    }
+
+    HasTopic :: (topicId: string) -> bool {
+        for topic in topics {
+            if topic.id == topicId {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The line the player opens `topicId` with, "" for a topic with none.
+    LeadLine :: (topicId: string) -> string {
+        for topic in topics {
+            if topic.id == topicId {
+                return topic.lead;
+            }
+        }
+        return "";
     }
 
     HasAct :: (actId: string) -> bool {
@@ -181,8 +246,29 @@ public:
             if line.needsFact != "" && FactKindIndex(line.needsFact) < 0 {
                 problems.add(`line ${line.id}: needsFact '${line.needsFact}' isn't a kind of fact`);
             }
+            if line.topic != "" && !HasTopic(line.topic) {
+                problems.add(`line ${line.id}: topic '${line.topic}' isn't on the talk map`);
+            }
             if line.segments.length() == 0 {
                 problems.add(`line ${line.id} has no words`);
+            }
+        }
+        for topic in topics {
+            if topic.tier < 0 || topic.tier > 3 {
+                problems.add(`topic ${topic.id}: tier ${topic.tier} isn't 0 to 3`);
+            }
+            if topic.lead == "" {
+                problems.add(`topic ${topic.id} has no lead line`);
+            }
+            for dimension in topic.leans.keys() {
+                if Position(DIMENSIONS, dimension) < 0 {
+                    problems.add(`topic ${topic.id}: '${dimension}' isn't a personality dimension or mood`);
+                }
+            }
+            for to in topic.links.keys() {
+                if !HasTopic(to) {
+                    problems.add(`topic ${topic.id}: link to '${to}' isn't a topic`);
+                }
             }
         }
         for act in acts {

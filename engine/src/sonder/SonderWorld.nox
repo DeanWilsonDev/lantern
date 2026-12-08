@@ -72,6 +72,10 @@ lantern:::sonder :: namespace {
         lineLibrary~ Array<SonderLine>! = [];
         saidLines~ Array<SonderSaidLine>! = [];
         nextSaidLine~ usize = 0;
+        topics~ Array<SonderTopic>! = [];
+        topicLeans~ Array<f32>! = [];
+        topicLinks~ Array<SonderTopicLink>! = [];
+        threads~ Array<SonderThread>! = [];
         nextPlanId~ u32 = 1;
         personIndexById~ HashMap<u32, u32>*!;
         edges~ Array<RelationshipEdge>! = [];
@@ -183,6 +187,16 @@ lantern:::sonder :: namespace {
             delete owedHere;
             delete attention;
             delete attentionShares;
+            delete plans;
+            delete speechActs;
+            delete actLeans;
+            delete actPairings;
+            delete lineLibrary;
+            delete saidLines;
+            delete topics;
+            delete topicLeans;
+            delete topicLinks;
+            delete threads;
         }
 
         /**
@@ -438,6 +452,7 @@ lantern:::sonder :: namespace {
                 AttentionDayTurn();
                 MoodDayTurn();
                 PlanDayTurn();
+                ThreadDayTurn();
             }
             ResolvePlans();
         }
@@ -1233,6 +1248,243 @@ lantern:::sonder :: namespace {
             lineLibrary.push(line);
         }
 
+        /**
+         * Adds a topic to the shared map (D-656), or changes the tier it needs.
+         */
+        AddTopic~: (topic: u32, minimumTier: i32) -> void {
+            guard topic != 0 return;
+            index := TopicIndex(topic);
+            if index >= 0 {
+                topics[usize(index)].minimumTier = minimumTier;
+                return;
+            }
+            topics.push(SonderTopic { id: topic, minimumTier: minimumTier });
+            for lean~ usize = 0; lean < SonderConversationRules:::LEANS; lean++ {
+                topicLeans.push(0.0f);
+            }
+        }
+
+        SetTopicLean~: (topic: u32, dimension: i32, lean: f32) -> void {
+            index := TopicIndex(topic);
+            guard index >= 0 && dimension >= 0 && usize(dimension) < SonderConversationRules:::LEANS return;
+            topicLeans[usize(index) * SonderConversationRules:::LEANS + usize(dimension)] = Math:::clamp(lean, -1.0f, 1.0f);
+        }
+
+        AddTopicLink~: (from: u32, to: u32, weight: f32) -> void {
+            guard from != 0 && to != 0 && weight > 0.0f return;
+            topicLinks.push(SonderTopicLink { from: from, to: to, weight: weight });
+        }
+
+        TopicIndex :: (topic: u32) -> i32 {
+            for index~ usize = 0; index < topics.length(); index++ {
+                if topics[index].id == topic {
+                    return i32(index);
+                }
+            }
+            return -1;
+        }
+
+        TopicCount :: () -> i32 {
+            return i32(topics.length());
+        }
+
+        /**
+         * The short list of what someone cares to talk about, from their data.
+         */
+        SetInterests~: (id: u32, interests: Array<u32>) -> void {
+            guard HasPerson(id) return;
+            person := MutablePersonOf(id);
+            person->interests.clear();
+            for interest in interests {
+                person->interests.push(interest);
+            }
+        }
+
+        /**
+         * Whether `speaker` and `listener` are close enough for `topic` to come up.
+         */
+        TopicOpen :: (speaker: u32, listener: u32, topic: u32) -> bool {
+            index := TopicIndex(topic);
+            guard index >= 0 return false;
+            return topics[usize(index)].minimumTier <= ClosenessBetween(speaker, listener);
+        }
+
+        /**
+         * How hard `topic` pulls `speaker`'s talk with `listener` (conversation-system.md "Topics and Gravity"): their
+         * personality and mood through the topic's leans, their interests, fresh news on it they haven't told the
+         * listener, and threads and running jokes the two left open on it.
+         */
+        TopicPull :: (speaker: u32, listener: u32, topic: u32) -> f32 {
+            index := TopicIndex(topic);
+            guard index >= 0 return 0.0f;
+            pull~ f32 = SonderTopicRules:::BASE_PULL * SonderConversationRules:::Leaning(topicLeans, usize(index) * SonderConversationRules:::LEANS, SpeakerProfile(speaker), MoodOf(speaker));
+            if speaker != playerId && HasPerson(speaker) && SonderNamesIn:::Holds(PersonOf(speaker)->interests, topic) {
+                pull += SonderTopicRules:::INTEREST_PULL;
+            }
+            pull += SonderTopicRules:::FRESH_PULL * FreshNews(speaker, listener, topic);
+            for thread in threads {
+                if thread.topic == topic && SonderTopicRules:::Between(thread, speaker, listener) {
+                    pull += thread.weight * (thread.kind == SonderTopicRules:::RUNNING_JOKE ? SonderTopicRules:::JOKE_PULL : SonderTopicRules:::THREAD_PULL);
+                }
+            }
+            return pull;
+        }
+
+        /**
+         * The most worth telling of what `speaker` knows on `topic` and `listener` doesn't, 0 when nothing.
+         */
+        FreshNews :: (speaker: u32, listener: u32, topic: u32) -> f32 {
+            guard KnowledgeOn() return 0.0f;
+            guard memory := MemoryIndexOf(speaker) return 0.0f;
+            freshest~ f32 = 0.0f;
+            for knowing in memories[usize(memory)]->knowings {
+                if fact := FactAt(knowing.fact) {
+                    if fact.topic == topic && fact.subject != listener && !KnowsFact(listener, knowing.fact) {
+                        freshest = Math:::max(freshest, fact.salience * knowing.belief);
+                    }
+                }
+            }
+            return freshest;
+        }
+
+        /**
+         * Where talk drifts next from `current`: its links, each weighted by how much it pulls `speaker`, or staying
+         * put, among the topics the two are close enough for. A roll seeded by the two, the clock and `salt` picks.
+         */
+        NextTopic :: (speaker: u32, listener: u32, current: u32, salt: i64) -> u32 {
+            stay := TopicIndex(current) >= 0 ? SonderTopicRules:::STAY_SHARE * TopicPull(speaker, listener, current) : 0.0f;
+            total~ f32 = stay;
+            for link in topicLinks {
+                if link.from == current && TopicOpen(speaker, listener, link.to) {
+                    total += link.weight * TopicPull(speaker, listener, link.to);
+                }
+            }
+            guard total > 0.0f return current;
+            roll := SonderAttraction:::Roll(i64(speaker) * 37 + i64(listener), dayPart * 1440 + i64(minuteOfPart), salt + i64(current) * 3) * total;
+            running~ f32 = stay;
+            guard roll >= running return current;
+            for link in topicLinks {
+                if link.from == current && TopicOpen(speaker, listener, link.to) {
+                    running += link.weight * TopicPull(speaker, listener, link.to);
+                    if roll < running {
+                        return link.to;
+                    }
+                }
+            }
+            return current;
+        }
+
+        /**
+         * Topics the player could lead `speaker` to when talk runs dry: the open ones other than `current`, alternating
+         * between those that pull `speaker` most and least, so a player who paid attention can tell which will land.
+         */
+        LeadTopics :: (speaker: u32, listener: u32, current: u32, count: i32) -> Array<u32>! {
+            candidates~ Array<u32>! = [];
+            defer delete candidates;
+            pulls~ Array<f32>! = [];
+            defer delete pulls;
+            for topic in topics {
+                if topic.id != current && TopicOpen(speaker, listener, topic.id) {
+                    pull := TopicPull(speaker, listener, topic.id);
+                    at~ usize = 0;
+                    while at < pulls.length() && pulls[at] >= pull {
+                        at += 1;
+                    }
+                    candidates.insert(at, topic.id);
+                    pulls.insert(at, pull);
+                }
+            }
+            leads~ Array<u32>! = [];
+            low~ usize = candidates.length();
+            for high~ usize = 0; high < low && i32(leads.length()) < count; high++ {
+                leads.push(candidates[high]);
+                if high + 1 < low && i32(leads.length()) < count {
+                    low -= 1;
+                    leads.push(candidates[low]);
+                }
+            }
+            return leads!;
+        }
+
+        /**
+         * How interested `speaker` is as a talk with `listener` starts, from 0 to 1.
+         */
+        StartInterest :: (speaker: u32, listener: u32) -> f32 {
+            affinity := AffinityOrZero(speaker, listener);
+            return SonderTopicRules:::StartInterest(MoodOf(speaker).openness, affinity);
+        }
+
+        AffinityOrZero :: (fromId: u32, toId: u32) -> f32 {
+            guard index := EdgeIndex(fromId, toId) return 0.0f;
+            return edges[usize(index)].affinity;
+        }
+
+        /**
+         * `speaker`'s interest after one more exchange on `topic`.
+         */
+        NextInterest :: (speaker: u32, listener: u32, interest: f32, topic: u32) -> f32 {
+            return SonderTopicRules:::NextInterest(interest, TopicPull(speaker, listener, topic));
+        }
+
+        /**
+         * Leaves `topic` open between two people (kind 0), or marks a running joke on it (kind 1); an existing one is
+         * kept at the stronger weight.
+         */
+        OpenThread~: (first: u32, second: u32, topic: u32, kind: i32, weight: f32) -> void {
+            guard first != 0 && second != 0 && topic != 0 return;
+            for index~ usize = 0; index < threads.length(); index++ {
+                if threads[index].topic == topic && threads[index].kind == kind && SonderTopicRules:::Between(threads[index], first, second) {
+                    threads[index].weight = Math:::max(threads[index].weight, weight);
+                    return;
+                }
+            }
+            threads.push(SonderThread { first: first, second: second, topic: topic, kind: kind, weight: Math:::clamp(weight, 0.0f, 1.0f), dayPart: dayPart });
+        }
+
+        /**
+         * Closes every thread and joke the two have on `topic`.
+         */
+        CloseThread~: (first: u32, second: u32, topic: u32) -> void {
+            index~ usize = 0;
+            while index < threads.length() {
+                if threads[index].topic == topic && SonderTopicRules:::Between(threads[index], first, second) {
+                    threads.remove(index);
+                } else {
+                    index += 1;
+                }
+            }
+        }
+
+        ThreadDayTurn~: () -> void {
+            index~ usize = 0;
+            while index < threads.length() {
+                threads[index].weight = SonderTopicRules:::Faded(threads[index]);
+                if threads[index].weight < SonderTopicRules:::LEAST_THREAD {
+                    threads.remove(index);
+                } else {
+                    index += 1;
+                }
+            }
+        }
+
+        ThreadCount :: () -> i32 {
+            return i32(threads.length());
+        }
+
+        ThreadAt :: (index: i32) -> SonderThread? {
+            guard index >= 0 && usize(index) < threads.length() return null;
+            return threads[usize(index)];
+        }
+
+        ClearThreads~: () -> void {
+            threads.clear();
+        }
+
+        RestoreThread~: (thread: SonderThread) -> void {
+            guard thread.first != 0 && thread.second != 0 && thread.topic != 0 return;
+            threads.push(thread);
+        }
+
         ClearConversationLibrary~: () -> void {
             speechActs.clear();
             actLeans.clear();
@@ -1240,6 +1492,9 @@ lantern:::sonder :: namespace {
             lineLibrary.clear();
             saidLines.clear();
             nextSaidLine = 0;
+            topics.clear();
+            topicLeans.clear();
+            topicLinks.clear();
         }
 
         LineCount :: () -> i32 {
