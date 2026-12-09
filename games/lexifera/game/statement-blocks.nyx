@@ -1,0 +1,401 @@
+ContentLibrary :: import ContentLibrary;
+Json :: import standard:::Json;
+JsonRead :: import JsonRead;
+SentenceBlock :: import SentenceBlock;
+Statement :: import Statement;
+
+// The building blocks of what people say (D-664, docs/conversation-blocks-plan.md). A statement is picked as blocks
+// (who, did what, to whom or what) and turned into a sentence afterwards. Each language has its own frame: English keeps
+// subject, verb, object; German puts the finite verb second and a participle or particle last, and starts a question
+// with the verb or the question word.
+//
+// A sentence can mix the two, as a learner's does. The frame follows the verb (Dean, 2026-12-09): a verb said in German
+// gives a German sentence with any block not yet said in German left in English inside it, and a verb said in English
+// gives an English sentence with German nouns and names dropped in. I and you belong to the frame and switch with it.
+StatementBlocks :: class {
+public:
+    static TYPE :: "BlockSet";
+    static KINDS :: ["person", "verb", "thing"];
+    static ROLES :: ["", "speaker", "listener"];
+    static TENSES :: ["past", "present"];
+    static OBJECT_KINDS :: ["person", "thing"];
+    static CASES :: ["akkusativ", "dativ"];
+    static ACTS :: ["tell", "answer", "ask-yes-no", "ask-open"];
+    static FACT_KINDS :: ["life-event", "interaction", "plan", "trait", "opinion", "whereabouts", "experience", "history"];
+    static PERSON_KEYS :: ["ich", "du", "er"];
+
+    blocks~ Dictionary<string, SentenceBlock> = {};
+    blockOrder~ Array<string> = [];
+    germanForms~ Dictionary<string, Dictionary<string, string>> = {};
+    helpers~ Dictionary<string, string> = {};
+    participles~ Dictionary<string, string> = {};
+    nouns~ Dictionary<string, string> = {};
+    loadProblems~ Array<string> = [];
+
+    Load~: (library: ContentLibrary) -> void {
+        blocks = {};
+        blockOrder = [];
+        germanForms = {};
+        helpers = {};
+        participles = {};
+        nouns = {};
+        loadProblems = [];
+        for fileId in library.IdsOf(TYPE) {
+            guard raw := library.Raw(TYPE, fileId) continue;
+            for entry in JsonRead:::Objects(raw, "blocks") {
+                block := Read(entry);
+                if block.id == "" {
+                    loadProblems.add(`blocks ${fileId}: a block has no id`);
+                    continue;
+                }
+                if blocks.containsKey(block.id) {
+                    loadProblems.add(`block ${block.id}: the id is used twice`);
+                    continue;
+                }
+                blocks[block.id] = block;
+                blockOrder.add(block.id);
+            }
+        }
+        for blockId in blockOrder {
+            block := blocks[blockId];
+            if block.kind == "verb" {
+                LearnVerb(library, block.action);
+            }
+            if block.kind == "thing" {
+                if word := library.Raw(ContentLibrary:::ACTION_TYPE, block.word) {
+                    nouns[block.word] = Json:::stringOr(word, "noun", Json:::stringOr(word, "displayName", ""));
+                }
+            }
+        }
+    }
+
+    Read :: (entry: Json:::Value) -> SentenceBlock {
+        englishText~ string = "";
+        if english := Json:::get(entry, "english") {
+            if Json:::isString(english) {
+                englishText = Json:::asString(english);
+            }
+        }
+        fact := JsonRead:::Texts(entry, "fact");
+        return SentenceBlock {
+            id: Json:::stringOr(entry, "id", ""),
+            kind: Json:::stringOr(entry, "kind", ""),
+            role: Json:::stringOr(entry, "role", ""),
+            person: Json:::stringOr(entry, "person", ""),
+            action: Json:::stringOr(entry, "action", ""),
+            word: Json:::stringOr(entry, "word", ""),
+            tense: Json:::stringOr(entry, "tense", ""),
+            objectKind: Json:::stringOr(entry, "object", ""),
+            english: JsonRead:::Texts(entry, "english"),
+            englishText: englishText,
+            englishBe: Flag(entry, "english", "be"),
+            german: JsonRead:::Texts(entry, "german"),
+            factKind: fact.containsKey("kind") ? fact["kind"] : "",
+            factDetail: fact.containsKey("detail") ? fact["detail"] : "",
+            learntFrom: JsonRead:::TextList(entry, "learntFrom")
+        };
+    }
+
+    Flag :: (entry: Json:::Value, objectKey: string, key: string) -> bool {
+        guard inner := Json:::get(entry, objectKey) return false;
+        guard Json:::isObject(inner) return false;
+        return JsonRead:::Flag(inner, key, false);
+    }
+
+    // Keeps a verb's German forms, its Perfekt helper and participle, and the helper's own forms.
+    LearnVerb~: (library: ContentLibrary, actionId: string) -> void {
+        guard !germanForms.containsKey(actionId) return;
+        guard word := library.Raw(ContentLibrary:::ACTION_TYPE, actionId) return;
+        germanForms[actionId] = JsonRead:::Texts(word, "forms");
+        perfekt := JsonRead:::Texts(word, "perfekt");
+        if perfekt.containsKey("helper") {
+            helpers[actionId] = perfekt["helper"];
+            LearnVerb(library, perfekt["helper"]);
+        }
+        if perfekt.containsKey("participle") {
+            participles[actionId] = perfekt["participle"];
+        }
+    }
+
+    Has :: (blockId: string) -> bool {
+        return blocks.containsKey(blockId);
+    }
+
+    // The blocks of `kind`, in the pack's order.
+    OfKind :: (kind: string) -> Array<string> {
+        ids~ Array<string> = [];
+        for blockId in blockOrder {
+            if blocks[blockId].kind == kind {
+                ids.add(blockId);
+            }
+        }
+        return ids;
+    }
+
+    // Whether the statement's blocks fit together: a person subject, a verb, and an object the verb takes (none when it
+    // asks for the object).
+    Fits :: (statement: Statement) -> bool {
+        guard ACTS.contains(statement.act) return false;
+        guard Has(statement.subject) && Has(statement.verb) return false;
+        guard blocks[statement.subject].kind == "person" return false;
+        verb := blocks[statement.verb];
+        guard verb.kind == "verb" return false;
+        guard statement.act != "ask-open" return statement.object == "";
+        guard Has(statement.object) return false;
+        return blocks[statement.object].kind == verb.objectKind;
+    }
+
+    // The sentence `statement` makes, with the blocks in `germanBlocks` said in German. "" when the blocks don't fit.
+    Render :: (statement: Statement, germanBlocks: Array<string>) -> string {
+        guard Fits(statement) return "";
+        verb := blocks[statement.verb];
+        question := statement.act == "ask-yes-no" || statement.act == "ask-open";
+        guard germanBlocks.contains(verb.id) return Sentence(EnglishWords(statement, germanBlocks), question);
+        return Sentence(GermanWords(statement, germanBlocks), question);
+    }
+
+    // Which of ich, du and er the subject's verb form takes.
+    PersonKey :: (subject: SentenceBlock) -> string {
+        return when subject.role {
+            "speaker" -> "ich",
+            "listener" -> "du",
+            default -> "er"
+        };
+    }
+
+    // A person or thing in an English sentence: in German when it is a name, someone new or a thing said in German.
+    EnglishSide :: (block: SentenceBlock, slot: string, germanBlocks: Array<string>) -> string {
+        germanCase := slot == "subject" ? "nominativ" : "akkusativ";
+        if block.kind == "thing" {
+            return germanBlocks.contains(block.id) ? Noun(block) : block.englishText;
+        }
+        if block.role == "" && germanBlocks.contains(block.id) {
+            return Form(block.german, germanCase);
+        }
+        return Form(block.english, slot);
+    }
+
+    // A person or thing in a German sentence, in `germanCase`: I and you always in German, anything else in English
+    // until it is said in German.
+    GermanSide :: (block: SentenceBlock, germanCase: string, germanBlocks: Array<string>) -> string {
+        if block.kind == "thing" {
+            return germanBlocks.contains(block.id) ? Noun(block) : block.englishText;
+        }
+        if block.role != "" || germanBlocks.contains(block.id) {
+            return Form(block.german, germanCase);
+        }
+        return Form(block.english, germanCase == "nominativ" ? "subject" : "object");
+    }
+
+    Noun :: (block: SentenceBlock) -> string {
+        guard nouns.containsKey(block.word) return block.englishText;
+        return nouns[block.word];
+    }
+
+    Form :: (forms: Dictionary<string, string>, key: string) -> string {
+        guard forms.containsKey(key) return "";
+        return forms[key];
+    }
+
+    EnglishWords :: (statement: Statement, germanBlocks: Array<string>) -> Array<string> {
+        verb := blocks[statement.verb];
+        subject := blocks[statement.subject];
+        personKey := PersonKey(subject);
+        subjectText := EnglishSide(subject, "subject", germanBlocks);
+        objectText~ string = "";
+        if statement.object != "" {
+            objectText = EnglishSide(blocks[statement.object], "object", germanBlocks);
+        }
+        preposition := Form(verb.english, "preposition");
+        base := Form(verb.english, "base");
+        past := verb.tense == "past";
+        helper~ string = "";
+        main~ string = "";
+        if verb.englishBe {
+            helper = past ? (personKey == "er" || personKey == "ich" ? "was" : "were") : (personKey == "ich" ? "am" : (personKey == "du" ? "are" : "is"));
+            main = base;
+        } else {
+            helper = past ? "did" : (personKey == "er" ? "does" : "do");
+            main = base;
+        }
+        when statement.act {
+            "ask-yes-no" -> {
+                return [helper, subjectText, main, preposition, objectText];
+            },
+            "ask-open" -> {
+                questionWord := verb.objectKind == "person" ? "who" : "what";
+                return [questionWord, helper, subjectText, main, preposition];
+            },
+            default -> {
+                guard !verb.englishBe return [subjectText, helper, main, preposition, objectText];
+                said := past ? Form(verb.english, "past") : (personKey == "er" ? Form(verb.english, "third") : base);
+                return [subjectText, said, preposition, objectText];
+            }
+        }
+    }
+
+    GermanWords :: (statement: Statement, germanBlocks: Array<string>) -> Array<string> {
+        verb := blocks[statement.verb];
+        subject := blocks[statement.subject];
+        personKey := PersonKey(subject);
+        germanCase := Form(verb.german, "case");
+        preposition := Form(verb.german, "preposition");
+        particle := Form(verb.german, "particle");
+        finite~ string = "";
+        ending~ Array<string> = [];
+        if verb.tense == "past" {
+            helper := helpers.containsKey(verb.action) ? helpers[verb.action] : "haben";
+            finite = Finite(helper, personKey)[0];
+            ending = [particle, participles.containsKey(verb.action) ? participles[verb.action] : ""];
+        } else {
+            parts := Finite(verb.action, personKey);
+            finite = parts[0];
+            ending = [parts[1], particle];
+        }
+        subjectText := GermanSide(subject, "nominativ", germanBlocks);
+        words~ Array<string> = [];
+        when statement.act {
+            "ask-yes-no" -> {
+                words = [finite, subjectText, preposition, GermanSide(blocks[statement.object], germanCase, germanBlocks)];
+            },
+            "ask-open" -> {
+                questionWord := verb.objectKind == "thing" ? "was" : (germanCase == "dativ" ? "wem" : "wen");
+                words = [preposition, questionWord, finite, subjectText];
+            },
+            default -> {
+                words = [subjectText, finite, preposition, GermanSide(blocks[statement.object], germanCase, germanBlocks)];
+            }
+        }
+        for word in ending {
+            words.add(word);
+        }
+        return words;
+    }
+
+    // A verb's finite form for `personKey`, split where a separable verb's prefix goes to the end: "lerne kennen" is
+    // ["lerne", "kennen"], "mag" is ["mag", ""].
+    Finite :: (actionId: string, personKey: string) -> Array<string> {
+        guard germanForms.containsKey(actionId) return ["", ""];
+        form := Form(germanForms[actionId], personKey);
+        space := form.indexOf(" ", 0);
+        guard space >= 0 return [form, ""];
+        return [form.substring(0, space), form.substring(space + 1, form.length() - space - 1)];
+    }
+
+    // The words joined with one space each, empty ones left out, the first letter a capital, ending with a full stop
+    // or a question mark.
+    Sentence :: (words: Array<string>, question: bool) -> string {
+        text~ string = "";
+        for word in words {
+            guard word != "" continue;
+            text = text == "" ? word : `${text} ${word}`;
+        }
+        guard text != "" return "";
+        return `${text.substring(0, 1).toUpper()}${text.substring(1, text.length() - 1)}${question ? "?" : "."}`;
+    }
+
+    // What is wrong with the pack's blocks, for the content check.
+    Problems :: (library: ContentLibrary) -> Array<string> {
+        problems~ Array<string> = loadProblems;
+        for blockId in blockOrder {
+            block := blocks[blockId];
+            for problem in BlockProblems(library, block) {
+                problems.add(`block ${block.id}: ${problem}`);
+            }
+        }
+        return problems;
+    }
+
+    BlockProblems :: (library: ContentLibrary, block: SentenceBlock) -> Array<string> {
+        problems~ Array<string> = [];
+        if !KINDS.contains(block.kind) {
+            problems.add(`kind '${block.kind}' isn't person, verb or thing`);
+        }
+        for source in block.learntFrom {
+            if !library.Has(ContentLibrary:::ACTION_TYPE, source) && !library.Has(ContentLibrary:::PHRASE_TYPE, source) {
+                problems.add(`'${source}' in learntFrom is neither a word nor a phrase`);
+            }
+        }
+        when block.kind {
+            "person" -> {
+                if !ROLES.contains(block.role) {
+                    problems.add(`role '${block.role}' isn't speaker or listener`);
+                }
+                if block.person != "" && library.FindSchoolPerson(block.person) == null && library.FindPenPal(block.person) == null {
+                    problems.add(`person '${block.person}' is neither someone in the pack nor a pen pal`);
+                }
+                for key in ["subject", "object"] {
+                    if Form(block.english, key) == "" {
+                        problems.add(`has no English ${key} form`);
+                    }
+                }
+                for key in ["nominativ", "akkusativ", "dativ"] {
+                    if Form(block.german, key) == "" {
+                        problems.add(`has no German ${key} form`);
+                    }
+                }
+            },
+            "verb" -> {
+                for problem in VerbProblems(library, block) {
+                    problems.add(problem);
+                }
+            },
+            "thing" -> {
+                if !library.Has(ContentLibrary:::ACTION_TYPE, block.word) {
+                    problems.add(`word '${block.word}' isn't in the pack`);
+                } else if !nouns.containsKey(block.word) || nouns[block.word] == "" {
+                    problems.add(`word '${block.word}' has no German form`);
+                }
+                if block.englishText == "" {
+                    problems.add("has no English");
+                }
+            },
+            default -> { }
+        }
+        return problems;
+    }
+
+    VerbProblems :: (library: ContentLibrary, block: SentenceBlock) -> Array<string> {
+        problems~ Array<string> = [];
+        if !library.Has(ContentLibrary:::ACTION_TYPE, block.action) {
+            problems.add(`action '${block.action}' isn't in the pack`);
+            return problems;
+        }
+        if !TENSES.contains(block.tense) {
+            problems.add(`tense '${block.tense}' isn't past or present`);
+        }
+        if !OBJECT_KINDS.contains(block.objectKind) {
+            problems.add(`object '${block.objectKind}' isn't person or thing`);
+        }
+        if !CASES.contains(Form(block.german, "case")) {
+            problems.add(`German case '${Form(block.german, "case")}' isn't akkusativ or dativ`);
+        }
+        if !FACT_KINDS.contains(block.factKind) {
+            problems.add(`fact kind '${block.factKind}' isn't a Sonder fact kind`);
+        }
+        if Form(block.english, "base") == "" {
+            problems.add("has no English base form");
+        }
+        if block.tense == "past" && !block.englishBe && Form(block.english, "past") == "" {
+            problems.add("has no English past form");
+        }
+        if block.tense == "present" && !block.englishBe && Form(block.english, "third") == "" {
+            problems.add("has no English third-person form");
+        }
+        for key in PERSON_KEYS {
+            if Finite(block.action, key)[0] == "" {
+                problems.add(`action '${block.action}' has no '${key}' form`);
+            }
+        }
+        if block.tense == "past" {
+            if !participles.containsKey(block.action) || participles[block.action] == "" {
+                problems.add(`action '${block.action}' has no Perfekt participle`);
+            }
+            helper := helpers.containsKey(block.action) ? helpers[block.action] : "";
+            if helper == "" || Finite(helper, "ich")[0] == "" {
+                problems.add(`action '${block.action}' has no Perfekt helper the pack has forms for`);
+            }
+        }
+        return problems;
+    }
+}

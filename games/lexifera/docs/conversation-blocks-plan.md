@@ -41,7 +41,7 @@ the pack's existing words rather than copying them.
 | --- | --- | --- |
 | `person` | someone the speaker can talk about: *I*, *you*, Mia, Paulina, and *someone new* (a person nobody has named; it matches any fact whose other person the listener doesn't know yet) | a pronoun table (`ich`/`mich`/`mir`, `du`/`dich`/`dir`, `sie`/`sie`/`ihr`, `er`/`ihn`/`ihm`); names stay as they are |
 | `verb` | something that happened or is true | the pack's `actions/<verb>.calamus` (forms, `perfekt.helper`, `perfekt.participle`) |
-| `thing` | something that isn't a person: *German*, *coffee* | the pack's lexicon (`article`, `noun`), or a fixed form |
+| `thing` | something that isn't a person: *German*, *football* | the pack's lexicon (`article`, `noun`), or a fixed form |
 | `question` | the open slot of a question: *who*, *what* | a table per case (`wer`/`wen`/`wem`, `was`) |
 
 *I* and *you* are not people in the data. They are resolved against who is speaking and who is listening, so the same
@@ -104,7 +104,7 @@ English frames:
 | Act, tense | Frame | Example |
 | --- | --- | --- |
 | tell, past | S V-past O | I met Paulina. |
-| tell, present | S V-present O | Mia likes coffee. |
+| tell, present | S V-present O | Mia likes football. |
 | ask-yes-no, past | Did S V-base O? | Did you meet Paulina? |
 | ask-open, past (object) | Who did S V-base? | Who did you meet? |
 
@@ -115,7 +115,7 @@ German frames (verb second; the Perfekt participle goes last):
 | tell, past | S helper(S) O participle | Ich habe Paulina getroffen. |
 | tell, past, sein verb | S helper(S) prep O participle | Ich bin mit Paulina ausgegangen. |
 | tell, past, separable | S helper(S) O prefix+participle | Ich habe Paulina kennengelernt. |
-| tell, present | S V(S) O | Mia mag Kaffee. |
+| tell, present | S V(S) O | Mia mag Fußball. |
 | ask-yes-no, past | helper(S) S O participle? | Hast du Paulina getroffen? |
 | ask-open, past (object) | Q(case) helper(S) S participle? | Wen hast du getroffen? |
 
@@ -177,20 +177,20 @@ library only has to hold the wrappers and the whole-line acts.
 
 | Kind | Blocks | Pack words |
 | --- | --- | --- |
-| person | I, you, Mia, Paulina, someone new | pronoun table; *someone new* from `jemand` (`jemand Neues`, `jemand Neuen`), `neu` needs adding |
-| verb | meet (`treffen`, Interaction Conversation), get to know (`kennenlernen`, LifeEvent Friends), go out with (`ausgehen` + `mit`, Interaction SharedExperience), like (`mögen`, Opinion), be together with (`zusammen sein` + `mit`, LifeEvent Together) | `treffen`, `kennenlernen`, `ausgehen`, `moegen` (actions and lexicon); `zusammen` needs adding |
-| thing | German, coffee | `deutsch`; `Kaffee` needs adding to the lexicon |
+| person | I, you, Mia, Paulina, someone new | pronoun table; *someone new* is a fixed form (`jemand Neues`, `jemand Neuem`) taught by `jemand` |
+| verb | meet (`treffen`, Interaction Conversation), get to know (`kennenlernen`, LifeEvent Friends), go out with (`ausgehen` + `mit`, Interaction SharedExperience), like (`mögen`, Opinion), be together with (`zusammen sein` + `mit`, LifeEvent Together) | `treffen`, `kennenlernen`, `ausgehen`, `moegen`, `sein` and `zusammen` (actions and lexicon) |
+| thing | German, football | `deutsch`, `fussball` |
 | question | who (`wer`/`wen`/`wem`), what (`was`) | fixed table |
 
-Five verbs, five people and two things already say a lot: who met whom, who's seeing whom, who likes what, which is
+Five verbs, five people and two things, all words the pack already has, already say a lot: who met whom, who's seeing whom, who likes what, which is
 most of what gossip and jealousy in region 1 are about. `lernen` (Mia learns German) joins when v2's experiences land: Sonder fact kind `Experience`, whose `other` is the activity tag, so *Mia, learn, German* is the fact her class leaves. Authored history (kind `History`) renders the same way when its facts have a verb block.
 
 ## Where the code goes
 
-- `talk/blocks.calamus` and its contract type `BlockSet`, checked by `mist run check-content`: every block's action or
+- `talk/blocks.calamus` (type `BlockSet`, contract `contract/sentence-block.nyx`: `SentenceBlock` and `Statement`), checked by `mist run check-content`: every block's action or
   lexicon word exists, every verb has its English forms and a fact mapping, every frame slot can be filled.
-- `game/statement-blocks.nyx`: `Statement`, `ComposeChoices` (which chips fit the next slot), `Render(statement,
-  speaker, listener)` with the English and German frames, `FromFact` and `ToFact`.
+- `game/statement-blocks.nyx`: `StatementBlocks` with `Fits`, `Render(statement, germanBlocks)` and the English and
+  German frames (built in B2); `ComposeChoices`, `FromFact` and `ToFact` come with B4 and B5.
 - `game/shared-words.nyx` learns blocks next to phrases.
 - Sonder (Nox) needs no new system: a statement is told or lied through the fact calls PC3, PC4 and PC13 already have.
   One host call, `FactMatching(subject, kind, detail, other)`, finds the fact a statement is about.
