@@ -1,0 +1,142 @@
+SonderFact :: import SonderFact;
+SonderWorld :: import SonderWorld;
+StatementBlocks :: import StatementBlocks;
+Statement :: import Statement;
+
+// Statements as Sonder facts (D-664, docs/conversation-blocks-plan.md). A statement and a fact have the same parts: who,
+// what kind of thing and which detail, and the other person or the thing. I and you depend on who is talking: the
+// speaker's "I" is the speaker, their "you" whoever they talk to.
+//
+// Telling a fact the speaker knows passes it on. Telling anything else is a lie: in place of the true fact with the
+// same who and what when there is one, so the listener may see through it, or made up from nothing.
+StatementFacts :: namespace {
+    LINE_PREFIX :: "block:";
+    LIFE_DETAILS :: ["friends", "together", "strayed", "caught", "confessed", "ended"];
+    INTERACTION_DETAILS :: ["conversation", "gift", "shared-experience", "rescue", "witness", "conflict", "betrayal", "breach", "commitment"];
+    TOLD :: "told";
+    LIED :: "lied";
+
+    IndexIn :: (names: Array<string>, name: string) -> i32 {
+        for index~ i32 = 0; index < names.length(); index++ {
+            if names[index] == name {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    KindIndex :: (kind: string) -> i32 {
+        return IndexIn(StatementBlocks:::FACT_KINDS, kind);
+    }
+
+    // A verb's detail as Sonder numbers it, or -1 when it names none.
+    DetailIndex :: (kind: string, detail: string) -> i32 {
+        return when kind {
+            "life-event" -> IndexIn(LIFE_DETAILS, detail),
+            "interaction" -> IndexIn(INTERACTION_DETAILS, detail),
+            default -> -1
+        };
+    }
+
+    // The Sonder id a person block stands for, said by `speaker` to `listener`; "" for someone the blocks don't name.
+    PersonId :: (blocks: StatementBlocks, blockId: string, speaker: string, listener: string) -> string {
+        guard blocks.Has(blockId) return "";
+        block := blocks.blocks[blockId];
+        return when block.role {
+            "speaker" -> speaker,
+            "listener" -> listener,
+            default -> block.person
+        };
+    }
+
+    // The person block `speaker` uses for the Sonder id `personId` talking to `listener`, or "" when none names them.
+    PersonBlock :: (blocks: StatementBlocks, personId: string, speaker: string, listener: string) -> string {
+        guard personId != "" return "";
+        for blockId in blocks.OfKind("person") {
+            if PersonId(blocks, blockId, speaker, listener) == personId {
+                return blockId;
+            }
+        }
+        return "";
+    }
+
+    // What a fact about the statement would be about.
+    Topic :: (blocks: StatementBlocks, statement: Statement) -> string {
+        verb := blocks.blocks[statement.verb];
+        guard verb.objectKind != "thing" return statement.object;
+        return when verb.factKind {
+            "life-event" -> verb.factDetail == "friends" ? "friends" : "love",
+            default -> "people"
+        };
+    }
+
+    // The fact the statement makes, said by `speaker` to `listener`: kind, detail, subject, other and topic. Its subject
+    // is "" when the statement's subject is no one Sonder knows.
+    Parts :: (blocks: StatementBlocks, statement: Statement, speaker: string, listener: string) -> SonderFact {
+        guard blocks.Has(statement.verb) && blocks.Has(statement.subject) return {};
+        verb := blocks.blocks[statement.verb];
+        other := verb.objectKind == "person" ? PersonId(blocks, statement.object, speaker, listener) : "";
+        return {
+            kind: KindIndex(verb.factKind),
+            detail: DetailIndex(verb.factKind, verb.factDetail),
+            subject: PersonId(blocks, statement.subject, speaker, listener),
+            other: other,
+            topic: verb.objectKind == "thing" ? statement.object : ""
+        };
+    }
+
+    // `speaker` tells `listener` the statement: the fact they know passes on (TOLD), anything else is a lie (LIED).
+    // "" when the statement says nothing Sonder can hold.
+    Tell :: (blocks: StatementBlocks, world~ SonderWorld, statement: Statement, speaker: string, listener: string) -> string {
+        guard blocks.Fits(statement) && (statement.act == "tell" || statement.act == "answer") return "";
+        parts := Parts(blocks, statement, speaker, listener);
+        guard parts.subject != "" && parts.kind >= 0 return "";
+        truth := world.FactMatching(speaker, parts.subject, parts.kind, parts.detail, parts.other, parts.topic, true);
+        if truth != 0 {
+            world.Learn(listener, truth, speaker, 1.0f);
+            return TOLD;
+        }
+        insteadOf := world.FactMatching(speaker, parts.subject, parts.kind, parts.detail, "", "", true);
+        world.TellLieAs(speaker, listener, insteadOf, parts.kind, parts.subject, parts.other, Topic(blocks, statement), parts.detail < 0 ? 0 : parts.detail);
+        return LIED;
+    }
+
+    // `answerer`'s answer to `asker`'s question, from what they believe: the statement they make, from their side, or
+    // null when they know of nothing that answers it.
+    Answer :: (blocks: StatementBlocks, world: SonderWorld, question: Statement, asker: string, answerer: string) -> Statement? {
+        guard blocks.Fits(question) && (question.act == "ask-open" || question.act == "ask-yes-no") return null;
+        parts := Parts(blocks, question, asker, answerer);
+        guard parts.subject != "" && parts.kind >= 0 return null;
+        factId := world.FactMatching(answerer, parts.subject, parts.kind, parts.detail, parts.other, parts.topic, false);
+        guard factId != 0 return null;
+        guard fact := world.FactOf(factId) return null;
+        subject := PersonBlock(blocks, fact.subject, answerer, asker);
+        guard subject != "" return null;
+        verb := blocks.blocks[question.verb];
+        object~ string = question.object;
+        if verb.objectKind == "thing" {
+            object = fact.topic;
+        } else {
+            object = PersonBlock(blocks, fact.other, answerer, asker);
+            if object == "" {
+                object = "someone-new";
+            }
+        }
+        answer: Statement = { act: "answer", subject: subject, verb: question.verb, object: object };
+        guard blocks.Fits(answer) return null;
+        return answer;
+    }
+
+    // The statement as a chat's line id, and back.
+    LineOf :: (statement: Statement) -> string {
+        return `${LINE_PREFIX}${statement.act}:${statement.subject}:${statement.verb}:${statement.object}`;
+    }
+
+    FromLine :: (lineId: string) -> Statement? {
+        guard lineId.startsWith(LINE_PREFIX) return null;
+        parts := lineId.substring(LINE_PREFIX.length(), lineId.length() - LINE_PREFIX.length()).split(":");
+        guard parts.length() == 4 return null;
+        statement: Statement = { act: parts[0], subject: parts[1], verb: parts[2], object: parts[3] };
+        return statement;
+    }
+}
