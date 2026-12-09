@@ -8617,3 +8617,47 @@ chosen.
 makes the cause visible in the game, before the flow is redesigned (PC17).
 
 **How to undo:** drop `PublishDebug` and the `Texts/*` values; nothing else reads them.
+
+
+## D-663: Conversations move by gravity from schedules and history, and Mia starts as an old friend (PC17)
+
+**Decision:** What anyone says next in a talk or a text is weighed, not ruled (game/conversation-moves.nyx,
+`ConversationMoves:::Weigh`). Every candidate move gets a weight and a seeded roll picks one: a question pulls hard toward
+its answer (and a little toward a dodge); news pulls toward a reaction and a "tell me more"; what is on the speaker's mind
+pulls toward being told; the questions they would like to ask pull by how much the topic pulls them (early ones such as
+"how are you?" fade as the talk goes on); someone learning German asks how to say a phrase as much as class is on their
+mind; leaving pulls harder as interest fades and the talk runs long. Answering or being told something holds the other
+pulls back. The turn-count rules are gone (asking every 3 turns, deflecting every other turn when waning, asking about a
+rival on turn 2, the 12-turn cap); interest running out still ends a talk.
+
+- Lines can be keyed to an **exchange** (`exchange` on a line): what a question asks or an answer answers. A keyed line
+  fits only its exchange; with no keyed line, an act's generic line is said (`SonderWorld.PickExchangeLine`). Exchanges,
+  the topic each activity on a schedule leaves on someone's mind, and what learnt phrases do in a talk are pack data
+  (`TalkExchanges`, talk/exchanges.calamus).
+- **Experiences:** Sonder notes what each person did on their schedule over the last 3 days as facts of kind Experience
+  (6), fading by day, so Mia's daily class becomes her news. **History:** named people carry authored past in their file
+  (`history`, contract/person-history.nyx), added as facts of kind History (7) they keep for good, known to the player
+  too when shared. `SonderWorld.OnMind` lists what someone would bring up with a listener, strongest first.
+- **Standing:** a people file's `withPlayer` gives the friendship both ways on a new game. Mia starts as a friend
+  (familiarity 0.85, affinity 0.8, trust 0.75) with four pieces of shared or own history, open to whatever Sonder makes
+  of it.
+- The player's options come from the same weighing: their two strongest moves as lines, a learnt phrase that does what
+  one of them does (`hallo` to greet back, "Mir geht's gut" to answer how they are) or, with a learner, one to practise,
+  and goodbye, said with a learnt goodbye ("Tschüss!") when the player has one. Past lived together is only brought up
+  with someone who was in it (the player never reminds Paulina of Mia's tin-can phone). Texts run on the same moves, and a person's written texts say what they do (`act`, `topic`, `exchange`),
+  so Mia's "Who's this new friend?" text is answered. A chat shows written texts and chat texts in the order they came.
+- Drama sits on the same weighing: someone who minds the time the player gives a rival brings it up first (a strong
+  pull); asked how they are or what they have been up to, someone with a secret covers or confides it; withdrawn after
+  catching a lie, they leave on the next turn. Authored history is never a "secret": it has its own lines.
+- Each share a speaker makes in a talk halves the pull of their next one, so neither side reminisces every turn, and a
+  talk already on language draws a learner to ask how to say something.
+- The people page opens on the person a showcase talked to, so tests that check one person's page still do now that Mia
+  is known from the start.
+- The debug Talk page lists the weighed moves (`TalkMoves/*`) with each one's chance and reason.
+
+**Why:** Dean's playtest and direction (2026-12-09): no hard rules; behaviour should come from gravity, a person's
+schedule informing their conversations and a preset history informing the dynamic system, and Mia should be a window
+into a developed relationship.
+
+**How to undo:** restore modes/talk-mode.nyx's and game/text-chats.nyx's pairing turns from git; the exchange key,
+experiences and history are inert without lines keyed to them.

@@ -75,6 +75,7 @@ lantern:::sonder :: namespace {
         topics~ Array<SonderTopic>! = [];
         topicLeans~ Array<f32>! = [];
         topicLinks~ Array<SonderTopicLink>! = [];
+        activityTopics~ Array<SonderActivityTopic>! = [];
         threads~ Array<SonderThread>! = [];
         nextPlanId~ u32 = 1;
         personIndexById~ HashMap<u32, u32>*!;
@@ -209,6 +210,7 @@ lantern:::sonder :: namespace {
             delete topics;
             delete topicLeans;
             delete topicLinks;
+            delete activityTopics;
             delete threads;
         }
 
@@ -1096,7 +1098,8 @@ lantern:::sonder :: namespace {
 
         /**
          * The most private true fact about `person`'s own life that they know and `listener` doesn't, at least
-         * `SonderLieRules:::SECRET_FROM` sensitive, or 0 when they have no secret from them.
+         * `SonderLieRules:::SECRET_FROM` sensitive, or 0 when they have no secret from them. Authored history is told
+         * through its own lines, so it is never a secret here.
          */
         SecretOf :: (person: u32, listener: u32) -> u32 {
             guard KnowledgeOn() return 0;
@@ -1105,7 +1108,7 @@ lantern:::sonder :: namespace {
             bestSensitivity~ f32 = SonderLieRules:::SECRET_FROM;
             for knowing in memories[usize(memory)]->knowings {
                 guard fact := FactAt(knowing.fact) continue;
-                if !fact.isTrue || (fact.subject != person && fact.other != person) || fact.subject == listener || fact.other == listener {
+                if !fact.isTrue || fact.kind == SonderFactKind:::History || (fact.subject != person && fact.other != person) || fact.subject == listener || fact.other == listener {
                     continue;
                 }
                 if fact.sensitivity >= bestSensitivity && !KnowsFact(listener, fact.id) {
@@ -1483,6 +1486,154 @@ lantern:::sonder :: namespace {
         }
 
         /**
+         * Keys the line `lineId` to the exchange `exchange`: what it asks, or what it answers.
+         */
+        SetLineExchange~: (lineId: u32, exchange: u32) -> void {
+            for index~ usize = 0; index < lineLibrary.length(); index++ {
+                if lineLibrary[index].id == lineId {
+                    lineLibrary[index].exchange = exchange;
+                }
+            }
+        }
+
+        /**
+         * What doing `activity` leaves on someone's mind: an experience on `topic` this worth talking about, before it
+         * fades. Salience 0 leaves nothing.
+         */
+        SetActivityTopic~: (activity: u32, topic: u32, salience: f32) -> void {
+            guard activity != 0 return;
+            for index~ usize = 0; index < activityTopics.length(); index++ {
+                if activityTopics[index].activity == activity {
+                    activityTopics[index].topic = topic;
+                    activityTopics[index].salience = salience;
+                    return;
+                }
+            }
+            activityTopics.push(SonderActivityTopic { activity: activity, topic: topic, salience: salience });
+        }
+
+        ActivityTopicIndex :: (activity: u32) -> i32 {
+            for index~ usize = 0; index < activityTopics.length(); index++ {
+                if activityTopics[index].activity == activity {
+                    return i32(index);
+                }
+            }
+            return -1;
+        }
+
+        /**
+         * Gives `id` an experience for each activity on their schedule they have done in the last few days that leaves
+         * something on their mind (knowledge-and-gossip.md "Experiences and History"), one fact per activity per day,
+         * known to them. Already noted ones are kept. Worked out from the schedule when asked, so nobody's experiences
+         * cost anything until someone talks to them.
+         */
+        NoteExperiences~: (id: u32) -> void {
+            guard KnowledgeOn() && flags.enableSchedulerSystem && HasPerson(id) && activityTopics.length() > 0 return;
+            parts := i64(SonderTime:::PartsPerDay(calendar));
+            today := DayNow();
+            hourNow := HourOfDayNow();
+            earliest := today - i64(SonderExperienceRules:::DAYS_REMEMBERED) + 1;
+            first := earliest < 0 ? i64(0) : earliest;
+            for day~ i64 = first; day <= today; day++ {
+                weekday := SonderTime:::Weekday(day * parts, calendar);
+                lastHour := day == today ? hourNow - 1 : HOURS_PER_DAY - 1;
+                previous~ i32 = -1;
+                for hour~ i32 = 0; hour <= lastHour; hour++ {
+                    index := TaskIndexAt(PersonOf(id), weekday, hour);
+                    if index >= 0 && index != previous {
+                        NoteExperience(id, day, index, hour);
+                    }
+                    previous = index;
+                }
+            }
+        }
+
+        NoteExperience~: (id: u32, day: i64, taskIndex: i32, hour: i32) -> void {
+            guard taskIndex < SonderExperienceRules:::MOST_TASKS_PER_DAY return;
+            task := PersonOf(id)->schedule[usize(taskIndex)];
+            topicIndex := ActivityTopicIndex(task.activityTag);
+            guard topicIndex >= 0 return;
+            entry := activityTopics[usize(topicIndex)];
+            guard entry.salience > 0.0f return;
+            detail := i32(day) * SonderExperienceRules:::MOST_TASKS_PER_DAY + taskIndex;
+            for fact in facts {
+                if fact.kind == SonderFactKind:::Experience && fact.subject == id && fact.detail == detail {
+                    return;
+                }
+            }
+            factId := AddFact(SonderFact {
+                kind: SonderFactKind:::Experience,
+                subject: id,
+                other: task.activityTag,
+                topic: entry.topic,
+                detail: detail,
+                salience: Math:::clamp(entry.salience * (0.5f + 0.5f * task.importance), 0.0f, 1.0f),
+                dayPart: day * i64(SonderTime:::PartsPerDay(calendar)) + i64(PartOfHour(hour)),
+                minute: 0
+            });
+            Learn(id, factId, id, 1.0f);
+        }
+
+        /**
+         * How worth talking about a fact is now: an experience fades day by day (FADE_PER_DAY), anything else keeps its
+         * salience.
+         */
+        EffectiveSalience :: (fact: SonderFact) -> f32 {
+            guard fact.kind == SonderFactKind:::Experience return fact.salience;
+            days := DayNow() - fact.dayPart / i64(SonderTime:::PartsPerDay(calendar));
+            return fact.salience * SonderExperienceRules:::Fade(days);
+        }
+
+        /**
+         * How strongly a fact `person` knows pulls toward coming up with `listener`: how worth talking about it is now,
+         * how sure they are, much less when the listener already knows it (half for history the two share, a
+         * remember-when), and nothing when it is too private for how close they are or is about the listener alone.
+         */
+        OnMindWeight :: (person: u32, listener: u32, factId: u32) -> f32 {
+            guard fact := FactAt(factId) return 0.0f;
+            guard fact.subject != listener || fact.kind == SonderFactKind:::History return 0.0f;
+            guard SonderExperienceRules:::OpenEnough(fact.sensitivity, ClosenessBetween(person, listener)) return 0.0f;
+            belief := BeliefIn(person, factId);
+            guard belief > 0.0f return 0.0f;
+            weight~ f32 = EffectiveSalience(fact) * belief;
+            if fact.kind == SonderFactKind:::History {
+                weight = weight * SonderExperienceRules:::HISTORY_SHARE;
+            }
+            if KnowsFact(listener, factId) {
+                shared := fact.kind == SonderFactKind:::History && (fact.subject == listener || fact.other == listener);
+                weight = weight * (shared ? SonderExperienceRules:::SHARED_HISTORY_SHARE : SonderExperienceRules:::TOLD_SHARE);
+            }
+            return weight;
+        }
+
+        /**
+         * What is on `person`'s mind to bring up with `listener` (knowledge-and-gossip.md "On their mind"): up to `count`
+         * of the facts they know, the strongest pull first. Their recent experiences are noted first.
+         */
+        OnMind~: (person: u32, listener: u32, count: i32) -> Array<u32>! {
+            NoteExperiences(person);
+            found~ Array<u32>! = [];
+            weights~ Array<f32>! = [];
+            defer delete weights;
+            guard memory := MemoryIndexOf(person) return found!;
+            for knowing in memories[usize(memory)]->knowings {
+                weight := OnMindWeight(person, listener, knowing.fact);
+                if weight > 0.0f {
+                    at~ usize = 0;
+                    while at < weights.length() && weights[at] >= weight {
+                        at += 1;
+                    }
+                    found.insert(at, knowing.fact);
+                    weights.insert(at, weight);
+                }
+            }
+            while i32(found.length()) > count {
+                found.remove(found.length() - 1);
+            }
+            return found!;
+        }
+
+        /**
          * Adds a topic to the shared map (D-656), or changes the tier it needs.
          */
         AddTopic~: (topic: u32, minimumTier: i32) -> void {
@@ -1590,7 +1741,7 @@ lantern:::sonder :: namespace {
             for knowing in memories[usize(memory)]->knowings {
                 if fact := FactAt(knowing.fact) {
                     if fact.topic == topic && fact.subject != listener && !KnowsFact(listener, knowing.fact) {
-                        freshest = Math:::max(freshest, fact.salience * knowing.belief);
+                        freshest = Math:::max(freshest, EffectiveSalience(fact) * knowing.belief);
                     }
                 }
             }
@@ -1762,6 +1913,7 @@ lantern:::sonder :: namespace {
             actLeans.clear();
             actPairings.clear();
             lineLibrary.clear();
+            activityTopics.clear();
             saidLines.clear();
             nextSaidLine = 0;
             topics.clear();
@@ -1883,7 +2035,9 @@ lantern:::sonder :: namespace {
                 SonderFactKind:::Plan -> 2,
                 SonderFactKind:::Trait -> 3,
                 SonderFactKind:::Opinion -> 4,
-                SonderFactKind:::Whereabouts -> 5
+                SonderFactKind:::Whereabouts -> 5,
+                SonderFactKind:::Experience -> 6,
+                SonderFactKind:::History -> 7
             };
         }
 
@@ -1910,10 +2064,14 @@ lantern:::sonder :: namespace {
          * Whether `line` fits `speaker` saying `act` to `listener` on `channel`, with the key's topic, voice and mood
          * either matching or left open as the step allows.
          */
-        LineFits :: (line: SonderLine, act: u32, topic: u32, voice: u32, archetypeVoice: u32, moodBand: i32, channel: i32, closeness: i32, step: i32, speaker: u32) -> bool {
+        LineFits :: (line: SonderLine, act: u32, topic: u32, exchange: u32, voice: u32, archetypeVoice: u32, moodBand: i32, channel: i32, closeness: i32, step: i32, speaker: u32) -> bool {
             guard line.act == act && line.tier <= closeness && SonderConversationRules:::Fits(line.channel, channel) return false;
-            guard step >= 3 || line.topic == topic return false;
-            guard step < 3 || line.topic == 0 return false;
+            if exchange == 0 || line.exchange != exchange {
+                guard line.exchange == 0 return false;
+                guard exchange == 0 || step >= 3 return false;
+                guard step >= 3 || line.topic == topic return false;
+                guard step < 3 || line.topic == 0 return false;
+            }
             voiced := (voice != 0 && line.voice == voice) || line.voice == archetypeVoice;
             guard step >= 2 || voiced return false;
             guard step < 2 || line.voice == 0 || voiced return false;
@@ -1929,6 +2087,16 @@ lantern:::sonder :: namespace {
          * library has nothing for the act. It is remembered as said.
          */
         PickLine~: (speaker: u32, listener: u32, act: u32, topic: u32, channel: i32, salt: i64) -> u32 {
+            return PickExchangeLine(speaker, listener, act, 0, topic, channel, salt);
+        }
+
+        /**
+         * The line `speaker` says for `act` in the exchange `exchange` (what a question asks or an answer answers,
+         * conversation-system.md "Moves by Gravity"), as PickLine looks lines up: a line keyed to the exchange fits
+         * whatever its topic, and only when nothing does is a line for no exchange and no topic said. With exchange 0 it
+         * is PickLine, and keyed lines never fit.
+         */
+        PickExchangeLine~: (speaker: u32, listener: u32, act: u32, exchange: u32, topic: u32, channel: i32, salt: i64) -> u32 {
             voice := VoiceOf(speaker);
             archetypeVoice := speaker == playerId ? u32(0) : names->Intern(SonderArchetypes:::Name(SonderArchetypes:::Nearest(SpeakerProfile(speaker))));
             moodBand := SonderConversationRules:::MoodBand(MoodOf(speaker));
@@ -1937,7 +2105,7 @@ lantern:::sonder :: namespace {
                 total~ f32 = 0.0f;
                 candidates~ i32 = 0;
                 for line in lineLibrary {
-                    if LineFits(line, act, topic, voice, archetypeVoice, moodBand, channel, closeness, step, speaker) {
+                    if LineFits(line, act, topic, exchange, voice, archetypeVoice, moodBand, channel, closeness, step, speaker) {
                         total += LineWeight(line, speaker, listener);
                         candidates += 1;
                     }
@@ -1947,7 +2115,7 @@ lantern:::sonder :: namespace {
                     running~ f32 = 0.0f;
                     chosen~ u32 = 0;
                     for line in lineLibrary {
-                        if chosen == 0 && LineFits(line, act, topic, voice, archetypeVoice, moodBand, channel, closeness, step, speaker) {
+                        if chosen == 0 && LineFits(line, act, topic, exchange, voice, archetypeVoice, moodBand, channel, closeness, step, speaker) {
                             running += LineWeight(line, speaker, listener);
                             if roll < running {
                                 chosen = line.id;
@@ -1956,7 +2124,7 @@ lantern:::sonder :: namespace {
                     }
                     if chosen == 0 {
                         for line in lineLibrary {
-                            if LineFits(line, act, topic, voice, archetypeVoice, moodBand, channel, closeness, step, speaker) {
+                            if LineFits(line, act, topic, exchange, voice, archetypeVoice, moodBand, channel, closeness, step, speaker) {
                                 chosen = line.id;
                             }
                         }
@@ -2648,6 +2816,7 @@ lantern:::sonder :: namespace {
             for position~ usize = 0; position < memories[memory]->knowings.length(); position++ {
                 knowing := memories[memory]->knowings[position];
                 guard fact := FactAt(knowing.fact) continue;
+                guard fact.kind != SonderFactKind:::History continue;
                 relevance := SonderKnowledgeRules:::Relevance(fact.salience, knowing.belief, CareFor(holder, fact.subject), DaysSince(knowing.heardAt));
                 if relevance < weakestRelevance {
                     weakestRelevance = relevance;
@@ -2674,7 +2843,7 @@ lantern:::sonder :: namespace {
                     kept~ bool = false;
                     if fact := FactAt(knowing.fact) {
                         ownLife := fact.subject == holder || fact.other == holder;
-                        kept = DaysSince(knowing.heardAt) <= SonderKnowledgeRules:::LastsDays(fact.salience, ownLife);
+                        kept = fact.kind == SonderFactKind:::History || DaysSince(knowing.heardAt) <= SonderKnowledgeRules:::LastsDays(fact.salience, ownLife);
                     }
                     if kept {
                         position += 1;
