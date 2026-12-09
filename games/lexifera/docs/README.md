@@ -95,6 +95,7 @@ guide rustle, turn and flick like paper. Every sound is a placeholder the engine
 | [true-3d-assessment.md](true-3d-assessment.md) | Moving to true 3D and one open region 1: what breaks, what survives, the V stories. |
 | [sonder-in-nox-plan.md](sonder-in-nox-plan.md) | Sonder as a Nox engine system with a background job. |
 | [procedural-conversations-plan.md](procedural-conversations-plan.md) | Procedural texts and talks built on a finished Sonder (proposed): speech acts, topic gravity, gossip, plans, mood, clock time, lines that turn German, teaching each other, and the build order PC0 to PC15. |
+| [conversation-blocks-plan.md](conversation-blocks-plan.md) | Conversation building blocks (PC18, proposed): the player picks subject, verb and object, a statement is a Sonder fact, and frames per language turn it into an English, German or mixed sentence afterwards. |
 | [sonder-performance-ideas.md](sonder-performance-ideas.md) | Ideas for Sonder's speed, nothing built. |
 | [wardrobe-design.md](wardrobe-design.md) | Clothing as words with articles and colours. |
 | [design-audit-2026-12-06.md](design-audit-2026-12-06.md) | What of the old design is still in the game, what of the current design is built, and what was archived (D-573). |

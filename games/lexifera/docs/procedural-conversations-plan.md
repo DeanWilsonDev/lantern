@@ -129,6 +129,7 @@ rebuild (PR #571 onward), so these slices only touch people files and talk and p
 | PC13 | Lies, both ways, and getting caught | PC4, PC9 |
 | PC14 | Content: the generic library, Mia's and Paulina's voices first, then the rest of Maplebrook's cast | PC8 onward |
 | PC15 | Group conversations | Roadmap (priority 5) |
+| PC18 | Building blocks: statements from subject, verb and object, rendered per language (`conversation-blocks-plan.md`) | PC12, PC17 |
 
 The first slice Dean can feel is PC10 (answering Mia's and Paulina's texts properly). Everything before it is Sonder.
 

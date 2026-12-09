@@ -8661,3 +8661,48 @@ into a developed relationship.
 
 **How to undo:** restore modes/talk-mode.nyx's and game/text-chats.nyx's pairing turns from git; the exchange key,
 experiences and history are inert without lines keyed to them.
+
+## D-664: Conversation is built from blocks, and a statement is a Sonder fact (PC18 plan)
+
+**Decision:** Anything with content that someone says (news, a question, an answer) is a **statement** put together
+from blocks: a subject (a person, with *I* and *you* resolved against speaker and listener), a verb and an object (a
+person or a thing), with an act (tell, ask yes or no, ask with a slot open, answer) and a tense. The player picks the
+blocks; the game renders the statement afterwards through a frame per language (verb second and the participle last in
+German). A statement maps onto a Sonder fact (subject, kind and detail, other), so telling one is telling that fact,
+telling one that matches nothing the speaker knows is a lie, and a question with an open slot is the exchange its
+answers fill. Each block is in German for a given speaker and listener as phrases are (shared-vocabulary flags), and
+the frame follows the verb: a German verb gives a German sentence with any English nouns left in it, an English verb an
+English sentence with German nouns dropped in. Whole lines stay for fixed acts (greetings, thanks, reactions). Blocks
+live in `talk/blocks.calamus` and point at the pack's actions and lexicon words. Dean accepted the mixed sentence
+rule, blocks next to whole lines and the first two tenses (2026-12-09). The plan is
+`games/lexifera/docs/conversation-blocks-plan.md`; the engine-neutral side is
+`fearless-hq/projects/sonder-social-simulation-engine/statement-blocks.md`.
+
+**Why:** Dean (2026-12-09): build conversations from the smallest blocks, each with an English and a German form that
+swaps to German when appropriate, the player selecting blocks and the game formatting the sentence afterwards. German
+word order means a sentence can't be built by swapping words, so frames are per language. Making a statement a fact lets
+gossip, lies and the v2 flow (PC17) use what Sonder already has.
+
+**How to undo:** drop the plan and the board story PC18; nothing is built yet.
+
+
+## D-665: A German learner keeps a saved list of the words they know, which their classes fill every day (PC18 B3)
+
+**Decision:** A named learner (Mia first) has a saved word list: the ids of the words and phrases they know, each with
+the day they learnt it (`Progress.learnerWords`, keyed `<person>:<id>`, saved in `sonder` with `learnerClasses`). Their
+German class adds to it every day they have one: their class follows the pack's course, so their Nth class adds what the
+course's Nth class teaches. The list is filled lazily (`LearnerWords.CatchUp`) from the classes Sonder has counted as their
+German sessions, before they talk or text, so the schedule needs no hook. The player adds to it by teaching. How sure
+they are of a word is how many days ago they learnt it (shaky for three days). A sentence block is in German between the
+player and a learner only when both know its words; with a fluent speaker, when the player knows them; the player says
+what they have collected to anyone who speaks some German; someone with no German hears none. Native speakers and the
+world's other people store nothing.
+
+**Why:** Dean (2026-12-09): focus on Mia, a learner the player learns together with; give her a library of the words she
+has learnt, as an array of ids, which her German classes add to every day; storing that for everyone would be expensive.
+A list of ids with a day each is a few kilobytes for a whole A1 course, and holds what the course can't predict (words
+the player teaches, later forgetting). Dean: good enough for now; it may need a leaner store if many more people
+become learners (for example interned ids in Sonder, or the course position plus only the words off the course).
+
+**How to undo:** drop `learnerWords`/`learnerClasses` and game/learner-words.nyx; blocks then follow the phrase-sharing
+rule of D-659.
