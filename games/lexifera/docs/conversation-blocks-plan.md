@@ -39,9 +39,9 @@ the pack's existing words rather than copying them.
 
 | Kind | What it is | German comes from |
 | --- | --- | --- |
-| `person` | someone the speaker can talk about: *I*, *you*, Mia, Paulina | a pronoun table (`ich`/`mich`/`mir`, `du`/`dich`/`dir`, `sie`/`sie`/`ihr`, `er`/`ihn`/`ihm`); names stay as they are |
+| `person` | someone the speaker can talk about: *I*, *you*, Mia, Paulina, and *someone new* (a person nobody has named; it matches any fact whose other person the listener doesn't know yet) | a pronoun table (`ich`/`mich`/`mir`, `du`/`dich`/`dir`, `sie`/`sie`/`ihr`, `er`/`ihn`/`ihm`); names stay as they are |
 | `verb` | something that happened or is true | the pack's `actions/<verb>.calamus` (forms, `perfekt.helper`, `perfekt.participle`) |
-| `thing` | something that isn't a person: *German*, *coffee*, *someone new* | the pack's lexicon (`article`, `noun`), or a fixed form |
+| `thing` | something that isn't a person: *German*, *coffee* | the pack's lexicon (`article`, `noun`), or a fixed form |
 | `question` | the open slot of a question: *who*, *what* | a table per case (`wer`/`wen`/`wem`, `was`) |
 
 *I* and *you* are not people in the data. They are resolved against who is speaking and who is listening, so the same
@@ -177,12 +177,12 @@ library only has to hold the wrappers and the whole-line acts.
 
 | Kind | Blocks | Pack words |
 | --- | --- | --- |
-| person | I, you, Mia, Paulina | pronoun table |
+| person | I, you, Mia, Paulina, someone new | pronoun table; *someone new* from `jemand` (`jemand Neues`, `jemand Neuen`), `neu` needs adding |
 | verb | meet (`treffen`, Interaction Conversation), get to know (`kennenlernen`, LifeEvent Friends), go out with (`ausgehen` + `mit`, Interaction SharedExperience), like (`mögen`, Opinion), be together with (`zusammen sein` + `mit`, LifeEvent Together) | `treffen`, `kennenlernen`, `ausgehen`, `moegen` (actions and lexicon); `zusammen` needs adding |
-| thing | German, coffee, someone new | `deutsch`, `jemand`; `Kaffee` and `neu` need adding to the lexicon |
+| thing | German, coffee | `deutsch`; `Kaffee` needs adding to the lexicon |
 | question | who (`wer`/`wen`/`wem`), what (`was`) | fixed table |
 
-Five verbs, four people and three things already say a lot: who met whom, who's seeing whom, who likes what, which is
+Five verbs, five people and two things already say a lot: who met whom, who's seeing whom, who likes what, which is
 most of what gossip and jealousy in region 1 are about. `lernen` (Mia learns German) joins when v2's experiences land: Sonder fact kind `Experience`, whose `other` is the activity tag, so *Mia, learn, German* is the fact her class leaves. Authored history (kind `History`) renders the same way when its facts have a verb block.
 
 ## Where the code goes
@@ -194,6 +194,11 @@ most of what gossip and jealousy in region 1 are about. `lernen` (Mia learns Ger
 - `game/shared-words.nyx` learns blocks next to phrases.
 - Sonder (Nox) needs no new system: a statement is told or lied through the fact calls PC3, PC4 and PC13 already have.
   One host call, `FactMatching(subject, kind, detail, other)`, finds the fact a statement is about.
+  Lying about another object needs one more: today `TellLie(liar, listener, truthId)` copies the true fact and only
+  marks it untrue, so a lie that names Paulina where the truth names Mia would still name Mia. B4 adds
+  `TellLieAs(liar, listener, truthId, subject, kind, detail, other)`, which registers the lie the same way (the `lies`
+  list, `contradicts`, the listener's belief) with the statement's parts in place of the truth's, so PC13's detection is
+  unchanged.
 - The picker lives in the phone reply bar first, then the talk options.
 
 ## Slices
@@ -206,7 +211,7 @@ Each is one small PR, tested with `mist run test-affected`.
 | PC18 B1 | Block data: `talk/blocks.calamus`, the starting set, the content check, missing words added | B0 |
 | PC18 B2 | Render: statements to English and German sentences, frames for tell and ask in past and present; a rule test that renders every starting statement in all four stages of the table at the top | B1 |
 | PC18 B3 | Blocks in German per speaker and listener: block flags in shared words, the frame-follows-the-verb rule, Mia's class blocks | B2, PC17 experiences |
-| PC18 B4 | The picker in the phone: Tell and Ask build a statement for Mia's and Paulina's texts; telling and lying go through facts; answering a question pre-fills | B3 |
+| PC18 B4 | The picker in the phone: Tell and Ask build a statement for Mia's and Paulina's texts; telling and lying go through facts (`FactMatching`, `TellLieAs`); answering a question pre-fills | B3 |
 | PC18 B5 | People's moves about facts render through blocks, voice lines wrap `{statement}` | B4, PC17 |
 | PC18 B6 | The picker in talks face to face | B5 |
 
