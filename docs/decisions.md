@@ -8706,3 +8706,24 @@ become learners (for example interned ids in Sonder, or the course position plus
 
 **How to undo:** drop `learnerWords`/`learnerClasses` and game/learner-words.nyx; blocks then follow the phrase-sharing
 rule of D-659.
+
+## D-666: People's replies are built from the same blocks, and the player can "yes and" a reaction with a statement (PC18 B5)
+
+**Decision:** When a person's move is about a fact (`ConversationMove.about`), the fact is said as a statement built from
+blocks (`StatementFacts:::FromFact`): the verb whose fact kind and detail it is (for an experience, its activity), who it
+is about as the speaker names them ("I" for themselves), and whom or what. It renders in the German the speaker and
+listener share (D-665), and voice and exchange lines wrap it with `{statement}` ("Guess what? {statement} Proper verbs and
+everything."). A line that wraps a statement is only picked when there is one to put in it. Told a statement by the
+player, a person reacts by saying it back from their own side (`StatementFacts:::Mirror`: the player's "I learned German."
+is Mia's "You learned German."), and a told statement pulls a reaction hardest (7, against 3 for other news), so a
+statement turns the conversation toward it without fixing the turn. Asked what they know nothing about, a person says so
+in their own voice (exchange `unknown`) instead of a line about something else. The phone's reply bar offers the first
+reaction line followed by the block picker ("wait really? + who · did what · what"), so the player can react and then add
+a statement of their own: the "yes and" Dean asked for. New verb block `learn` (lernen), the experience of a class.
+
+**Why:** Dean (2026-12-09): responses should be built off the same system; the player's reactions should be able to "yes
+and" with building blocks, e.g. after Mia's why-German line, "Oh, that's good." + subject/verb/object, pivoting the
+conversation. Question words and more of regular language come later; these are the fundamentals.
+
+**How to undo:** drop the `statement` and `unknown` exchanges and their lines, `FromFact`/`Mirror`, the `{statement}` slot
+in `TextChats.Answer` and `TalkMode.SayMove`, and the phone's `build:yes-and` row.

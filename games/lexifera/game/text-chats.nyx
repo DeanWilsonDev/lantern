@@ -31,6 +31,8 @@ TextChats :: namespace {
     PLAYER :: "player";
     TEXT_CHANNEL :: 2;
     OPENING_ACT :: "share-news";
+    STATEMENT_EXCHANGE :: "statement";
+    UNKNOWN_EXCHANGE :: "unknown";
     NUDGE_ACT :: "nudge";
     ANSWER_ACT :: "react";
     PHONE_FREE_FROM :: 420;
@@ -215,12 +217,28 @@ TextChats :: namespace {
         }
     }
 
+    // `personId` saying the fact `factId` to the player as a statement built from blocks, in the German they have; ""
+    // when it isn't one the blocks can say.
+    FactSaid :: (progress~ Progress, relationships~ Relationships, library: ContentLibrary, blocks: StatementBlocks, learner~ LearnerWords, personId: string, factId: i64) -> string {
+        guard factId != 0 return "";
+        guard fact := relationships.world.FactOf(factId) return "";
+        guard statement := StatementFacts:::FromFact(blocks, fact, personId, PLAYER) return "";
+        return StatementSaid(progress, relationships, library, blocks, learner, personId, statement);
+    }
+
+    StatementSaid :: (progress~ Progress, relationships~ Relationships, library: ContentLibrary, blocks: StatementBlocks, learner~ LearnerWords, personId: string, statement: Statement) -> string {
+        german := BlockLanguage:::ForTalk(blocks, learner, progress, relationships, library, personId, false);
+        return blocks.Render(statement, german);
+    }
+
     // Sends `personId` a statement the player built from blocks (D-664): said in the German the player has, told or
     // lied as a fact, and teaching a learner the German blocks in it. A question waits for an answer from what they know.
-    SendStatement :: (progress~ Progress, relationships~ Relationships, library: ContentLibrary, blocks: StatementBlocks, learner~ LearnerWords, personId: string, statement: Statement) -> string {
+    // `leadIn`, when there is one, is a reply line said first ("Oh, that's good."), the "yes and" of a reaction.
+    SendStatement :: (progress~ Progress, relationships~ Relationships, library: ContentLibrary, blocks: StatementBlocks, learner~ LearnerWords, personId: string, statement: Statement, leadIn: string) -> string {
         guard blocks.Fits(statement) return "";
         german := BlockLanguage:::ForTalk(blocks, learner, progress, relationships, library, personId, true);
-        text := blocks.Render(statement, german);
+        rendered := blocks.Render(statement, german);
+        text := leadIn == "" ? rendered : `${leadIn} ${rendered}`;
         asks := statement.act == "ask-yes-no" || statement.act == "ask-open";
         Send(progress, relationships, personId, { act: asks ? "ask" : "share-news", topic: LastTopic(progress, personId), lineId: StatementFacts:::LineOf(statement), text: text });
         told := asks ? "" : StatementFacts:::Tell(blocks, relationships.world, statement, PLAYER, personId);
@@ -279,6 +297,12 @@ TextChats :: namespace {
                 lantern:::debug:::SetValue("Texts/Their answer", `to the question "${sent.text}": from what they know, ${StatementFacts:::LineOf(answer)}: "${text}"`);
                 return { personId: personId, act: "answer", topic: sent.topic, lineId: StatementFacts:::LineOf(answer), text: text, sentAt: stamp, interest: interest };
             }
+            if question.act == "ask-yes-no" || question.act == "ask-open" {
+                unknown := relationships.world.PickExchangeLine(personId, PLAYER, "answer", UNKNOWN_EXCHANGE, sent.topic, TEXT_CHANNEL, salt);
+                text := relationships.conversationLines.RenderFor(unknown, Slots(relationships, PLAYER), SharedWords:::GermanFor(progress, relationships, personId, PLAYER), {});
+                lantern:::debug:::SetValue("Texts/Their answer", `to the question "${sent.text}": they know of nothing that answers it, ${unknown}: "${text}"`);
+                return { personId: personId, act: "answer", topic: sent.topic, lineId: unknown, text: text == "" ? "No idea." : text, sentAt: stamp, interest: interest };
+            }
         }
         if sent.german {
             reaction := PhoneTexts:::Reaction(sent.lineId, i32(DayPartOf(stamp) % 4), GermanSent(progress, personId) - 1);
@@ -289,7 +313,9 @@ TextChats :: namespace {
         }
         flow ~= FlowOf(progress, relationships, library, personId);
         sentExchange := relationships.conversationLines.ExchangeOf(sent.lineId);
-        flow.Said(PLAYER, { act: sent.act, topic: sent.topic, exchange: sentExchange != "" ? sentExchange : (sent.german ? relationships.conversationLines.UseOf(sent.lineId)?.exchange ?? "" : "") });
+        told := StatementFacts:::FromLine(sent.lineId);
+        toldExchange := told != null && (told?.act ?? "") == "tell" ? STATEMENT_EXCHANGE : "";
+        flow.Said(PLAYER, { act: sent.act, topic: sent.topic, exchange: toldExchange != "" ? toldExchange : (sentExchange != "" ? sentExchange : (sent.german ? relationships.conversationLines.UseOf(sent.lineId)?.exchange ?? "" : "")) });
         flow.interest = interest;
         chosen~ ConversationMove = { act: "farewell", reason: "interest ran out" };
         moves~ Array<ConversationMove> = [];
@@ -301,12 +327,20 @@ TextChats :: namespace {
             }
             chosen = ConversationMoves:::Roll(moves, salt);
         }
+        lantern:::debug:::SetValue("Texts/Their moves", ConversationMoves:::Rows(moves, 4).reduce((all: string, each: string) -> all == "" ? each : all + " / " + each, ""));
         act := chosen.act;
         why := chosen.reason;
         topic := chosen.topic != "" ? chosen.topic : sent.topic;
-        lineId := chosen.exchange != "" ? relationships.world.PickExchangeLine(personId, PLAYER, act, chosen.exchange, topic, TEXT_CHANNEL, salt) : relationships.world.PickLine(personId, PLAYER, act, topic, TEXT_CHANNEL, salt);
+        lineId~ string = chosen.exchange != "" ? relationships.world.PickExchangeLine(personId, PLAYER, act, chosen.exchange, topic, TEXT_CHANNEL, salt) : relationships.world.PickLine(personId, PLAYER, act, topic, TEXT_CHANNEL, salt);
+        slots~ Dictionary<string, string> = Slots(relationships, PLAYER);
+        said := chosen.exchange == STATEMENT_EXCHANGE && told != null ? StatementSaid(progress, relationships, library, blocks, learner, personId, StatementFacts:::Mirror(blocks, told ?? Statement {}, PLAYER, personId)) : FactSaid(progress, relationships, library, blocks, learner, personId, chosen.about);
+        if said != "" {
+            slots["statement"] = said;
+        } else if relationships.conversationLines.Wraps(lineId) {
+            lineId = relationships.world.PickLine(personId, PLAYER, act, topic, TEXT_CHANNEL, salt);
+        }
         german := SharedWords:::GermanFor(progress, relationships, personId, PLAYER);
-        text := relationships.conversationLines.RenderFor(lineId, Slots(relationships, PLAYER), german, SharedWords:::Mistakes(progress, personId));
+        text := relationships.conversationLines.RenderFor(lineId, slots, german, SharedWords:::Mistakes(progress, personId));
         SharedWords:::ShareAll(progress, personId, relationships.conversationLines.GermanPhrases(lineId, german));
         lantern:::debug:::SetValue("Texts/Their answer", `to [${ActTopic(sent.act, sent.topic)}] "${sent.text}": [${ActTopic(act, topic)}] ${lineId}, ${why}, interest ${interest:.2f}: "${text}"`);
         return { personId: personId, act: act, topic: topic, lineId: lineId, text: text, sentAt: stamp, interest: interest };
