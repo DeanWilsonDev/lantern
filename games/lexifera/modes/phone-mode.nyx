@@ -68,6 +68,8 @@ public:
     chatOptions~ Array<ChatOption> = [];
     // The statement being built from blocks on the Tell and Ask page (D-664): its act and the slots picked so far.
     building~ Statement = {};
+    // The reaction the player says first when they "yes and" (a reply line, then a statement of their own); "" for none.
+    leadIn~ string = "";
     // How many chat texts there were when the page was last shown, to show it again when one arrives.
     shownChats~ i32 = 0;
     // The review under way: the cards in the order they are asked, the one shown and its question, what the player
@@ -92,6 +94,7 @@ public:
     static BUILD :: "build";
     static TELL :: "build:tell";
     static ASK :: "build:ask";
+    static YES_AND :: "build:yes-and";
     static PICK_PREFIX :: "pick:";
     static OPEN_QUESTION :: "?";
     static SIGN_UP :: "sign-up";
@@ -186,14 +189,15 @@ public:
         }
     }
 
-    // For screenshots and tests: opens the Tell (or Ask) page in `personId`'s chat with the blocks in `picks` picked; a
-    // third pick sends the statement and shows the chat.
-    OpenBuilding~: (personId: string, asks: bool, picks: Array<string>) -> void {
+    // For screenshots and tests: opens the Tell page in `personId`'s chat (`how` "tell", "ask", or "yes-and": the first
+    // reply line that reacts, then Tell) with the blocks in `picks` picked; a third pick sends it and shows the chat.
+    OpenBuilding~: (personId: string, how: string, picks: Array<string>) -> void {
         penPals = game.library.ReadPenPals();
         texters = PersonTexts:::Texters(game.library.ReadSchoolPeople());
         conversation = personId;
         chatOptions = TextChats:::Options(game.progress, game.relationships, game.library, conversation);
-        building = { act: asks ? "ask-yes-no" : "tell", subject: "", verb: "", object: "" };
+        leadIn = how == "yes-and" ? LeadIn()?.text ?? "" : "";
+        building = { act: how == "ask" ? "ask-yes-no" : "tell", subject: "", verb: "", object: "" };
         page = BUILD;
         for blockId in picks {
             Pick(blockId);
@@ -338,7 +342,15 @@ private:
             SendReply(action.substring(REPLY_PREFIX.length(), action.length() - REPLY_PREFIX.length()));
             return;
         }
+        if action == YES_AND {
+            leadIn = LeadIn()?.text ?? "";
+            building = { act: "tell", subject: "", verb: "", object: "" };
+            page = BUILD;
+            Show();
+            return;
+        }
         if action == TELL || action == ASK {
+            leadIn = "";
             building = { act: action == ASK ? "ask-yes-no" : "tell", subject: "", verb: "", object: "" };
             page = BUILD;
             Show();
@@ -456,7 +468,8 @@ private:
         } else {
             asksOpen := blockId == OPEN_QUESTION;
             building = { ...building, act: asksOpen ? "ask-open" : building.act, object: asksOpen ? "" : blockId };
-            TextChats:::SendStatement(game.progress, game.relationships, game.library, game.statementBlocks, game.learnerWords, conversation, building);
+            TextChats:::SendStatement(game.progress, game.relationships, game.library, game.statementBlocks, game.learnerWords, conversation, building, leadIn);
+            leadIn = "";
             game.Save();
             building = {};
             page = CONVERSATION;
@@ -492,12 +505,22 @@ private:
         return choices;
     }
 
+    // The reply line a "yes and" starts with: the first that reacts or answers in English, not a question or goodbye.
+    LeadIn :: () -> ChatOption? {
+        for option in chatOptions {
+            if !option.german && (option.act == "react" || option.act == "answer") {
+                return option;
+            }
+        }
+        return null;
+    }
+
     // The slot row: what was picked, and what comes next.
     SlotRow :: () -> string {
         who := building.subject == "" ? "who" : BlockChip(building.subject);
         what := building.verb == "" ? "did what" : BlockChip(building.verb);
         whom := building.verb == "" ? "whom / what" : (game.statementBlocks.blocks[building.verb].objectKind == "thing" ? "what" : "whom");
-        return `${who}  ·  ${what}  ·  ${whom}`;
+        return leadIn == "" ? `${who}  ·  ${what}  ·  ${whom}` : `${leadIn} + ${who}  ·  ${what}  ·  ${whom}`;
     }
 
     SendReply~: (choice: string) -> void {
@@ -828,6 +851,10 @@ private:
                     actions.add(`${REPLY_PREFIX}${index:d}`);
                 }
                 if game.statementBlocks.OfKind("verb").length() > 0 {
+                    if lead := LeadIn() {
+                        rows.add({ kind: "choice", label: `${lead.text} + …`, note: "say that, then who did what" });
+                        actions.add(YES_AND);
+                    }
                     rows.add({ kind: "choice", label: "Tell…", note: "say who did what" });
                     actions.add(TELL);
                     rows.add({ kind: "choice", label: "Ask…", note: "ask who did what" });

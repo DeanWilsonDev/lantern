@@ -75,13 +75,13 @@ StatementFacts :: namespace {
     Parts :: (blocks: StatementBlocks, statement: Statement, speaker: string, listener: string) -> SonderFact {
         guard blocks.Has(statement.verb) && blocks.Has(statement.subject) return {};
         verb := blocks.blocks[statement.verb];
-        other := verb.objectKind == "person" ? PersonId(blocks, statement.object, speaker, listener) : "";
+        other := verb.factActivity != "" ? verb.factActivity : (verb.objectKind == "person" ? PersonId(blocks, statement.object, speaker, listener) : "");
         return {
             kind: KindIndex(verb.factKind),
             detail: DetailIndex(verb.factKind, verb.factDetail),
             subject: PersonId(blocks, statement.subject, speaker, listener),
             other: other,
-            topic: verb.objectKind == "thing" ? statement.object : ""
+            topic: verb.objectKind == "thing" && verb.factActivity == "" ? statement.object : ""
         };
     }
 
@@ -125,6 +125,52 @@ StatementFacts :: namespace {
         answer: Statement = { act: "answer", subject: subject, verb: question.verb, object: object };
         guard blocks.Fits(answer) return null;
         return answer;
+    }
+
+    // The statement `speaker` makes telling `listener` the fact: the verb whose fact kind and detail (or, for an
+    // experience, activity) it is, who it is about as `speaker` names them, and whom or what. null when no verb tells
+    // facts of its kind or the blocks don't name who it is about.
+    FromFact :: (blocks: StatementBlocks, fact: SonderFact, speaker: string, listener: string) -> Statement? {
+        guard fact.kind >= 0 && fact.kind < StatementBlocks:::FACT_KINDS.length() return null;
+        kind := StatementBlocks:::FACT_KINDS[fact.kind];
+        subject := PersonBlock(blocks, fact.subject, speaker, listener);
+        guard subject != "" return null;
+        for verbId in blocks.OfKind("verb") {
+            verb := blocks.blocks[verbId];
+            guard verb.factKind == kind continue;
+            if verb.factActivity != "" {
+                guard verb.factActivity == fact.other continue;
+            } else {
+                guard DetailIndex(kind, verb.factDetail) < 0 || DetailIndex(kind, verb.factDetail) == fact.detail continue;
+            }
+            object~ string = verb.thing;
+            if verb.objectKind == "person" {
+                object = PersonBlock(blocks, fact.other, speaker, listener);
+                if object == "" {
+                    object = "someone-new";
+                }
+            } else if object == "" {
+                object = fact.topic;
+            }
+            statement: Statement = { act: "tell", subject: subject, verb: verbId, object: object };
+            if blocks.Fits(statement) {
+                return statement;
+            }
+        }
+        return null;
+    }
+
+    // The statement `speaker` made to `listener`, as `listener` says it back: the speaker's I is their you, and the
+    // listener named by name becomes their I.
+    Mirror :: (blocks: StatementBlocks, statement: Statement, speaker: string, listener: string) -> Statement {
+        return { ...statement, subject: Retold(blocks, statement.subject, speaker, listener), object: Retold(blocks, statement.object, speaker, listener) };
+    }
+
+    Retold :: (blocks: StatementBlocks, blockId: string, speaker: string, listener: string) -> string {
+        personId := PersonId(blocks, blockId, speaker, listener);
+        guard personId != "" return blockId;
+        retold := PersonBlock(blocks, personId, listener, speaker);
+        return retold != "" ? retold : blockId;
     }
 
     // The statement as a chat's line id, and back.
