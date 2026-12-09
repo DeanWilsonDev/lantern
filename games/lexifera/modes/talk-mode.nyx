@@ -1,4 +1,5 @@
 ChatMessage :: import ChatMessage;
+BlockLanguage :: import BlockLanguage;
 ChatOption :: import ChatOption;
 ChoiceView :: import ChoiceView;
 ConversationFlow :: import ConversationFlow;
@@ -14,6 +15,8 @@ Screen :: import Screen;
 SharedWords :: import SharedWords;
 SonderCaughtReactions :: import SonderCaughtReactions;
 SonderLie :: import SonderLie;
+Statement :: import Statement;
+StatementFacts :: import StatementFacts;
 TextChats :: import TextChats;
 WordColours :: import WordColours;
 
@@ -50,6 +53,13 @@ public:
     turns~ i32 = 0;
     line~ string = "";
     options~ Array<ChatOption> = [];
+    // A "yes and" (D-666): the statement the player is building from blocks, the reaction said before it, the reaction
+    // offered with the options, and the last statement the player told, which they say back from their side.
+    yesAnding~ bool = false;
+    building~ Statement = {};
+    leadIn~ string = "";
+    leadOffered~ string = "";
+    told~ Statement = {};
     closing~ bool = false;
     spokeGerman~ bool = false;
     knownLevels~ Dictionary<string, i32> = {};
@@ -98,7 +108,10 @@ public:
     static JEALOUS_FROM :: 0.3f;
     static LOG_ROWS :: 60;
     static LOG_WIDTH :: 58;
-    static OPTION_ROWS :: 5;
+    static OPTION_ROWS :: 6;
+    static YES_AND_ACT :: "yes-and";
+    static BLOCK_ACT :: "block";
+    static STATEMENT_EXCHANGE :: "statement";
 
     TalkMode~: (owner~ LexiferaGame, talkWith: string, speakerName: string, openingPages: Array<string>) {
         game = owner;
@@ -171,6 +184,14 @@ public:
         if picked >= 0 && picked < options.length() {
             game.ui.SetDialogChoices([]);
             Answered(options[picked]);
+            Show();
+            return;
+        }
+        if lantern:::input:::IsPressed(InputSettings:::BACK) && yesAnding {
+            yesAnding = false;
+            building = {};
+            leadIn = "";
+            options = Offer();
             Show();
             return;
         }
@@ -261,7 +282,7 @@ private:
         flow.Said(personId, { ...move, topic: topic });
         lines := game.relationships.conversationLines;
         slots~ Dictionary<string, string> = Slots(PLAYER);
-        said := TextChats:::FactSaid(game.progress, game.relationships, game.library, game.statementBlocks, game.learnerWords, personId, move.about);
+        said := move.exchange == STATEMENT_EXCHANGE && told.verb != "" ? TextChats:::StatementSaid(game.progress, game.relationships, game.library, game.statementBlocks, game.learnerWords, personId, StatementFacts:::Mirror(game.statementBlocks, told, PLAYER, personId)) : TextChats:::FactSaid(game.progress, game.relationships, game.library, game.statementBlocks, game.learnerWords, personId, move.about);
         if said != "" {
             slots["statement"] = said;
         } else if lines.Wraps(lineId) {
@@ -350,13 +371,59 @@ private:
         flow.turns = turns;
         flow.topic = topic;
         own := ConversationMoves:::PlayerOptions(game.relationships, game.progress, game.library, flow, personId, SPOKEN_CHANNEL, salt);
+        leadOffered = "";
         for index~ i32 = 0; index < own.length(); index++ {
             last := index == own.length() - 1;
+            if last && game.statementBlocks.OfKind("verb").length() > 0 {
+                if lead := LeadIn(offered) {
+                    leadOffered = lead.text;
+                    offered.add({ act: YES_AND_ACT, topic: lead.topic, text: `${lead.text} + …` });
+                }
+            }
             if last || offered.length() < 3 {
                 offered.add(own[index]);
             }
         }
         return offered;
+    }
+
+    // The line a "yes and" starts with: the first that reacts or answers in English.
+    LeadIn :: (offered: Array<ChatOption>) -> ChatOption? {
+        for option in offered {
+            if !option.german && (option.act == "react" || option.act == "answer") {
+                return option;
+            }
+        }
+        return null;
+    }
+
+    // The blocks the player can pick for the statement's next slot, each as an option.
+    BlockOptions :: () -> Array<ChatOption> {
+        blocks := game.statementBlocks;
+        choices~ Array<ChatOption> = [];
+        for blockId in StatementFacts:::NextChoices(blocks, building) {
+            choices.add({ act: BLOCK_ACT, lineId: blockId, text: BlockLanguage:::PlayerChip(blocks, game.progress, building.verb, blockId) });
+        }
+        return choices;
+    }
+
+    // What the player is putting together, shown in place of their line while they pick: the reaction, then who did
+    // what to whom so far.
+    BuildingRow :: () -> string {
+        blocks := game.statementBlocks;
+        who := building.subject == "" ? "who" : BlockLanguage:::PlayerChip(blocks, game.progress, "", building.subject);
+        what := building.verb == "" ? "did what" : BlockLanguage:::PlayerChip(blocks, game.progress, "", building.verb);
+        whom := building.verb == "" ? "whom / what" : (blocks.blocks[building.verb].objectKind == "thing" ? "what" : "whom");
+        return `${leadIn} + ${who}  ·  ${what}  ·  ${whom}`;
+    }
+
+    // The player says the statement they built, after the reaction that leads into it, as an option said like any other.
+    Stated~: (statement: Statement) -> ChatOption {
+        blocks := game.statementBlocks;
+        text := TextChats:::SayStatement(game.progress, game.relationships, game.library, blocks, game.learnerWords, personId, statement, leadIn);
+        leadIn = "";
+        told = statement;
+        return { act: "share-news", topic: StatementFacts:::Topic(blocks, statement), exchange: STATEMENT_EXCHANGE, lineId: StatementFacts:::LineOf(statement), text: text };
     }
 
     Goodbye~: () -> ChatOption {
@@ -368,6 +435,25 @@ private:
     // The player said `option`: their interest moves with what it was about, and they answer, or say goodbye when the
     // player did, when their interest has run out, or after a long talk.
     Answered~: (option: ChatOption) -> void {
+        if option.act == YES_AND_ACT {
+            leadIn = leadOffered;
+            yesAnding = true;
+            building = { act: "tell", subject: "", verb: "", object: "" };
+            options = BlockOptions();
+            return;
+        }
+        if option.act == BLOCK_ACT {
+            building = StatementFacts:::Picked(building, option.lineId);
+            if !StatementFacts:::Complete(building) {
+                options = BlockOptions();
+                return;
+            }
+            statement := building;
+            building = {};
+            yesAnding = false;
+            Answered(Stated(statement));
+            return;
+        }
         world ~= game.relationships.world;
         turns++;
         before := interest;
@@ -577,7 +663,7 @@ private:
     Show~: () -> void {
         game.ui.Show(Screen:::Dialog);
         game.ui.SetControls([]);
-        text := page < opening.length() ? opening[page] : line;
+        text := page < opening.length() ? opening[page] : (yesAnding ? BuildingRow() : line);
         pageWords = WordColours:::Words(text, game.library, knownLevels, game.progress);
         WordColours:::MarkSeen(pageWords, game.library, game.progress);
         game.ui.SetDialog(speaker, pageWords, 1, 1);

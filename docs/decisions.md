@@ -8727,3 +8727,19 @@ conversation. Question words and more of regular language come later; these are 
 
 **How to undo:** drop the `statement` and `unknown` exchanges and their lines, `FromFact`/`Mirror`, the `{statement}` slot
 in `TextChats.Answer` and `TalkMode.SayMove`, and the phone's `build:yes-and` row.
+
+## D-667: A "yes and" works face to face too: a talk's reaction can lead into a statement picked from blocks (PC18 B6)
+
+**Decision:** In a talk, when one of the player's lines reacts or answers in English, the options add that line followed
+by "+ …" (before goodbye). Picking it turns the options into blocks for the statement's next slot (who, then a verb, then
+whom or what), with the reaction and the slots picked so far in place of the person's line ("Oh, that's good. + I ·
+learn · what"); Esc goes back to the line's options. The finished statement is said like any other line, after the
+reaction (`TextChats:::SayStatement`, shared with the phone: told or lied as a fact, teaching a learner its German
+blocks), and the person reacts to it as in texts (D-666), saying it back from their side. The dialog box shows up to six
+choices, three rows of two, so a slot's six verbs all show. The phone and the talk pick slots with the same
+`StatementFacts:::NextChoices`/`Picked` and show chips with `BlockLanguage:::PlayerChip`.
+
+**Why:** Dean (2026-12-09): after Mia's why-German line, "Oh, that's good." + subject/verb/object should pivot the
+conversation in response; that example was a talk.
+
+**How to undo:** drop the `yes-and` and `block` options from `TalkMode` and the third choice row in dialog-box.chaos.
