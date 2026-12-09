@@ -205,6 +205,13 @@ most of what gossip and jealousy in region 1 are about. `lernen` (Mia learns Ger
   list, `contradicts`, the listener's belief) with the statement's parts in place of the truth's, so PC13's detection is
   unchanged.
 - The picker lives in the phone reply bar first, then the talk options.
+- Built in B4: `game/statement-facts.nyx` (`StatementFacts`: a statement's fact parts from either side, `Tell`,
+  `Answer` from what the answerer believes), Sonder's `FactMatching` and `TellLieAs` (a lie with no truth to stand in
+  for is made up from nothing: believed, never caught), the phone's Tell and Ask rows opening the picker
+  (`PhoneMode` page `build`, showcase `blocks:<person>:<tell|ask>:<who>:<verb>:<whom|?>:<parts>`), and
+  `TextChats.SendStatement`. A built text keeps its statement as its line id, `block:<act>:<subject>:<verb>:<object>`,
+  so saves need nothing new. A question nobody can answer from what they know gets an `answer` line until B5 gives
+  people their own moves about facts. German blocks the player sends a learner go on the learner's list.
 
 ## Slices
 

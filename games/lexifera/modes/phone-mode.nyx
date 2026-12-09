@@ -15,6 +15,8 @@ Calendar :: import Calendar;
 PhoneTexts :: import PhoneTexts;
 TextChats :: import TextChats;
 ChatOption :: import ChatOption;
+BlockLanguage :: import BlockLanguage;
+Statement :: import Statement;
 ReviewQuestion :: import ReviewQuestion;
 ReviewQuestions :: import ReviewQuestions;
 SchoolPerson :: import SchoolPerson;
@@ -64,6 +66,8 @@ public:
     actions~ Array<string> = [];
     // The lines the reply bar offers, worked out when it opens (TextChats:::Options).
     chatOptions~ Array<ChatOption> = [];
+    // The statement being built from blocks on the Tell and Ask page (D-664): its act and the slots picked so far.
+    building~ Statement = {};
     // How many chat texts there were when the page was last shown, to show it again when one arrives.
     shownChats~ i32 = 0;
     // The review under way: the cards in the order they are asked, the one shown and its question, what the player
@@ -85,6 +89,11 @@ public:
     static CONVERSATION :: "conversation";
     static REPLY :: "reply";
     static COMPOSE :: "compose";
+    static BUILD :: "build";
+    static TELL :: "build:tell";
+    static ASK :: "build:ask";
+    static PICK_PREFIX :: "pick:";
+    static OPEN_QUESTION :: "?";
     static SIGN_UP :: "sign-up";
     static SUGGESTED :: "suggested";
     static PERSON :: "person";
@@ -175,6 +184,21 @@ public:
                 Show();
             }
         }
+    }
+
+    // For screenshots and tests: opens the Tell (or Ask) page in `personId`'s chat with the blocks in `picks` picked; a
+    // third pick sends the statement and shows the chat.
+    OpenBuilding~: (personId: string, asks: bool, picks: Array<string>) -> void {
+        penPals = game.library.ReadPenPals();
+        texters = PersonTexts:::Texters(game.library.ReadSchoolPeople());
+        conversation = personId;
+        chatOptions = TextChats:::Options(game.progress, game.relationships, game.library, conversation);
+        building = { act: asks ? "ask-yes-no" : "tell", subject: "", verb: "", object: "" };
+        page = BUILD;
+        for blockId in picks {
+            Pick(blockId);
+        }
+        Show();
     }
 
     // For screenshots and tests: opens `app` ("messages", "social", "feed", "review", "learn", "@" and a Social profile's
@@ -314,6 +338,16 @@ private:
             SendReply(action.substring(REPLY_PREFIX.length(), action.length() - REPLY_PREFIX.length()));
             return;
         }
+        if action == TELL || action == ASK {
+            building = { act: action == ASK ? "ask-yes-no" : "tell", subject: "", verb: "", object: "" };
+            page = BUILD;
+            Show();
+            return;
+        }
+        if action.startsWith(PICK_PREFIX) {
+            Pick(action.substring(PICK_PREFIX.length(), action.length() - PICK_PREFIX.length()));
+            return;
+        }
         if action == BACK || page == CONVERSATION || page == PROFILE || page == FEED {
             Back();
             return;
@@ -385,6 +419,15 @@ private:
 
     Back~: () -> void {
         cursor = 0;
+        if page == BUILD && building.subject != "" {
+            if building.verb == "" {
+                building = { ...building, subject: "" };
+            } else {
+                building = { ...building, verb: "" };
+            }
+            Show();
+            return;
+        }
         if page == HOME {
             lantern:::modes:::Pop();
             return;
@@ -392,6 +435,7 @@ private:
         page = when page {
             "conversation" -> MESSAGES,
             "reply" -> CONVERSATION,
+            "build" -> REPLY,
             "profile" -> FRIEND,
             "feed" -> FRIEND,
             "person" -> SUGGESTED,
@@ -401,6 +445,59 @@ private:
             default -> page.startsWith(LEARN_PREFIX) && page != LEARN ? LEARN : HOME
         };
         Show();
+    }
+
+    // Fills the next slot of the statement being built; the last one sends it, rendered in the player's German.
+    Pick~: (blockId: string) -> void {
+        if building.subject == "" {
+            building = { ...building, subject: blockId };
+        } else if building.verb == "" {
+            building = { ...building, verb: blockId };
+        } else {
+            asksOpen := blockId == OPEN_QUESTION;
+            building = { ...building, act: asksOpen ? "ask-open" : building.act, object: asksOpen ? "" : blockId };
+            TextChats:::SendStatement(game.progress, game.relationships, game.library, game.statementBlocks, game.learnerWords, conversation, building);
+            game.Save();
+            building = {};
+            page = CONVERSATION;
+            cursor = LAST_ROW;
+        }
+        Show();
+    }
+
+    // How a block shows as a choice: in German once the player has its words.
+    BlockChip :: (blockId: string) -> string {
+        blocks := game.statementBlocks;
+        german := BlockLanguage:::KnowsAll(BlockLanguage:::PlayerKnows(game.progress), BlockLanguage:::BlockWords(blocks, blockId));
+        return blocks.Chip(blockId, german);
+    }
+
+    // The choices for the next slot: who, then a verb, then whom or what (and who or what, to ask an open question).
+    BuildChoices :: () -> Array<string> {
+        blocks := game.statementBlocks;
+        if building.subject == "" {
+            subjects~ Array<string> = [];
+            for blockId in blocks.OfKind("person") {
+                if blocks.blocks[blockId].role != "" || blocks.blocks[blockId].person != "" {
+                    subjects.add(blockId);
+                }
+            }
+            return subjects;
+        }
+        guard building.verb != "" return blocks.OfKind("verb");
+        choices~ Array<string> = building.act == "tell" ? [] : [OPEN_QUESTION];
+        for blockId in blocks.ObjectsFor(building.verb, building.subject) {
+            choices.add(blockId);
+        }
+        return choices;
+    }
+
+    // The slot row: what was picked, and what comes next.
+    SlotRow :: () -> string {
+        who := building.subject == "" ? "who" : BlockChip(building.subject);
+        what := building.verb == "" ? "did what" : BlockChip(building.verb);
+        whom := building.verb == "" ? "whom / what" : (game.statementBlocks.blocks[building.verb].objectKind == "thing" ? "what" : "whom");
+        return `${who}  ·  ${what}  ·  ${whom}`;
     }
 
     SendReply~: (choice: string) -> void {
@@ -718,6 +815,22 @@ private:
                     rows.add({ kind: "choice", label: chatOptions[index].text, note: chatOptions[index].note });
                     actions.add(`${REPLY_PREFIX}${index:d}`);
                 }
+                if game.statementBlocks.OfKind("verb").length() > 0 {
+                    rows.add({ kind: "choice", label: "Tell…", note: "say who did what" });
+                    actions.add(TELL);
+                    rows.add({ kind: "choice", label: "Ask…", note: "ask who did what" });
+                    actions.add(ASK);
+                }
+            },
+            "build" -> {
+                name := game.library.FindPenPal(conversation)?.displayName ?? Texter(conversation)?.displayName ?? conversation;
+                title = building.act == "tell" ? `Tell ${name}` : `Ask ${name}`;
+                text = SlotRow();
+                for blockId in BuildChoices() {
+                    label := blockId == OPEN_QUESTION ? game.statementBlocks.QuestionChip(building.verb, BlockLanguage:::KnowsAll(BlockLanguage:::PlayerKnows(game.progress), ["wer"])) : BlockChip(blockId);
+                    rows.add({ kind: "choice", label: label });
+                    actions.add(`${PICK_PREFIX}${blockId}`);
+                }
             },
             "sign-up" -> {
                 title = Name(FRIEND);
@@ -797,7 +910,7 @@ private:
             shown.add({ ...rows[index], index: index, selected: index == cursor });
         }
         hints: Array<KeyHint> = rows.length() > 0
-            ? [{ key: "Enter", action: page == REVIEW ? "pick" : (page == REPLY ? "send" : "open") }, { key: "Esc", action: page == HOME ? "put away" : "back" }]
+            ? [{ key: "Enter", action: page == REVIEW || page == BUILD ? "pick" : (page == REPLY ? "send" : "open") }, { key: "Esc", action: page == HOME ? "put away" : "back" }]
             : [{ key: "Esc", action: "back" }];
         inView := page == CONVERSATION ? bubbles.length() + shown.length() - 1 : cursor;
         typing := Typing();
@@ -814,6 +927,7 @@ private:
             "home" -> "home",
             "conversation" -> "chat",
             "reply" -> "chat",
+            "build" -> "chat",
             "review" -> "review",
             "learn" -> "learn",
             default -> "list"
@@ -823,7 +937,7 @@ private:
     // Who the round picture beside the title shows: whoever the conversation is with, or whose profile is open ("" for
     // nobody).
     AvatarName :: () -> string {
-        if page == CONVERSATION || page == REPLY {
+        if page == CONVERSATION || page == REPLY || page == BUILD {
             guard conversation != MUM return "Mum";
             guard friend := game.library.FindPenPal(conversation) return "";
             return friend.displayName;
