@@ -135,8 +135,13 @@ Each block is English or German **for one speaker talking to one listener**:
   learner like Mia, when the two share it. Sharing works as it does for phrases (PC12): a block becomes shared when
   either of them uses it with the other or the player teaches it. The flag is `vocab:<person>:<blockId>`, next to the
   phrase flags, and a block taught wrong becomes a running joke the same way.
-- Mia's class gives her blocks too: what her course covered (the v2 "experiences") becomes blocks she's unsure of, so
-  she tries them on the player and asks about them.
+- **Mia keeps a word list** (D-665, Dean 2026-12-09). She is a learner, and the player learns together with her, so she
+  gets a saved list of the ids of the words and phrases she knows, each with the day she learnt it. Her German class
+  adds to it every day she has one: her class follows the pack's course, so her Nth class adds what the course's Nth
+  class teaches (filled lazily from the classes Sonder has counted, before she talks or texts). The player adds what
+  they teach her. Words from the last three days are shaky, so she tries them on the player and asks about them. A block
+  is in German between her and the player when both know its words. Only named learners keep a list; natives and the
+  world's other people store nothing. Code: `game/learner-words.nyx` (`LearnerWords`, `BlockLanguage`).
 
 The **frame** follows the verb. Grammar can't be half one language, but words can, as learners really talk:
 

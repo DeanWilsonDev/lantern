@@ -1,0 +1,206 @@
+ContentLibrary :: import ContentLibrary;
+Course :: import Course;
+Progress :: import Progress;
+Relationships :: import Relationships;
+SharedWords :: import SharedWords;
+StatementBlocks :: import StatementBlocks;
+
+// The German a named learner like Mia knows (D-665): a saved list of word and phrase ids, each with the day it was
+// learnt (`Progress.learnerWords`, keyed "<person>:<id>"). Her German class adds the words it taught every day she has
+// one: her class follows the pack's course, so class N adds what the course's Nth class teaches. The list is filled
+// lazily (`CatchUp`): whenever she is about to talk or text, the classes she had since it was last filled are added,
+// counted from Sonder's German sessions. The player adds to it too (`Teach`). How sure she is of a word is how long ago
+// she learnt it. People who don't learn German have no list.
+LearnerWords :: class {
+public:
+    static SHAKY_DAYS :: 3;
+
+    classWords~ Array<Array<string>> = [];
+
+    Load~: (library: ContentLibrary) -> void {
+        classWords = [];
+        for unit in Course:::Units(library) {
+            for courseClass in Course:::ClassesOf(library, unit) {
+                words~ Array<string> = [];
+                for wordId in courseClass.words {
+                    words.add(wordId);
+                }
+                for phraseId in courseClass.phrases {
+                    words.add(phraseId);
+                }
+                classWords.add(words);
+            }
+        }
+    }
+
+    Key :: (personId: string, id: string) -> string {
+        return `${personId}:${id}`;
+    }
+
+    // Adds the words of the classes `personId` has had since their list was last filled, each on the day of its class
+    // (counted back from `today`, one class a day).
+    CatchUp :: (progress~ Progress, personId: string, classesTaken: i32, today: i32) -> void {
+        filled := progress.learnerClasses.containsKey(personId) ? progress.learnerClasses[personId] : 0;
+        guard classesTaken > filled return;
+        for classIndex~ i32 = filled; classIndex < classesTaken && classIndex < classWords.length(); classIndex++ {
+            day := today - (classesTaken - 1 - classIndex);
+            for id in classWords[classIndex] {
+                if !progress.learnerWords.containsKey(Key(personId, id)) {
+                    progress.learnerWords[Key(personId, id)] = day;
+                }
+            }
+        }
+        progress.learnerClasses[personId] = classesTaken;
+    }
+
+    // `personId` learnt `id` on `today`, from the player.
+    Teach :: (progress~ Progress, personId: string, id: string, today: i32) -> void {
+        guard !progress.learnerWords.containsKey(Key(personId, id)) return;
+        progress.learnerWords[Key(personId, id)] = today;
+    }
+
+    Knows :: (progress: Progress, personId: string, id: string) -> bool {
+        return progress.learnerWords.containsKey(Key(personId, id));
+    }
+
+    // How many days ago `personId` learnt `id`, -1 when they haven't.
+    DaysKnown :: (progress: Progress, personId: string, id: string, today: i32) -> i32 {
+        guard Knows(progress, personId, id) return -1;
+        return today - progress.learnerWords[Key(personId, id)];
+    }
+
+    // Whether a word they know is still shaky: learnt in the last `SHAKY_DAYS` days.
+    Shaky :: (progress: Progress, personId: string, id: string, today: i32) -> bool {
+        days := DaysKnown(progress, personId, id, today);
+        return days >= 0 && days < SHAKY_DAYS;
+    }
+
+    // Every id `personId` knows, in name order.
+    Known :: (progress: Progress, personId: string) -> Array<string> {
+        start := `${personId}:`;
+        known~ Array<string> = [];
+        for key in progress.learnerWords.keys().sort((first: string, second: string) -> first < second) {
+            if key.startsWith(start) {
+                known.add(key.substring(start.length(), key.length() - start.length()));
+            }
+        }
+        return known;
+    }
+
+    // How many German classes `personId` has had: their German sessions since the game began, from Sonder's level and
+    // the sessions toward the next step. -1 for anyone who isn't learning German.
+    ClassesTaken :: (library: ContentLibrary, relationships~ Relationships, personId: string) -> i32 {
+        guard relationships.world.people.containsKey(personId) return -1;
+        perStep~ i32 = 0;
+        for growth in relationships.world.people[personId].languageGrowth {
+            if growth.language == Relationships:::GERMAN {
+                perStep = growth.sessionsPerStep;
+            }
+        }
+        guard perStep > 0 return -1;
+        startLevel~ i32 = 0;
+        if person := library.FindSchoolPerson(personId) {
+            if person.languages.containsKey(Relationships:::GERMAN) {
+                startLevel = person.languages[Relationships:::GERMAN];
+            }
+        }
+        levelNow := SharedWords:::GermanLevel(relationships, personId);
+        sessions := (levelNow - startLevel) * perStep + relationships.world.SessionsTowardNextStep(personId, Relationships:::GERMAN);
+        return sessions < 0 ? 0 : sessions;
+    }
+}
+
+// Which blocks of a statement are said in German (D-664, D-665), for one speaker talking to one listener. A block is in
+// German for a speaker who knows all its words (`BlockWords`). The player knows what they collected. A learner knows
+// their course up to their classes, plus what they share with the player, and says a block in German only when the
+// player knows it too. A fluent speaker says it in German whenever the player knows it.
+BlockLanguage :: namespace {
+    // The words and phrases a block's German needs: a verb's action, a thing's word, and anything in learntFrom. A name
+    // needs none.
+    BlockWords :: (blocks: StatementBlocks, blockId: string) -> Array<string> {
+        guard blocks.Has(blockId) return [];
+        block := blocks.blocks[blockId];
+        words~ Array<string> = [];
+        if block.kind == "verb" && block.action != "" {
+            words.add(block.action);
+        }
+        if block.kind == "thing" && block.word != "" {
+            words.add(block.word);
+        }
+        for source in block.learntFrom {
+            words.add(source);
+        }
+        return words;
+    }
+
+    KnowsAll :: (known: Array<string>, words: Array<string>) -> bool {
+        for word in words {
+            if !known.contains(word) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The blocks said in German. `playerKnows` is what the player collected; `theirsKnows` what the other person knows
+    // (ignored when `fluent`); `playerSpeaks` whether the player is the one talking.
+    German :: (blocks: StatementBlocks, playerKnows: Array<string>, theirsKnows: Array<string>, fluent: bool, playerSpeaks: bool) -> Array<string> {
+        german~ Array<string> = [];
+        for blockId in blocks.blockOrder {
+            words := BlockWords(blocks, blockId);
+            guard KnowsAll(playerKnows, words) continue;
+            if playerSpeaks || fluent || KnowsAll(theirsKnows, words) {
+                german.add(blockId);
+            }
+        }
+        return german;
+    }
+
+    // What a learner knows: their list, plus what they share with the player.
+    LearnerKnows :: (learner: LearnerWords, progress: Progress, personId: string, candidates: Array<string>) -> Array<string> {
+        known~ Array<string> = [];
+        for id in candidates {
+            if learner.Knows(progress, personId, id) || SharedWords:::Shares(progress, personId, id) {
+                known.add(id);
+            }
+        }
+        return known;
+    }
+
+    // Every word and phrase the blocks need.
+    AllBlockWords :: (blocks: StatementBlocks) -> Array<string> {
+        all~ Array<string> = [];
+        for blockId in blocks.blockOrder {
+            for word in BlockWords(blocks, blockId) {
+                if !all.contains(word) {
+                    all.add(word);
+                }
+            }
+        }
+        return all;
+    }
+
+    PlayerKnows :: (progress: Progress) -> Array<string> {
+        known~ Array<string> = progress.collectedWords;
+        for phraseId in progress.collectedPhrases {
+            known.add(phraseId);
+        }
+        return known;
+    }
+
+    // The blocks said in German between the player and `personId`, the player speaking or not. A named learner's list
+    // is caught up with their classes first. Someone with no German says nothing in German, and the player says nothing
+    // in German to them.
+    ForTalk :: (blocks: StatementBlocks, learner: LearnerWords, progress~ Progress, relationships~ Relationships, library: ContentLibrary, personId: string, playerSpeaks: bool) -> Array<string> {
+        playerKnows := PlayerKnows(progress);
+        guard relationships.world.people.containsKey(personId) return German(blocks, playerKnows, [], true, playerSpeaks);
+        classesTaken := learner.ClassesTaken(library, relationships, personId);
+        if classesTaken >= 0 {
+            learner.CatchUp(progress, personId, classesTaken, progress.today);
+            theirs := LearnerKnows(learner, progress, personId, AllBlockWords(blocks));
+            return German(blocks, playerKnows, theirs, false, playerSpeaks);
+        }
+        guard SharedWords:::GermanLevel(relationships, personId) >= SharedWords:::FLUENT_FROM return [];
+        return German(blocks, playerKnows, [], true, playerSpeaks);
+    }
+}
