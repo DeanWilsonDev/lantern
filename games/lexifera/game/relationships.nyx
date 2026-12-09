@@ -13,6 +13,8 @@ PersonalityPreference :: import PersonalityPreference;
 PersonalityProfile :: import PersonalityProfile;
 PersonAppearance :: import PersonAppearance;
 PersonAppearances :: import PersonAppearances;
+PersonHistory :: import PersonHistory;
+PersonStanding :: import PersonStanding;
 PersonWeek :: import PersonWeek;
 Progress :: import Progress;
 RelationshipEdge :: import RelationshipEdge;
@@ -27,6 +29,8 @@ SonderLives :: import SonderLives;
 ScheduledTask :: import ScheduledTask;
 SelfPersonality :: import SelfPersonality;
 SchoolPerson :: import SchoolPerson;
+SonderFact :: import SonderFact;
+SonderFactKinds :: import SonderFactKinds;
 SonderPerson :: import SonderPerson;
 SonderTime :: import SonderTime;
 SonderWorld :: import SonderWorld;
@@ -150,6 +154,11 @@ public:
     startingWebSize~ i32 = 0;
     // The speech acts and handwritten lines people talk in (D-655), taught to `world` each time it is built.
     conversationLines~ ConversationLines = new ConversationLines();
+    // Each named person's authored past (contract/person-history.nyx, D-663), by id; a History fact's `detail` is its
+    // place in their list.
+    histories~ Dictionary<string, Array<PersonHistory>> = {};
+    // Where each named person stood with the player before the game began, by id.
+    standings~ Dictionary<string, PersonStanding> = {};
 
     static PLAYER :: "player";
     static GERMAN :: "de";
@@ -230,6 +239,8 @@ public:
         lastLives = "";
         offeredHere = [];
         askedOutHere = [];
+        histories = {};
+        standings = {};
         for file in library.ReadSchoolPeople() {
             joining ~= FromPeopleFile(file);
             if progress.tastes.containsKey(file.id) {
@@ -242,6 +253,12 @@ public:
             }
             if file.voice != "" {
                 world.SetVoice(file.id, file.voice);
+            }
+            if file.history.length() > 0 {
+                histories[file.id] = file.history;
+            }
+            if file.withPlayer.kind != "" {
+                standings[file.id] = file.withPlayer;
             }
             schools[file.id] = file.school;
             roles[file.id] = file.role;
@@ -291,8 +308,65 @@ public:
         world.RestoreLies(progress.lies);
         conversationLines.Load(library);
         conversationLines.Teach(world);
+        AddStandings();
+        AddHistories();
         talkedHere = [];
         taughtHere = [];
+    }
+
+    // Gives everyone who already knew the player before the game began their friendship, both ways, unless the game has
+    // one for them already (D-663): Mia is an old friend from the first morning, open to whatever Sonder makes of it.
+    AddStandings~: () -> void {
+        for id in standings.keys().sort((first: string, second: string) -> first < second) {
+            guard world.StoredEdgeBetween(id, PLAYER) == null && world.StoredEdgeBetween(PLAYER, id) == null continue;
+            standing := standings[id];
+            for pair in [[id, PLAYER], [PLAYER, id]] {
+                edge ~= new RelationshipEdge();
+                edge.fromId = pair[0];
+                edge.toId = pair[1];
+                edge.kind = KindFromName(standing.kind);
+                edge.familiarity = standing.familiarity;
+                edge.affinity = standing.affinity;
+                edge.trust = standing.trust;
+                edge.firstRealConversationDayPart = 0;
+                world.RestoreEdge(edge);
+            }
+        }
+    }
+
+    // Puts each named person's authored past into Sonder's pool as History facts they know for good, which the player
+    // knows too when they shared it (D-663). A saved game already has them, so only the missing ones are added.
+    AddHistories~: () -> void {
+        for id in histories.keys().sort((first: string, second: string) -> first < second) {
+            entries := histories[id];
+            known~ Array<i32> = [];
+            for knowing in world.KnowingsOf(id) {
+                if fact := world.FactOf(knowing.factId) {
+                    if fact.kind == SonderFactKinds:::HISTORY && fact.subject == id {
+                        known.add(fact.detail);
+                    }
+                }
+            }
+            for index~ i32 = 0; index < entries.length(); index++ {
+                guard !known.contains(index) continue;
+                entry := entries[index];
+                fact: SonderFact = { kind: SonderFactKinds:::HISTORY, subject: id, other: entry.withPlayer ? PLAYER : "", topic: entry.topic, detail: index, salience: entry.salience, sensitivity: entry.sensitivity };
+                factId := world.AddFact(fact);
+                guard factId != 0 continue;
+                world.Learn(id, factId, id, 1.0f);
+                if entry.withPlayer {
+                    world.Learn(PLAYER, factId, id, 1.0f);
+                }
+            }
+        }
+    }
+
+    // The authored past a History fact stands for, or null for any other fact.
+    HistoryOf :: (fact: SonderFact) -> PersonHistory? {
+        guard fact.kind == SonderFactKinds:::HISTORY && histories.containsKey(fact.subject) return null;
+        entries := histories[fact.subject];
+        guard fact.detail >= 0 && fact.detail < entries.length() return null;
+        return entries[fact.detail];
     }
 
     // Everyone on the maps who isn't in the people files (game/world-people.nyx), with the web they start with. They join

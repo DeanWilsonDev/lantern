@@ -1,11 +1,15 @@
 ChatMessage :: import ChatMessage;
 ChatOption :: import ChatOption;
 ContentLibrary :: import ContentLibrary;
+ConversationFlow :: import ConversationFlow;
+ConversationMove :: import ConversationMove;
+ConversationMoves :: import ConversationMoves;
 ConversationLines :: import ConversationLines;
 GameClock :: import GameClock;
 BlockLanguage :: import BlockLanguage;
 LearnerWords :: import LearnerWords;
 Math :: import standard:::Math;
+PersonTexts :: import PersonTexts;
 PhoneTexts :: import PhoneTexts;
 Progress :: import Progress;
 Relationships :: import Relationships;
@@ -16,8 +20,9 @@ StatementBlocks :: import StatementBlocks;
 StatementFacts :: import StatementFacts;
 
 // Texting that answers what was said (D-657, conversation-system.md "Channels: Talk and Text"). The player picks a whole
-// line to send: one for each act Sonder thinks fits after their last text, a learnt German phrase, or a new subject when
-// they lose interest. The other person reads it when their day lets them look at their phone (not in a class, at work
+// line to send, weighed as a talk face to face weighs them (D-663, game/conversation-moves.nyx): an answer when they
+// asked something (their written texts count, so "Who's this new friend?" gets answered), a reaction to their news, a
+// question of the player's own, and a learnt phrase that fits. The other person reads it when their day lets them look at their phone (not in a class, at work
 // or asleep) and answers after a while their personality and mood decide, or leaves it. Their answer follows the talk
 // from act to act and topic to topic, and their interest runs down as it would face to face. A text of theirs the player
 // reads and leaves unanswered too long gets a follow-up, and the silence stings a little. Their written texts
@@ -25,9 +30,6 @@ StatementFacts :: import StatementFacts;
 TextChats :: namespace {
     PLAYER :: "player";
     TEXT_CHANNEL :: 2;
-    OFFERED_ACTS :: 2;
-    GERMAN_OFFERS :: 3;
-    LEAD_OFFERS :: 1;
     OPENING_ACT :: "share-news";
     NUDGE_ACT :: "nudge";
     ANSWER_ACT :: "react";
@@ -119,47 +121,60 @@ TextChats :: namespace {
         return !BUSY_ACTIVITIES.contains(task.activityTag);
     }
 
-    // The lines the player could send `personId`, worked out once when the reply bar opens so they don't change under
-    // the player: one per act that fits after their last text, the newest learnt phrases, and a new subject when their
-    // interest is running out.
-    Options :: (progress: Progress, relationships~ Relationships, library: ContentLibrary, personId: string) -> Array<ChatOption> {
-        options~ Array<ChatOption> = [];
-        last := Last(progress, personId);
-        after := last?.act ?? OPENING_ACT;
-        topic := LastTopic(progress, personId);
+    // The chat with `personId` lately as a talk: every text of the last day, and their newest written text when it came
+    // after those (pen-pal and person texts, which say what they ask in `exchange`).
+    FlowOf :: (progress: Progress, relationships~ Relationships, library: ContentLibrary, personId: string) -> ConversationFlow {
+        flow ~= new ConversationFlow();
+        flow.greeted = [PLAYER, personId];
         lines := relationships.conversationLines;
-        salt := Stamp(progress);
-        for act in relationships.world.OfferActs(after == NUDGE_ACT ? OPENING_ACT : after, OFFERED_ACTS + 1) {
-            guard options.length() < OFFERED_ACTS break;
-            guard act != "silence" && act != "farewell" continue;
-            lineId := relationships.world.PickLine(PLAYER, personId, act, topic, TEXT_CHANNEL, salt + i64(options.length()));
-            guard lineId != "" continue;
-            options.add({ act: act, topic: topic, lineId: lineId, text: lines.RenderFor(lineId, Slots(relationships, personId), progress.collectedPhrases, {}), note: "in English" });
+        today := Stamp(progress) / 1440;
+        lastSent~ i64 = -1;
+        for message in With(progress, personId) {
+            lastSent = message.sentAt;
+            guard message.sentAt / 1440 >= today - 1 continue;
+            exchange~ string = lines.ExchangeOf(message.lineId);
+            if exchange == "" && message.german {
+                exchange = lines.UseOf(message.lineId)?.exchange ?? "";
+            }
+            flow.Said(message.fromPlayer ? PLAYER : personId, { act: message.act, topic: message.topic, exchange: exchange });
+            flow.turns++;
         }
-        if last != null && relationships.world.InterestBand(last?.interest ?? 1.0f) < 2 {
-            for lead in relationships.world.LeadTopics(personId, PLAYER, topic, LEAD_OFFERS) {
-                text := lines.LeadLine(lead);
-                if text != "" {
-                    options.add({ act: "change-subject", topic: lead, lineId: `lead:${lead}`, text: text, note: "something new" });
+        for person in library.ReadSchoolPeople() {
+            guard person.id == personId continue;
+            newest~ i64 = -1;
+            for text in person.texts {
+                arrival := PersonTexts:::ArrivalOf(person, progress, text.afterTalk, text.daysAfter, text.part, 4);
+                guard arrival >= 0 && arrival <= i64(progress.dayPart) continue;
+                stamp := arrival / 4 * 1440 + i64(GameClock:::PART_START_HOURS[i32(arrival % 4)] - GameClock:::PART_START_HOURS[0]) * 60;
+                if stamp > lastSent && stamp >= newest {
+                    newest = stamp;
+                    flow.Said(personId, { act: text.act == "" ? OPENING_ACT : text.act, topic: text.topic, exchange: text.exchange });
                 }
             }
         }
-        first := Math:::max(progress.collectedPhrases.length() - GERMAN_OFFERS, 0);
-        for index~ i32 = first; index < progress.collectedPhrases.length(); index++ {
-            phraseId := progress.collectedPhrases[index];
-            note := (library.FindPhrase(phraseId)?.english ?? "").replace("{word}", "…");
-            options.add({ act: "share-self", topic: topic, lineId: phraseId, text: PhoneTexts:::ReplyText(phraseId, library), note: note, german: true });
+        if flow.lastBy == "" {
+            flow.Said(personId, { act: OPENING_ACT });
         }
-        replyingTo := last == null ? `nothing on the conversation core, so the options follow ${OPENING_ACT} (a written text shown above isn't read)` : `[${ActTopic(last?.act ?? "", last?.topic ?? "")}] ${last?.lineId ?? ""}: "${last?.text ?? ""}"`;
+        flow.interest = LastFrom(progress, personId)?.interest ?? relationships.world.StartInterest(personId, PLAYER);
+        return flow;
+    }
+
+    // The lines the player could send `personId`, worked out once when the reply bar opens so they don't change under
+    // the player: the player's strongest moves after what was last said, a learnt phrase that fits, and goodbye.
+    Options :: (progress: Progress, relationships~ Relationships, library: ContentLibrary, personId: string) -> Array<ChatOption> {
+        flow := FlowOf(progress, relationships, library, personId);
+        options~ Array<ChatOption> = [];
+        for option in ConversationMoves:::PlayerOptions(relationships, progress, library, flow, personId, TEXT_CHANNEL, Stamp(progress)) {
+            note := option.german ? (library.FindPhrase(option.lineId)?.english ?? "").replace("{word}", "…") : "in English";
+            options.add({ ...option, note: note });
+        }
         lantern:::debug:::SetPage("Texts", "Talk");
         lantern:::debug:::SetValue("Texts/With", personId);
-        lantern:::debug:::SetValue("Texts/Replying to", replyingTo);
-        lantern:::debug:::SetValue("Texts/Acts after", `${after == NUDGE_ACT ? OPENING_ACT : after}: ${relationships.world.OfferActs(after == NUDGE_ACT ? OPENING_ACT : after, OFFERED_ACTS + 1).reduce((all: string, each: string) -> all == "" ? each : all + ", " + each, "")}`);
-        lantern:::debug:::SetValue("Texts/Topic", topic == "" ? "(none)" : topic);
-        interestNow := last?.interest ?? 1.0f;
-        lantern:::debug:::SetValue("Texts/Interest", last == null ? "(no text yet)" : `${interestNow:.2f}, band ${relationships.world.InterestBand(interestNow):d}`);
+        lantern:::debug:::SetValue("Texts/Replying to", flow.lastBy == "" ? "nothing yet" : `${flow.lastBy}: ${flow.lastAct}${flow.lastExchange == "" ? "" : " " + flow.lastExchange}`);
+        lantern:::debug:::SetValue("Texts/Topic", flow.topic == "" ? "(none)" : flow.topic);
+        lantern:::debug:::SetValue("Texts/Interest", `${flow.interest:.2f}, band ${relationships.world.InterestBand(flow.interest):d}`);
         for row~ i32 = 0; row < 6; row++ {
-            shown := row < options.length() ? `[${ActTopic(options[row].act, options[row].topic)}] ${options[row].lineId}: "${options[row].text}"` : "";
+            shown := row < options.length() ? `[${ActTopic(options[row].act, options[row].topic)}${options[row].exchange == "" ? "" : " " + options[row].exchange}] ${options[row].lineId}: "${options[row].text}"` : "";
             lantern:::debug:::SetValue(`Texts/Option ${row + 1:d}`, shown);
         }
         return options;
@@ -272,14 +287,24 @@ TextChats :: namespace {
                 return { personId: personId, act: ANSWER_ACT, topic: sent.topic, lineId: sent.lineId, text: reaction, sentAt: stamp, interest: interest };
             }
         }
-        asked := StatementFacts:::FromLine(sent.lineId) != null;
-        act~ string = world.InterestBand(interest) == 0 ? "farewell" : (asked ? "answer" : world.PickReplyAct(personId, PLAYER, sent.act, salt));
-        why := world.InterestBand(interest) == 0 ? "interest ran out" : `pairing ${sent.act} -> ${act}`;
-        if act == "" {
-            act = "react";
+        flow ~= FlowOf(progress, relationships, library, personId);
+        sentExchange := relationships.conversationLines.ExchangeOf(sent.lineId);
+        flow.Said(PLAYER, { act: sent.act, topic: sent.topic, exchange: sentExchange != "" ? sentExchange : (sent.german ? relationships.conversationLines.UseOf(sent.lineId)?.exchange ?? "" : "") });
+        flow.interest = interest;
+        chosen~ ConversationMove = { act: "farewell", reason: "interest ran out" };
+        moves~ Array<ConversationMove> = [];
+        if world.InterestBand(interest) > 0 {
+            for move in ConversationMoves:::Weigh(relationships, progress, flow, personId, PLAYER, false) {
+                if move.act != ConversationMoves:::HOW_TO_SAY_ACT {
+                    moves.add(move);
+                }
+            }
+            chosen = ConversationMoves:::Roll(moves, salt);
         }
-        topic := sent.topic == "" ? sent.topic : world.NextTopic(personId, PLAYER, sent.topic, salt);
-        lineId := relationships.world.PickLine(personId, PLAYER, act, topic, TEXT_CHANNEL, salt);
+        act := chosen.act;
+        why := chosen.reason;
+        topic := chosen.topic != "" ? chosen.topic : sent.topic;
+        lineId := chosen.exchange != "" ? relationships.world.PickExchangeLine(personId, PLAYER, act, chosen.exchange, topic, TEXT_CHANNEL, salt) : relationships.world.PickLine(personId, PLAYER, act, topic, TEXT_CHANNEL, salt);
         german := SharedWords:::GermanFor(progress, relationships, personId, PLAYER);
         text := relationships.conversationLines.RenderFor(lineId, Slots(relationships, PLAYER), german, SharedWords:::Mistakes(progress, personId));
         SharedWords:::ShareAll(progress, personId, relationships.conversationLines.GermanPhrases(lineId, german));

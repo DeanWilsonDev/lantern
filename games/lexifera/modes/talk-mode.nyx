@@ -1,6 +1,9 @@
 ChatMessage :: import ChatMessage;
 ChatOption :: import ChatOption;
 ChoiceView :: import ChoiceView;
+ConversationFlow :: import ConversationFlow;
+ConversationMove :: import ConversationMove;
+ConversationMoves :: import ConversationMoves;
 DialogWordView :: import DialogWordView;
 InputSettings :: import InputSettings;
 LexiferaGame :: import LexiferaGame;
@@ -16,10 +19,11 @@ WordColours :: import WordColours;
 
 // A talk face to face on the conversation core (D-658, conversation-system.md "Channels: Talk and Text"): the same acts,
 // topics, interest and line library as texting, said in the dialog box over the world. A script can start it: its own
-// pages come first (`opening`), then the talk carries on from what they were about, with something about themselves. Each turn shows what they said and
-// the lines the player could say back, four at most: two for acts that fit (one, and a new subject, once their interest
-// runs low), the newest German phrase the player learnt, and goodbye. Their interest stays hidden; it shows in what they say, and when
-// it runs out they end the talk. How keen they were at the end decides how much closer it brings them, and the talk is
+// pages come first (`opening`), then the talk carries on. What they say next is weighed, not ruled (D-663,
+// game/conversation-moves.nyx): a question pulls hard toward its answer, news toward a reaction, and what is on their
+// mind (their day from their schedule, their past, news) toward being told. Each turn shows what they said and the lines
+// the player could say back, four at most: the player's two strongest moves, a learnt phrase that does what one of them
+// does, and goodbye. Their interest stays hidden; it shows in what they say, and when it runs out they end the talk. How keen they were at the end decides how much closer it brings them, and the talk is
 // kept so texts and the next talk carry on from it.
 //
 // Lines come out in German where the two share the phrase (game/shared-words.nyx, D-659): the player's own lines use
@@ -59,17 +63,16 @@ public:
     secretHandled~ bool = false;
     callOut~ bool = false;
     confronting~ bool = false;
+    withdrawn~ bool = false;
     // Why their last act was chosen, and every turn so far, for the debug window's Talk page.
     why~ string = "";
     log~ Array<string> = [];
+    // The talk so far, and the moves weighed for their last turn, for the debug window.
+    flow~ ConversationFlow = new ConversationFlow();
+    moves~ Array<ConversationMove> = [];
 
     static PLAYER :: "player";
     static SPOKEN_CHANNEL :: 1;
-    static OFFERED_ACTS :: 2;
-    static GERMAN_OFFERS :: 1;
-    static LONGEST :: 12;
-    static OPENING_ACT :: "greet";
-    static AFTER_SCRIPT_ACT :: "share-self";
     static FAREWELL_ACT :: "farewell";
     static WANING_ACT :: "deflect";
     static GERMAN_ACT :: "react";
@@ -78,7 +81,6 @@ public:
     static TEACH_ACT :: "teach";
     static LANGUAGE_TOPIC :: "language";
     static JOKE_THREAD :: 1;
-    static ASK_EVERY :: 3;
     static CONFRONT_ACT :: "confront";
     static COVER_ACT :: "cover";
     static CONFIDE_ACT :: "confide";
@@ -87,7 +89,9 @@ public:
     static DENY_ACT :: "deny";
     static SECRETS_TOPIC :: "secrets";
     static ASKED_PREFIX :: "asked-about:";
-    static ASK_ABOUT_TURN :: 2;
+    static RIVAL_PULL :: 6.0f;
+    static ABOUT_THEM :: ["what-up-to", "how-are-you"];
+    static MOVE_ROWS :: 8;
     static WITHDRAWN_INTEREST :: 0.2f;
     static RIVAL_LEAD :: 2.0f;
     static LEAST_RIVAL_ATTENTION :: 1.0f;
@@ -117,11 +121,13 @@ public:
             interest = Math:::min(interest, WITHDRAWN_INTEREST);
         }
         callOut = world.TakeCaught(personId, PLAYER) != SonderCaughtReactions:::NONE;
+        flow.topic = topic;
+        flow.interest = interest;
         lantern:::debug:::SetPage("TalkLog", "Talk");
         lantern:::debug:::SetPage("TalkOptions", "Talk");
+        lantern:::debug:::SetPage("TalkMoves", "Talk");
         if opening.length() == 0 {
-            why = confronting ? "opens confronting: caught the player lying" : "opens the talk";
-            Say(confronting ? CONFRONT_ACT : OPENING_ACT);
+            Begin();
         }
     }
 
@@ -134,8 +140,7 @@ public:
     SkipOpening~: () -> void {
         guard page < opening.length();
         page = opening.length();
-        why = confronting ? "after the script, confronting" : "after the script's pages";
-        Say(confronting ? CONFRONT_ACT : AFTER_SCRIPT_ACT);
+        AfterScript();
     }
 
     OnUncovered~: () -> void {
@@ -149,8 +154,7 @@ public:
                 game.ui.CountDialogPage();
                 page++;
                 if page >= opening.length() {
-                    why = confronting ? "after the script, confronting" : "after the script's pages";
-                    Say(confronting ? CONFRONT_ACT : AFTER_SCRIPT_ACT);
+                    AfterScript();
                 }
                 Show();
             }
@@ -191,12 +195,70 @@ public:
     }
 
 private:
-    // They say a line of `chosenAct` on the current topic, and the player's options follow it.
+    // The talk opens: confronting a caught lie, or with whatever pulls hardest.
+    Begin~: () -> void {
+        if confronting {
+            why = "opens confronting: caught the player lying";
+            Say(CONFRONT_ACT);
+            return;
+        }
+        TheirTurn();
+    }
+
+    // The script's pages said hello; the talk carries on from there.
+    AfterScript~: () -> void {
+        flow.greeted = [personId, PLAYER];
+        flow.lastAct = "greet";
+        flow.lastBy = personId;
+        if confronting {
+            why = "after the script, confronting";
+            Say(CONFRONT_ACT);
+            return;
+        }
+        TheirTurn();
+    }
+
+    // They weigh what to do next (game/conversation-moves.nyx) and a seeded roll picks it.
+    TheirTurn~: () -> void {
+        flow.interest = interest;
+        flow.turns = turns;
+        flow.topic = topic;
+        weighed~ Array<ConversationMove> = ConversationMoves:::Weigh(game.relationships, game.progress, flow, personId, PLAYER, true);
+        rival := Rival();
+        asked := `${ASKED_PREFIX}${personId}:${game.progress.dayPart / 4}`;
+        if rival != "" && !game.progress.HasFlag(asked) && !flow.QuestionFor(personId) {
+            weighed.add({ act: ASK_ABOUT_OTHER_ACT, topic: "friends", weight: RIVAL_PULL * interest, reason: `${rival} gets far more of the player's time` });
+            weighed = ConversationMoves:::Strongest(weighed);
+        }
+        moves = weighed;
+        chosen := ConversationMoves:::Roll(moves, TextChats:::Stamp(game.progress) * 53 + i64(turns) * 7 + 3);
+        why = `${chosen.reason} (${ConversationMoves:::Chance(moves, chosen) * 100.0f:.0f}% of the roll)`;
+        if chosen.act == ASK_ABOUT_OTHER_ACT {
+            game.progress.SetFlag(asked);
+            askedAbout = rival;
+            other = rival;
+        }
+        if chosen.act == ASK_ACT {
+            asking = chosen.phrase;
+        }
+        SayMove(chosen);
+    }
+
+    // They say a line of `chosenAct` on the current topic, chosen by one of the talk's own turns (a lie, teaching).
     Say~: (chosenAct: string) -> void {
+        SayMove({ act: chosenAct, topic: topic, reason: why });
+    }
+
+    // They make `move`: a line for its act, keyed to its exchange when it has one, and the player's options follow it.
+    SayMove~: (move: ConversationMove) -> void {
         world ~= game.relationships.world;
         salt := TextChats:::Stamp(game.progress) * 31 + i64(turns);
-        act = chosenAct;
-        lineId := game.relationships.world.PickLine(personId, PLAYER, act, topic, SPOKEN_CHANNEL, salt);
+        act = move.act;
+        if move.topic != "" {
+            topic = move.topic;
+        }
+        lineId := move.exchange != "" ? world.PickExchangeLine(personId, PLAYER, act, move.exchange, topic, SPOKEN_CHANNEL, salt) : world.PickLine(personId, PLAYER, act, topic, SPOKEN_CHANNEL, salt);
+        flow.Said(personId, { ...move, topic: topic });
         lines := game.relationships.conversationLines;
         german := SharedWords:::GermanFor(game.progress, game.relationships, personId, PLAYER);
         pick := game.relationships.world.LastPick();
@@ -207,7 +269,7 @@ private:
         }
         closing = act == FAREWELL_ACT;
         Note(`${speaker}: "${line}"`);
-        Note(`[${ActTopic(act, topic)}] ${lineId == "" ? "(no line)" : lineId}, ${PickText(pick)}. Why: ${why}`);
+        Note(`[${ActTopic(act, topic)}${move.exchange == "" ? "" : " " + move.exchange}] ${lineId == "" ? "(no line)" : lineId}, ${PickText(pick)}. Why: ${why}`);
         options = closing ? [] : (asking != "" ? TeachOptions() : (askedAbout != "" ? AboutOptions() : Offer()));
     }
 
@@ -265,42 +327,28 @@ private:
         return offered.length() > 4 ? [offered[0], offered[1], offered[2], offered[3]] : offered;
     }
 
-    // What the player could say back to their last line.
+    // What the player could say back to their last line: calling out a lie they caught, then the player's own strongest
+    // moves (game/conversation-moves.nyx), four lines at most with goodbye last.
     Offer~: () -> Array<ChatOption> {
         world ~= game.relationships.world;
-        lines := game.relationships.conversationLines;
         salt := TextChats:::Stamp(game.progress) * 37 + i64(turns);
         offered~ Array<ChatOption> = [];
-        waning := world.InterestBand(interest) < 2;
-        acts := waning || callOut ? OFFERED_ACTS - 1 : OFFERED_ACTS;
         if callOut {
             callOutLine := world.PickLine(PLAYER, personId, CONFRONT_ACT, SECRETS_TOPIC, SPOKEN_CHANNEL, salt + 11);
             if callOutLine != "" {
                 offered.add(PlayerLine(CONFRONT_ACT, SECRETS_TOPIC, callOutLine));
             }
         }
-        actLimit := offered.length() + acts;
-        for offeredAct in world.OfferActs(act, OFFERED_ACTS + 2) {
-            guard offered.length() < actLimit break;
-            guard offeredAct != "silence" && offeredAct != FAREWELL_ACT continue;
-            lineId := game.relationships.world.PickLine(PLAYER, personId, offeredAct, topic, SPOKEN_CHANNEL, salt + i64(offered.length()));
-            guard lineId != "" continue;
-            offered.add(PlayerLine(offeredAct, topic, lineId));
-        }
-        if waning {
-            for lead in world.LeadTopics(personId, PLAYER, topic, 1) {
-                text := lines.LeadLine(lead);
-                if text != "" && lead != topic {
-                    offered.add({ act: "change-subject", topic: lead, lineId: `lead:${lead}`, text: text });
-                }
+        flow.interest = interest;
+        flow.turns = turns;
+        flow.topic = topic;
+        own := ConversationMoves:::PlayerOptions(game.relationships, game.progress, game.library, flow, personId, SPOKEN_CHANNEL, salt);
+        for index~ i32 = 0; index < own.length(); index++ {
+            last := index == own.length() - 1;
+            if last || offered.length() < 3 {
+                offered.add(own[index]);
             }
         }
-        first := Math:::max(game.progress.collectedPhrases.length() - GERMAN_OFFERS, 0);
-        for index~ i32 = first; index < game.progress.collectedPhrases.length(); index++ {
-            phraseId := game.progress.collectedPhrases[index];
-            offered.add({ act: "share-self", topic: topic, lineId: phraseId, text: PhoneTexts:::ReplyText(phraseId, game.library), german: true });
-        }
-        offered.add(Goodbye());
         return offered;
     }
 
@@ -316,8 +364,10 @@ private:
         world ~= game.relationships.world;
         turns++;
         before := interest;
+        flow.turns = turns;
+        flow.Said(PLAYER, { act: option.act, topic: option.topic, exchange: option.exchange, about: option.about, phrase: option.german ? option.lineId : "" });
         Note(`You: "${option.text}"`);
-        Note(`[${ActTopic(option.act, option.topic)}] ${option.lineId}${option.german ? " (German)" : ""}`);
+        Note(`[${ActTopic(option.act, option.topic)}${option.exchange == "" ? "" : " " + option.exchange}] ${option.lineId}${option.german ? " (German)" : ""}`);
         playerGerman := game.relationships.conversationLines.GermanPhrases(option.lineId, game.progress.collectedPhrases);
         SharedWords:::ShareAll(game.progress, personId, playerGerman);
         if playerGerman.length() > 0 {
@@ -340,6 +390,11 @@ private:
             Say(FAREWELL_ACT);
             return;
         }
+        if withdrawn {
+            why = "withdrawn since the lie, they leave";
+            Say(FAREWELL_ACT);
+            return;
+        }
         if option.act == CONFRONT_ACT {
             why = "the player called out their lie";
             callOut = false;
@@ -352,48 +407,22 @@ private:
         salt := TextChats:::Stamp(game.progress) * 41 + i64(turns);
         band := world.InterestBand(interest);
         Note(`interest ${before:.2f} -> ${interest:.2f} (${BandName(band)}) on "${option.topic}"`);
-        if band == 0 || turns >= LONGEST {
-            why = band == 0 ? "interest ran out" : `the talk reached ${LONGEST:d} turns`;
+        if band == 0 {
+            why = "interest ran out";
             Say(FAREWELL_ACT);
             return;
         }
-        if option.topic != "" {
-            previousTopic := topic;
-            topic = option.act == "change-subject" ? option.topic : world.NextTopic(personId, PLAYER, option.topic, salt);
-            if topic != previousTopic {
-                Note(`topic ${previousTopic == "" ? "(none)" : previousTopic} -> ${topic} (${option.act == "change-subject" ? "the player changed the subject" : "drifted"})`);
-            }
+        if option.topic != "" && option.topic != topic {
+            Note(`topic ${topic == "" ? "(none)" : topic} -> ${option.topic} (the player's line)`);
+            topic = option.topic;
         }
         if option.german {
             SharedWords:::Share(game.progress, personId, option.lineId);
-            why = "the player said a German phrase, so they react to it";
-            Say(GERMAN_ACT);
+        }
+        if (option.act == "ask-about-them" || ABOUT_THEM.contains(option.exchange)) && TellOrHide(band, salt) {
             return;
         }
-        if (option.act == "ask" || option.act == "ask-about-them") && TellOrHide(band, salt) {
-            return;
-        }
-        if turns == ASK_ABOUT_TURN && AskAboutRival() {
-            return;
-        }
-        if band == 2 && turns % ASK_EVERY == 1 && SharedWords:::Learner(game.relationships, personId) {
-            phraseId := SharedWords:::ToAsk(game.progress, personId);
-            if phraseId != "" {
-                asking = phraseId;
-                topic = LANGUAGE_TOPIC;
-                why = `they are learning German and ask every ${ASK_EVERY:d} turns while keen (turn ${turns:d}), overriding a reply to ${option.act}`;
-                Say(ASK_ACT);
-                return;
-            }
-        }
-        if band == 1 && turns % 2 == 0 {
-            why = `interest is waning, so every other turn they deflect, overriding a reply to ${option.act}`;
-            Say(WANING_ACT);
-            return;
-        }
-        replyAct := world.PickReplyAct(personId, PLAYER, option.act, salt);
-        why = replyAct == "" || replyAct == FAREWELL_ACT ? `no pairing after ${option.act} (or only farewell), so react` : `pairing ${option.act} -> ${replyAct}, rolled by their leanings`;
-        Say(replyAct == "" || replyAct == FAREWELL_ACT ? "react" : replyAct);
+        TheirTurn();
     }
 
     ActTopic :: (said: string, about: string) -> string {
@@ -428,21 +457,6 @@ private:
         topic = world.FactOf(secret)?.topic ?? topic;
         why = `asked about themselves while keen, they confide a secret (${other})`;
         Say(CONFIDE_ACT);
-        return true;
-    }
-
-    // Someone who likes the player and sees another person get far more of their time asks about it, once a day.
-    // Returns whether they asked.
-    AskAboutRival~: () -> bool {
-        asked := `${ASKED_PREFIX}${personId}:${game.progress.dayPart / 4}`;
-        guard !game.progress.HasFlag(asked) return false;
-        rival := Rival();
-        guard rival != "" return false;
-        game.progress.SetFlag(asked);
-        askedAbout = rival;
-        other = rival;
-        why = `turn ${ASK_ABOUT_TURN:d}, and ${rival} gets far more of the player's time`;
-        Say(ASK_ABOUT_OTHER_ACT);
         return true;
     }
 
@@ -506,6 +520,7 @@ private:
             }
             if reaction == SonderCaughtReactions:::WITHDRAW {
                 interest = Math:::min(interest, WITHDRAWN_INTEREST);
+                withdrawn = true;
                 why = "the player denied it and they already knew: they withdraw";
                 Say(WANING_ACT);
                 return;
@@ -582,16 +597,21 @@ private:
             waiting = `the player to answer about ${askedAbout}`;
         }
         lantern:::debug:::SetValue("Talk/With", `${speaker} (${personId})${SharedWords:::Learner(game.relationships, personId) ? ", learning German" : ""}`);
-        lantern:::debug:::SetValue("Talk/Turn", `${turns:d} of ${LONGEST:d}`);
+        lantern:::debug:::SetValue("Talk/Turn", `${turns:d}`);
         lantern:::debug:::SetValue("Talk/Interest", `${interest:.2f} (${BandName(world.InterestBand(interest))})`);
         lantern:::debug:::SetValue("Talk/Topic", topic == "" ? "(none)" : topic);
         lantern:::debug:::SetValue("Talk/Their act", act);
         lantern:::debug:::SetValue("Talk/Why", why);
         lantern:::debug:::SetValue("Talk/Waiting on", waiting);
-        lantern:::debug:::SetValue("Talk/Next acts", world.OfferActs(act, OFFERED_ACTS + 2).reduce((all: string, each: string) -> all == "" ? each : `${all}, ${each}`, ""));
+        lantern:::debug:::SetValue("Talk/Asked", flow.asked.reduce((all: string, each: string) -> all == "" ? each : all + ", " + each, ""));
+        lantern:::debug:::SetValue("Talk/Told", flow.told.reduce((all: string, each: string) -> all == "" ? each : all + ", " + each, ""));
+        rows := ConversationMoves:::Rows(moves, MOVE_ROWS);
+        for index~ i32 = 0; index < MOVE_ROWS; index++ {
+            lantern:::debug:::SetValue(`TalkMoves/${index + 1:d}`, index < rows.length() ? rows[index] : "");
+        }
         lantern:::debug:::SetValue("Talk/Lies", `called out ${callOut}, confronting ${confronting}, secret handled ${secretHandled}${other == "" ? "" : ", other " + other}`);
         for index~ i32 = 0; index < OPTION_ROWS; index++ {
-            shown := index < options.length() ? `${ActTopic(options[index].act, options[index].topic)} ${options[index].lineId}: "${options[index].text}"` : "";
+            shown := index < options.length() ? `${ActTopic(options[index].act, options[index].topic)}${options[index].exchange == "" ? "" : " " + options[index].exchange} ${options[index].lineId}: "${options[index].text}"` : "";
             lantern:::debug:::SetValue(`TalkOptions/${index + 1:d}`, shown);
         }
         first := Math:::max(log.length() - LOG_ROWS, 0);

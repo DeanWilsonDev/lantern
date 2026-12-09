@@ -42,7 +42,37 @@ ConversationLineEntry :: data {
     channel: string = "either";
     needsFact: string = "";
     weight: f32 = 1.0f;
+    exchange: string = "";
     segments: Array<LineSegment> = [];
+}
+
+// Something one person can ask another (`TalkExchanges` files, D-663): what it is about (`topic`), how much it pulls
+// toward being asked (`weight`, before the asker's pull toward the topic), and whether that pull fades as a talk goes on
+// (`early`, as "how are you?" does), and who asks it: `asker` "player" or "person" for only one side, "" for either.
+// Lines keyed to its id ask it and answer it.
+ExchangeEntry :: data {
+    id: string = "";
+    topic: string = "";
+    weight: f32 = 0.0f;
+    early: bool = false;
+    asker: string = "";
+}
+
+// What doing an activity on a schedule leaves on someone's mind (D-663): an experience on `topic`, worth `salience`, that
+// lines keyed to `exchange` tell.
+ActivityEntry :: data {
+    activity: string = "";
+    topic: string = "";
+    salience: f32 = 0.5f;
+    exchange: string = "";
+}
+
+// What a learnt phrase does in a talk (D-663): the act it is (`hallo` greets, `tschuess` says goodbye) and the exchange it
+// asks or answers, so it is offered where it fits.
+PhraseUse :: data {
+    phrase: string = "";
+    act: string = "";
+    exchange: string = "";
 }
 
 // The conversation library (D-655, conversation-system.md "The Line Library"): the pack's speech acts and handwritten
@@ -53,10 +83,11 @@ public:
     static ACTS_TYPE :: "SpeechActs";
     static LINES_TYPE :: "LinePool";
     static TOPICS_TYPE :: "TopicMap";
+    static EXCHANGES_TYPE :: "TalkExchanges";
     static DIMENSIONS :: ["socialDrive", "attachmentStyle", "stressResponse", "decisionBasis", "stabilityNeed", "riskTolerance", "partnerExclusivity", "relationshipPriority", "selfishness", "valence", "energy", "openness"];
     static MOODS :: ["low", "level", "high"];
     static CHANNELS :: ["either", "spoken", "text"];
-    static FACT_KINDS :: ["life-event", "interaction", "plan", "trait", "opinion", "whereabouts"];
+    static FACT_KINDS :: ["life-event", "interaction", "plan", "trait", "opinion", "whereabouts", "experience", "history"];
 
     acts~ Array<SpeechActEntry> = [];
     lines~ Dictionary<string, ConversationLineEntry> = {};
@@ -64,6 +95,9 @@ public:
     topics~ Array<TopicEntry> = [];
     phraseGerman~ Dictionary<string, string> = {};
     unknownPhrases~ Array<string> = [];
+    exchanges~ Array<ExchangeEntry> = [];
+    activities~ Array<ActivityEntry> = [];
+    phraseUses~ Array<PhraseUse> = [];
 
     Load~: (library: ContentLibrary) -> void {
         acts = [];
@@ -72,6 +106,21 @@ public:
         topics = [];
         phraseGerman = {};
         unknownPhrases = [];
+        exchanges = [];
+        activities = [];
+        phraseUses = [];
+        for fileId in library.IdsOf(EXCHANGES_TYPE) {
+            guard raw := library.Raw(EXCHANGES_TYPE, fileId) continue;
+            for entry in JsonRead:::Objects(raw, "exchanges") {
+                exchanges.add({ id: Json:::stringOr(entry, "id", ""), topic: Json:::stringOr(entry, "topic", ""), weight: JsonRead:::Number(entry, "weight", 0.0f), early: JsonRead:::Flag(entry, "early", false), asker: Json:::stringOr(entry, "asker", "") });
+            }
+            for entry in JsonRead:::Objects(raw, "activities") {
+                activities.add({ activity: Json:::stringOr(entry, "activity", ""), topic: Json:::stringOr(entry, "topic", ""), salience: JsonRead:::Number(entry, "salience", 0.5f), exchange: Json:::stringOr(entry, "exchange", "") });
+            }
+            for entry in JsonRead:::Objects(raw, "phrases") {
+                phraseUses.add({ phrase: Json:::stringOr(entry, "phrase", ""), act: Json:::stringOr(entry, "act", ""), exchange: Json:::stringOr(entry, "exchange", "") });
+            }
+        }
         for phraseId in library.IdsOf(ContentLibrary:::PHRASE_TYPE) {
             if phrase := library.FindPhrase(phraseId) {
                 phraseGerman[phraseId] = phrase.german.replace("{word}", "…");
@@ -144,6 +193,7 @@ public:
                     channel: Json:::stringOr(entry, "channel", "either"),
                     needsFact: Json:::stringOr(entry, "needsFact", ""),
                     weight: JsonRead:::Number(entry, "weight", 1.0f),
+                    exchange: Json:::stringOr(entry, "exchange", ""),
                     segments: segments
                 };
                 if line.id != "" && !lines.containsKey(line.id) {
@@ -186,7 +236,68 @@ public:
         for lineId in lineOrder {
             line := lines[lineId];
             world.AddLine(line.id, line.act, line.topic, line.voice, line.tier, MoodIndex(line.mood), ChannelIndex(line.channel), FactKindIndex(line.needsFact), line.weight);
+            if line.exchange != "" {
+                world.SetLineExchange(line.id, line.exchange);
+            }
         }
+        for activity in activities {
+            world.SetActivityTopic(activity.activity, activity.topic, activity.salience);
+        }
+    }
+
+    // The exchange a line asks or answers, "" for none or an unknown line.
+    ExchangeOf :: (lineId: string) -> string {
+        guard lines.containsKey(lineId) return "";
+        return lines[lineId].exchange;
+    }
+
+    // The exchange whose lines tell of doing `activity`, "" for an activity that leaves nothing to tell.
+    ActivityExchange :: (activity: string) -> string {
+        for entry in activities {
+            if entry.activity == activity {
+                return entry.exchange;
+            }
+        }
+        return "";
+    }
+
+    FindExchange :: (exchangeId: string) -> ExchangeEntry? {
+        for entry in exchanges {
+            if entry.id == exchangeId {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    // What the learnt phrase `phraseId` does in a talk, or null for a phrase with no use there.
+    UseOf :: (phraseId: string) -> PhraseUse? {
+        for entry in phraseUses {
+            if entry.phrase == phraseId {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    // Whether any line of `act` is keyed to `exchangeId`.
+    HasExchangeAct :: (exchangeId: string, act: string) -> bool {
+        for lineId in lineOrder {
+            if lines[lineId].exchange == exchangeId && lines[lineId].act == act {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether any line is keyed to `exchangeId`.
+    HasExchangeLines :: (exchangeId: string) -> bool {
+        for lineId in lineOrder {
+            if lines[lineId].exchange == exchangeId {
+                return true;
+            }
+        }
+        return false;
     }
 
     MoodIndex :: (mood: string) -> i32 {
@@ -276,6 +387,27 @@ public:
             }
             if line.segments.length() == 0 {
                 problems.add(`line ${line.id} has no words`);
+            }
+        }
+        for exchange in exchanges {
+            if exchange.topic != "" && !HasTopic(exchange.topic) {
+                problems.add(`exchange ${exchange.id}: topic '${exchange.topic}' isn't on the talk map`);
+            }
+            if !HasExchangeLines(exchange.id) {
+                problems.add(`exchange ${exchange.id} has no lines keyed to it`);
+            }
+        }
+        for activity in activities {
+            if !HasTopic(activity.topic) {
+                problems.add(`activity ${activity.activity}: topic '${activity.topic}' isn't on the talk map`);
+            }
+        }
+        for use in phraseUses {
+            if !phraseGerman.containsKey(use.phrase) {
+                problems.add(`phrase use ${use.phrase} isn't a phrase`);
+            }
+            if !HasAct(use.act) {
+                problems.add(`phrase use ${use.phrase}: act '${use.act}' isn't a speech act`);
             }
         }
         for topic in topics {

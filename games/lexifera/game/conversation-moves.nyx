@@ -1,0 +1,353 @@
+ChatOption :: import ChatOption;
+ConversationLines :: import ConversationLines;
+Math :: import standard:::Math;
+PhoneTexts :: import PhoneTexts;
+Progress :: import Progress;
+ContentLibrary :: import ContentLibrary;
+Relationships :: import Relationships;
+SharedWords :: import SharedWords;
+SonderFact :: import SonderFact;
+SonderFactKinds :: import SonderFactKinds;
+
+// One thing someone could do next in a talk (D-663, conversation-system.md "Moves by Gravity"): the act, what it is
+// about (`topic`), the exchange it asks or answers or tells, the fact it brings up (`about`), the learnt phrase it is
+// said with (`phrase`), how hard it pulls (`weight`) and why, for the debug window.
+ConversationMove :: data {
+    act: string = "";
+    topic: string = "";
+    exchange: string = "";
+    about: i64 = 0;
+    phrase: string = "";
+    weight: f32 = 0.0f;
+    reason: string = "";
+}
+
+// A talk so far, face to face or by text: who said what last, what has been asked and brought up, and how keen they
+// still are. Nothing here is a rule about turns: the moves weigh what was said and what is on each side's mind.
+ConversationFlow :: class {
+public:
+    lastAct~ string = "";
+    lastExchange~ string = "";
+    lastAbout~ i64 = 0;
+    lastBy~ string = "";
+    topic~ string = "";
+    interest~ f32 = 0.5f;
+    turns~ i32 = 0;
+    // "<speaker>|<exchange>" for every question asked so far.
+    asked~ Array<string> = [];
+    // "<speaker>|<exchange>" for everything told so far.
+    told~ Array<string> = [];
+    sharedBy~ Array<string> = [];
+    toldFacts~ Array<i64> = [];
+    greeted~ Array<string> = [];
+    howToSayAsks~ i32 = 0;
+    // The exchange told last, which "tell me more" asks about.
+    lastTold~ string = "";
+    // The learnt phrases said so far.
+    saidPhrases~ Array<string> = [];
+
+    // `speaker` made `move`.
+    Said~: (speaker: string, move: ConversationMove) -> void {
+        lastAct = move.act;
+        lastExchange = move.exchange;
+        lastAbout = move.about;
+        lastBy = speaker;
+        if move.topic != "" {
+            topic = move.topic;
+        }
+        key := `${speaker}|${move.exchange}`;
+        if move.exchange != "" && ConversationMoves:::IsQuestion(move.act) && !asked.contains(key) {
+            asked.add(key);
+        }
+        if move.exchange != "" && !ConversationMoves:::IsQuestion(move.act) && !told.contains(key) {
+            told.add(key);
+        }
+        if move.exchange != "" && move.exchange != ConversationMoves:::PRACTICE && ConversationMoves:::IsNews(move.act) && move.act != "answer" {
+            lastTold = move.exchange;
+        }
+        if move.act == "share-self" || move.act == "share-news" {
+            sharedBy.add(speaker);
+        }
+        if move.phrase != "" && !saidPhrases.contains(move.phrase) {
+            saidPhrases.add(move.phrase);
+        }
+        if move.about != 0 && !toldFacts.contains(move.about) {
+            toldFacts.add(move.about);
+        }
+        if move.act == "greet" && !greeted.contains(speaker) {
+            greeted.add(speaker);
+        }
+        if move.act == ConversationMoves:::HOW_TO_SAY_ACT {
+            howToSayAsks++;
+        }
+    }
+
+    // Whether the last thing said was a question to `listener` they haven't answered.
+    QuestionFor :: (listener: string) -> bool {
+        return lastBy != "" && lastBy != listener && ConversationMoves:::IsQuestion(lastAct);
+    }
+}
+
+// How moves are weighed (D-663). Whoever speaks next gets a list of moves, each pulled by what was just said (a question
+// pulls hard toward its answer, news toward a reaction), what is on their mind (their schedule's experiences, their
+// past, news), the questions they would like to ask (pulled by the topic), learning German (pulled by how much class is
+// on their mind) and leaving (pulled by fading interest and a long talk). A seeded roll picks one by weight; the player
+// sees the strongest few as lines to choose from.
+ConversationMoves :: namespace {
+    PLAYER :: "player";
+    HOW_TO_SAY_ACT :: "ask-how-to-say";
+    LANGUAGE_TOPIC :: "language";
+    FOLLOW_UP :: "tell-me-more";
+    PRACTICE :: "practice-german";
+    QUESTION_ACTS :: ["ask", "ask-about-them", "ask-how-to-say", "ask-about-other", "invite"];
+    NEWS_ACTS :: ["share-news", "share-self", "confide", "complain", "joke", "answer"];
+    ANSWER_PULL :: 8.0f;
+    DODGE_PULL :: 0.6f;
+    GREET_BACK_PULL :: 6.0f;
+    OPENING_GREET_PULL :: 3.0f;
+    REACT_PULL :: 3.0f;
+    FOLLOW_UP_PULL :: 1.5f;
+    PAIRING_PULL :: 0.8f;
+    SHARE_PULL :: 4.0f;
+    ASK_PULL :: 1.2f;
+    LEARN_PULL :: 2.5f;
+    FAREWELL_PULL :: 0.3f;
+    WHILE_ASKED :: 0.15f;
+    WHILE_TOLD :: 0.4f;
+    ON_MIND_COUNT :: 4;
+    PLAYER_LINES :: 2;
+
+    IsQuestion :: (act: string) -> bool {
+        return QUESTION_ACTS.contains(act);
+    }
+
+    IsNews :: (act: string) -> bool {
+        return NEWS_ACTS.contains(act);
+    }
+
+    // The exchange whose lines tell `fact`: an experience by its activity, someone's past by its entry; "" for anything
+    // else, which has no lines of its own yet.
+    ExchangeOfFact :: (relationships~ Relationships, fact: SonderFact) -> string {
+        if fact.kind == SonderFactKinds:::EXPERIENCE {
+            return relationships.conversationLines.ActivityExchange(fact.other);
+        }
+        if history := relationships.HistoryOf(fact) {
+            return history.id;
+        }
+        return "";
+    }
+
+    // Whether `speaker` would bring up the past `fact` with `listener`: their own past to anyone, unless it was lived
+    // with someone else; a past lived together only with whoever was in it.
+    InHistory :: (fact: SonderFact, speaker: string, listener: string) -> bool {
+        guard speaker == fact.subject return listener == fact.subject;
+        return fact.other == "" || fact.other == listener;
+    }
+
+    // The moves `speaker` could make next with `listener`, strongest first.
+    Weigh :: (relationships~ Relationships, progress: Progress, flow: ConversationFlow, speaker: string, listener: string, spoken: bool) -> Array<ConversationMove> {
+        world ~= relationships.world;
+        lines := relationships.conversationLines;
+        moves~ Array<ConversationMove> = [];
+        heard := flow.lastBy == listener;
+        if heard && flow.lastAct == "farewell" {
+            moves.add({ act: "farewell", weight: 1.0f, reason: "they said goodbye" });
+            return moves;
+        }
+        answering := flow.QuestionFor(speaker);
+        hold := answering ? WHILE_ASKED : (heard && IsNews(flow.lastAct) ? WHILE_TOLD : 1.0f);
+        if !flow.greeted.contains(speaker) {
+            greetPull := heard && flow.lastAct == "greet" ? GREET_BACK_PULL : (spoken && flow.turns == 0 ? OPENING_GREET_PULL : 0.0f);
+            if greetPull > 0.0f {
+                moves.add({ act: "greet", topic: flow.topic, weight: greetPull, reason: heard ? "greeted, so greets back" : "opening the talk" });
+            }
+        }
+        if answering {
+            moreOf := flow.lastExchange == FOLLOW_UP && flow.lastTold != "" && lines.HasExchangeAct(flow.lastTold, "answer");
+            answers := moreOf ? flow.lastTold : flow.lastExchange;
+            moves.add({ act: "answer", topic: flow.topic, exchange: answers, weight: ANSWER_PULL, reason: answers == "" ? "asked something, so answers" : `asked "${flow.lastExchange}"${moreOf ? " about " + flow.lastTold : ""}, so answers it` });
+            moves.add({ act: "deflect", topic: flow.topic, exchange: lines.HasExchangeAct(flow.lastExchange, "deflect") ? flow.lastExchange : "", weight: DODGE_PULL * (1.2f - flow.interest), reason: "could dodge the question" });
+        }
+        if heard && IsNews(flow.lastAct) {
+            moves.add({ act: "react", topic: flow.topic, exchange: flow.lastExchange, about: flow.lastAbout, weight: REACT_PULL, reason: flow.lastExchange == "" ? "reacts to what they were told" : `reacts to "${flow.lastExchange}"` });
+            remembered := flow.lastAbout != 0 && world.KnowsFact(speaker, flow.lastAbout);
+            if !flow.asked.contains(`${speaker}|${FOLLOW_UP}`) && flow.lastExchange != PRACTICE && !remembered {
+                moves.add({ act: "ask", topic: flow.topic, exchange: FOLLOW_UP, weight: FOLLOW_UP_PULL * (0.3f + flow.interest), reason: "wants to hear more" });
+            }
+        }
+        if heard && flow.lastAct != "" && !answering {
+            pairings := world.OfferActs(flow.lastAct, 3);
+            for index~ i32 = 0; index < pairings.length(); index++ {
+                act := pairings[index];
+                guard act != "silence" && act != "farewell" && act != "answer" && !IsQuestion(act) && !(IsNews(act) && act != "joke" && act != "complain") && !HasAct(moves, act) continue;
+                moves.add({ act: act, topic: flow.topic, weight: PAIRING_PULL * (1.0f - 0.3f * f32(index)), reason: `follows ${flow.lastAct} naturally` });
+            }
+        }
+        sharedSoFar~ i32 = 0;
+        for sharer in flow.sharedBy {
+            if sharer == speaker {
+                sharedSoFar++;
+            }
+        }
+        languageOnMind~ f32 = 0.0f;
+        for item in world.OnMind(speaker, listener, ON_MIND_COUNT) {
+            guard fact := world.FactOf(item.factId) continue;
+            if fact.topic == LANGUAGE_TOPIC {
+                languageOnMind = Math:::max(languageOnMind, item.weight);
+            }
+            guard !flow.toldFacts.contains(item.factId) continue;
+            guard fact.kind != SonderFactKinds:::HISTORY || InHistory(fact, speaker, listener) continue;
+            exchange := ExchangeOfFact(relationships, fact);
+            guard exchange != "" && lines.HasExchangeLines(exchange) && !flow.told.contains(`${speaker}|${exchange}`) continue;
+            act := fact.kind == SonderFactKinds:::HISTORY ? "share-self" : "share-news";
+            moves.add({ act: act, topic: fact.topic, exchange: exchange, about: item.factId, weight: item.weight * SHARE_PULL * (0.4f + flow.interest) * hold / f32(1 + sharedSoFar), reason: `on their mind: ${exchange} (${item.weight:.2f})` });
+        }
+        for exchange in lines.exchanges {
+            guard exchange.weight > 0.0f && !flow.asked.contains(`${speaker}|${exchange.id}`) continue;
+            guard exchange.asker == "" || exchange.asker == (speaker == PLAYER ? "player" : "person") continue;
+            pull := exchange.topic == "" ? 1.0f : Math:::clamp(world.TopicPull(speaker, listener, exchange.topic), 0.2f, 2.0f);
+            fade := exchange.early ? 1.0f / f32(1 + flow.turns) : 1.0f;
+            moves.add({ act: "ask", topic: exchange.topic == "" ? flow.topic : exchange.topic, exchange: exchange.id, weight: ASK_PULL * exchange.weight * pull * fade * hold, reason: `would like to ask "${exchange.id}" (pull ${pull:.2f})` });
+        }
+        if flow.topic == LANGUAGE_TOPIC {
+            languageOnMind = Math:::max(languageOnMind, 1.0f);
+        }
+        if speaker != PLAYER && SharedWords:::Learner(relationships, speaker) {
+            phraseId := SharedWords:::ToAsk(progress, speaker);
+            if phraseId != "" {
+                repeats := f32(1 + flow.howToSayAsks);
+                moves.add({ act: HOW_TO_SAY_ACT, topic: LANGUAGE_TOPIC, phrase: phraseId, weight: LEARN_PULL * (0.2f + languageOnMind) / (repeats * repeats) * hold, reason: `learning German, class on their mind (${languageOnMind:.2f}): how to say ${phraseId}` });
+            }
+        }
+        tired := 1.3f - flow.interest;
+        moves.add({ act: "farewell", weight: FAREWELL_PULL * (1.0f + f32(flow.turns) / 6.0f) * tired * tired, reason: `interest ${flow.interest:.2f} after ${flow.turns:d} turns` });
+        return Strongest(moves);
+    }
+
+    HasAct :: (moves: Array<ConversationMove>, act: string) -> bool {
+        for move in moves {
+            if move.act == act {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    Strongest :: (moves: Array<ConversationMove>) -> Array<ConversationMove> {
+        return moves.sort((first: ConversationMove, second: ConversationMove) -> first.weight > second.weight);
+    }
+
+    // One move, picked by weight with a roll seeded by `salt`.
+    Roll :: (moves: Array<ConversationMove>, salt: i64) -> ConversationMove {
+        guard moves.length() > 0 return { act: "react", reason: "nothing pulled" };
+        total~ f32 = 0.0f;
+        for move in moves {
+            total += Math:::max(move.weight, 0.0f);
+        }
+        guard total > 0.0f return moves[0];
+        seed := ((salt % 1000003 + 1000003) % 1000003 * 7919 + 104729) % 1000003;
+        target := f32(seed) / 1000003.0f * total;
+        running~ f32 = 0.0f;
+        for move in moves {
+            running += Math:::max(move.weight, 0.0f);
+            if target < running {
+                return move;
+            }
+        }
+        return moves[moves.length() - 1];
+    }
+
+    // The chance a move had in its roll, 0 to 1.
+    Chance :: (moves: Array<ConversationMove>, chosen: ConversationMove) -> f32 {
+        total~ f32 = 0.0f;
+        for move in moves {
+            total += Math:::max(move.weight, 0.0f);
+        }
+        return total > 0.0f ? Math:::max(chosen.weight, 0.0f) / total : 1.0f;
+    }
+
+    // The lines the player could say next to `personId`: the strongest of their own moves as lines (two), a learnt
+    // phrase that does what one of those moves does, a phrase to practise with someone learning German, and goodbye.
+    PlayerOptions :: (relationships~ Relationships, progress: Progress, library: ContentLibrary, flow: ConversationFlow, personId: string, channel: i32, salt: i64) -> Array<ChatOption> {
+        world ~= relationships.world;
+        lines := relationships.conversationLines;
+        moves := Weigh(relationships, progress, flow, PLAYER, personId, channel != 2);
+        options~ Array<ChatOption> = [];
+        taken~ Array<string> = [];
+        for move in moves {
+            guard options.length() < PLAYER_LINES break;
+            guard move.act != "farewell" && move.act != HOW_TO_SAY_ACT continue;
+            key := `${move.act}|${move.exchange}`;
+            guard !taken.contains(key) continue;
+            lineId := move.exchange != "" ? world.PickExchangeLine(PLAYER, personId, move.act, move.exchange, move.topic, channel, salt + i64(options.length())) : world.PickLine(PLAYER, personId, move.act, move.topic, channel, salt + i64(options.length()));
+            guard lineId != "" continue;
+            taken.add(key);
+            text := lines.RenderFor(lineId, Slots(relationships, personId), progress.collectedPhrases, {});
+            options.add({ act: move.act, topic: move.topic, lineId: lineId, text: text, exchange: move.exchange, about: move.about });
+        }
+        if phrase := PhraseFor(lines, progress, library, flow, moves, relationships, personId) {
+            options.add(phrase);
+        }
+        if goodbye := GoodbyeFor(lines, progress, library, flow) {
+            options.add(goodbye);
+            return options;
+        }
+        bye := world.PickLine(PLAYER, personId, "farewell", "", channel, salt + 7);
+        byeText := lines.RenderFor(bye, Slots(relationships, personId), progress.collectedPhrases, {});
+        options.add({ act: "farewell", lineId: bye, text: byeText == "" ? "Bye!" : byeText });
+        return options;
+    }
+
+    // The newest learnt goodbye ("Tschüss!") not yet said in this talk, so a player who has one says goodbye in German;
+    // null when they have none.
+    GoodbyeFor :: (lines: ConversationLines, progress: Progress, library: ContentLibrary, flow: ConversationFlow) -> ChatOption? {
+        for index~ i32 = progress.collectedPhrases.length() - 1; index >= 0; index-- {
+            phraseId := progress.collectedPhrases[index];
+            guard !flow.saidPhrases.contains(phraseId) continue;
+            guard use := lines.UseOf(phraseId) continue;
+            if use.act == "farewell" {
+                return ChatOption { act: "farewell", lineId: phraseId, text: PhoneTexts:::ReplyText(phraseId, library), german: true };
+            }
+        }
+        return null;
+    }
+
+    // The newest learnt phrase that does what one of the player's strong moves does (`hallo` to greet back, "Mir geht's
+    // gut" to answer how they are), or, with someone learning German, one to practise; null when none fits.
+    PhraseFor :: (lines: ConversationLines, progress: Progress, library: ContentLibrary, flow: ConversationFlow, moves: Array<ConversationMove>, relationships~ Relationships, personId: string) -> ChatOption? {
+        practising := SharedWords:::Learner(relationships, personId);
+        practice~ ChatOption? = null;
+        for index~ i32 = progress.collectedPhrases.length() - 1; index >= 0; index-- {
+            phraseId := progress.collectedPhrases[index];
+            guard !flow.saidPhrases.contains(phraseId) continue;
+            guard use := lines.UseOf(phraseId) continue;
+            guard use.act != "farewell" continue;
+            for move in moves {
+                if move.weight >= 1.0f && move.act == use.act && (use.exchange == "" || use.exchange == move.exchange) {
+                    return ChatOption { act: use.act, topic: move.topic, lineId: phraseId, text: PhoneTexts:::ReplyText(phraseId, library), german: true, exchange: use.exchange == "" ? move.exchange : use.exchange };
+                }
+            }
+            if practising && practice == null && use.exchange == PRACTICE {
+                practice = ChatOption { act: use.act, topic: LANGUAGE_TOPIC, lineId: phraseId, text: PhoneTexts:::ReplyText(phraseId, library), german: true, exchange: PRACTICE };
+            }
+        }
+        return practice;
+    }
+
+    Slots :: (relationships: Relationships, personId: string) -> Dictionary<string, string> {
+        slots~ Dictionary<string, string> = {};
+        slots["listener"] = relationships.world.people.containsKey(personId) ? relationships.world.people[personId].displayName : "you";
+        slots["thing"] = "that";
+        return slots;
+    }
+
+    // The moves as rows for the debug window: chance, act, exchange and why.
+    Rows :: (moves: Array<ConversationMove>, count: i32) -> Array<string> {
+        rows~ Array<string> = [];
+        for move in moves {
+            guard rows.length() < count break;
+            rows.add(`${Chance(moves, move) * 100.0f:.0f}% ${move.act}${move.exchange == "" ? "" : " " + move.exchange}: ${move.reason}`);
+        }
+        return rows;
+    }
+}
