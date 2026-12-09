@@ -145,7 +145,7 @@ The **frame** follows the verb. Grammar can't be half one language, but words ca
 - When the verb is in English, the English frame is used, and person and thing blocks that are in German drop in
   whole: *I met jemand Neues.* Pronouns only switch with the frame, so *Ich met Paulina* never happens.
 
-This is provisional (2026-12-09), the recommended option, not reviewed by Dean (question B-1 below).
+Dean accepted this on 2026-12-09 (question B-1 below).
 
 ## The player's side
 
@@ -220,14 +220,12 @@ how a move's content is put into words.
 
 ## Questions for Dean
 
-- **B-1. A mixed sentence.** Provisional (2026-12-09): the frame follows the verb, nouns and names drop in whole, as
-  above. Not reviewed by Dean. The other option is a German frame as soon as any block is German, which gives
-  sentences like *Ich habe Paulina met* when only *ich* is shared.
-- **B-2. Blocks next to whole lines.** Provisional: whole lines stay for greetings, thanks, reactions and other fixed
-  acts; blocks for anything with content. This updates the 2026-12-08 "the player picks whole lines" answer for
-  content, which Dean's block idea supersedes. Not reviewed by Dean.
-- **B-3. Tenses.** Provisional: past (Perfekt) and present first; plans ("are you going out with Paulina on Saturday?")
-  come with the plans slice of the picker.
+Dean answered all three on 2026-12-09 ("yes those work"):
+
+- **B-1. A mixed sentence.** The frame follows the verb; nouns and names drop in whole, as above.
+- **B-2. Blocks next to whole lines.** Whole lines stay for greetings, thanks, reactions and other fixed acts; blocks
+  for anything with content. This updates the 2026-12-08 "the player picks whole lines" answer for content.
+- **B-3. Tenses.** Past (Perfekt) and present first; plans come with the plans slice of the picker.
 
 ## Decision
 

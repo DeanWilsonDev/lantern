@@ -8630,8 +8630,8 @@ telling one that matches nothing the speaker knows is a lie, and a question with
 answers fill. Each block is in German for a given speaker and listener as phrases are (shared-vocabulary flags), and
 the frame follows the verb: a German verb gives a German sentence with any English nouns left in it, an English verb an
 English sentence with German nouns dropped in. Whole lines stay for fixed acts (greetings, thanks, reactions). Blocks
-live in `talk/blocks.calamus` and point at the pack's actions and lexicon words. Provisional (2026-12-09): the mixed
-sentence rule, blocks next to whole lines and the first two tenses, not reviewed by Dean. The plan is
+live in `talk/blocks.calamus` and point at the pack's actions and lexicon words. Dean accepted the mixed sentence
+rule, blocks next to whole lines and the first two tenses (2026-12-09). The plan is
 `games/lexifera/docs/conversation-blocks-plan.md`; the engine-neutral side is
 `fearless-hq/projects/sonder-social-simulation-engine/statement-blocks.md`.
 
