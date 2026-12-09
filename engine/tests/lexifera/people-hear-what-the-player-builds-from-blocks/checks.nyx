@@ -1,0 +1,117 @@
+LanguageLevel :: import LanguageLevel;
+LexiferaCheck :: import LexiferaCheck;
+LexiferaTestPack :: import LexiferaTestPack;
+RelationshipEdge :: import RelationshipEdge;
+SonderPerson :: import SonderPerson;
+SonderWorld :: import SonderWorld;
+Statement :: import Statement;
+StatementBlocks :: import StatementBlocks;
+StatementFacts :: import StatementFacts;
+
+StatementFactChecks :: namespace {
+    PLAYER :: "player";
+
+    Person :: (id: string) -> SonderPerson {
+        person ~= new SonderPerson();
+        person.id = id;
+        person.displayName = id;
+        person.homeAreaId = "town";
+        languages: Array<LanguageLevel> = [{ language: "en", level: 12 }];
+        person.languages = languages;
+        return person;
+    }
+
+    Edge :: (fromId: string, toId: string) -> RelationshipEdge {
+        edge ~= new RelationshipEdge();
+        edge.fromId = fromId;
+        edge.toId = toId;
+        edge.affinity = 0.5f;
+        edge.trust = 0.6f;
+        edge.familiarity = 0.8f;
+        return edge;
+    }
+
+    World :: () -> SonderWorld {
+        world ~= new SonderWorld();
+        world.flags.enableKnowledgeSystem = true;
+        world.flags.enableGossip = true;
+        world.flags.enableLying = true;
+        world.playerLanguages = [{ language: "en", level: 12 }];
+        world.AddPerson(Person("mia"));
+        world.AddPerson(Person("paulina"));
+        world.AddPerson(Person("lena"));
+        world.EnterArea("town");
+        world.RestoreEdges([Edge("lena", "player"), Edge("mia", "player"), Edge("paulina", "player")]);
+        return world;
+    }
+
+    Failures :: () -> i32 {
+        check ~= new LexiferaCheck();
+        library := LexiferaTestPack:::German();
+        blocks ~= new StatementBlocks();
+        blocks.Load(library);
+        world ~= World();
+        interaction := StatementFacts:::KindIndex("interaction");
+        lifeEvent := StatementFacts:::KindIndex("life-event");
+
+        met := world.AddFact({ kind: interaction, subject: "mia", other: "paulina", topic: "people", detail: StatementFacts:::DetailIndex("interaction", "conversation"), salience: 0.5f });
+        world.Learn("mia", met, "mia", 1.0f);
+        world.Learn(PLAYER, met, "mia", 1.0f);
+        together := world.AddFact({ kind: lifeEvent, subject: "paulina", other: "mia", topic: "love", detail: StatementFacts:::DetailIndex("life-event", "together"), salience: 0.8f, sensitivity: 0.7f });
+        world.Learn("paulina", together, "paulina", 1.0f);
+        world.Learn(PLAYER, together, "paulina", 1.0f);
+
+        miaMetPaulina: Statement = { act: "tell", subject: "mia", verb: "meet", object: "paulina" };
+        parts := StatementFacts:::Parts(blocks, miaMetPaulina, PLAYER, "lena");
+        check.That(parts.subject == "mia" && parts.other == "paulina" && parts.kind == interaction && parts.detail == 0, "Mia met Paulina is an interaction fact from Mia to Paulina");
+        mine: Statement = { act: "tell", subject: "i", verb: "meet", object: "you" };
+        mineParts := StatementFacts:::Parts(blocks, mine, PLAYER, "lena");
+        check.That(mineParts.subject == PLAYER && mineParts.other == "lena", "the speaker's I is the player and their you the listener");
+        check.Equal(StatementFacts:::Tell(blocks, world, miaMetPaulina, PLAYER, "lena"), StatementFacts:::TOLD, "telling what the player knows passes it on");
+        check.That(world.KnowsFact("lena", met), "and Lena knows that Mia met Paulina now");
+
+        wentOut: Statement = { act: "tell", subject: "mia", verb: "go-out-with", object: "paulina" };
+        check.Equal(StatementFacts:::Tell(blocks, world, wentOut, PLAYER, "lena"), StatementFacts:::LIED, "telling what nobody saw is a lie");
+        madeUp := world.FactMatching("lena", "mia", interaction, StatementFacts:::DetailIndex("interaction", "shared-experience"), "paulina", "", false);
+        if fact := world.FactOf(madeUp) {
+            check.That(!fact.isTrue && fact.contradicts == 0, "made up from nothing: untrue, standing in for no truth");
+        } else {
+            check.That(false, "Lena believes that Mia went out with Paulina");
+        }
+
+        withMe: Statement = { act: "tell", subject: "paulina", verb: "be-together-with", object: "i" };
+        check.Equal(StatementFacts:::Tell(blocks, world, withMe, PLAYER, "lena"), StatementFacts:::LIED, "saying Paulina is with the player, when she is with Mia, is a lie");
+        lie := world.FactMatching("lena", "paulina", lifeEvent, 1, PLAYER, "", false);
+        if fact := world.FactOf(lie) {
+            check.That(!fact.isTrue && fact.contradicts == together && fact.other == PLAYER, "standing in for the truth it changes, so it can be seen through");
+        } else {
+            check.That(false, "Lena believes that Paulina is with the player");
+        }
+
+        whom: Statement = { act: "ask-open", subject: "you", verb: "meet", object: "" };
+        if answer := StatementFacts:::Answer(blocks, world, whom, PLAYER, "mia") {
+            check.Equal(StatementFacts:::LineOf(answer), "block:answer:i:meet:paulina", "asked whom she met, Mia answers from what she knows, from her side");
+            check.Equal(blocks.Render(answer, []), "I met Paulina.", "said in English");
+            check.Equal(blocks.Render(answer, ["meet", "i"]), "Ich habe Paulina getroffen.", "or in German");
+        } else {
+            check.That(false, "Mia answers whom she met");
+        }
+        likes: Statement = { act: "ask-yes-no", subject: "you", verb: "like", object: "football" };
+        check.That(StatementFacts:::Answer(blocks, world, likes, PLAYER, "mia") == null, "she has no answer about what nobody knows");
+
+        if back := StatementFacts:::FromLine(StatementFacts:::LineOf(whom)) {
+            check.That(back.act == "ask-open" && back.subject == "you" && back.verb == "meet" && back.object == "", "a statement goes into a chat's line id and comes back");
+        } else {
+            check.That(false, "the line id reads back");
+        }
+        check.That(StatementFacts:::FromLine("hallo") == null, "a phrase's line id is no statement");
+
+        check.Equal(blocks.Chip("meet", true), "treffen", "a verb chip in German is its infinitive");
+        check.Equal(blocks.Chip("be-together-with", true), "zusammen sein mit", "with its particle and preposition");
+        check.Equal(blocks.Chip("go-out-with", false), "go out with", "and in English its base form");
+        check.Equal(blocks.Chip("you", true), "du", "a person chip is how they are said as a subject");
+        check.Equal(blocks.QuestionChip("go-out-with", true), "wem?", "an open question asks in the verb's case");
+        check.That(!blocks.ObjectsFor("meet", "mia").contains("mia"), "nobody meets themselves");
+        return check.failures;
+    }
+}

@@ -6,6 +6,8 @@ ConversationMove :: import ConversationMove;
 ConversationMoves :: import ConversationMoves;
 ConversationLines :: import ConversationLines;
 GameClock :: import GameClock;
+BlockLanguage :: import BlockLanguage;
+LearnerWords :: import LearnerWords;
 Math :: import standard:::Math;
 PersonTexts :: import PersonTexts;
 PhoneTexts :: import PhoneTexts;
@@ -13,6 +15,9 @@ Progress :: import Progress;
 Relationships :: import Relationships;
 ScheduledTask :: import ScheduledTask;
 SharedWords :: import SharedWords;
+Statement :: import Statement;
+StatementBlocks :: import StatementBlocks;
+StatementFacts :: import StatementFacts;
 
 // Texting that answers what was said (D-657, conversation-system.md "Channels: Talk and Text"). The player picks a whole
 // line to send, weighed as a talk face to face weighs them (D-663, game/conversation-moves.nyx): an answer when they
@@ -210,16 +215,36 @@ TextChats :: namespace {
         }
     }
 
+    // Sends `personId` a statement the player built from blocks (D-664): said in the German the player has, told or
+    // lied as a fact, and teaching a learner the German blocks in it. A question waits for an answer from what they know.
+    SendStatement :: (progress~ Progress, relationships~ Relationships, library: ContentLibrary, blocks: StatementBlocks, learner~ LearnerWords, personId: string, statement: Statement) -> string {
+        guard blocks.Fits(statement) return "";
+        german := BlockLanguage:::ForTalk(blocks, learner, progress, relationships, library, personId, true);
+        text := blocks.Render(statement, german);
+        asks := statement.act == "ask-yes-no" || statement.act == "ask-open";
+        Send(progress, relationships, personId, { act: asks ? "ask" : "share-news", topic: LastTopic(progress, personId), lineId: StatementFacts:::LineOf(statement), text: text });
+        told := asks ? "" : StatementFacts:::Tell(blocks, relationships.world, statement, PLAYER, personId);
+        learns := relationships.world.people.containsKey(personId) && learner.ClassesTaken(library, relationships, personId) >= 0;
+        for blockId in [statement.subject, statement.verb, statement.object] {
+            guard learns && german.contains(blockId) continue;
+            for word in BlockLanguage:::BlockWords(blocks, blockId) {
+                learner.Teach(progress, personId, word, progress.today);
+            }
+        }
+        lantern:::debug:::SetValue("Texts/Built", `${StatementFacts:::LineOf(statement)}: "${text}" ${told}`);
+        return text;
+    }
+
     // Brings every chat up to now: answers that are due arrive once their writer can look at their phone, and texts
     // the player read and left too long get a follow-up. Returns how many texts arrived.
-    Deliver :: (progress~ Progress, relationships~ Relationships, library: ContentLibrary) -> i32 {
+    Deliver :: (progress~ Progress, relationships~ Relationships, library: ContentLibrary, blocks: StatementBlocks, learner~ LearnerWords) -> i32 {
         stamp := Stamp(progress);
         arrived~ i32 = 0;
         for personId in People(progress) {
             guard last := Last(progress, personId) continue;
             if last.fromPlayer {
                 if last.answerAt >= 0 && stamp >= last.answerAt && PhoneFree(relationships, personId, stamp) {
-                    progress.chats.add(Answer(progress, relationships, library, personId, last, stamp));
+                    progress.chats.add(Answer(progress, relationships, library, blocks, learner, personId, last, stamp));
                     arrived++;
                 }
             } else if last.readAt >= 0 && !last.nudged && last.act != "farewell" && stamp - last.readAt > i64(relationships.world.ReadPatience(personId)) && PhoneFree(relationships, personId, stamp) {
@@ -241,11 +266,20 @@ TextChats :: namespace {
     }
 
     // `personId`'s answer to the player's text `sent`.
-    Answer :: (progress~ Progress, relationships~ Relationships, library: ContentLibrary, personId: string, sent: ChatMessage, stamp: i64) -> ChatMessage {
+    Answer :: (progress~ Progress, relationships~ Relationships, library: ContentLibrary, blocks: StatementBlocks, learner~ LearnerWords, personId: string, sent: ChatMessage, stamp: i64) -> ChatMessage {
         world := relationships.world;
         earlier := LastFrom(progress, personId);
         interest := world.NextInterest(personId, PLAYER, earlier?.interest ?? world.StartInterest(personId, PLAYER), sent.topic);
         salt := stamp + i64(progress.chats.length());
+        if question := StatementFacts:::FromLine(sent.lineId) {
+            if answer := StatementFacts:::Answer(blocks, world, question, PLAYER, personId) {
+                german := BlockLanguage:::ForTalk(blocks, learner, progress, relationships, library, personId, false);
+                text := blocks.Render(answer, german);
+                StatementFacts:::Tell(blocks, relationships.world, answer, personId, PLAYER);
+                lantern:::debug:::SetValue("Texts/Their answer", `to the question "${sent.text}": from what they know, ${StatementFacts:::LineOf(answer)}: "${text}"`);
+                return { personId: personId, act: "answer", topic: sent.topic, lineId: StatementFacts:::LineOf(answer), text: text, sentAt: stamp, interest: interest };
+            }
+        }
         if sent.german {
             reaction := PhoneTexts:::Reaction(sent.lineId, i32(DayPartOf(stamp) % 4), GermanSent(progress, personId) - 1);
             if reaction != "" {
